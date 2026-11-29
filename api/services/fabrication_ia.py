@@ -92,13 +92,21 @@ def motif_refus(conn: sqlite3.Connection, o: dict) -> str | None:
 
 
 def lancer(
-    conn: sqlite3.Connection, cfg: dict, lot_id: int, objet_id: int, relance_de: int | None = None
+    conn: sqlite3.Connection,
+    cfg: dict,
+    lot_id: int,
+    objet_id: int,
+    relance_de: int | None = None,
 ) -> int:
     """Un essai et sa tâche Meshy pour un objet IA ; renvoie l'id de la tâche."""
     lot = lots_svc._ligne(conn, lot_id)
-    o = next((x for x in lots_svc.objets_du_lot(conn, lot_id) if x["id"] == objet_id), None)
+    o = next(
+        (x for x in lots_svc.objets_du_lot(conn, lot_id) if x["id"] == objet_id), None
+    )
     if o is None:
-        raise lots_svc.LotIntrouvable(f"objet {objet_id} introuvable dans le lot {lot_id}")
+        raise lots_svc.LotIntrouvable(
+            f"objet {objet_id} introuvable dans le lot {lot_id}"
+        )
     motif = motif_refus(conn, o)
     if motif:
         raise fabrication.FabricationImpossible(motif)
@@ -107,7 +115,9 @@ def lancer(
     )
     numero = 1 + int(
         db.une(
-            conn, "SELECT COALESCE(MAX(numero), 0) AS n FROM essais WHERE objet_id = ?", (objet_id,)
+            conn,
+            "SELECT COALESCE(MAX(numero), 0) AS n FROM essais WHERE objet_id = ?",
+            (objet_id,),
         )["n"]
     )
     source = {"reference": _reference(conn, o), "relance_de": relance_de}
@@ -120,7 +130,8 @@ def lancer(
                 "numero": numero,
                 "generateur": "meshy",
                 "params_json": json.dumps(
-                    options_meshy(style, o["categorie"] or "prop_moyen"), ensure_ascii=False
+                    options_meshy(style, o["categorie"] or "prop_moyen"),
+                    ensure_ascii=False,
                 ),
                 "source_json": json.dumps(source, ensure_ascii=False),
                 "etat": "en_attente",
@@ -128,7 +139,9 @@ def lancer(
             },
         )
         conn.execute("UPDATE objets SET etape = 'generation' WHERE id = ?", (objet_id,))
-        conn.execute("UPDATE pieces SET etape = 'generation' WHERE objet_id = ?", (objet_id,))
+        conn.execute(
+            "UPDATE pieces SET etape = 'generation' WHERE objet_id = ?", (objet_id,)
+        )
     tid = taches.creer_tache(
         conn,
         TYPE_GENERATION,
@@ -144,11 +157,15 @@ def lancer(
     return tid
 
 
-def relancer_auto(conn: sqlite3.Connection, cfg: dict, essai: dict, motif: str) -> int | None:
+def relancer_auto(
+    conn: sqlite3.Connection, cfg: dict, essai: dict, motif: str
+) -> int | None:
     """Un nouvel essai après un contrôle en échec, s'il reste des relances ; None sinon."""
     objet = db.une(conn, "SELECT * FROM objets WHERE id = ?", (essai["objet_id"],))
     n = int(
-        db.une(conn, "SELECT COUNT(*) AS n FROM essais WHERE objet_id = ?", (objet["id"],))["n"]
+        db.une(
+            conn, "SELECT COUNT(*) AS n FROM essais WHERE objet_id = ?", (objet["id"],)
+        )["n"]
     )
     if n >= 1 + cfgmod.relances_max(cfg):
         return None
@@ -184,7 +201,9 @@ def executer_generation(
     max_lectures: int = 1200,
 ) -> dict:
     """Corps de la tâche `generer_ia` (file Meshy) : image → objet 3D, GLB téléchargé, finition mise en file."""
-    essai = db.une(conn, "SELECT * FROM essais WHERE id = ?", (int(params["essai_id"]),))
+    essai = db.une(
+        conn, "SELECT * FROM essais WHERE id = ?", (int(params["essai_id"]),)
+    )
     if essai is None:
         raise TacheDefinitive(f"essai {params['essai_id']} introuvable")
     objet = db.une(conn, "SELECT * FROM objets WHERE id = ?", (essai["objet_id"],))
@@ -195,7 +214,9 @@ def executer_generation(
     )
     if not reference.get("fichier") or not image.is_file():
         raise fabrication._echec(
-            conn, essai, "image de référence introuvable : choisis-en une autre aux Références"
+            conn,
+            essai,
+            "image de référence introuvable : choisis-en une autre aux Références",
         )
     simule = getattr(meshy, "mode", "") == "simule"
     service = "Meshy simulé" if simule else "Meshy"
@@ -218,7 +239,9 @@ def executer_generation(
     meshy_id = reprise.get("meshy_id")
     if not meshy_id:
         try:
-            meshy_id = meshy.image_vers_3d(image, json.loads(essai["params_json"] or "{}"))
+            meshy_id = meshy.image_vers_3d(
+                image, json.loads(essai["params_json"] or "{}")
+            )
         except RefusMeshy as e:
             raise fabrication._echec(conn, essai, f"{service} refuse : {e}") from e
         noter(meshy_id=meshy_id)
@@ -232,8 +255,12 @@ def executer_generation(
         if statut == "SUCCEEDED":
             break
         if statut in ("FAILED", "CANCELED"):
-            noter(meshy_id=None)  # Meshy rembourse un échec ; la relance de la file en redemande un
-            raise RuntimeError(f"{service} n'a pas pu faire l'objet : {_erreur_meshy(etat)}")
+            noter(
+                meshy_id=None
+            )  # Meshy rembourse un échec ; la relance de la file en redemande un
+            raise RuntimeError(
+                f"{service} n'a pas pu faire l'objet : {_erreur_meshy(etat)}"
+            )
         avancer(
             5 + 0.85 * float(etat.get("progress") or 0),
             f"objet 3D · {int(etat.get('progress') or 0)} %",
@@ -247,7 +274,10 @@ def executer_generation(
     credits = int(etat.get("consumed_credits") or meshy.credits_3d)
     with db.transaction(conn):
         if tache_id is not None:
-            conn.execute("DELETE FROM couts WHERE tache_id = ? AND service = 'meshy'", (tache_id,))
+            conn.execute(
+                "DELETE FROM couts WHERE tache_id = ? AND service = 'meshy'",
+                (tache_id,),
+            )
         couts.enregistrer(
             conn,
             "meshy",
@@ -256,7 +286,11 @@ def executer_generation(
             credits=credits,
             lot_id=objet["lot_id"],
             tache_id=tache_id,
-            detail={"objet_id": objet["id"], "essai_id": essai["id"], "meshy": meshy_id},
+            detail={
+                "objet_id": objet["id"],
+                "essai_id": essai["id"],
+                "meshy": meshy_id,
+            },
         )
         source.update(
             {

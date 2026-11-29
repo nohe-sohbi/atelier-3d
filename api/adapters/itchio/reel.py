@@ -58,7 +58,9 @@ class ItchioReel(Itchio):
         try:
             v = self._lancer("version", timeout=20)
         except (OSError, subprocess.SubprocessError) as e:
-            return _commun.resultat_test(False, "Erreur", f"butler : {type(e).__name__}")
+            return _commun.resultat_test(
+                False, "Erreur", f"butler : {type(e).__name__}"
+            )
         if v.returncode != 0:
             return _commun.resultat_test(
                 False, "Erreur", f"butler version a échoué ({v.returncode})"
@@ -74,7 +76,9 @@ class ItchioReel(Itchio):
             )
         try:
             with _commun.client_http() as client:
-                r = client.get(URL_CLE, headers={"Authorization": f"Bearer {self._cle}"})
+                r = client.get(
+                    URL_CLE, headers={"Authorization": f"Bearer {self._cle}"}
+                )
                 if r.status_code in (401, 403):
                     return _commun.resultat_test(
                         False, "Erreur", "clé API itch.io refusée", {"version": version}
@@ -83,7 +87,10 @@ class ItchioReel(Itchio):
                 compte = str((r.json().get("user") or {}).get("username") or "")
         except Exception as e:  # noqa: BLE001 - un test de connexion répond toujours
             return _commun.resultat_test(
-                False, "Erreur", f"itch.io : {_commun.erreur_http(e)}", {"version": version}
+                False,
+                "Erreur",
+                f"itch.io : {_commun.erreur_http(e)}",
+                {"version": version},
             )
         details = {"version": version, "compte": compte}
         if self.compte and compte and self.compte.lower() != compte.lower():
@@ -94,7 +101,10 @@ class ItchioReel(Itchio):
                 {**details, "compte_regle": self.compte},
             )
         return _commun.resultat_test(
-            True, "Connecté", f"butler {version}, compte {compte or '(inconnu)'}", details
+            True,
+            "Connecté",
+            f"butler {version}, compte {compte or '(inconnu)'}",
+            details,
         )
 
     def pousser(self, dossier: str | Path, cible: str, canal: str) -> dict:

@@ -98,7 +98,9 @@ def relances_max(cfg: dict) -> int:
 def vers_reglages(cfg: dict) -> dict[str, Any]:
     """Structure renvoyée par GET /api/reglages (sans "etat"). Jamais de clé en clair."""
     s = cfg.get("services", {})
-    meshy, claude, comfy, itch = (s.get(k, {}) for k in ("meshy", "claude", "comfyui", "itchio"))
+    meshy, claude, comfy, itch = (
+        s.get(k, {}) for k in ("meshy", "claude", "comfyui", "itchio")
+    )
     outils = cfg
     return {
         "services": {
@@ -140,7 +142,9 @@ def vers_reglages(cfg: dict) -> dict[str, Any]:
         },
         "bibliotheque": {
             "dossier": str(cfg.get("bibliotheque", {}).get("dossier", "assets")),
-            "purge_rejets_jours": int(cfg.get("bibliotheque", {}).get("purge_rejets_jours", 30)),
+            "purge_rejets_jours": int(
+                cfg.get("bibliotheque", {}).get("purge_rejets_jours", 30)
+            ),
         },
         "files": {
             **{f: int(cfg.get("files", {}).get(f, 1)) for f in FILES},

@@ -14,7 +14,9 @@ class ComfyUIReel(ComfyUI):
 
     def __init__(self, config: dict) -> None:
         self.url = str(
-            config.get("services", {}).get("comfyui", {}).get("url", "http://127.0.0.1:8188")
+            config.get("services", {})
+            .get("comfyui", {})
+            .get("url", "http://127.0.0.1:8188")
         ).rstrip("/")
 
     def _client(self, timeout: float = 10.0):
@@ -37,7 +39,9 @@ class ComfyUIReel(ComfyUI):
                 stats = r.json()
         except Exception as e:  # noqa: BLE001 - un test de connexion répond toujours
             return _commun.resultat_test(
-                False, "Erreur", f"ComfyUI : {_commun.erreur_http(e)} ({self.url_affichable})"
+                False,
+                "Erreur",
+                f"ComfyUI : {_commun.erreur_http(e)} ({self.url_affichable})",
             )
         gpus = stats.get("devices", [])
         g = gpus[0] if gpus else {}
@@ -74,7 +78,10 @@ class ComfyUIReel(ComfyUI):
                     for cle in ("images", "files", "gltf", "mesh")
                     for f in sortie.get(cle, [])
                 ]
-                ok = statut.get("completed", True) and statut.get("status_str") != "error"
+                ok = (
+                    statut.get("completed", True)
+                    and statut.get("status_str") != "error"
+                )
                 return {
                     "prompt_id": prompt_id,
                     "status": "termine" if ok else "erreur",

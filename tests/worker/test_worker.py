@@ -30,10 +30,16 @@ def test_execute_attendre_avec_progression(atelier, conn, cfg):
     finally:
         w.arreter(delai_s=1)
     t = q.lire_tache(conn, tid)
-    assert t["etat"] == "terminee" and t["resultat"]["ok"] is True and "duree_s" in t["resultat"]
+    assert (
+        t["etat"] == "terminee"
+        and t["resultat"]["ok"] is True
+        and "duree_s" in t["resultat"]
+    )
     types = [
         e["type"]
-        for e in conn.execute("SELECT type FROM evenements WHERE tache_id = ? ORDER BY id", (tid,))
+        for e in conn.execute(
+            "SELECT type FROM evenements WHERE tache_id = ? ORDER BY id", (tid,)
+        )
     ]
     assert types == [
         "tache_creee",
@@ -45,7 +51,9 @@ def test_execute_attendre_avec_progression(atelier, conn, cfg):
 
 
 def test_echec_relance_puis_echouee(atelier, conn, cfg):
-    tid = q.creer_tache(conn, "echec", "api", {"message": "cassé"}, max_tentatives=2, cfg=cfg)
+    tid = q.creer_tache(
+        conn, "echec", "api", {"message": "cassé"}, max_tentatives=2, cfg=cfg
+    )
     w = _worker()
     try:
         for _ in range(2):
@@ -88,7 +96,10 @@ def test_limites_relues_dans_la_config(atelier, conn, cfg):
         assert w.attendre_fin(10)
     finally:
         w.arreter(delai_s=1)
-    assert db.une(conn, "SELECT COUNT(*) AS n FROM taches WHERE etat = 'terminee'")["n"] == 3
+    assert (
+        db.une(conn, "SELECT COUNT(*) AS n FROM taches WHERE etat = 'terminee'")["n"]
+        == 3
+    )
 
 
 def test_reprise_au_demarrage(atelier, conn, cfg):
@@ -105,8 +116,12 @@ def test_reprise_au_demarrage(atelier, conn, cfg):
 
 
 def test_arret_propre_remet_en_attente(atelier, conn, cfg):
-    longue = q.creer_tache(conn, "attendre", "api", {"secondes": 20, "pas": 200}, cfg=cfg)
-    courte = q.creer_tache(conn, "attendre", "api", {"secondes": 0.05, "pas": 1}, cfg=cfg)
+    longue = q.creer_tache(
+        conn, "attendre", "api", {"secondes": 20, "pas": 200}, cfg=cfg
+    )
+    courte = q.creer_tache(
+        conn, "attendre", "api", {"secondes": 0.05, "pas": 1}, cfg=cfg
+    )
     w = _worker()
     th = threading.Thread(target=w.boucle)
     th.start()

@@ -15,7 +15,10 @@ def lister(conn: Db) -> dict:
     non_lues = conn.execute(
         "SELECT COUNT(*) AS n FROM evenements WHERE notification = 1 AND lu = 0"
     ).fetchone()["n"]
-    return {"notifications": [{k: r[k] for k in CHAMPS} for r in rows], "non_lues": int(non_lues)}
+    return {
+        "notifications": [{k: r[k] for k in CHAMPS} for r in rows],
+        "non_lues": int(non_lues),
+    }
 
 
 @router.post("/tout-lu")

@@ -11,13 +11,22 @@ import mimetypes
 from pathlib import Path
 
 from api.adapters import _commun
-from api.adapters.meshy.base import CREDITS_IMAGE, Images, Meshy, RefusMeshy, liste_images
+from api.adapters.meshy.base import (
+    CREDITS_IMAGE,
+    Images,
+    Meshy,
+    RefusMeshy,
+    liste_images,
+)
 
 BASE_URL = "https://api.meshy.ai"
 MODELE_IMAGE = "nano-banana"
 MAX_REFERENCES = 5
 # Préfixe de l'id d'une tâche image → chemin de l'API qui la lit.
-CHEMINS_IMAGE = {"img:": "/openapi/v1/image-to-image/", "txt:": "/openapi/v1/text-to-image/"}
+CHEMINS_IMAGE = {
+    "img:": "/openapi/v1/image-to-image/",
+    "txt:": "/openapi/v1/text-to-image/",
+}
 # Codes HTTP pour lesquels relancer la même demande n'y changera rien.
 REFUS = {
     400: "demande refusée par Meshy",
@@ -41,7 +50,9 @@ class MeshyReel(Meshy):
         if not self._cle:
             raise RuntimeError("clé API Meshy absente : renseigne-la dans Réglages")
         return _commun.client_http(
-            timeout, base_url=self.base_url, headers={"Authorization": f"Bearer {self._cle}"}
+            timeout,
+            base_url=self.base_url,
+            headers={"Authorization": f"Bearer {self._cle}"},
         )
 
     def solde(self) -> dict:
@@ -56,7 +67,9 @@ class MeshyReel(Meshy):
         try:
             s = self.solde()
         except Exception as e:  # noqa: BLE001 - un test de connexion répond toujours
-            return _commun.resultat_test(False, "Erreur", f"Meshy : {_commun.erreur_http(e)}")
+            return _commun.resultat_test(
+                False, "Erreur", f"Meshy : {_commun.erreur_http(e)}"
+            )
         return _commun.resultat_test(
             True,
             "Connecté",
@@ -129,7 +142,9 @@ class MeshyReel(Meshy):
                 for i, url in enumerate(urls):
                     r = c.get(url)
                     r.raise_for_status()
-                    (dossier / f"{self._id_meshy(task_id)[1]}_{i + 1}.png").write_bytes(r.content)
+                    (dossier / f"{self._id_meshy(task_id)[1]}_{i + 1}.png").write_bytes(
+                        r.content
+                    )
                 return dossier
             url = (etat.get("model_urls") or {}).get("glb")
             if not url:
@@ -147,11 +162,14 @@ class MeshyReel(Meshy):
 
     def image_vers_image(self, prompt: str, image: Images = None, n: int = 1) -> str:
         if int(n) != 1:
-            raise ValueError("Meshy produit une image par tâche : lance une tâche par image")
+            raise ValueError(
+                "Meshy produit une image par tâche : lance une tâche par image"
+            )
         corps = {"ai_model": MODELE_IMAGE, "prompt": prompt}
         references = [self._image_url(i) for i in liste_images(image)[:MAX_REFERENCES]]
         if references:
             return "img:" + self._lancer(
-                "/openapi/v1/image-to-image", {**corps, "reference_image_urls": references}
+                "/openapi/v1/image-to-image",
+                {**corps, "reference_image_urls": references},
             )
         return "txt:" + self._lancer("/openapi/v1/text-to-image", corps)

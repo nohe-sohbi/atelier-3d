@@ -40,7 +40,10 @@ def test_get_structure(client):
     }
     assert j["services"]["claude"]["modele"] == "claude-sonnet-5-5"
     assert j["services"]["claude"]["plafond_mensuel_usd"] == 5.0
-    assert j["services"]["comfyui"] == {"mode": "simule", "url": "http://127.0.0.1:8188"}
+    assert j["services"]["comfyui"] == {
+        "mode": "simule",
+        "url": "http://127.0.0.1:8188",
+    }
     assert j["services"]["itchio"]["canal"] == "assets"
     assert set(j["outils"]) == {"blender", "gltf_validator", "butler"}
     assert j["bibliotheque"] == {"dossier": "assets", "purge_rejets_jours": 30}
@@ -92,25 +95,33 @@ def test_put_cle_absente_ou_vide_inchangee_null_efface(client, atelier):
     sans = copy.deepcopy(corps)
     sans["services"]["itchio"].pop("cle_api")
     assert (
-        client.put("/api/reglages", json=sans).json()["services"]["itchio"]["cle_api_definie"]
+        client.put("/api/reglages", json=sans).json()["services"]["itchio"][
+            "cle_api_definie"
+        ]
         is True
     )
 
     vide = copy.deepcopy(corps)
     vide["services"]["itchio"]["cle_api"] = ""
     assert (
-        client.put("/api/reglages", json=vide).json()["services"]["itchio"]["cle_api_definie"]
+        client.put("/api/reglages", json=vide).json()["services"]["itchio"][
+            "cle_api_definie"
+        ]
         is True
     )
     assert (
-        yaml.safe_load(atelier.config.read_text())["services"]["itchio"]["cle_api"] == "itch-1234"
+        yaml.safe_load(atelier.config.read_text())["services"]["itchio"]["cle_api"]
+        == "itch-1234"
     )
 
     nul = copy.deepcopy(corps)
     nul["services"]["itchio"]["cle_api"] = None
     j = client.put("/api/reglages", json=nul).json()["services"]["itchio"]
     assert j["cle_api_definie"] is False and j["cle_api_apercu"] == ""
-    assert yaml.safe_load(atelier.config.read_text())["services"]["itchio"]["cle_api"] == ""
+    assert (
+        yaml.safe_load(atelier.config.read_text())["services"]["itchio"]["cle_api"]
+        == ""
+    )
 
 
 def test_put_valeurs_conservees_et_relues(client, atelier):
@@ -197,13 +208,18 @@ def test_tester_services_simules(client):
         "claude-sonnet-5-5"
         in client.post("/api/reglages/tester/claude").json()["details"]["modeles"]
     )
-    assert client.post("/api/reglages/tester/comfyui").json()["details"]["vram_total_mo"] > 0
+    assert (
+        client.post("/api/reglages/tester/comfyui").json()["details"]["vram_total_mo"]
+        > 0
+    )
     assert client.post("/api/reglages/tester/inconnu").status_code == 422
 
 
 def test_tester_blender_sans_chemin(client):
     j = client.post("/api/reglages/tester/blender").json()
-    assert j["ok"] is False and j["etat"] == "Introuvable" and "suggestion" in j["details"]
+    assert (
+        j["ok"] is False and j["etat"] == "Introuvable" and "suggestion" in j["details"]
+    )
     assert client.get("/api/sante").json()["blender"] is False
     etat = client.get("/api/reglages").json()["etat"]["outils"]
     assert set(etat) == {"blender", "gltf_validator", "butler", "git_lfs"}
@@ -215,7 +231,11 @@ def test_tester_gltf_validator_introuvable(client):
     corps["outils"]["gltf_validator"]["chemin"] = "/chemin/qui/nexiste/pas"
     client.put("/api/reglages", json=corps)
     j = client.post("/api/reglages/tester/gltf_validator").json()
-    assert j["ok"] is False and j["etat"] == "Introuvable" and "introuvable" in j["message"]
+    assert (
+        j["ok"] is False
+        and j["etat"] == "Introuvable"
+        and "introuvable" in j["message"]
+    )
 
 
 def test_reel_sans_cle_ne_casse_pas_la_route(client, conn):
@@ -224,8 +244,12 @@ def test_reel_sans_cle_ne_casse_pas_la_route(client, conn):
     j = client.put("/api/reglages", json=corps).json()
     assert j["etat"]["meshy_solde"] is None
     assert client.post("/api/reglages/tester/meshy").json()["ok"] is False
-    assert conn.execute("SELECT 1 FROM evenements WHERE type = 'meshy_injoignable'").fetchall()
-    assert client.get("/api/menu").json()["credits"] is None  # même source que la jauge du menu
+    assert conn.execute(
+        "SELECT 1 FROM evenements WHERE type = 'meshy_injoignable'"
+    ).fetchall()
+    assert (
+        client.get("/api/menu").json()["credits"] is None
+    )  # même source que la jauge du menu
 
 
 def test_section_vide_dans_le_yaml_ne_casse_rien(client, atelier):

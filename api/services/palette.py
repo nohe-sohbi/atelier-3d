@@ -17,7 +17,9 @@ MIN_COULEURS, MAX_COULEURS = 8, 12
 MAX_IMAGES = 10
 COTE_PX = 160  # chaque image est réduite à ce côté avant le calcul
 PART_MIN = 0.006  # une couleur sous 0,6 % des pixels ne compte pas
-FUSION_LAB = 10.0  # deux couleurs plus proches que ça (écart perceptuel) n'en font qu'une
+FUSION_LAB = (
+    10.0  # deux couleurs plus proches que ça (écart perceptuel) n'en font qu'une
+)
 FOND_LAB = 6.0  # pixels écartés : à moins de ça de la couleur d'un fond uni (le bruit d'un JPEG en reste loin)
 
 # Noms courants (français) et leur couleur de référence : la couleur trouvée prend le nom le plus proche.
@@ -85,7 +87,9 @@ class ImagesIllisibles(ValueError):
 
 
 def _hex(rgb) -> str:
-    return "#{:02X}{:02X}{:02X}".format(*(min(255, max(0, round(float(c)))) for c in rgb))
+    return "#{:02X}{:02X}{:02X}".format(
+        *(min(255, max(0, round(float(c)))) for c in rgb)
+    )
 
 
 def _rgb(hexa: str) -> np.ndarray:
@@ -96,11 +100,17 @@ def lab(rgb: np.ndarray) -> np.ndarray:
     """sRGB (0-255, … × 3) vers CIELAB (D65) : des distances proches de ce que l'œil perçoit."""
     c = np.asarray(rgb, dtype=np.float64) / 255.0
     c = np.where(c > 0.04045, ((c + 0.055) / 1.055) ** 2.4, c / 12.92)
-    m = np.array([[0.4124, 0.3576, 0.1805], [0.2126, 0.7152, 0.0722], [0.0193, 0.1192, 0.9505]])
+    m = np.array(
+        [[0.4124, 0.3576, 0.1805], [0.2126, 0.7152, 0.0722], [0.0193, 0.1192, 0.9505]]
+    )
     xyz = c @ m.T / np.array([0.95047, 1.0, 1.08883])
     f = np.where(xyz > 0.008856, np.cbrt(xyz), 7.787 * xyz + 16 / 116)
     return np.stack(
-        [116 * f[..., 1] - 16, 500 * (f[..., 0] - f[..., 1]), 200 * (f[..., 1] - f[..., 2])],
+        [
+            116 * f[..., 1] - 16,
+            500 * (f[..., 0] - f[..., 1]),
+            200 * (f[..., 1] - f[..., 2]),
+        ],
         axis=-1,
     )
 
@@ -124,7 +134,9 @@ def _pixels_utiles(contenu: bytes) -> np.ndarray:
     bord = np.concatenate([rgb[0], rgb[-1], rgb[:, 0], rgb[:, -1]])
     garder = visibles
     bord_lab = lab(bord)
-    if np.linalg.norm(bord_lab - bord_lab.mean(axis=0), axis=1).mean() < 6:  # bords unis : un fond
+    if (
+        np.linalg.norm(bord_lab - bord_lab.mean(axis=0), axis=1).mean() < 6
+    ):  # bords unis : un fond
         fond = bord_lab.mean(axis=0)
         loin = np.linalg.norm(lab(rgb) - fond, axis=-1) > FOND_LAB
         if (garder & loin).sum() > 0.05 * garder.sum():  # pas une image toute unie
@@ -137,7 +149,9 @@ def _nommer(couleurs: list[np.ndarray]) -> list[str]:
     noms = []
     for c in couleurs:
         cl = lab(c)
-        noms.append(min(_NOMS_LAB, key=lambda n: float(np.linalg.norm(_NOMS_LAB[n] - cl))))
+        noms.append(
+            min(_NOMS_LAB, key=lambda n: float(np.linalg.norm(_NOMS_LAB[n] - cl)))
+        )
     final = list(noms)
     for nom in set(noms):
         idx = [i for i, n in enumerate(noms) if n == nom]
@@ -167,9 +181,9 @@ def depuis_images(contenus: list[bytes]) -> list[dict]:
     im = Image.fromarray(tableau.reshape(cote, cote, 3), "RGB")
     reduite = im.quantize(colors=24, method=Image.Quantize.MEDIANCUT)
     pal = np.array(reduite.getpalette()[: 24 * 3], dtype=np.float64).reshape(-1, 3)
-    comptes = np.bincount(np.asarray(reduite).ravel()[: len(pixels)], minlength=len(pal)).astype(
-        np.float64
-    )
+    comptes = np.bincount(
+        np.asarray(reduite).ravel()[: len(pixels)], minlength=len(pal)
+    ).astype(np.float64)
     # Les couleurs proches fusionnent (moyenne pondérée), des plus présentes aux moins présentes.
     groupes: list[list[float | np.ndarray]] = []  # [rgb, compte]
     for i in np.argsort(-comptes):
@@ -191,7 +205,15 @@ def depuis_images(contenus: list[bytes]) -> list[dict]:
     nuances += [c * f for f in (0.65, 0.4) for c in couleurs[:3]]
     nuances += [
         _rgb(NOMS[n])
-        for n in ("gris perle", "pierre", "gris", "ardoise", "anthracite", "ivoire", "noir")
+        for n in (
+            "gris perle",
+            "pierre",
+            "gris",
+            "ardoise",
+            "anthracite",
+            "ivoire",
+            "noir",
+        )
     ]
     for variante in nuances:
         if len(couleurs) >= MIN_COULEURS:
@@ -199,5 +221,6 @@ def depuis_images(contenus: list[bytes]) -> list[dict]:
         if all(np.linalg.norm(lab(variante) - lab(x)) >= FUSION_LAB for x in couleurs):
             couleurs.append(variante)
     return [
-        {"nom": nom, "hex": _hex(c)} for nom, c in zip(_nommer(couleurs), couleurs, strict=True)
+        {"nom": nom, "hex": _hex(c)}
+        for nom, c in zip(_nommer(couleurs), couleurs, strict=True)
     ]

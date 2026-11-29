@@ -29,14 +29,21 @@ PALETTE = {
 
 def _pilote(client):
     return next(
-        s for s in client.get("/api/styles").json()["styles"] if s["code"] == "rome-stylise-v0"
+        s
+        for s in client.get("/api/styles").json()["styles"]
+        if s["code"] == "rome-stylise-v0"
     )
 
 
 def _nouveau(client, nom="Médiéval stylisé", **extra):
     r = client.post(
         "/api/styles",
-        json={"nom": nom, "palette": PALETTE, "budgets_depuis": _pilote(client)["id"], **extra},
+        json={
+            "nom": nom,
+            "palette": PALETTE,
+            "budgets_depuis": _pilote(client)["id"],
+            **extra,
+        },
     )
     assert r.status_code == 201, r.text
     return r.json()
@@ -115,26 +122,41 @@ def test_b1_modifier_vers_un_nom_pris_409_et_fichier_intact(client, atelier):
 # --- B2 · arrêt du worker pendant une planche ----------------------------------------------------
 
 
-def test_b2_arret_pendant_la_planche_puis_reprise_sans_doublon(client, conn, cfg, atelier):
+def test_b2_arret_pendant_la_planche_puis_reprise_sans_doublon(
+    client, conn, cfg, atelier
+):
     d = _nouveau(client)
     tid = client.post(f"/api/styles/{d['id']}/planche").json()["tache_id"]
     t = taches.prendre_tache(conn, "meshy", "w1", 1)
     assert t["id"] == tid
     with pytest.raises(InterruptedError):
         styles.executer_planche(
-            conn, get_meshy(cfg), t["params"], tache_id=tid, attente_s=0, arret=lambda: True
+            conn,
+            get_meshy(cfg),
+            t["params"],
+            tache_id=tid,
+            attente_s=0,
+            arret=lambda: True,
         )
     taches.remettre_en_attente(conn, tid, "arrêt du worker avant la fin")
     assert (
-        db.une(conn, "SELECT COUNT(*) AS n FROM planche_images WHERE style_id = ?", (d["id"],))["n"]
+        db.une(
+            conn,
+            "SELECT COUNT(*) AS n FROM planche_images WHERE style_id = ?",
+            (d["id"],),
+        )["n"]
         == 0
     )
-    _worker_tourne(cfg)  # reprise : les tâches Meshy déjà payées sont reprises, pas redemandées
+    _worker_tourne(
+        cfg
+    )  # reprise : les tâches Meshy déjà payées sont reprises, pas redemandées
     assert client.get(f"/api/taches/{tid}").json()["etat"] == "terminee"
     detail = client.get(f"/api/styles/{d['id']}").json()
     assert len(detail["planche"]) == 6 and detail["credits_planche"] == 18
     assert get_meshy(cfg).solde()["restants"] == 1000 - 18
-    lignes = db.toutes(conn, "SELECT tache_id FROM planche_images WHERE style_id = ?", (d["id"],))
+    lignes = db.toutes(
+        conn, "SELECT tache_id FROM planche_images WHERE style_id = ?", (d["id"],)
+    )
     assert {x["tache_id"] for x in lignes} == {tid}
 
 
@@ -157,9 +179,12 @@ def test_b2_rangement_idempotent(client, conn, cfg):
 
 def test_i1_les_consignes_viennent_de_la_description_du_nouveau_style(client, atelier):
     d = _nouveau(client, description="Château fort, bois sombre et fer forgé.")
-    brut = yaml.safe_load((atelier.styles / d["code"] / "style.yaml").read_text(encoding="utf-8"))
+    brut = yaml.safe_load(
+        (atelier.styles / d["code"] / "style.yaml").read_text(encoding="utf-8")
+    )
     assert all(
-        "Château fort, bois sombre et fer forgé" in g for g in brut["prompts_reference"].values()
+        "Château fort, bois sombre et fer forgé" in g
+        for g in brut["prompts_reference"].values()
     )
     assert "Rome" not in str(brut["prompts_reference"]) and "romain" not in str(
         brut["prompts_reference"]
@@ -177,7 +202,9 @@ def test_i2_un_appel_meshy_par_objet(client, conn, cfg):
     assert [a["n"] for a in meshy.appels] == [1] * 6
     assert [a["prompt"].split(",")[0] for a in meshy.appels] == objets
     assert all("Château fort" in a["prompt"] for a in meshy.appels)
-    assert [i["objet"] for i in client.get(f"/api/styles/{d['id']}").json()["planche"]] == objets
+    assert [
+        i["objet"] for i in client.get(f"/api/styles/{d['id']}").json()["planche"]
+    ] == objets
 
 
 def test_i3_les_images_d_inspiration_partent_a_meshy(client, conn, cfg, atelier):
@@ -198,7 +225,9 @@ def test_i3_les_images_d_inspiration_partent_a_meshy(client, conn, cfg, atelier)
 # --- I4 · modifier : la base d'abord ---------------------------------------------------------------
 
 
-def test_i4_modifier_un_yaml_impossible_a_ecrire_laisse_la_base_intacte(client, conn, monkeypatch):
+def test_i4_modifier_un_yaml_impossible_a_ecrire_laisse_la_base_intacte(
+    client, conn, monkeypatch
+):
     d = _nouveau(client)
 
     def echec(*a, **k):
@@ -208,7 +237,8 @@ def test_i4_modifier_un_yaml_impossible_a_ecrire_laisse_la_base_intacte(client, 
     with pytest.raises(OSError):
         styles.modifier(conn, d["id"], {"nom": "Autre nom"})
     assert (
-        db.une(conn, "SELECT nom FROM styles WHERE id = ?", (d["id"],))["nom"] == "Médiéval stylisé"
+        db.une(conn, "SELECT nom FROM styles WHERE id = ?", (d["id"],))["nom"]
+        == "Médiéval stylisé"
     )
 
 
@@ -219,14 +249,18 @@ def test_i5_renommer_une_couleur_les_materiaux_suivent(client):
     pilote = _pilote(client)
     d = client.get(f"/api/styles/{pilote['id']}").json()
     palette = {
-        ("Terre rouge" if c["nom"] == "terre_cuite" else c["nom"]): c["hex"] for c in d["palette"]
+        ("Terre rouge" if c["nom"] == "terre_cuite" else c["nom"]): c["hex"]
+        for c in d["palette"]
     }
     r = client.put(f"/api/styles/{pilote['id']}", json={"palette": palette})
     assert r.status_code == 200, r.text
     d2 = r.json()
     assert d2["palette"][0]["nom"] == "terre_rouge"
     avant = [m["nom"] for m in d["materiaux"] if m["base"] == "terre_cuite"]
-    assert avant and [m["nom"] for m in d2["materiaux"] if m["base"] == "terre_rouge"] == avant
+    assert (
+        avant
+        and [m["nom"] for m in d2["materiaux"] if m["base"] == "terre_rouge"] == avant
+    )
 
 
 def test_i5_retirer_une_couleur_utilisee_dit_quel_materiau(client):
@@ -240,7 +274,9 @@ def test_i5_retirer_une_couleur_utilisee_dit_quel_materiau(client):
 # --- I6 · dupliquer --------------------------------------------------------------------------------
 
 
-def test_i6_dupliquer_qui_echoue_ne_laisse_rien_et_se_refait(client, conn, atelier, monkeypatch):
+def test_i6_dupliquer_qui_echoue_ne_laisse_rien_et_se_refait(
+    client, conn, atelier, monkeypatch
+):
     pilote = _pilote(client)
     vrai = styles._inserer
     monkeypatch.setattr(
@@ -269,14 +305,18 @@ def test_m2_la_copie_ne_reprend_pas_les_credits(client, cfg):
 # --- I7 · réimport au démarrage ----------------------------------------------------------------------
 
 
-def test_i7_reimport_garde_l_etat_et_la_planche(client, conn, cfg, atelier, monkeypatch):
+def test_i7_reimport_garde_l_etat_et_la_planche(
+    client, conn, cfg, atelier, monkeypatch
+):
     valide = _nouveau(client, nom="Validé")
     brouillon = _nouveau(client, nom="Brouillon")
     client.post(f"/api/styles/{valide['id']}/planche")
     _worker_tourne(cfg)
     images = client.get(f"/api/styles/{valide['id']}").json()["planche"]
     for i in images[:2]:
-        client.put(f"/api/styles/{valide['id']}/planche/{i['id']}", json={"gardee": True})
+        client.put(
+            f"/api/styles/{valide['id']}/planche/{i['id']}", json={"gardee": True}
+        )
     client.post(f"/api/styles/{valide['id']}/valider")
     # Nouvelle base, mêmes dossiers de styles (un autre poste, ou atelier.db effacée).
     monkeypatch.setenv("ATELIER_DB", str(atelier.racine / "autre.db"))
@@ -284,17 +324,21 @@ def test_i7_reimport_garde_l_etat_et_la_planche(client, conn, cfg, atelier, monk
     c2 = db.connexion()
     try:
         styles.importer_dossier(c2)
-        etats = {r["code"]: r["etat"] for r in db.toutes(c2, "SELECT code, etat FROM styles")}
+        etats = {
+            r["code"]: r["etat"] for r in db.toutes(c2, "SELECT code, etat FROM styles")
+        }
         assert etats == {
             "rome-stylise-v0": "valide",
             valide["code"]: "valide",
             brouillon["code"]: "brouillon",
         }
-        sid = db.une(c2, "SELECT id FROM styles WHERE code = ?", (valide["code"],))["id"]
-        planche = styles.detail(c2, sid)["planche"]
-        assert [(i["fichier"], i["objet"], i["gardee"], i["simule"]) for i in planche] == [
-            (i["fichier"], i["objet"], True, True) for i in images[:2]
+        sid = db.une(c2, "SELECT id FROM styles WHERE code = ?", (valide["code"],))[
+            "id"
         ]
+        planche = styles.detail(c2, sid)["planche"]
+        assert [
+            (i["fichier"], i["objet"], i["gardee"], i["simule"]) for i in planche
+        ] == [(i["fichier"], i["objet"], True, True) for i in images[:2]]
     finally:
         c2.close()
 
@@ -303,14 +347,18 @@ def test_m4_import_dans_l_ordre_des_versions(atelier, conn):
     conn.execute("DELETE FROM styles")
     for v in (2, 10, 1):
         brut = yaml.safe_load(
-            (atelier.styles / "rome-stylise-v0" / "style.yaml").read_text(encoding="utf-8")
+            (atelier.styles / "rome-stylise-v0" / "style.yaml").read_text(
+                encoding="utf-8"
+            )
         )
         brut.update({"style": f"rome-stylise-v{v}", "version": v})
         (atelier.styles / f"rome-stylise-v{v}").mkdir()
         (atelier.styles / f"rome-stylise-v{v}" / "style.yaml").write_text(
             yaml.safe_dump(brut, allow_unicode=True), encoding="utf-8"
         )
-    assert styles.importer_dossier(conn) == [f"rome-stylise-v{v}" for v in (0, 1, 2, 10)]
+    assert styles.importer_dossier(conn) == [
+        f"rome-stylise-v{v}" for v in (0, 1, 2, 10)
+    ]
     parents = {
         r["code"]: r["parent"]
         for r in db.toutes(
@@ -373,10 +421,20 @@ def _meshy_reel(monkeypatch, handler):
     monkeypatch.setattr(
         _commun,
         "client_http",
-        lambda timeout=None, **kw: httpx.Client(transport=httpx.MockTransport(handler), **kw),
+        lambda timeout=None, **kw: httpx.Client(
+            transport=httpx.MockTransport(handler), **kw
+        ),
     )
     return reel.MeshyReel(
-        {"services": {"meshy": {"mode": "reel", "cle_api": "k-secret", "credits_mensuels": 1000}}}
+        {
+            "services": {
+                "meshy": {
+                    "mode": "reel",
+                    "cle_api": "k-secret",
+                    "credits_mensuels": 1000,
+                }
+            }
+        }
     )
 
 
@@ -384,15 +442,23 @@ def _meshy_reel(monkeypatch, handler):
 def test_i9_refus_meshy_echec_definitif(client, conn, monkeypatch, code):
     d = _nouveau(client)
     tid = client.post(f"/api/styles/{d['id']}/planche").json()["tache_id"]
-    meshy = _meshy_reel(monkeypatch, lambda req: httpx.Response(code, json={"message": "refusé"}))
+    meshy = _meshy_reel(
+        monkeypatch, lambda req: httpx.Response(code, json={"message": "refusé"})
+    )
     with pytest.raises(TacheDefinitive) as e:
         styles.executer_planche(
-            conn, meshy, taches.lire_tache(conn, tid)["params"], tache_id=tid, attente_s=0
+            conn,
+            meshy,
+            taches.lire_tache(conn, tid)["params"],
+            tache_id=tid,
+            attente_s=0,
         )
     assert f"HTTP {code}" in str(e.value) and "secret" not in str(e.value)
 
 
-def test_i9_meshy_reel_texte_vers_image_puis_image_vers_image(client, conn, monkeypatch, atelier):
+def test_i9_meshy_reel_texte_vers_image_puis_image_vers_image(
+    client, conn, monkeypatch, atelier
+):
     d = _nouveau(client, description="Château fort.")
     vus = []
 
@@ -425,7 +491,9 @@ def test_i9_meshy_reel_texte_vers_image_puis_image_vers_image(client, conn, monk
         "caisse, Château fort"
     )
     detail = client.get(f"/api/styles/{d['id']}").json()
-    assert detail["credits_planche"] == 18 and not any(i["simule"] for i in detail["planche"])
+    assert detail["credits_planche"] == 18 and not any(
+        i["simule"] for i in detail["planche"]
+    )
 
     vus.clear()
     client.post(
@@ -433,7 +501,9 @@ def test_i9_meshy_reel_texte_vers_image_puis_image_vers_image(client, conn, monk
         files=[("fichiers", ("ref.png", b"\x89PNG\r\n", "image/png"))],
     )
     image = detail["planche"][0]
-    tid = client.post(f"/api/styles/{d['id']}/planche/{image['id']}/refaire").json()["tache_id"]
+    tid = client.post(f"/api/styles/{d['id']}/planche/{image['id']}/refaire").json()[
+        "tache_id"
+    ]
     styles.executer_planche(
         conn, meshy, taches.lire_tache(conn, tid)["params"], tache_id=tid, attente_s=0
     )
@@ -460,7 +530,11 @@ def test_meshy_failed_relance_puis_echec(client, conn, cfg, monkeypatch):
     for _ in range(4):  # 1 essai + 3 relances (réglage par défaut)
         _worker_tourne(cfg)
     t = client.get(f"/api/taches/{tid}").json()
-    assert t["etat"] == "echouee" and t["tentatives"] == 4 and "contenu refusé" in t["erreur"]
+    assert (
+        t["etat"] == "echouee"
+        and t["tentatives"] == 4
+        and "contenu refusé" in t["erreur"]
+    )
 
 
 def test_meshy_delai_depasse(client, conn, cfg, monkeypatch):
@@ -490,11 +564,20 @@ def test_m1_garder_apres_validation_met_le_yaml_a_jour(client, cfg, atelier):
     client.post(f"/api/styles/{d['id']}/planche")
     _worker_tourne(cfg)
     images = client.get(f"/api/styles/{d['id']}").json()["planche"]
-    client.put(f"/api/styles/{d['id']}/planche/{images[0]['id']}", json={"gardee": True})
+    client.put(
+        f"/api/styles/{d['id']}/planche/{images[0]['id']}", json={"gardee": True}
+    )
     client.post(f"/api/styles/{d['id']}/valider")
-    client.put(f"/api/styles/{d['id']}/planche/{images[1]['id']}", json={"gardee": True})
-    brut = yaml.safe_load((atelier.styles / d["code"] / "style.yaml").read_text(encoding="utf-8"))
-    assert [p["fichier"] for p in brut["planche"]] == [images[0]["fichier"], images[1]["fichier"]]
+    client.put(
+        f"/api/styles/{d['id']}/planche/{images[1]['id']}", json={"gardee": True}
+    )
+    brut = yaml.safe_load(
+        (atelier.styles / d["code"] / "style.yaml").read_text(encoding="utf-8")
+    )
+    assert [p["fichier"] for p in brut["planche"]] == [
+        images[0]["fichier"],
+        images[1]["fichier"],
+    ]
 
 
 def test_m7_progression_marquee_simule(client, conn, cfg):
@@ -520,7 +603,14 @@ def test_m12_usage_des_materiaux_pas_invente(client):
 @pytest.mark.parametrize(
     "champs",
     [
-        {"tolerances": {"dimensions_pct": -5, "texel_pct": 15, "symetrie_m": 0.005, "lod_pct": 10}},
+        {
+            "tolerances": {
+                "dimensions_pct": -5,
+                "texel_pct": 15,
+                "symetrie_m": 0.005,
+                "lod_pct": 10,
+            }
+        },
         {
             "textures_px": {
                 "petit_prop": -512,
@@ -540,11 +630,15 @@ def test_m15_valeurs_negatives_refusees(client, champs):
 
 
 def test_routes_taches_en_http(client, conn, cfg, atelier):
-    ecrire_config(atelier.config, lambda c: c["services"]["meshy"].update({"credits_mensuels": 10}))
+    ecrire_config(
+        atelier.config,
+        lambda c: c["services"]["meshy"].update({"credits_mensuels": 10}),
+    )
     d = _nouveau(client)
     tid = client.post(f"/api/styles/{d['id']}/planche").json()["tache_id"]
     assert [
-        t["id"] for t in client.get("/api/taches", params={"file": "meshy"}).json()["taches"]
+        t["id"]
+        for t in client.get("/api/taches", params={"file": "meshy"}).json()["taches"]
     ] == [tid]
     assert (
         client.post(f"/api/taches/{tid}/relancer").status_code == 409
@@ -556,6 +650,9 @@ def test_routes_taches_en_http(client, conn, cfg, atelier):
     from api import config as cfgmod
 
     _worker_tourne(cfgmod.charger())  # 10 crédits pour 18 : échec définitif
-    assert client.get("/api/taches", params={"etat": "echouee"}).json()["taches"][0]["id"] == tid
+    assert (
+        client.get("/api/taches", params={"etat": "echouee"}).json()["taches"][0]["id"]
+        == tid
+    )
     assert client.get("/api/taches/999").status_code == 404
     assert client.post("/api/taches/999/annuler").status_code == 404

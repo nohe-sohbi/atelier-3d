@@ -8,7 +8,14 @@ from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel, ConfigDict, Field
 
 from api.dependances import Config, Db
-from api.services import brief, demandes, fabrication, fabrication_ia, references, validation
+from api.services import (
+    brief,
+    demandes,
+    fabrication,
+    fabrication_ia,
+    references,
+    validation,
+)
 from api.services import generation as generation_svc
 from api.services import lots as lots_svc
 
@@ -83,7 +90,9 @@ def lire(lot_id: int, conn: Db, etape: Etape = "brief") -> dict:
 
 @router.patch("/{lot_id}")
 def modifier(lot_id: int, champs: LotModif, conn: Db) -> dict:
-    return _erreurs(lots_svc.modifier, conn, lot_id, champs.model_dump(exclude_none=True))
+    return _erreurs(
+        lots_svc.modifier, conn, lot_id, champs.model_dump(exclude_none=True)
+    )
 
 
 @router.post("/{lot_id}/dupliquer", status_code=201)
@@ -168,8 +177,14 @@ def fabriquer(lot_id: int, corps: FabricationIn, conn: Db, cfg: Config) -> dict:
             None,
         )
         if o is not None and o["voie"] == "ia":
-            return {"taches": [_erreurs(fabrication_ia.lancer, conn, cfg, lot_id, corps.objet_id)]}
-        return {"taches": _erreurs(fabrication.lancer, conn, cfg, lot_id, corps.objet_id)}
+            return {
+                "taches": [
+                    _erreurs(fabrication_ia.lancer, conn, cfg, lot_id, corps.objet_id)
+                ]
+            }
+        return {
+            "taches": _erreurs(fabrication.lancer, conn, cfg, lot_id, corps.objet_id)
+        }
     except fabrication.FabricationImpossible as e:
         raise HTTPException(409, str(e)) from e
 
@@ -191,7 +206,9 @@ def valider(lot_id: int, conn: Db) -> dict:
 
 
 @router.post("/{lot_id}/objets/{objet_id}/decision")
-def decision(lot_id: int, objet_id: int, corps: DecisionIn, conn: Db, cfg: Config) -> dict:
+def decision(
+    lot_id: int, objet_id: int, corps: DecisionIn, conn: Db, cfg: Config
+) -> dict:
     """Garder, jeter, refaire, corriger (ou annuler la dernière décision). Renvoie l'objet relu."""
     return _erreurs(
         validation.decider,

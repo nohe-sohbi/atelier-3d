@@ -20,10 +20,18 @@ def _types(conn, tache_id):
 
 
 def test_creation(conn, cfg):
-    tid = q.creer_tache(conn, "attendre", "blender", {"secondes": 1}, priorite=2, cfg=cfg)
+    tid = q.creer_tache(
+        conn, "attendre", "blender", {"secondes": 1}, priorite=2, cfg=cfg
+    )
     t = q.lire_tache(conn, tid)
-    assert t["etat"] == "en_attente" and t["params"] == {"secondes": 1} and t["priorite"] == 2
-    assert t["tentatives"] == 0 and t["max_tentatives"] == 4 and t["cree_le"].endswith("Z")
+    assert (
+        t["etat"] == "en_attente"
+        and t["params"] == {"secondes": 1}
+        and t["priorite"] == 2
+    )
+    assert (
+        t["tentatives"] == 0 and t["max_tentatives"] == 4 and t["cree_le"].endswith("Z")
+    )
     assert _types(conn, tid) == ["tache_creee"]
     with pytest.raises(ValueError):
         q.creer_tache(conn, "x", "inconnue", cfg=cfg)
@@ -36,7 +44,10 @@ def test_prise_atomique_et_priorite(conn, cfg):
     haut = q.creer_tache(conn, "a", "api", priorite=5, cfg=cfg)
     t = q.prendre_tache(conn, "api", "w1", 4)
     assert (
-        t["id"] == haut and t["etat"] == "en_cours" and t["verrou"] == "w1" and t["tentatives"] == 1
+        t["id"] == haut
+        and t["etat"] == "en_cours"
+        and t["verrou"] == "w1"
+        and t["tentatives"] == 1
     )
     assert q.prendre_tache(conn, "api", "w1", 4)["id"] == bas
     assert q.prendre_tache(conn, "api", "w1", 4) is None
@@ -88,7 +99,11 @@ def test_relances_jusqu_au_max(conn, cfg):
         assert t["id"] == tid and t["tentatives"] == n
         assert q.echouer_tache(conn, tid, f"boum {n}", backoff_base_s=0) == "en_attente"
         t = q.lire_tache(conn, tid)
-        assert t["erreur"] == f"boum {n}" and t["verrou"] is None and t["reprise_le"] is not None
+        assert (
+            t["erreur"] == f"boum {n}"
+            and t["verrou"] is None
+            and t["reprise_le"] is not None
+        )
     t = q.prendre_tache(conn, "api", "w", 4)
     assert t["tentatives"] == 3
     assert q.echouer_tache(conn, tid, "boum 3", backoff_base_s=0) == "echouee"
@@ -104,7 +119,9 @@ def test_relances_jusqu_au_max(conn, cfg):
         "tache_debutee",
         evenements.TACHE_ECHEC_FINAL,
     ]
-    final = db.une(conn, "SELECT * FROM evenements WHERE type = ?", (evenements.TACHE_ECHEC_FINAL,))
+    final = db.une(
+        conn, "SELECT * FROM evenements WHERE type = ?", (evenements.TACHE_ECHEC_FINAL,)
+    )
     assert (
         final["notification"] == 1
         and "2 relances" in final["titre"]
@@ -123,7 +140,9 @@ def test_backoff_retarde_la_reprise(conn, cfg):
     reprise = datetime.fromisoformat(q.lire_tache(conn, tid)["reprise_le"])
     assert 55 <= (reprise - datetime.now(UTC)).total_seconds() <= 61
     assert (
-        q.delai_backoff(1, 5) == 5 and q.delai_backoff(3, 5) == 20 and q.delai_backoff(20, 5) == 300
+        q.delai_backoff(1, 5) == 5
+        and q.delai_backoff(3, 5) == 20
+        and q.delai_backoff(20, 5) == 300
     )
 
 
@@ -132,7 +151,9 @@ def test_reprise_apres_coupure(conn, cfg):
     vivante = q.creer_tache(conn, "a", "blender", cfg=cfg)
     q.prendre_tache(conn, "blender", "ancien-worker", 2)
     q.prendre_tache(conn, "blender", "worker-actuel", 2)
-    vieux = (datetime.now(UTC) - timedelta(minutes=10)).isoformat().replace("+00:00", "Z")
+    vieux = (
+        (datetime.now(UTC) - timedelta(minutes=10)).isoformat().replace("+00:00", "Z")
+    )
     conn.execute("UPDATE taches SET verrou_le = ? WHERE id = ?", (vieux, perimee))
     # Verrou étranger récent : pas périmé si on demande un délai.
     assert q.reprendre_apres_coupure(conn, "worker-actuel", delai_s=3600) == []

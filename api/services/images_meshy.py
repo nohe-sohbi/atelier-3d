@@ -23,7 +23,9 @@ EXTENSIONS_IMAGE = (".png", ".jpg", ".jpeg", ".webp")
 @dataclass(frozen=True)
 class Demande:
     consigne: str
-    references: Sequence[str | Path] = ()  # 1 à 5 images qui guident l'image ; aucune : texte seul
+    references: Sequence[
+        str | Path
+    ] = ()  # 1 à 5 images qui guident l'image ; aucune : texte seul
     nom: str = ""  # ce qui est dessiné, pour les messages d'erreur
 
 
@@ -68,7 +70,9 @@ def generer(
     service = "Meshy simulé" if simule else "Meshy"
     reprise = taches.lire_reprise(conn, tache_id) if tache_id is not None else {}
     lances = {
-        int(k): str(v) for k, v in (reprise.get("meshy") or {}).items() if int(k) < len(demandes)
+        int(k): str(v)
+        for k, v in (reprise.get("meshy") or {}).items()
+        if int(k) < len(demandes)
     }
 
     def noter() -> None:
@@ -105,10 +109,18 @@ def generer(
         for i, mid in lances.items():
             if etats.get(i, {}).get("status") != "SUCCEEDED":
                 etats[i] = meshy.etat_tache(mid)
-        echecs = [i for i, e in sorted(etats.items()) if e.get("status") in ("FAILED", "CANCELED")]
+        echecs = [
+            i
+            for i, e in sorted(etats.items())
+            if e.get("status") in ("FAILED", "CANCELED")
+        ]
         if echecs:
             message = _erreur(etats[echecs[0]])
-            for i in echecs:  # une relance en redemandera une ; les images réussies sont gardées
+            for (
+                i
+            ) in (
+                echecs
+            ):  # une relance en redemandera une ; les images réussies sont gardées
                 del lances[i]
             noter()
             nom = demandes[echecs[0]].nom or f"image {echecs[0] + 1}"
@@ -129,7 +141,9 @@ def generer(
     for i, d in enumerate(demandes):
         sous = dossier / str(i)
         meshy.telecharger(lances[i], sous)
-        fichiers = sorted(p for p in sous.iterdir() if p.suffix.lower() in EXTENSIONS_IMAGE)
+        fichiers = sorted(
+            p for p in sous.iterdir() if p.suffix.lower() in EXTENSIONS_IMAGE
+        )
         if not fichiers:
             raise RuntimeError(
                 f"{service} n'a rendu aucune image pour « {d.nom or f'image {i + 1}'} »"

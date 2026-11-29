@@ -13,14 +13,21 @@ def test_le_style_pilote_se_charge(atelier):
     s = _pilote(atelier)
     assert s.nom == "rome-stylise-v0" and s.theme == "ROM" and s.version == 0
     assert s.budget("prop_moyen") == 6000 and s.lod_ratios == [1.0, 0.5, 0.25]
-    assert s.dimensions("scutum") == [0.65, 0.20, 1.10] and s.tolerances["dimensions_pct"] == 5
+    assert (
+        s.dimensions("scutum") == [0.65, 0.20, 1.10]
+        and s.tolerances["dimensions_pct"] == 5
+    )
     assert 8 <= len(s.palette) <= 12 and s.description and len(s.objets_planche) == 6
     assert s.libelle_categorie("module_archi") == "Module d'architecture"
 
 
 def test_materiau_resout_la_couleur(atelier):
     m = _pilote(atelier).materiau("bronze")
-    assert m["metallic"] == 1.0 and len(m["rgb"]) == 3 and all(0 <= c <= 1 for c in m["rgb"])
+    assert (
+        m["metallic"] == 1.0
+        and len(m["rgb"]) == 3
+        and all(0 <= c <= 1 for c in m["rgb"])
+    )
 
 
 def test_validation_refuse_un_style_bancal(atelier):

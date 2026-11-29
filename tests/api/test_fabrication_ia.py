@@ -35,10 +35,14 @@ def _objet_ia_choisi(client, cfg):
     client.post(f"/api/lots/{lot['id']}/proposition")
     _worker_tourne(cfg)
     objets = client.get(f"/api/lots/{lot['id']}/objets").json()["objets"]
-    cible = next(o for o in objets if not o["retire"] and o["voie"] in ("ia", "a_creer"))
+    cible = next(
+        o for o in objets if not o["retire"] and o["voie"] in ("ia", "a_creer")
+    )
     for o in objets:
         if o["id"] != cible["id"] and not o["retire"]:
-            client.patch(f"/api/lots/{lot['id']}/objets/{o['id']}", json={"retenu": False})
+            client.patch(
+                f"/api/lots/{lot['id']}/objets/{o['id']}", json={"retenu": False}
+            )
     if cible["voie"] == "a_creer":
         client.patch(f"/api/lots/{lot['id']}/objets/{cible['id']}", json={"voie": "ia"})
     assert client.post(f"/api/lots/{lot['id']}/valider-brief").status_code == 200
@@ -63,7 +67,9 @@ def cfg_blender(cfg, atelier):
     return cfgmod.charger()
 
 
-def test_lancer_envoie_l_image_choisie_a_meshy_avec_le_budget_du_style(client, conn, cfg):
+def test_lancer_envoie_l_image_choisie_a_meshy_avec_le_budget_du_style(
+    client, conn, cfg
+):
     lid, oid = _objet_ia_choisi(client, cfg)
     r = client.post(f"/api/lots/{lid}/lancer")
     assert r.status_code == 202 and r.json()["par_ia"] == 1
@@ -80,14 +86,17 @@ def test_lancer_envoie_l_image_choisie_a_meshy_avec_le_budget_du_style(client, c
     objet = db.une(conn, "SELECT categorie FROM objets WHERE id = ?", (oid,))
     from api.services import styles
 
-    assert options["target_polycount"] == styles.charger_style("rome-stylise-v0").budget(
-        objet["categorie"]
-    )
+    assert options["target_polycount"] == styles.charger_style(
+        "rome-stylise-v0"
+    ).budget(objet["categorie"])
     # Sans Blender (config de test) : l'objet 3D arrive de Meshy, la finition échoue avec un motif clair.
     _worker_tourne(cfg)
     meshy = get_meshy(cfg).etat.charger()["taches"]
     envoi = next(x for x in meshy.values() if x["genre"] == "3d")
-    assert envoi["entree"]["image"].endswith(".png") and "/references/" in envoi["entree"]["image"]
+    assert (
+        envoi["entree"]["image"].endswith(".png")
+        and "/references/" in envoi["entree"]["image"]
+    )
     assert envoi["entree"]["options"] == options
     essai = db.une(conn, "SELECT * FROM essais WHERE objet_id = ?", (oid,))
     source = json.loads(essai["source_json"])
@@ -119,7 +128,10 @@ def test_lancer_envoie_l_image_choisie_a_meshy_avec_le_budget_du_style(client, c
         r.status_code == 202
         and taches.lire_tache(conn, r.json()["taches"][0])["type"] == "generer_ia"
     )
-    assert db.une(conn, "SELECT COUNT(*) AS n FROM essais WHERE objet_id = ?", (oid,))["n"] == 2
+    assert (
+        db.une(conn, "SELECT COUNT(*) AS n FROM essais WHERE objet_id = ?", (oid,))["n"]
+        == 2
+    )
 
 
 def _prendre(conn, tid):
@@ -152,13 +164,21 @@ def test_reprise_sans_payer_deux_fois(client, conn, cfg):
     assert (
         meshy.solde()["restants"] == restants
     )  # la reprise relit la tâche Meshy, elle n'en paie pas une autre
-    assert sum(1 for x in meshy.etat.charger()["taches"].values() if x["genre"] == "3d") == 1
+    assert (
+        sum(1 for x in meshy.etat.charger()["taches"].values() if x["genre"] == "3d")
+        == 1
+    )
     # Refaire la tâche ne double ni le coût ni la finition.
     r2 = fabrication_ia.executer_generation(
         conn, meshy, cfg, {"essai_id": essai_id}, tache_id=tid, attente_s=0
     )
     assert r2["finition"] == r["finition"]
-    assert db.une(conn, "SELECT COUNT(*) AS n FROM couts WHERE type = 'generation_3d'")["n"] == 1
+    assert (
+        db.une(conn, "SELECT COUNT(*) AS n FROM couts WHERE type = 'generation_3d'")[
+            "n"
+        ]
+        == 1
+    )
 
 
 def test_meshy_refuse_l_essai_echoue_sans_relance(client, conn, cfg, monkeypatch):
@@ -195,20 +215,32 @@ def test_relance_automatique_trois_fois_au_plus(client, conn, cfg):
         conn.commit()
         try:
             r = fabrication._echec_qualite(
-                conn, cfg, essai, True, "contrôles en échec : Maillage fermé", {"controles": []}
+                conn,
+                cfg,
+                essai,
+                True,
+                "contrôles en échec : Maillage fermé",
+                {"controles": []},
             )
         except taches.TacheDefinitive as e:
             assert "après 3 relances automatiques" in str(e)
             break
         suites.append(r["relance"])
         essai = db.une(
-            conn, "SELECT * FROM essais WHERE objet_id = ? ORDER BY numero DESC LIMIT 1", (oid,)
+            conn,
+            "SELECT * FROM essais WHERE objet_id = ? ORDER BY numero DESC LIMIT 1",
+            (oid,),
         )
-    assert len(suites) == 3  # 1 essai + 3 relances (Réglages : relances automatiques = 3)
+    assert (
+        len(suites) == 3
+    )  # 1 essai + 3 relances (Réglages : relances automatiques = 3)
     g = client.get(f"/api/lots/{lid}/generation").json()
     assert g["tuiles"]["relances"] >= 3
     assert (
-        db.une(conn, "SELECT COUNT(*) AS n FROM evenements WHERE type = 'relance_auto'")["n"] == 3
+        db.une(
+            conn, "SELECT COUNT(*) AS n FROM evenements WHERE type = 'relance_auto'"
+        )["n"]
+        == 3
     )
 
 
@@ -218,7 +250,9 @@ def test_l_image_devient_un_objet_pret_pour_la_revue(client, conn, cfg_blender):
     client.post(f"/api/lots/{lid}/lancer")
     _worker_tourne(cfg_blender, timeout=300)
     essai = db.une(
-        conn, "SELECT * FROM essais WHERE objet_id = ? ORDER BY numero DESC LIMIT 1", (oid,)
+        conn,
+        "SELECT * FROM essais WHERE objet_id = ? ORDER BY numero DESC LIMIT 1",
+        (oid,),
     )
     assert essai["etat"] == "pret", essai["erreur"]
     asset = db.une(conn, "SELECT * FROM assets WHERE objet_id = ?", (oid,))
@@ -230,16 +264,20 @@ def test_l_image_devient_un_objet_pret_pour_la_revue(client, conn, cfg_blender):
         and meta["sources"][0]["licence"] == "Meshy-Pro"
         and meta["outils_ia"]["geometrie"]
     )
-    assert meta["parametres"]["reference"]["genre"] == "image" and meta["licence"] is None
+    assert (
+        meta["parametres"]["reference"]["genre"] == "image" and meta["licence"] is None
+    )
     interne = json.loads((dossier / "rapport_interne.json").read_text(encoding="utf-8"))
-    assert interne["normalisation"]["reparation"]["debris_retires"] == 1  # le débris du GLB simulé
+    assert (
+        interne["normalisation"]["reparation"]["debris_retires"] == 1
+    )  # le débris du GLB simulé
     assert (
         interne["textures"] and interne["textures"][0]["px"] == 1024
     )  # 2K de Meshy ramené à la taille du style
     rapport = json.loads(
-        db.une(conn, "SELECT rapport_tests_json FROM essais WHERE id = ?", (essai["id"],))[
-            "rapport_tests_json"
-        ]
+        db.une(
+            conn, "SELECT rapport_tests_json FROM essais WHERE id = ?", (essai["id"],)
+        )["rapport_tests_json"]
     )
     assert rapport["bloquants_ok"] is True
     dims = next(c for c in rapport["controles"] if c["nom"] == "Dimensions")

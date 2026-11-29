@@ -44,17 +44,23 @@ def png_minimal(chemin: Path, taille: int = 4) -> Path:
 def eclater(mesh: trimesh.Trimesh) -> trimesh.Trimesh:
     """Un sommet par coin de triangle (comme un export glTF avec coutures)."""
     tri = mesh.triangles.reshape(-1, 3)
-    return trimesh.Trimesh(vertices=tri, faces=np.arange(len(tri)).reshape(-1, 3), process=False)
+    return trimesh.Trimesh(
+        vertices=tri, faces=np.arange(len(tri)).reshape(-1, 3), process=False
+    )
 
 
-def uv_grille(mesh: trimesh.Trimesh, cases: int = 8, retrait: float = 0.9) -> np.ndarray:
+def uv_grille(
+    mesh: trimesh.Trimesh, cases: int = 8, retrait: float = 0.9
+) -> np.ndarray:
     """UV sans chevauchement : chaque triangle dans sa case d'une grille cases x cases."""
     assert len(mesh.faces) <= cases * cases, "trop de triangles pour la grille UV"
     uv = np.zeros((len(mesh.vertices), 2))
     gabarit = np.array([[0.0, 0.0], [1.0, 0.0], [0.0, 1.0]])
     centre = np.array([0.5, 0.5])
     for i, f in enumerate(mesh.faces):
-        uv[f] = (np.array([i % cases, i // cases]) + (gabarit - centre) * retrait + centre) / cases
+        uv[f] = (
+            np.array([i % cases, i // cases]) + (gabarit - centre) * retrait + centre
+        ) / cases
     return uv
 
 
@@ -97,22 +103,45 @@ def dossier_asset(
     lod0 = lod0.copy()
     if uv is None:
         uv = uv_grille(lod0)
-    img = Image.new("RGB", (texture_px, texture_px), (181, 88, 46)) if texture_px else None
-    mat = trimesh.visual.material.PBRMaterial(baseColorTexture=img, name=f"{id_asset}_MAT")
+    img = (
+        Image.new("RGB", (texture_px, texture_px), (181, 88, 46))
+        if texture_px
+        else None
+    )
+    mat = trimesh.visual.material.PBRMaterial(
+        baseColorTexture=img, name=f"{id_asset}_MAT"
+    )
     lod0.visual = trimesh.visual.TextureVisuals(uv=uv, material=mat)
     lod1 = lod0 if lod1 is None else lod1
     lod2 = lod0 if lod2 is None else lod2
     col = lod0.bounding_box.to_mesh() if col is None else col
     scene = trimesh.Scene()
-    for suffixe, m in (("_LOD0", lod0), ("_LOD1", lod1), ("_LOD2", lod2), ("_COL", col)):
+    for suffixe, m in (
+        ("_LOD0", lod0),
+        ("_LOD1", lod1),
+        ("_LOD2", lod2),
+        ("_COL", col),
+    ):
         m = m.copy()
         m.apply_transform(APP_VERS_GLTF)
-        scene.add_geometry(m, node_name=id_asset + suffixe, geom_name=id_asset + suffixe)
+        scene.add_geometry(
+            m, node_name=id_asset + suffixe, geom_name=id_asset + suffixe
+        )
     scene.export(dossier / f"{id_asset}.glb")
     if fbx:
-        (dossier / f"{id_asset}.fbx").write_bytes(b"Kaydara FBX Binary  \x00" + b"\x00" * 64)
+        (dossier / f"{id_asset}.fbx").write_bytes(
+            b"Kaydara FBX Binary  \x00" + b"\x00" * 64
+        )
     if rendus:
-        for v in ("face", "dos", "profil", "trois_quarts", "dessus", "vignette", "planche"):
+        for v in (
+            "face",
+            "dos",
+            "profil",
+            "trois_quarts",
+            "dessus",
+            "vignette",
+            "planche",
+        ):
             png_minimal(dossier / "rendus" / f"{v}.png")
     if meta is not None:
         (dossier / "meta.json").write_text(
@@ -139,6 +168,8 @@ def validateur_factice(dossier: Path, erreurs: int = 0) -> str:
         lanceur.write_text(f'@"{sys.executable}" "{script}"\n', encoding="utf-8")
     else:
         lanceur = dossier / "gltf_validator_factice"
-        lanceur.write_text(f"#!/bin/sh\nexec '{sys.executable}' '{script}'\n", encoding="utf-8")
+        lanceur.write_text(
+            f"#!/bin/sh\nexec '{sys.executable}' '{script}'\n", encoding="utf-8"
+        )
         lanceur.chmod(0o755)
     return str(lanceur)

@@ -43,7 +43,11 @@ class ManifesteInvalide(ValueError):
 
 def normaliser_type(texte: str) -> str:
     """Minuscules, sans accent, espaces et tirets bas réduits : 'Bouclier_rond' -> 'bouclier rond'."""
-    sans_accent = unicodedata.normalize("NFKD", str(texte or "")).encode("ascii", "ignore").decode()
+    sans_accent = (
+        unicodedata.normalize("NFKD", str(texte or ""))
+        .encode("ascii", "ignore")
+        .decode()
+    )
     return " ".join(sans_accent.lower().replace("_", " ").replace("-", " ").split())
 
 
@@ -91,9 +95,13 @@ def valider_manifeste(m: dict[str, Any]) -> None:
         if t != normaliser_type(t):
             raise ManifesteInvalide(f"type {t!r} : minuscules sans accent attendues")
     if m["categorie"] not in CATEGORIES:
-        raise ManifesteInvalide(f"categorie {m['categorie']!r} inconnue (attendu {CATEGORIES})")
+        raise ManifesteInvalide(
+            f"categorie {m['categorie']!r} inconnue (attendu {CATEGORIES})"
+        )
     if m["famille"] not in FAMILLES:
-        raise ManifesteInvalide(f"famille {m['famille']!r} inconnue (attendu {FAMILLES})")
+        raise ManifesteInvalide(
+            f"famille {m['famille']!r} inconnue (attendu {FAMILLES})"
+        )
     if m["symetrique"] not in ("X", "Y", None):
         raise ManifesteInvalide("symetrique doit valoir 'X', 'Y' ou None")
     if not isinstance(m["pieces_declarees"], int) or m["pieces_declarees"] < 1:
@@ -114,7 +122,9 @@ def valider_manifeste(m: dict[str, Any]) -> None:
         if typ == "choix":
             choix = schema.get("choix")
             if not choix or schema["defaut"] not in choix:
-                raise ManifesteInvalide(f"paramètre {nom} : le défaut doit être dans choix")
+                raise ManifesteInvalide(
+                    f"paramètre {nom} : le défaut doit être dans choix"
+                )
         if typ in ("float", "int"):
             lo, hi = schema.get("min"), schema.get("max")
             if lo is not None and hi is not None and lo > hi:
@@ -122,19 +132,27 @@ def valider_manifeste(m: dict[str, Any]) -> None:
             if (lo is not None and schema["defaut"] < lo) or (
                 hi is not None and schema["defaut"] > hi
             ):
-                raise ManifesteInvalide(f"paramètre {nom} : le défaut sort de [min, max]")
+                raise ManifesteInvalide(
+                    f"paramètre {nom} : le défaut sort de [min, max]"
+                )
     variantes = m["variantes"]
     if not isinstance(variantes, dict) or not (2 <= len(variantes) <= 4):
         raise ManifesteInvalide("variantes : 2 à 4 jeux de paramètres nommés attendus")
     for nom_v, jeu in variantes.items():
         if not isinstance(jeu, dict):
-            raise ManifesteInvalide(f"variante {nom_v} : dictionnaire de paramètres attendu")
+            raise ManifesteInvalide(
+                f"variante {nom_v} : dictionnaire de paramètres attendu"
+            )
         inconnus = [p for p in jeu if p not in params]
         if inconnus:
-            raise ManifesteInvalide(f"variante {nom_v} : paramètres inconnus {inconnus}")
+            raise ManifesteInvalide(
+                f"variante {nom_v} : paramètres inconnus {inconnus}"
+            )
 
 
-def manifestes(racine: Path | None = None) -> tuple[dict[str, dict[str, Any]], dict[str, str]]:
+def manifestes(
+    racine: Path | None = None,
+) -> tuple[dict[str, dict[str, Any]], dict[str, str]]:
     """({nom: MANIFESTE valide}, {nom: erreur}) : un script bancal n'empêche pas les autres."""
     valides: dict[str, dict[str, Any]] = {}
     erreurs: dict[str, str] = {}
@@ -143,21 +161,27 @@ def manifestes(racine: Path | None = None) -> tuple[dict[str, dict[str, Any]], d
             module = charger(nom, racine)
             manifeste = getattr(module, "MANIFESTE", None)
             if manifeste is None or not callable(getattr(module, "build", None)):
-                raise ManifesteInvalide("MANIFESTE et build(params, style, seed) requis")
+                raise ManifesteInvalide(
+                    "MANIFESTE et build(params, style, seed) requis"
+                )
             valider_manifeste(manifeste)
             if manifeste["nom"] != nom:
                 raise ManifesteInvalide(
                     f"MANIFESTE['nom'] vaut {manifeste['nom']!r}, attendu {nom!r}"
                 )
             valides[nom] = manifeste
-        except Exception as e:  # noqa: BLE001 - l'erreur d'un module est rapportée, pas propagée
+        except (
+            Exception
+        ) as e:  # noqa: BLE001 - l'erreur d'un module est rapportée, pas propagée
             erreurs[nom] = f"{type(e).__name__}: {e}"
             log.warning("générateur %s ignoré : %s", nom, e)
     return valides, erreurs
 
 
 def trouver_pour_type(
-    type_objet: str, registre: dict[str, dict[str, Any]] | None = None, racine: Path | None = None
+    type_objet: str,
+    registre: dict[str, dict[str, Any]] | None = None,
+    racine: Path | None = None,
 ) -> str | None:
     """Nom du générateur qui sait fabriquer ce type d'objet du brief, ou None."""
     cible = normaliser_type(type_objet)

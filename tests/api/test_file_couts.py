@@ -40,7 +40,9 @@ def _worker_tourne(cfg):
 
 
 def _lot(client, **corps):
-    return client.post("/api/lots", json={"theme": "Thème", "besoin": BESOIN, **corps}).json()
+    return client.post(
+        "/api/lots", json={"theme": "Thème", "besoin": BESOIN, **corps}
+    ).json()
 
 
 # --- coûts de l'API Claude ------------------------------------------------------------------------
@@ -71,21 +73,35 @@ def test_brief_simule_ne_coute_rien_et_le_dit(client, conn, cfg):
 
 def test_brief_reel_coute_d_apres_les_tarifs(client, conn, cfg):
     lot = _lot(client)
-    brief.executer_proposition(conn, ClaudeReelFactice(cfg), {"lot_id": lot["id"]}, cfg=cfg)
+    brief.executer_proposition(
+        conn, ClaudeReelFactice(cfg), {"lot_id": lot["id"]}, cfg=cfg
+    )
     c = conn.execute("SELECT * FROM couts").fetchone()
     attendu = round(
         (c["tokens_entree"] * 2.0 + c["tokens_sortie"] * 10.0) / 1_000_000, 6
     )  # Sonnet 5.5
     assert c["simule"] == 0 and c["usd"] == pytest.approx(attendu) and attendu > 0
     d = couts.depense_claude_mois(conn)
-    assert d["appels"] == 1 and d["briefs"] == 1 and d["usd"] == pytest.approx(round(attendu, 4))
+    assert (
+        d["appels"] == 1
+        and d["briefs"] == 1
+        and d["usd"] == pytest.approx(round(attendu, 4))
+    )
 
 
 def test_tarifs_reglables_et_modele_sans_tarif(cfg):
-    assert couts.usd_claude(cfg, "claude-haiku-5-5", 1_000_000, 1_000_000) == pytest.approx(0.60)
-    cfg["services"]["claude"]["tarifs_usd_par_million"] = {"claude-haiku-5-5": [1.0, 2.0]}
-    assert couts.usd_claude(cfg, "claude-haiku-5-5", 1_000_000, 1_000_000) == pytest.approx(3.0)
-    assert couts.usd_claude(cfg, "modele-inconnu", 10, 10) is None  # jamais un prix inventé
+    assert couts.usd_claude(
+        cfg, "claude-haiku-5-5", 1_000_000, 1_000_000
+    ) == pytest.approx(0.60)
+    cfg["services"]["claude"]["tarifs_usd_par_million"] = {
+        "claude-haiku-5-5": [1.0, 2.0]
+    }
+    assert couts.usd_claude(
+        cfg, "claude-haiku-5-5", 1_000_000, 1_000_000
+    ) == pytest.approx(3.0)
+    assert (
+        couts.usd_claude(cfg, "modele-inconnu", 10, 10) is None
+    )  # jamais un prix inventé
 
 
 def test_plafond_atteint_echec_definitif_sans_appel(client, conn, cfg):
@@ -109,7 +125,9 @@ def test_migration_030_reprend_les_couts_deja_ecrits(atelier, monkeypatch):
     c = db.connexion(chemin)
     try:
         db.appliquer_migrations(c)
-        c.execute("INSERT INTO lots(nom, theme, cree_le, maj_le) VALUES ('L', 'T', 'x', 'x')")
+        c.execute(
+            "INSERT INTO lots(nom, theme, cree_le, maj_le) VALUES ('L', 'T', 'x', 'x')"
+        )
         c.execute(
             "INSERT INTO couts(date, service, detail) VALUES ('2026-10-18T08:00:00Z', 'claude', ?)",
             (json.dumps({"type": "brief", "lot_id": 1, "simule": True}),),
@@ -135,11 +153,16 @@ def test_planche_note_ses_credits_meshy_sans_doublon(client, conn, cfg):
     tid = client.post(f"/api/styles/{sid}/planche").json()["tache_id"]
     params = taches.lire_tache(conn, tid)["params"]
     meshy = get_meshy(cfg)
-    for _ in range(2):  # le rangement peut se refaire (reprise) : les coûts aussi, sans doublon
+    for _ in range(
+        2
+    ):  # le rangement peut se refaire (reprise) : les coûts aussi, sans doublon
         styles.executer_planche(conn, meshy, params, tache_id=tid, attente_s=0)
     lignes = conn.execute("SELECT * FROM couts WHERE service = 'meshy'").fetchall()
     assert len(lignes) == 6 and sum(x["credits"] for x in lignes) == 18
-    assert all(x["simule"] == 1 and x["type"] == "planche" and x["tache_id"] == tid for x in lignes)
+    assert all(
+        x["simule"] == 1 and x["type"] == "planche" and x["tache_id"] == tid
+        for x in lignes
+    )
 
 
 # --- battement du worker ------------------------------------------------------------------------------
@@ -163,7 +186,8 @@ def test_un_battement_ancien_veut_dire_arrete(conn):
         .replace("+00:00", "Z")
     )
     conn.execute(
-        "INSERT INTO workers(verrou, demarre_le, battu_le) VALUES ('coupe', ?, ?)", (vieux, vieux)
+        "INSERT INTO workers(verrou, demarre_le, battu_le) VALUES ('coupe', ?, ?)",
+        (vieux, vieux),
     )
     assert (
         workers.etat(conn)["actif"] is False
@@ -188,18 +212,27 @@ def _lot_valide(client, cfg):
 def test_generation_avant_la_fabrication(client, conn, cfg):
     lid = _lot_valide(client, cfg)
     g = client.get(f"/api/lots/{lid}/generation").json()
-    f = g["fabrication"]  # objets simulés passés en voie IA : ni mixte ni import à attendre
+    f = g[
+        "fabrication"
+    ]  # objets simulés passés en voie IA : ni mixte ni import à attendre
     assert f["autres_voies"] == 0 and "étape 7" in f["raison_ia"]
     assert all(
         not o["peut_fabriquer"] and "choisis d'abord sa référence" in o["motif"]
         for o in g["objets"]
     )
-    assert g["objets"] and all(o["statut"].startswith("Attend sa référence") for o in g["objets"])
+    assert g["objets"] and all(
+        o["statut"].startswith("Attend sa référence") for o in g["objets"]
+    )
     assert all([p["etat"] for p in o["etapes"]] == ["a_faire"] * 4 for o in g["objets"])
     # « Générer les références » : une tâche d'images de référence par objet, après la proposition de la liste.
     types = [t["type"] for t in g["taches"]]
-    assert types[-1] == "proposer_liste" and types[:-1] == ["references_images"] * len(g["objets"])
-    assert g["taches"][-1]["etat"] == "terminee" and g["taches"][-1]["peut_relancer"] is False
+    assert types[-1] == "proposer_liste" and types[:-1] == ["references_images"] * len(
+        g["objets"]
+    )
+    assert (
+        g["taches"][-1]["etat"] == "terminee"
+        and g["taches"][-1]["peut_relancer"] is False
+    )
     lot = client.get(f"/api/lots/{lid}").json()
     assert g["tuiles"] == {
         "prets_revue": 0,
@@ -210,8 +243,15 @@ def test_generation_avant_la_fabrication(client, conn, cfg):
         "credits_simules": False,
         "credits_prevus": lot["credits_prevus"],
     }
-    assert [x["nom"] for x in g["generateurs"]] == ["Générateurs par code", "Meshy", "ComfyUI"]
-    assert g["generateurs"][1]["etat"] == "Simulé" and g["generateurs"][0]["etat"] == "Aucun script"
+    assert [x["nom"] for x in g["generateurs"]] == [
+        "Générateurs par code",
+        "Meshy",
+        "ComfyUI",
+    ]
+    assert (
+        g["generateurs"][1]["etat"] == "Simulé"
+        and g["generateurs"][0]["etat"] == "Aucun script"
+    )
 
 
 def test_generation_suit_les_etapes_les_relances_et_les_credits(client, conn, cfg):
@@ -287,7 +327,10 @@ def test_vue_generation_lot_inconnu(client):
 def test_le_reglage_des_files_est_dans_la_vue(client, cfg, atelier):
     ecrire_config(atelier.config, lambda c: c["files"].update({"blender": 4}))
     lid = _lot(client)["id"]
-    assert client.get(f"/api/lots/{lid}/generation").json()["limites_files"]["blender"] == 4
+    assert (
+        client.get(f"/api/lots/{lid}/generation").json()["limites_files"]["blender"]
+        == 4
+    )
     assert generation.FILES["gpu"] == "carte graphique"
 
 
@@ -296,7 +339,9 @@ def test_alerte_credits_meshy_une_fois_par_mois(client, conn, cfg, atelier):
 
     ecrire_config(
         atelier.config,
-        lambda c: c["services"]["meshy"].update({"credits_mensuels": 100, "alerte_pct": 80}),
+        lambda c: c["services"]["meshy"].update(
+            {"credits_mensuels": 100, "alerte_pct": 80}
+        ),
     )
     meshy = get_meshy(__import__("api.config", fromlist=["charger"]).charger())
     meshy.image_vers_3d("a.png")  # 30 crédits : 30 %
@@ -308,4 +353,7 @@ def test_alerte_credits_meshy_une_fois_par_mois(client, conn, cfg, atelier):
     for _ in range(2):  # le menu se relit souvent : une seule notification
         client.get("/api/menu")
     n = client.get("/api/notifications").json()
-    assert n["non_lues"] == 1 and n["notifications"][0]["titre"] == "Crédits Meshy à 90 % (simulé)"
+    assert (
+        n["non_lues"] == 1
+        and n["notifications"][0]["titre"] == "Crédits Meshy à 90 % (simulé)"
+    )

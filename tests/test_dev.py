@@ -18,7 +18,10 @@ def test_preparer_config_chemin_windows(atelier, monkeypatch):
     monkeypatch.setattr(outils, "detecter_blender", lambda *a, **k: CHEMIN_WINDOWS)
     chemin = dev.preparer_config()
     assert chemin == atelier.config
-    assert yaml.safe_load(chemin.read_text(encoding="utf-8"))["blender"]["chemin"] == CHEMIN_WINDOWS
+    assert (
+        yaml.safe_load(chemin.read_text(encoding="utf-8"))["blender"]["chemin"]
+        == CHEMIN_WINDOWS
+    )
     assert cfgmod.charger()["blender"]["chemin"] == CHEMIN_WINDOWS
     assert "# Copie ce fichier" in chemin.read_text(
         encoding="utf-8"
@@ -104,4 +107,6 @@ def test_port_web_pris_par_un_autre_projet_le_suivant_libre(monkeypatch):
         monkeypatch.setattr(dev, "PORT_WEB", port)
         choisi = dev.choisir_port_web(None)
         assert choisi is not None and choisi > port and dev.port_libre(choisi)
-        assert dev.choisir_port_web(port) is None  # demandé explicitement : pris, on le dit
+        assert (
+            dev.choisir_port_web(port) is None
+        )  # demandé explicitement : pris, on le dit

@@ -14,7 +14,9 @@ BATTEMENT_S = 5.0
 PERIME_S = 30
 
 
-def battre(conn: sqlite3.Connection, verrou: str, hote: str = "", pid: int | None = None) -> None:
+def battre(
+    conn: sqlite3.Connection, verrou: str, hote: str = "", pid: int | None = None
+) -> None:
     maintenant = db.maintenant()
     conn.execute(
         """INSERT INTO workers(verrou, hote, pid, demarre_le, battu_le) VALUES (?, ?, ?, ?, ?)
@@ -24,7 +26,9 @@ def battre(conn: sqlite3.Connection, verrou: str, hote: str = "", pid: int | Non
 
 
 def arreter(conn: sqlite3.Connection, verrou: str) -> None:
-    conn.execute("UPDATE workers SET arrete_le = ? WHERE verrou = ?", (db.maintenant(), verrou))
+    conn.execute(
+        "UPDATE workers SET arrete_le = ? WHERE verrou = ?", (db.maintenant(), verrou)
+    )
 
 
 def etat(conn: sqlite3.Connection) -> dict:

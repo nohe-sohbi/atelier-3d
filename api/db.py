@@ -45,7 +45,9 @@ def connexion(chemin: Path | None = None) -> sqlite3.Connection:
     # check_same_thread=False : FastAPI exécute une dépendance synchrone dans un pool de threads et
     # peut la fermer dans un autre thread que celui qui l'a ouverte. Une connexion ne sert qu'à une
     # requête à la fois : aucun partage concurrent.
-    conn = sqlite3.connect(str(chemin), timeout=30, isolation_level=None, check_same_thread=False)
+    conn = sqlite3.connect(
+        str(chemin), timeout=30, isolation_level=None, check_same_thread=False
+    )
     conn.row_factory = _dict_factory
     _passer_en_wal(conn, delai_s=30)
     conn.execute("PRAGMA foreign_keys=ON")
@@ -90,7 +92,9 @@ def lister_migrations() -> list[tuple[int, str, Path]]:
     for f in sorted(DOSSIER_MIGRATIONS.glob("*.sql")):
         m = _NOM_MIGRATION.match(f.name)
         if not m:
-            raise ValueError(f"nom de migration invalide : {f.name} (attendu NNN_nom.sql)")
+            raise ValueError(
+                f"nom de migration invalide : {f.name} (attendu NNN_nom.sql)"
+            )
         out.append((int(m.group(1)), m.group(2), f))
     return out
 
@@ -98,7 +102,11 @@ def lister_migrations() -> list[tuple[int, str, Path]]:
 def dossier_sauvegardes(conn: sqlite3.Connection) -> Path | None:
     """Le dossier `sauvegardes/` à côté de la base ; None pour une base en mémoire."""
     fichier = next(
-        (r["file"] for r in conn.execute("PRAGMA database_list").fetchall() if r["name"] == "main"),
+        (
+            r["file"]
+            for r in conn.execute("PRAGMA database_list").fetchall()
+            if r["name"] == "main"
+        ),
         "",
     )
     return Path(fichier).parent / "sauvegardes" if fichier else None
@@ -114,20 +122,26 @@ def sauvegarder_base(conn: sqlite3.Connection, motif: str) -> Path | None:
     if dossier is None:
         return None
     dossier.mkdir(parents=True, exist_ok=True)
-    cible = dossier / f"atelier-{motif}-{datetime.now(UTC).strftime('%Y%m%d-%H%M%S')}.db"
+    cible = (
+        dossier / f"atelier-{motif}-{datetime.now(UTC).strftime('%Y%m%d-%H%M%S')}.db"
+    )
     copie = sqlite3.connect(str(cible))
     try:
         conn.backup(copie)
     finally:
         copie.close()
     gardees = SAUVEGARDES_GARDEES.get(motif.split("-v", 1)[0], 10)
-    for ancienne in sorted(dossier.glob(f"atelier-{motif.split('-v', 1)[0]}*-*.db"))[:-gardees]:
+    for ancienne in sorted(dossier.glob(f"atelier-{motif.split('-v', 1)[0]}*-*.db"))[
+        :-gardees
+    ]:
         ancienne.unlink(missing_ok=True)
     log.info("sauvegarde de la base : %s", cible.name)
     return cible
 
 
-def sauvegarde_quotidienne(conn: sqlite3.Connection, heures: float = 20.0) -> Path | None:
+def sauvegarde_quotidienne(
+    conn: sqlite3.Connection, heures: float = 20.0
+) -> Path | None:
     """Une sauvegarde `quotidienne` si la dernière a plus de `heures` (le worker l'appelle à chaque lancement et chaque jour)."""
     dossier = dossier_sauvegardes(conn)
     if dossier is None:
@@ -145,7 +159,9 @@ class FTS5Absent(RuntimeError):
 
 
 def verifier_fts5(conn: sqlite3.Connection) -> None:
-    r = conn.execute("SELECT sqlite_compileoption_used('ENABLE_FTS5') AS fts5").fetchone()
+    r = conn.execute(
+        "SELECT sqlite_compileoption_used('ENABLE_FTS5') AS fts5"
+    ).fetchone()
     if not r or not r["fts5"]:
         raise FTS5Absent(
             f"SQLite {sqlite3.sqlite_version} sans FTS5 : la recherche globale ne peut pas être créée. "
@@ -167,12 +183,17 @@ def appliquer_migrations(conn: sqlite3.Connection) -> list[int]:
             " version INTEGER PRIMARY KEY, nom TEXT NOT NULL, applique_le TEXT NOT NULL)"
         )
         appliquees = []
-        deja = {r["version"] for r in conn.execute("SELECT version FROM migrations").fetchall()}
+        deja = {
+            r["version"]
+            for r in conn.execute("SELECT version FROM migrations").fetchall()
+        }
         en_attente = [v for v, _, _ in lister_migrations() if v not in deja]
         # Une base qui a déjà vécu est copiée avant d'être changée : une migration ratée ne coûte jamais les données.
         if en_attente and deja:
             try:
-                sauvegarder_base(conn, "avant-migration-v" + "-".join(str(v) for v in en_attente))
+                sauvegarder_base(
+                    conn, "avant-migration-v" + "-".join(str(v) for v in en_attente)
+                )
             except sqlite3.OperationalError:
                 # Un autre processus migre la même base en ce moment (premier lancement de l'API et du worker) :
                 # c'est lui qui la copie ; on n'attend pas son verrou pour rien.
@@ -226,7 +247,10 @@ def _decouper(sql: str) -> list[str]:
 
 
 def versions_appliquees(conn: sqlite3.Connection) -> list[int]:
-    return [r["version"] for r in conn.execute("SELECT version FROM migrations ORDER BY version")]
+    return [
+        r["version"]
+        for r in conn.execute("SELECT version FROM migrations ORDER BY version")
+    ]
 
 
 def initialiser(chemin: Path | None = None) -> None:
@@ -249,5 +273,7 @@ def toutes(conn: sqlite3.Connection, sql: str, params: tuple = ()) -> list[dict]
 def inserer(conn: sqlite3.Connection, table: str, valeurs: dict) -> int:
     cols = ", ".join(valeurs)
     marques = ", ".join("?" for _ in valeurs)
-    cur = conn.execute(f"INSERT INTO {table} ({cols}) VALUES ({marques})", tuple(valeurs.values()))
+    cur = conn.execute(
+        f"INSERT INTO {table} ({cols}) VALUES ({marques})", tuple(valeurs.values())
+    )
     return int(cur.lastrowid)
