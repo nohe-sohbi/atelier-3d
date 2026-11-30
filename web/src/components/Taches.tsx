@@ -2,7 +2,12 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 import { api, messageErreur } from "../api/client";
 import { signalerChangement } from "../api/rafraichissement";
-import type { EtatTache, EtatWorker, JournalTache, TacheVue } from "../api/types";
+import type {
+  EtatTache,
+  EtatWorker,
+  JournalTache,
+  TacheVue,
+} from "../api/types";
 import "./Taches.css";
 
 const ETATS: Record<EtatTache, { libelle: string; ton: string }> = {
@@ -16,15 +21,29 @@ const ETATS: Record<EtatTache, { libelle: string; ton: string }> = {
 function heure(iso: string | null): string {
   if (!iso) return "";
   const d = new Date(iso);
-  return Number.isNaN(d.getTime()) ? iso : d.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+  return Number.isNaN(d.getTime())
+    ? iso
+    : d.toLocaleTimeString("fr-FR", {
+        hour: "2-digit",
+        minute: "2-digit",
+        second: "2-digit",
+      });
 }
 
 function depuis(iso: string | null): string {
   if (!iso) return "jamais";
-  const s = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 1000));
+  const s = Math.max(
+    0,
+    Math.round((Date.now() - new Date(iso).getTime()) / 1000),
+  );
   if (s < 60) return `il y a ${s} s`;
   if (s < 3600) return `il y a ${Math.round(s / 60)} min`;
-  return new Date(iso).toLocaleString("fr-FR", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+  return new Date(iso).toLocaleString("fr-FR", {
+    day: "numeric",
+    month: "short",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
 }
 
 /** Le worker tourne-t-il ? Sans lui, les tâches attendent : l'écran le dit au lieu d'attendre en silence. */
@@ -33,22 +52,36 @@ export function EtatDuWorker({ worker }: { worker: EtatWorker }) {
     return (
       <p role="status" className="worker worker--actif">
         <span aria-hidden="true" className="worker__point" />
-        Worker actif · {worker.en_cours} en cours · {worker.en_attente} en attente
+        Worker actif · {worker.en_cours} en cours · {worker.en_attente} en
+        attente
       </p>
     );
   }
   return (
     <p role="status" className="worker worker--arrete">
       <span aria-hidden="true" className="worker__point" />
-      Le worker ne tourne pas{worker.en_attente > 0 ? ` : ${worker.en_attente} tâche${worker.en_attente > 1 ? "s attendent" : " attend"}` : ""}. Il se lance
-      avec l'app (<span className="mono">python dev.py</span>) · dernier signe de vie : {depuis(worker.battu_le)}.
+      Le worker ne tourne pas
+      {worker.en_attente > 0
+        ? ` : ${worker.en_attente} tâche${worker.en_attente > 1 ? "s attendent" : " attend"}`
+        : ""}
+      . Il se lance avec l'app (<span className="mono">python dev.py</span>) ·
+      dernier signe de vie : {depuis(worker.battu_le)}.
     </p>
   );
 }
 
 /** Une liste de tâches de la file : état, tentatives, avancement, erreur, journal ; Relancer et Annuler. */
-export function ListeTaches({ taches, onChangement, vide }: { taches: TacheVue[]; onChangement: () => void; vide: string }) {
-  if (taches.length === 0) return <p className="secondaire taches__vide">{vide}</p>;
+export function ListeTaches({
+  taches,
+  onChangement,
+  vide,
+}: {
+  taches: TacheVue[];
+  onChangement: () => void;
+  vide: string;
+}) {
+  if (taches.length === 0)
+    return <p className="secondaire taches__vide">{vide}</p>;
   return (
     <ul role="list" className="taches">
       {taches.map((t) => (
@@ -58,7 +91,13 @@ export function ListeTaches({ taches, onChangement, vide }: { taches: TacheVue[]
   );
 }
 
-function LigneTache({ tache: t, onChangement }: { tache: TacheVue; onChangement: () => void }) {
+function LigneTache({
+  tache: t,
+  onChangement,
+}: {
+  tache: TacheVue;
+  onChangement: () => void;
+}) {
   const [journal, setJournal] = useState<JournalTache | null>(null);
   const [ouvert, setOuvert] = useState(false);
   const [erreur, setErreur] = useState<string | null>(null);
@@ -103,24 +142,53 @@ function LigneTache({ tache: t, onChangement }: { tache: TacheVue; onChangement:
                 <Link to={t.contexte.lien}>{t.contexte.libelle}</Link> ·{" "}
               </>
             ) : null}
-            file {t.libelle_file} · tentative {t.tentatives} sur {t.max_tentatives}
-            {t.reprise_le && t.etat === "en_attente" ? ` · nouvel essai à ${heure(t.reprise_le)}` : ""}
+            file {t.libelle_file} · tentative {t.tentatives} sur{" "}
+            {t.max_tentatives}
+            {t.reprise_le && t.etat === "en_attente"
+              ? ` · nouvel essai à ${heure(t.reprise_le)}`
+              : ""}
           </span>
         </div>
         <span className={`ton ton--${etat.ton}`}>{etat.libelle}</span>
         <div className="tache__actions">
-          <button type="button" className="tache__icone" aria-expanded={ouvert} aria-label={`Journal : ${t.libelle}`} title="Journal" onClick={basculerJournal}>
+          <button
+            type="button"
+            className="tache__icone"
+            aria-expanded={ouvert}
+            aria-label={`Journal : ${t.libelle}`}
+            title="Journal"
+            onClick={basculerJournal}
+          >
             <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
-              <path d="M3 3.5 H13 M3 8 H13 M3 12.5 H9" style={{ fill: "none", stroke: "currentColor", strokeWidth: 1.6, strokeLinecap: "round" }} />
+              <path
+                d="M3 3.5 H13 M3 8 H13 M3 12.5 H9"
+                style={{
+                  fill: "none",
+                  stroke: "currentColor",
+                  strokeWidth: 1.6,
+                  strokeLinecap: "round",
+                }}
+              />
             </svg>
           </button>
           {t.peut_relancer ? (
-            <button type="button" className="bouton bouton--petit" onClick={() => agir("relancer")} disabled={occupe}>
+            <button
+              type="button"
+              className="bouton bouton--petit"
+              onClick={() => agir("relancer")}
+              disabled={occupe}
+            >
               Relancer
             </button>
           ) : null}
           {t.peut_annuler ? (
-            <button type="button" className="bouton bouton--petit" aria-label={`Annuler : ${t.libelle}`} onClick={() => agir("annuler")} disabled={occupe}>
+            <button
+              type="button"
+              className="bouton bouton--petit"
+              aria-label={`Annuler : ${t.libelle}`}
+              onClick={() => agir("annuler")}
+              disabled={occupe}
+            >
               Annuler
             </button>
           ) : null}
@@ -134,17 +202,26 @@ function LigneTache({ tache: t, onChangement }: { tache: TacheVue; onChangement:
           <span>{t.progression.texte}</span>
         </div>
       ) : null}
-      {t.erreur && t.etat !== "terminee" ? <p className="tache__erreur">{t.erreur}</p> : null}
+      {t.erreur && t.etat !== "terminee" ? (
+        <p className="tache__erreur">{t.erreur}</p>
+      ) : null}
       {erreur ? (
         <p role="alert" className="tache__erreur">
           {erreur}
         </p>
       ) : null}
       {ouvert ? (
-        <ol role="list" aria-label={`Journal de la tâche ${t.id}`} className="tache__journal">
+        <ol
+          role="list"
+          aria-label={`Journal de la tâche ${t.id}`}
+          className="tache__journal"
+        >
           {!journal ? <li className="secondaire">Chargement…</li> : null}
           {journal?.evenements.map((e) => (
-            <li key={e.id} className={`tache__evenement tache__evenement--${e.niveau}`}>
+            <li
+              key={e.id}
+              className={`tache__evenement tache__evenement--${e.niveau}`}
+            >
               <time dateTime={e.date}>{heure(e.date)}</time>
               <span>
                 {e.titre}

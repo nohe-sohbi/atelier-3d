@@ -699,7 +699,9 @@
   font-size: 16px;
 }
 .validation__garder.est-conseille {
-  box-shadow: 0 0 0 4px var(--accent-clair), 0 6px 18px var(--ombre);
+  box-shadow:
+    0 0 0 4px var(--accent-clair),
+    0 6px 18px var(--ombre);
 }
 .validation__deux {
   display: grid;

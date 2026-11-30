@@ -37,7 +37,10 @@ export function EnTete() {
   }, [charger]);
 
   const credits = menu?.credits;
-  const pct = credits && credits.total > 0 ? Math.min(100, Math.round((credits.utilises / credits.total) * 100)) : 0;
+  const pct =
+    credits && credits.total > 0
+      ? Math.min(100, Math.round((credits.utilises / credits.total) * 100))
+      : 0;
   const infoCredits = erreur
     ? `Menu non chargé : ${erreur}`
     : menu && !credits
@@ -55,10 +58,22 @@ export function EnTete() {
     <>
       <header className="entete">
         <div className="entete__ligne">
-          <Link to="/" className="entete__logo" aria-label="Atelier 3D, accueil">
+          <Link
+            to="/"
+            className="entete__logo"
+            aria-label="Atelier 3D, accueil"
+          >
             <span className="entete__logo-forme" aria-hidden="true">
               <svg width="16" height="16" viewBox="0 0 16 16">
-                <path d="M8 1.5 14 5v6L8 14.5 2 11V5z M2 5l6 3.5L14 5 M8 8.5v6" style={{ fill: "none", stroke: "currentColor", strokeWidth: 1.4, strokeLinejoin: "round" }} />
+                <path
+                  d="M8 1.5 14 5v6L8 14.5 2 11V5z M2 5l6 3.5L14 5 M8 8.5v6"
+                  style={{
+                    fill: "none",
+                    stroke: "currentColor",
+                    strokeWidth: 1.4,
+                    strokeLinejoin: "round",
+                  }}
+                />
               </svg>
             </span>
             <span className="entete__logo-nom">Atelier 3D</span>
@@ -68,7 +83,11 @@ export function EnTete() {
             {ENTREES.map((e) => {
               const valeur = valeurBadge(menu, e.badge);
               return (
-                <LienMenu key={e.chemin} chemin={e.chemin} className="entete__lien">
+                <LienMenu
+                  key={e.chemin}
+                  chemin={e.chemin}
+                  className="entete__lien"
+                >
                   {e.libelle}
                   {valeur > 0 ? (
                     <span className="entete__badge" aria-label={`${valeur}`}>
@@ -81,13 +100,29 @@ export function EnTete() {
           </nav>
 
           <div className="entete__outils">
-            <button type="button" className="entete__icone entete__loupe" aria-label="Rechercher" aria-expanded={recherche} onClick={ouvrirRecherche}>
+            <button
+              type="button"
+              className="entete__icone entete__loupe"
+              aria-label="Rechercher"
+              aria-expanded={recherche}
+              onClick={ouvrirRecherche}
+            >
               <Icone d={ICONE_LOUPE} taille={18} />
             </button>
             <BoutonTheme />
-            <div className="entete__credits" title={infoCredits} aria-live="polite">
+            <div
+              className="entete__credits"
+              title={infoCredits}
+              aria-live="polite"
+            >
               <span>Crédits</span>
-              <b>{credits ? formatNombre.format(credits.restants) : menu || erreur ? "—" : "…"}</b>
+              <b>
+                {credits
+                  ? formatNombre.format(credits.restants)
+                  : menu || erreur
+                    ? "—"
+                    : "…"}
+              </b>
               <span
                 className="entete__jauge"
                 role="progressbar"
@@ -101,12 +136,19 @@ export function EnTete() {
               <span className="visuellement-cache">{infoCredits}</span>
             </div>
             <Notifications />
-            <Link to="/reglages" className="entete__icone" aria-label="Réglages" title="Réglages">
+            <Link
+              to="/reglages"
+              className="entete__icone"
+              aria-label="Réglages"
+              title="Réglages"
+            >
               <Icone d={ICONE_REGLAGES} taille={18} />
             </Link>
           </div>
         </div>
-        <div className={`entete__recherche${recherche ? " entete__recherche--ouverte" : ""}`}>
+        <div
+          className={`entete__recherche${recherche ? " entete__recherche--ouverte" : ""}`}
+        >
           <RechercheGlobale />
         </div>
       </header>

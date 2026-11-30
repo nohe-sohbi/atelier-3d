@@ -16,21 +16,21 @@ Ton choix du 17 octobre : on développe toute l'application, interface et foncti
 
 Chaque étape livre des écrans qui marchent. Les codes de la colonne Fonctionnalités renvoient à l'onglet du même nom.
 
-| Étape | Ce que tu obtiens à l'écran | Fonctionnalités | Séances | Fin visée |
-| --- | --- | --- | --- | --- |
-| 0 · Maquette à jour | Fait : la maquette avec les 15 corrections et les 5 fenêtres, en fichiers pour Claude Code | — | moi | 17 oct. 2026 |
-| 1 · Socle | L'app s'ouvre dans ton navigateur ; menu et barre du haut conformes à la maquette ; écran Réglages complet | A1, A2, A5 | 10 | 3 nov. 2026 |
-| 2 · Styles | Écran Styles : créer, modifier et versionner un style ; palette, matériaux, budgets | D3 | 3 | 8 nov. 2026 |
-| 3 · Lots et Brief | Écrans Lots et Brief : créer un lot, recevoir la liste proposée et la voie de chaque objet | B1, B2, B3 | 7 | 21 nov. 2026 |
-| 4 · File de tâches | Écran Génération : les tâches avancent, se relancent, reprennent après une coupure ; notifications et jauge de crédits | A3, A4, A6 | 8 | 5 déc. 2026 |
-| 5 · Fabrication par code | Un objet en voie code passe pour de vrai par génération, finition, tests et rendus ; les 6 premiers générateurs | B7, B10, B11, B12 | 21 | 10 janv. 2027 |
-| 6 · Références | Écran Références : images pour les objets IA, variantes Blender pour les objets code ; assistant Nouveau style | B4 | 4 | 17 janv. 2027 |
-| 7 · Fabrication IA | Meshy, ComfyUI, objets mixtes et import CC0 branchés jusqu'à la revue | B5, B6, B8, B9 | 12 | 7 févr. 2027 |
-| 8 · Revue | Écran Revue : vues, 3D, avis IA, décisions, régénération avec consigne | B13, B14, C3 | 5 | 16 févr. 2027 |
-| 9 · Bibliothèque | Bibliothèque et fiche asset : versions, comparaison A/B, collections, étiquettes, export | C1, C2, C4 | 7 | 28 févr. 2027 |
-| 10 · Publication | Fenêtre Publier : choix du pack, contenu, envoi sur itch.io | C5 | 3 | 6 mars 2027 |
-| 11 · Générateurs et Accueil | Écran Générateurs avec banc d'essai et règles ; Accueil avec À faire, activité et chiffres | D1, D2 | 6 | 16 mars 2027 |
-| 12 · Test de l'application | Bascule vers les vrais services ; 5 objets fabriqués et jugés ; décision de continuer ou d'ajuster | — | 4 | 23 mars 2027 |
+| Étape                       | Ce que tu obtiens à l'écran                                                                                            | Fonctionnalités   | Séances | Fin visée     |
+| --------------------------- | ---------------------------------------------------------------------------------------------------------------------- | ----------------- | ------- | ------------- |
+| 0 · Maquette à jour         | Fait : la maquette avec les 15 corrections et les 5 fenêtres, en fichiers pour Claude Code                             | —                 | moi     | 17 oct. 2026  |
+| 1 · Socle                   | L'app s'ouvre dans ton navigateur ; menu et barre du haut conformes à la maquette ; écran Réglages complet             | A1, A2, A5        | 10      | 3 nov. 2026   |
+| 2 · Styles                  | Écran Styles : créer, modifier et versionner un style ; palette, matériaux, budgets                                    | D3                | 3       | 8 nov. 2026   |
+| 3 · Lots et Brief           | Écrans Lots et Brief : créer un lot, recevoir la liste proposée et la voie de chaque objet                             | B1, B2, B3        | 7       | 21 nov. 2026  |
+| 4 · File de tâches          | Écran Génération : les tâches avancent, se relancent, reprennent après une coupure ; notifications et jauge de crédits | A3, A4, A6        | 8       | 5 déc. 2026   |
+| 5 · Fabrication par code    | Un objet en voie code passe pour de vrai par génération, finition, tests et rendus ; les 6 premiers générateurs        | B7, B10, B11, B12 | 21      | 10 janv. 2027 |
+| 6 · Références              | Écran Références : images pour les objets IA, variantes Blender pour les objets code ; assistant Nouveau style         | B4                | 4       | 17 janv. 2027 |
+| 7 · Fabrication IA          | Meshy, ComfyUI, objets mixtes et import CC0 branchés jusqu'à la revue                                                  | B5, B6, B8, B9    | 12      | 7 févr. 2027  |
+| 8 · Revue                   | Écran Revue : vues, 3D, avis IA, décisions, régénération avec consigne                                                 | B13, B14, C3      | 5       | 16 févr. 2027 |
+| 9 · Bibliothèque            | Bibliothèque et fiche asset : versions, comparaison A/B, collections, étiquettes, export                               | C1, C2, C4        | 7       | 28 févr. 2027 |
+| 10 · Publication            | Fenêtre Publier : choix du pack, contenu, envoi sur itch.io                                                            | C5                | 3       | 6 mars 2027   |
+| 11 · Générateurs et Accueil | Écran Générateurs avec banc d'essai et règles ; Accueil avec À faire, activité et chiffres                             | D1, D2            | 6       | 16 mars 2027  |
+| 12 · Test de l'application  | Bascule vers les vrais services ; 5 objets fabriqués et jugés ; décision de continuer ou d'ajuster                     | —                 | 4       | 23 mars 2027  |
 
 Hypothèse : 4 séances de 2 h par semaine (deux soirs, samedi, dimanche), sans vacances, soit environ 90 séances. Les durées viennent des tailles estimées dans l'onglet Fonctionnalités ; l'étape 5 est la plus incertaine. Le premier vrai objet jugé arrive donc vers fin mars 2027.
 
@@ -78,6 +78,7 @@ une liste d'objets ; chaque objet est fabriqué (script Blender, Meshy, ComfyUI 
 fini, testé, rendu, jugé en revue, puis rangé en bibliothèque et publié.
 
 ## Pile
+
 - API : Python 3.12, FastAPI, SQLite (atelier.db) avec migrations versionnées.
 - Interface : React + TypeScript (Vite), servie en local.
 - Travaux longs : file de tâches en base, exécutée par un worker Python.
@@ -86,12 +87,13 @@ fini, testé, rendu, jugé en revue, puis rangé en bibliothèque et publié.
 - Cahier des charges : docs/cahier-des-charges/ ; son README.md dit quel fichier fait foi.
 
 ## Règles
+
 - Un écran est branché sur de vraies données dès qu'il est construit ; jamais de
   fausses données dans l'interface.
 - Meshy, API Claude, ComfyUI, itch.io : un adaptateur réel et un adaptateur simulé
   avec la même interface ; le simulé est le défaut (config.local.yaml).
 - 1 unité Blender = 1 mètre. Haut = +Z, face avant = -Y.
-- Nommage des assets : <THEME>_<CATEGORIE>_<Nom>_<Variante>, ex. ROM_PROP_Scutum_A.
+- Nommage des assets : <THEME>_<CATEGORIE>_<Nom>\_<Variante>, ex. ROM_PROP_Scutum_A.
 - Couleurs, matériaux, budgets et tolérances viennent du fichier de style, jamais en dur.
 - Un générateur code = un fichier dans generators/ avec un MANIFESTE et build(params).
 - Rejouable : mêmes paramètres = même résultat.
@@ -101,6 +103,7 @@ fini, testé, rendu, jugé en revue, puis rangé en bibliothèque et publié.
 - docs/ est en lecture seule : une décision se change avec Nohé, jamais dans le code.
 
 ## Fini veut dire
+
 Les tests automatiques passent et la fonctionnalité s'utilise depuis son écran.
 ```
 

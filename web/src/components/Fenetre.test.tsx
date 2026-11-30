@@ -11,7 +11,11 @@ function Demo() {
       <button type="button" onClick={() => setOuverte(true)}>
         Ouvrir
       </button>
-      <Fenetre ouverte={ouverte} titre="Fenêtre d'essai" onFermer={() => setOuverte(false)}>
+      <Fenetre
+        ouverte={ouverte}
+        titre="Fenêtre d'essai"
+        onFermer={() => setOuverte(false)}
+      >
         <p>Contenu</p>
         <button type="button">Valider</button>
       </Fenetre>

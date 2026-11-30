@@ -13,7 +13,8 @@ export default defineConfig({
       // elles ne partent jamais dans la version publiée.
       name: "sans-outils-de-conception",
       closeBundle() {
-        for (const dossier of ["proposition", "comparaison"]) rmSync(`dist/${dossier}`, { recursive: true, force: true });
+        for (const dossier of ["proposition", "comparaison"])
+          rmSync(`dist/${dossier}`, { recursive: true, force: true });
       },
     },
   ],

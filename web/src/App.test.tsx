@@ -35,68 +35,134 @@ describe("Navigation", () => {
     mockApi(API);
     const utilisateur = userEvent.setup();
     rendreApp("/");
-    const menu = within(screen.getByRole("navigation", { name: "Menu principal" }));
+    const menu = within(
+      screen.getByRole("navigation", { name: "Menu principal" }),
+    );
     for (const libelle of ["Créer", "Projets", "Bibliothèque", "Styles"]) {
       expect(menu.getByRole("link", { name: libelle })).toBeInTheDocument();
     }
-    expect(menu.getByRole("link", { name: "Créer" })).toHaveAttribute("href", "/");
+    expect(menu.getByRole("link", { name: "Créer" })).toHaveAttribute(
+      "href",
+      "/",
+    );
 
     await utilisateur.click(menu.getByRole("link", { name: "Projets" }));
-    expect(screen.getByRole("heading", { level: 1, name: "Projets" })).toBeInTheDocument();
-    expect(await screen.findByText("Aucun projet pour l'instant")).toBeInTheDocument();
-    expect(menu.getByRole("link", { name: "Projets" })).toHaveAttribute("aria-current", "page");
+    expect(
+      screen.getByRole("heading", { level: 1, name: "Projets" }),
+    ).toBeInTheDocument();
+    expect(
+      await screen.findByText("Aucun projet pour l'instant"),
+    ).toBeInTheDocument();
+    expect(menu.getByRole("link", { name: "Projets" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
 
     await utilisateur.click(menu.getByRole("link", { name: "Bibliothèque" }));
     expect(screen.getByText("Arrive à l'étape 9 du plan")).toBeInTheDocument();
 
     await utilisateur.click(menu.getByRole("link", { name: "Styles" }));
-    expect(screen.getByRole("heading", { level: 1, name: "Styles" })).toBeInTheDocument();
-    expect(await screen.findByRole("button", { name: /Rome antique stylisée/ })).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { level: 1, name: "Styles" }),
+    ).toBeInTheDocument();
+    expect(
+      await screen.findByRole("button", { name: /Rome antique stylisée/ }),
+    ).toBeInTheDocument();
 
-    await utilisateur.click(screen.getByRole("link", { name: "Atelier 3D, accueil" }));
-    expect(screen.getByRole("heading", { level: 1, name: "Que veux-tu créer ?" })).toBeInTheDocument();
-    expect(menu.getByRole("link", { name: "Créer" })).toHaveAttribute("aria-current", "page");
+    await utilisateur.click(
+      screen.getByRole("link", { name: "Atelier 3D, accueil" }),
+    );
+    expect(
+      screen.getByRole("heading", { level: 1, name: "Que veux-tu créer ?" }),
+    ).toBeInTheDocument();
+    expect(menu.getByRole("link", { name: "Créer" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
 
     await utilisateur.click(screen.getByRole("link", { name: "Réglages" }));
-    expect(await screen.findByRole("heading", { level: 1, name: "Réglages" })).toBeInTheDocument();
+    expect(
+      await screen.findByRole("heading", { level: 1, name: "Réglages" }),
+    ).toBeInTheDocument();
   });
 
   it.each([
     ["/bibliotheque", "Bibliothèque", 9],
     ["/assets/ROM_PROP_Scutum_A", "Fiche asset", 9],
     ["/generateurs", "Générateurs", 11],
-  ])("%s (%s) affiche « Arrive à l'étape %i du plan »", async (chemin, titre, etape) => {
-    mockApi(API);
-    rendreApp(chemin);
-    expect(screen.getByRole("heading", { level: 1, name: titre })).toBeInTheDocument();
-    expect(screen.getByText(`Arrive à l'étape ${etape} du plan`)).toBeInTheDocument();
-    // Attend la fin des chargements du menu et des notifications
-    await screen.findByText(/Renouvelés le 1er novembre/);
-    await screen.findByRole("button", { name: "Notifications : 1 nouvelle" });
-  });
+  ])(
+    "%s (%s) affiche « Arrive à l'étape %i du plan »",
+    async (chemin, titre, etape) => {
+      mockApi(API);
+      rendreApp(chemin);
+      expect(
+        screen.getByRole("heading", { level: 1, name: titre }),
+      ).toBeInTheDocument();
+      expect(
+        screen.getByText(`Arrive à l'étape ${etape} du plan`),
+      ).toBeInTheDocument();
+      // Attend la fin des chargements du menu et des notifications
+      await screen.findByText(/Renouvelés le 1er novembre/);
+      await screen.findByRole("button", { name: "Notifications : 1 nouvelle" });
+    },
+  );
 
   it("/lots/:id/references : l'en-tête du projet, puis l'écran Look", async () => {
-    mockApi({ ...API, [`GET /api/lots/${LOT_ENTETE_PROPOSE.id}/references`]: REFERENCES });
+    mockApi({
+      ...API,
+      [`GET /api/lots/${LOT_ENTETE_PROPOSE.id}/references`]: REFERENCES,
+    });
     rendreApp(`/lots/${LOT_ENTETE_PROPOSE.id}/references`);
-    expect(await screen.findByRole("heading", { level: 1, name: LOT_ENTETE_PROPOSE.nom })).toBeInTheDocument();
-    expect(await screen.findByRole("heading", { name: "Choisis un look par objet" })).toBeInTheDocument();
+    expect(
+      await screen.findByRole("heading", {
+        level: 1,
+        name: LOT_ENTETE_PROPOSE.nom,
+      }),
+    ).toBeInTheDocument();
+    expect(
+      await screen.findByRole("heading", { name: "Choisis un look par objet" }),
+    ).toBeInTheDocument();
   });
 
   it("/lots/:id/revue : l'en-tête du projet, puis la Validation de ses objets", async () => {
-    mockApi({ ...API, [`GET /api/lots/${LOT_ENTETE_VALIDATION.id}`]: LOT_ENTETE_VALIDATION, [`GET /api/lots/${LOT_ENTETE_VALIDATION.id}/validation`]: VALIDATION });
+    mockApi({
+      ...API,
+      [`GET /api/lots/${LOT_ENTETE_VALIDATION.id}`]: LOT_ENTETE_VALIDATION,
+      [`GET /api/lots/${LOT_ENTETE_VALIDATION.id}/validation`]: VALIDATION,
+    });
     rendreApp(`/lots/${LOT_ENTETE_VALIDATION.id}/revue`);
-    expect(await screen.findByRole("heading", { level: 1, name: LOT_ENTETE_VALIDATION.nom })).toBeInTheDocument();
-    expect(await screen.findByRole("heading", { level: 2, name: VALIDATION.objets[0]!.nom })).toBeInTheDocument();
-    expect(screen.getByRole("list", { name: "Étapes du projet" })).toBeInTheDocument();
+    expect(
+      await screen.findByRole("heading", {
+        level: 1,
+        name: LOT_ENTETE_VALIDATION.nom,
+      }),
+    ).toBeInTheDocument();
+    expect(
+      await screen.findByRole("heading", {
+        level: 2,
+        name: VALIDATION.objets[0]!.nom,
+      }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("list", { name: "Étapes du projet" }),
+    ).toBeInTheDocument();
   });
 
   it.each([
     ["essai", "L'essai en scène arrive à l'étape 8 du plan"],
     ["jeu", "La récupération du pack arrive à l'étape 10 du plan"],
-  ])("/lots/:id/%s : l'en-tête du projet, puis « %s »", async (etape, texte) => {
-    mockApi(API);
-    rendreApp(`/lots/${LOT_ENTETE_PROPOSE.id}/${etape}`);
-    expect(await screen.findByRole("heading", { level: 1, name: LOT_ENTETE_PROPOSE.nom })).toBeInTheDocument();
-    expect(screen.getByText(texte)).toBeInTheDocument();
-  });
+  ])(
+    "/lots/:id/%s : l'en-tête du projet, puis « %s »",
+    async (etape, texte) => {
+      mockApi(API);
+      rendreApp(`/lots/${LOT_ENTETE_PROPOSE.id}/${etape}`);
+      expect(
+        await screen.findByRole("heading", {
+          level: 1,
+          name: LOT_ENTETE_PROPOSE.nom,
+        }),
+      ).toBeInTheDocument();
+      expect(screen.getByText(texte)).toBeInTheDocument();
+    },
+  );
 });

@@ -39,7 +39,12 @@ export function Aide({ cle, titre, children }: Props) {
       <p className="aide__texte">
         <b>{titre}</b> {children}
       </p>
-      <button type="button" className="aide__fermer" aria-label="Masquer cette aide" onClick={fermer}>
+      <button
+        type="button"
+        className="aide__fermer"
+        aria-label="Masquer cette aide"
+        onClick={fermer}
+      >
         ×
       </button>
     </aside>

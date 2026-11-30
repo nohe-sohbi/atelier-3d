@@ -2,7 +2,13 @@ import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { api, messageErreur } from "../../api/client";
 import { signalerChangement } from "../../api/rafraichissement";
-import type { EnTeteLot, LotResume, Lots, StyleResume, Styles } from "../../api/types";
+import type {
+  EnTeteLot,
+  LotResume,
+  Lots,
+  StyleResume,
+  Styles,
+} from "../../api/types";
 import { Erreur } from "../../components/Etats";
 import { nomDuLot } from "../Lots/commun";
 import "./Creer.css";
@@ -25,7 +31,10 @@ export function Creer() {
 
   const charger = useCallback(async () => {
     try {
-      const [s, l] = await Promise.all([api<Styles>("/styles"), api<Lots>("/lots?groupe=en_cours")]);
+      const [s, l] = await Promise.all([
+        api<Styles>("/styles"),
+        api<Lots>("/lots?groupe=en_cours"),
+      ]);
       const prets = s.styles.filter((x) => x.etat === "valide");
       setStyles(prets);
       setStyleId((courant) => courant ?? prets[0]?.id ?? null);
@@ -46,7 +55,10 @@ export function Creer() {
     setOccupe(true);
     setErreur(null);
     try {
-      const lot = await api<EnTeteLot>("/lots", { method: "POST", body: JSON.stringify({ besoin: besoin.trim(), style_id: styleId }) });
+      const lot = await api<EnTeteLot>("/lots", {
+        method: "POST",
+        body: JSON.stringify({ besoin: besoin.trim(), style_id: styleId }),
+      });
       await api(`/lots/${lot.id}/proposition`, { method: "POST" });
       signalerChangement();
       naviguer(`/lots/${lot.id}/brief`);
@@ -79,12 +91,19 @@ export function Creer() {
         </section>
       ) : null}
 
-      <form className="creer__carte" onSubmit={proposer} aria-labelledby="creer-titre">
+      <form
+        className="creer__carte"
+        onSubmit={proposer}
+        aria-labelledby="creer-titre"
+      >
         <div>
           <h1 id="creer-titre" className="page-titre">
             Que veux-tu créer ?
           </h1>
-          <p className="page-sous-titre">Décris-le en une phrase. L'app propose les objets, tu choisis leur look, elle fabrique, tu valides.</p>
+          <p className="page-sous-titre">
+            Décris-le en une phrase. L'app propose les objets, tu choisis leur
+            look, elle fabrique, tu valides.
+          </p>
         </div>
 
         <div className="creer__champ">
@@ -103,35 +122,62 @@ export function Creer() {
 
         <fieldset className="creer__champ creer__styles" disabled={sansStyle}>
           <legend className="creer__etiquette">Style</legend>
-          {styles === null ? <p className="creer__note">Chargement des styles…</p> : null}
+          {styles === null ? (
+            <p className="creer__note">Chargement des styles…</p>
+          ) : null}
           {sansStyle ? (
             <p className="creer__note">
-              Aucun style prêt. <Link to="/styles">Crée ou valide un style</Link> pour commencer.
+              Aucun style prêt.{" "}
+              <Link to="/styles">Crée ou valide un style</Link> pour commencer.
             </p>
           ) : null}
-          <div className="creer__liste-styles" role="radiogroup" aria-label="Style">
+          <div
+            className="creer__liste-styles"
+            role="radiogroup"
+            aria-label="Style"
+          >
             {(styles ?? []).map((s) => (
-              <label key={s.id} className={`creer__style${s.id === styleId ? " creer__style--choisi" : ""}`}>
-                <input type="radio" name="style" className="visuellement-cache" checked={s.id === styleId} onChange={() => setStyleId(s.id)} />
+              <label
+                key={s.id}
+                className={`creer__style${s.id === styleId ? " creer__style--choisi" : ""}`}
+              >
+                <input
+                  type="radio"
+                  name="style"
+                  className="visuellement-cache"
+                  checked={s.id === styleId}
+                  onChange={() => setStyleId(s.id)}
+                />
                 <span aria-hidden="true" className="creer__palette">
                   {s.palette.slice(0, 5).map((c) => (
                     <i key={c.hex} style={{ background: c.hex }} />
                   ))}
                 </span>
                 <span className="creer__style-nom">{s.nom}</span>
-                {s.description ? <span className="creer__style-texte">{s.description}</span> : null}
+                {s.description ? (
+                  <span className="creer__style-texte">{s.description}</span>
+                ) : null}
               </label>
             ))}
           </div>
         </fieldset>
 
-        {erreur ? <Erreur message={erreur} onReessayer={occupe ? undefined : charger} /> : null}
+        {erreur ? (
+          <Erreur message={erreur} onReessayer={occupe ? undefined : charger} />
+        ) : null}
 
         <div className="creer__action">
-          <button type="submit" className="bouton bouton--primaire" disabled={!besoin.trim() || styleId === null || occupe}>
+          <button
+            type="submit"
+            className="bouton bouton--primaire"
+            disabled={!besoin.trim() || styleId === null || occupe}
+          >
             {occupe ? "Préparation…" : "Proposer les objets →"}
           </button>
-          <span className="creer__note">L'app lit ta phrase et te propose une liste d'objets : tu la valides à l'étape suivante.</span>
+          <span className="creer__note">
+            L'app lit ta phrase et te propose une liste d'objets : tu la valides
+            à l'étape suivante.
+          </span>
         </div>
       </form>
     </div>

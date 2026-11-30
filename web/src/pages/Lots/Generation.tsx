@@ -35,7 +35,8 @@ export function Generation({ lotId, onChangement }: Props) {
       setErreur(null);
       // Le worker fait avancer le lot sans l'écran : l'en-tête (étapes, ligne d'état) se relit quand l'avancement change.
       const signature = lu.objets.map((o) => `${o.id}:${o.statut}`).join("|");
-      if (avancement.current !== null && avancement.current !== signature) onChangement();
+      if (avancement.current !== null && avancement.current !== signature)
+        onChangement();
       avancement.current = signature;
     } catch (e) {
       setErreur(messageErreur(e));
@@ -49,7 +50,9 @@ export function Generation({ lotId, onChangement }: Props) {
   // Tant que des tâches tournent ou attendent, l'écran suit ; sinon il se relit lentement.
   useEffect(() => {
     if (!g) return;
-    const actif = g.taches.some((t) => t.etat === "en_cours" || t.etat === "en_attente") || g.tuiles.en_cours > 0;
+    const actif =
+      g.taches.some((t) => t.etat === "en_cours" || t.etat === "en_attente") ||
+      g.tuiles.en_cours > 0;
     minuteur.current = window.setTimeout(charger, actif ? RAPIDE_MS : LENT_MS);
     return () => {
       if (minuteur.current !== null) window.clearTimeout(minuteur.current);
@@ -76,7 +79,10 @@ export function Generation({ lotId, onChangement }: Props) {
   /** « Refaire » : un nouvel essai du même objet, avec la même référence (utile si l'échec venait de la machine). */
   const refaire = (objetId: number) =>
     agir(async () => {
-      await api(`/lots/${lotId}/fabriquer`, { method: "POST", body: JSON.stringify({ objet_id: objetId }) });
+      await api(`/lots/${lotId}/fabriquer`, {
+        method: "POST",
+        body: JSON.stringify({ objet_id: objetId }),
+      });
       signalerChangement();
       changement();
     });
@@ -100,11 +106,16 @@ export function Generation({ lotId, onChangement }: Props) {
         <div>
           <h2 className="brief__titre">Fabrication</h2>
           <p className="brief__texte">
-            Rien à faire ici : finition, tests et relances sont automatiques. Une notification arrive quand la revue est prête.
+            Rien à faire ici : finition, tests et relances sont automatiques.
+            Une notification arrive quand la revue est prête.
           </p>
         </div>
 
-        <ul role="list" aria-label="Où en est la fabrication" className="generation__tuiles">
+        <ul
+          role="list"
+          aria-label="Où en est la fabrication"
+          className="generation__tuiles"
+        >
           <li className="generation__tuile">
             <span className="generation__tuile-titre">Prêts à valider</span>
             <span className="generation__chiffre generation__chiffre--succes">
@@ -118,15 +129,27 @@ export function Generation({ lotId, onChangement }: Props) {
           </li>
           <li className="generation__tuile">
             <span className="generation__tuile-titre">Relances auto</span>
-            <span className={`generation__chiffre${t.relances > 0 ? " generation__chiffre--alerte" : ""}`}>{t.relances}</span>
+            <span
+              className={`generation__chiffre${t.relances > 0 ? " generation__chiffre--alerte" : ""}`}
+            >
+              {t.relances}
+            </span>
           </li>
           <li className="generation__tuile">
-            <span className="generation__tuile-titre">Crédits Meshy du projet</span>
+            <span className="generation__tuile-titre">
+              Crédits Meshy du projet
+            </span>
             <span className="generation__chiffre">
               {formatNombre.format(t.credits_utilises)}
-              <span className="generation__sur"> utilisés{t.credits_simules ? " · simulé" : ""}</span>
+              <span className="generation__sur">
+                {" "}
+                utilisés{t.credits_simules ? " · simulé" : ""}
+              </span>
             </span>
-            <span className="generation__tuile-note">{pluriel(t.credits_prevus, "prévu", "prévus")} à la validation du brief</span>
+            <span className="generation__tuile-note">
+              {pluriel(t.credits_prevus, "prévu", "prévus")} à la validation du
+              brief
+            </span>
           </li>
         </ul>
 
@@ -137,44 +160,88 @@ export function Generation({ lotId, onChangement }: Props) {
             File du projet
           </h2>
           <p className="generation__texte">
-            Trois files tournent en parallèle : Blender ({g.limites_files.blender ?? "?"} à la fois), Meshy ({g.limites_files.meshy ?? "?"}) et ta carte
-            graphique ({g.limites_files.gpu ?? "?"}). Les tâches sont enregistrées : si l'ordinateur s'éteint, elles reprennent au redémarrage.
-            {g.reutilises.length > 0 ? ` Réutilisés depuis ta bibliothèque, rien à fabriquer : ${g.reutilises.join(", ")}.` : ""}
+            Trois files tournent en parallèle : Blender (
+            {g.limites_files.blender ?? "?"} à la fois), Meshy (
+            {g.limites_files.meshy ?? "?"}) et ta carte graphique (
+            {g.limites_files.gpu ?? "?"}). Les tâches sont enregistrées : si
+            l'ordinateur s'éteint, elles reprennent au redémarrage.
+            {g.reutilises.length > 0
+              ? ` Réutilisés depuis ta bibliothèque, rien à fabriquer : ${g.reutilises.join(", ")}.`
+              : ""}
           </p>
-          {g.fabrication.autres_voies > 0 ? <p className="generation__a-venir">{g.fabrication.raison_ia}.</p> : null}
+          {g.fabrication.autres_voies > 0 ? (
+            <p className="generation__a-venir">{g.fabrication.raison_ia}.</p>
+          ) : null}
           {alerte ? (
             <div role="alert" className="brief__alerte">
               {alerte}
             </div>
           ) : null}
           {g.objets.length === 0 ? (
-            <p className="secondaire">Aucun objet à fabriquer dans ce projet : valide la liste d'objets, puis choisis les looks.</p>
+            <p className="secondaire">
+              Aucun objet à fabriquer dans ce projet : valide la liste d'objets,
+              puis choisis les looks.
+            </p>
           ) : (
-            <ul role="list" aria-label="Objets du projet" className="generation__objets">
+            <ul
+              role="list"
+              aria-label="Objets du projet"
+              className="generation__objets"
+            >
               {g.objets.map((o) => (
                 <li key={o.id} className="generation__objet">
                   <div className="generation__vignette">
-                    {o.vignette ? <img src={o.vignette} alt={`Vignette de ${o.nom}`} width={56} height={56} /> : null}
+                    {o.vignette ? (
+                      <img
+                        src={o.vignette}
+                        alt={`Vignette de ${o.nom}`}
+                        width={56}
+                        height={56}
+                      />
+                    ) : null}
                   </div>
                   <div className="generation__objet-texte">
                     <span className="generation__objet-nom">{o.nom}</span>
-                    <span className="generation__fournisseur mono">{o.fournisseur}</span>
+                    <span className="generation__fournisseur mono">
+                      {o.fournisseur}
+                    </span>
                   </div>
-                  <ol role="list" aria-label={`Étapes de ${o.nom}`} className="generation__puces">
+                  <ol
+                    role="list"
+                    aria-label={`Étapes de ${o.nom}`}
+                    className="generation__puces"
+                  >
                     {o.etapes.map((p) => (
-                      <li key={p.cle} className={`generation__puce generation__puce--${p.etat}`}>
+                      <li
+                        key={p.cle}
+                        className={`generation__puce generation__puce--${p.etat}`}
+                      >
                         {p.libelle}
                         <span className="visuellement-cache">
                           {" "}
-                          : {p.etat === "fait" ? "fait" : p.etat === "en_cours" ? "en cours" : p.etat === "echec" ? "en échec" : "à faire"}
+                          :{" "}
+                          {p.etat === "fait"
+                            ? "fait"
+                            : p.etat === "en_cours"
+                              ? "en cours"
+                              : p.etat === "echec"
+                                ? "en échec"
+                                : "à faire"}
                         </span>
                       </li>
                     ))}
                   </ol>
                   <div className="generation__statut">
-                    <span className={`generation__statut-texte generation__statut-texte--${o.ton}`}>{o.statut}</span>
+                    <span
+                      className={`generation__statut-texte generation__statut-texte--${o.ton}`}
+                    >
+                      {o.statut}
+                    </span>
                     <div className="generation__barre" aria-hidden="true">
-                      <div className={`generation__barre-plein generation__barre-plein--${o.ton}`} style={{ width: `${o.pct}%` }} />
+                      <div
+                        className={`generation__barre-plein generation__barre-plein--${o.ton}`}
+                        style={{ width: `${o.pct}%` }}
+                      />
                     </div>
                     <div className="generation__liens">
                       {o.planche ? (
@@ -182,14 +249,28 @@ export function Generation({ lotId, onChangement }: Props) {
                           Voir la planche
                         </a>
                       ) : null}
-                      {o.asset_id ? <span className="mono secondaire">{o.asset_id}</span> : null}
+                      {o.asset_id ? (
+                        <span className="mono secondaire">{o.asset_id}</span>
+                      ) : null}
                       {o.peut_rechoisir ? (
-                        <button type="button" className="bouton bouton--petit" onClick={() => rechoisir(o.id)} disabled={occupe}>
-                          {o.voie === "ia" ? "Choisir une autre image" : "Choisir une autre version"}
+                        <button
+                          type="button"
+                          className="bouton bouton--petit"
+                          onClick={() => rechoisir(o.id)}
+                          disabled={occupe}
+                        >
+                          {o.voie === "ia"
+                            ? "Choisir une autre image"
+                            : "Choisir une autre version"}
                         </button>
                       ) : null}
                       {o.peut_fabriquer && o.essai ? (
-                        <button type="button" className="bouton bouton--petit" onClick={() => refaire(o.id)} disabled={occupe}>
+                        <button
+                          type="button"
+                          className="bouton bouton--petit"
+                          onClick={() => refaire(o.id)}
+                          disabled={occupe}
+                        >
                           Refaire (essai {o.essai.numero + 1})
                         </button>
                       ) : null}
@@ -205,7 +286,11 @@ export function Generation({ lotId, onChangement }: Props) {
           <h2 id="taches-lot-h" className="generation__h">
             Tâches du projet
           </h2>
-          <ListeTaches taches={g.taches} onChangement={changement} vide="Aucune tâche pour ce projet pour l'instant." />
+          <ListeTaches
+            taches={g.taches}
+            onChangement={changement}
+            vide="Aucune tâche pour ce projet pour l'instant."
+          />
         </section>
 
         <div className="generation__pied">
@@ -213,23 +298,37 @@ export function Generation({ lotId, onChangement }: Props) {
             Retour aux références
           </Link>
           {t.prets_revue > 0 ? (
-            <Link to={`/lots/${lotId}/revue`} className="bouton bouton--primaire">
+            <Link
+              to={`/lots/${lotId}/revue`}
+              className="bouton bouton--primaire"
+            >
               Valider les objets · {pluriel(t.prets_revue, "prêt", "prêts")}
             </Link>
           ) : (
-            <button type="button" className="bouton bouton--primaire" disabled title="Aucun objet prêt à valider">
+            <button
+              type="button"
+              className="bouton bouton--primaire"
+              disabled
+              title="Aucun objet prêt à valider"
+            >
               Valider les objets · 0 prêt
             </button>
           )}
         </div>
       </div>
 
-      <aside aria-labelledby="generateurs-h" className="generation__carte generation__cote">
+      <aside
+        aria-labelledby="generateurs-h"
+        className="generation__carte generation__cote"
+      >
         <div>
           <h2 id="generateurs-h" className="generation__h">
             Générateurs branchés
           </h2>
-          <p className="generation__texte">Chacun est un adaptateur interchangeable. Tu en changes sans toucher au style, aux tests ni à la bibliothèque.</p>
+          <p className="generation__texte">
+            Chacun est un adaptateur interchangeable. Tu en changes sans toucher
+            au style, aux tests ni à la bibliothèque.
+          </p>
         </div>
         <ul role="list" className="generation__generateurs">
           {g.generateurs.map((x) => (

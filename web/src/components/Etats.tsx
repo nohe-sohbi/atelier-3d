@@ -1,7 +1,15 @@
 import type { ReactNode } from "react";
 import "./Etats.css";
 
-export function EtatVide({ titre, texte, enfants }: { titre: string; texte?: string; enfants?: ReactNode }) {
+export function EtatVide({
+  titre,
+  texte,
+  enfants,
+}: {
+  titre: string;
+  texte?: string;
+  enfants?: ReactNode;
+}) {
   return (
     <div className="etat etat--vide">
       <p className="etat__titre">{titre}</p>
@@ -11,7 +19,13 @@ export function EtatVide({ titre, texte, enfants }: { titre: string; texte?: str
   );
 }
 
-export function Erreur({ message, onReessayer }: { message: string; onReessayer?: () => void }) {
+export function Erreur({
+  message,
+  onReessayer,
+}: {
+  message: string;
+  onReessayer?: () => void;
+}) {
   return (
     <div className="etat etat--erreur" role="alert">
       <div className="etat__corps">
@@ -19,7 +33,11 @@ export function Erreur({ message, onReessayer }: { message: string; onReessayer?
         <p className="etat__texte">{message}</p>
       </div>
       {onReessayer ? (
-        <button type="button" className="bouton bouton--petit" onClick={onReessayer}>
+        <button
+          type="button"
+          className="bouton bouton--petit"
+          onClick={onReessayer}
+        >
           Réessayer
         </button>
       ) : null}

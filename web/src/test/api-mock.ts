@@ -38,56 +38,90 @@ export interface AppelApi {
 /** Monte un fetch simulé : clés "GET /api/menu", "POST /api/notifications/1/lu"… ; enregistre les appels. */
 export function mockApi(reponses: Record<string, Reponse>) {
   const appels: AppelApi[] = [];
-  const fetchMock = vi.fn(async (entree: RequestInfo | URL, init?: RequestInit) => {
-    const url = new URL(String(entree), "http://localhost");
-    const methode = (init?.method ?? "GET").toUpperCase();
-    const cle = `${methode} ${url.pathname}`;
-    const corps = typeof init?.body === "string" ? JSON.parse(init.body) : undefined;
-    appels.push({ methode, chemin: url.pathname + url.search, corps });
-    const r = reponses[cle];
-    if (r === undefined) {
-      return new Response(JSON.stringify({ erreur: "Introuvable", detail: cle }), { status: 404, headers: { "Content-Type": "application/json" } });
-    }
-    const valeur = typeof r === "function" ? (r as (i: RequestInit | undefined, u: URL) => unknown)(init, url) : r;
-    if (valeur instanceof Response) return valeur;
-    return new Response(JSON.stringify(valeur), { status: 200, headers: { "Content-Type": "application/json" } });
-  });
+  const fetchMock = vi.fn(
+    async (entree: RequestInfo | URL, init?: RequestInit) => {
+      const url = new URL(String(entree), "http://localhost");
+      const methode = (init?.method ?? "GET").toUpperCase();
+      const cle = `${methode} ${url.pathname}`;
+      const corps =
+        typeof init?.body === "string" ? JSON.parse(init.body) : undefined;
+      appels.push({ methode, chemin: url.pathname + url.search, corps });
+      const r = reponses[cle];
+      if (r === undefined) {
+        return new Response(
+          JSON.stringify({ erreur: "Introuvable", detail: cle }),
+          { status: 404, headers: { "Content-Type": "application/json" } },
+        );
+      }
+      const valeur =
+        typeof r === "function"
+          ? (r as (i: RequestInit | undefined, u: URL) => unknown)(init, url)
+          : r;
+      if (valeur instanceof Response) return valeur;
+      return new Response(JSON.stringify(valeur), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      });
+    },
+  );
   vi.stubGlobal("fetch", fetchMock);
   return { appels, fetchMock };
 }
 
-export function reponseErreur(statut: number, erreur: string, detail?: unknown) {
-  return new Response(JSON.stringify({ erreur, detail }), { status: statut, headers: { "Content-Type": "application/json" } });
+export function reponseErreur(
+  statut: number,
+  erreur: string,
+  detail?: unknown,
+) {
+  return new Response(JSON.stringify({ erreur, detail }), {
+    status: statut,
+    headers: { "Content-Type": "application/json" },
+  });
 }
 
 /* Les données simulées viennent de web/src/test/contrat.json, généré depuis la vraie API par
    `python -m tests.api.contrat_web --ecrire`. Rien n'est écrit à la main ici : si l'API change de forme,
    le fichier change et les tests le voient. */
 const c = contrat as unknown as Record<string, unknown>;
-const depuis = <T,>(cle: string): T => {
-  if (!(cle in c)) throw new Error(`contrat.json ne contient pas « ${cle} » : régénère-le`);
+const depuis = <T>(cle: string): T => {
+  if (!(cle in c))
+    throw new Error(`contrat.json ne contient pas « ${cle} » : régénère-le`);
   return c[cle] as T;
 };
 
 export const MENU_VIDE = depuis<Menu>("GET /api/menu");
 export const MENU_REMPLI = depuis<Menu>("GET /api/menu#rempli");
-export const NOTIFICATIONS_VIDES = depuis<Notifications>("GET /api/notifications");
-export const NOTIFICATIONS = depuis<Notifications>("GET /api/notifications#rempli");
+export const NOTIFICATIONS_VIDES = depuis<Notifications>(
+  "GET /api/notifications",
+);
+export const NOTIFICATIONS = depuis<Notifications>(
+  "GET /api/notifications#rempli",
+);
 export const RECHERCHE_VIDE = depuis<Recherche>("GET /api/recherche?q=");
 export const REGLAGES_DEFAUT = depuis<Reglages>("GET /api/reglages");
 export const REGLAGES = depuis<Reglages>("GET /api/reglages#rempli");
 export const STYLES = depuis<Styles>("GET /api/styles");
 export const STYLE_DETAIL = depuis<StyleDetail>("GET /api/styles/{id}");
-export const ESTIMATION_PLANCHE = depuis<EstimationPlanche>("GET /api/styles/estimation-planche");
+export const ESTIMATION_PLANCHE = depuis<EstimationPlanche>(
+  "GET /api/styles/estimation-planche",
+);
 /** La palette tirée d'une image d'inspiration (4 couleurs sur fond blanc), complétée à 8. */
-export const PALETTE_DES_IMAGES = depuis<{ palette: Array<{ nom: string; hex: string }>; images: number }>("POST /api/styles/palette");
+export const PALETTE_DES_IMAGES = depuis<{
+  palette: Array<{ nom: string; hex: string }>;
+  images: number;
+}>("POST /api/styles/palette");
 /** Un style créé (brouillon), puis le même avec sa planche simulée rangée par le worker. */
 export const STYLE_CREE = depuis<StyleDetail>("POST /api/styles");
-export const PLANCHE_LANCEE = depuis<TacheLancee>("POST /api/styles/{id}/planche");
-export const STYLE_PLANCHE = depuis<StyleDetail>("GET /api/styles/{id}#planche");
+export const PLANCHE_LANCEE = depuis<TacheLancee>(
+  "POST /api/styles/{id}/planche",
+);
+export const STYLE_PLANCHE = depuis<StyleDetail>(
+  "GET /api/styles/{id}#planche",
+);
 export const TACHE_TERMINEE = depuis<Tache>("GET /api/taches/{id}");
 export const TACHE_ECHOUEE = depuis<Tache>("GET /api/taches/{id}#echouee");
-export const TEST_CONNEXION = (service: string) => depuis<ResultatTest>(`POST /api/reglages/tester/${service}`);
+export const TEST_CONNEXION = (service: string) =>
+  depuis<ResultatTest>(`POST /api/reglages/tester/${service}`);
 
 /* Un lot de bout en bout (vraie API, Claude simulé, vrai passage du worker) : créé vide, brief rempli, liste proposée,
    demande pour Claude Code écrite, un objet décoché, validation refusée puis acceptée, version plus récente du style. */
@@ -96,30 +130,67 @@ export const LOTS = depuis<Lots>("GET /api/lots#rempli");
 export const LOT_CREE = depuis<EnTeteLot>("POST /api/lots");
 export const LOT_MODIFIE = depuis<EnTeteLot>("PATCH /api/lots/{id}");
 export const LOT_ENTETE = depuis<EnTeteLot>("GET /api/lots/{id}");
-export const LOT_ENTETE_PROPOSE = depuis<EnTeteLot>("GET /api/lots/{id}#propose");
-export const LOT_ENTETE_STYLE_PLUS_RECENT = depuis<EnTeteLot>("GET /api/lots/{id}#style_plus_recent");
+export const LOT_ENTETE_PROPOSE = depuis<EnTeteLot>(
+  "GET /api/lots/{id}#propose",
+);
+export const LOT_ENTETE_STYLE_PLUS_RECENT = depuis<EnTeteLot>(
+  "GET /api/lots/{id}#style_plus_recent",
+);
 export const LOT_DUPLIQUE = depuis<EnTeteLot>("POST /api/lots/{id}/dupliquer");
-export const LOT_VALIDE = depuis<EnTeteLot>("POST /api/lots/{id}/valider-brief");
-export const REFUS_VALIDATION = depuis<{ erreur: string; detail: unknown }>("POST /api/lots/{id}/valider-brief#409");
+export const LOT_VALIDE = depuis<EnTeteLot>(
+  "POST /api/lots/{id}/valider-brief",
+);
+export const REFUS_VALIDATION = depuis<{ erreur: string; detail: unknown }>(
+  "POST /api/lots/{id}/valider-brief#409",
+);
 export const OBJETS_VIDES = depuis<ObjetsLot>("GET /api/lots/{id}/objets");
 export const OBJETS = depuis<ObjetsLot>("GET /api/lots/{id}/objets#propose");
-export const OBJETS_UN_DECOCHE = depuis<ObjetsLot>("PATCH /api/lots/{id}/objets/{oid}");
-export const OBJETS_PASSE_EN_IA = depuis<ObjetsLot>("PATCH /api/lots/{id}/objets/{oid}#ia");
-export const PROPOSITION_LANCEE = depuis<{ tache_id: number }>("POST /api/lots/{id}/proposition");
-export const DEMANDE = depuis<DemandeClaudeCode>("GET /api/lots/{id}/objets/{oid}/demande");
-export const DEMANDE_ECRITE = depuis<DemandeClaudeCode>("POST /api/lots/{id}/objets/{oid}/demande");
-export const ESTIMATION_APPLIQUER = depuis<EstimationAppliquerStyle>("GET /api/lots/{id}/appliquer-style");
+export const OBJETS_UN_DECOCHE = depuis<ObjetsLot>(
+  "PATCH /api/lots/{id}/objets/{oid}",
+);
+export const OBJETS_PASSE_EN_IA = depuis<ObjetsLot>(
+  "PATCH /api/lots/{id}/objets/{oid}#ia",
+);
+export const PROPOSITION_LANCEE = depuis<{ tache_id: number }>(
+  "POST /api/lots/{id}/proposition",
+);
+export const DEMANDE = depuis<DemandeClaudeCode>(
+  "GET /api/lots/{id}/objets/{oid}/demande",
+);
+export const DEMANDE_ECRITE = depuis<DemandeClaudeCode>(
+  "POST /api/lots/{id}/objets/{oid}/demande",
+);
+export const ESTIMATION_APPLIQUER = depuis<EstimationAppliquerStyle>(
+  "GET /api/lots/{id}/appliquer-style",
+);
 /* Les Références du même lot : en préparation (le worker n'est pas passé), puis les images simulées arrivées ; un
    choix, une consigne réécrite, « 4 autres » (et son refus pendant la préparation), une image donnée, le lancement. */
-export const REFERENCES_EN_PREPARATION = depuis<References>("GET /api/lots/{id}/references#preparation");
+export const REFERENCES_EN_PREPARATION = depuis<References>(
+  "GET /api/lots/{id}/references#preparation",
+);
 export const REFERENCES = depuis<References>("GET /api/lots/{id}/references");
-export const REFERENCES_CHOIX = depuis<References>("GET /api/lots/{id}/references#choix");
-export const OBJET_REFERENCE_CHOISIE = depuis<ObjetReferences>("PUT /api/lots/{id}/objets/{oid}/reference");
-export const OBJET_CONSIGNE = depuis<ObjetReferences>("PUT /api/lots/{id}/objets/{oid}/consigne");
-export const QUATRE_AUTRES = depuis<{ tache_id: number; objet: ObjetReferences }>("POST /api/lots/{id}/objets/{oid}/propositions");
-export const REFUS_QUATRE_AUTRES = depuis<{ erreur: string; detail: unknown }>("POST /api/lots/{id}/objets/{oid}/propositions#409");
-export const OBJET_IMAGE_DONNEE = depuis<ObjetReferences>("POST /api/lots/{id}/objets/{oid}/image");
-export const LOT_ENTETE_REFERENCES = depuis<EnTeteLot>("GET /api/lots/{id}#references");
+export const REFERENCES_CHOIX = depuis<References>(
+  "GET /api/lots/{id}/references#choix",
+);
+export const OBJET_REFERENCE_CHOISIE = depuis<ObjetReferences>(
+  "PUT /api/lots/{id}/objets/{oid}/reference",
+);
+export const OBJET_CONSIGNE = depuis<ObjetReferences>(
+  "PUT /api/lots/{id}/objets/{oid}/consigne",
+);
+export const QUATRE_AUTRES = depuis<{
+  tache_id: number;
+  objet: ObjetReferences;
+}>("POST /api/lots/{id}/objets/{oid}/propositions");
+export const REFUS_QUATRE_AUTRES = depuis<{ erreur: string; detail: unknown }>(
+  "POST /api/lots/{id}/objets/{oid}/propositions#409",
+);
+export const OBJET_IMAGE_DONNEE = depuis<ObjetReferences>(
+  "POST /api/lots/{id}/objets/{oid}/image",
+);
+export const LOT_ENTETE_REFERENCES = depuis<EnTeteLot>(
+  "GET /api/lots/{id}#references",
+);
 export const LANCEMENT = depuis<Lancement>("POST /api/lots/{id}/lancer");
 export const GENERATION = depuis<Generation>("GET /api/lots/{id}/generation");
 export const JOURNAL = depuis<JournalTache>("GET /api/taches/{id}/journal");
@@ -127,8 +198,18 @@ export const WORKER_ARRETE = depuis<EtatWorker>("GET /api/worker");
 export const TACHES_RECENTES = depuis<TachesRecentes>("GET /api/worker/taches");
 
 /** La Validation d'un projet : un objet net et un objet « à regarder », mesurés sur un vrai fichier 3D. */
-export const VALIDATION = depuis<ValidationVue>("GET /api/lots/{id}/validation");
-export const VALIDATION_TERMINEE = depuis<ValidationVue>("GET /api/lots/{id}/validation#termine");
-export const OBJET_GARDE = depuis<ObjetValidation>("POST /api/lots/{id}/objets/{oid}/decision#garder");
-export const OBJET_JETE = depuis<ObjetValidation>("POST /api/lots/{id}/objets/{oid}/decision#jeter");
-export const LOT_ENTETE_VALIDATION = depuis<EnTeteLot>("GET /api/lots/{id}#validation");
+export const VALIDATION = depuis<ValidationVue>(
+  "GET /api/lots/{id}/validation",
+);
+export const VALIDATION_TERMINEE = depuis<ValidationVue>(
+  "GET /api/lots/{id}/validation#termine",
+);
+export const OBJET_GARDE = depuis<ObjetValidation>(
+  "POST /api/lots/{id}/objets/{oid}/decision#garder",
+);
+export const OBJET_JETE = depuis<ObjetValidation>(
+  "POST /api/lots/{id}/objets/{oid}/decision#jeter",
+);
+export const LOT_ENTETE_VALIDATION = depuis<EnTeteLot>(
+  "GET /api/lots/{id}#validation",
+);

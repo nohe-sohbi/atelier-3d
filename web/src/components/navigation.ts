@@ -16,10 +16,16 @@ export const ENTREES: EntreeMenu[] = [
   {
     libelle: "Projets",
     chemin: "/lots",
-    icone: "M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z",
+    icone:
+      "M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z",
     badge: "lots",
   },
-  { libelle: "Bibliothèque", chemin: "/bibliotheque", icone: "M12 3 4 7v10l8 4 8-4V7zM4 7l8 4 8-4M12 11v10", badge: "bibliotheque" },
+  {
+    libelle: "Bibliothèque",
+    chemin: "/bibliotheque",
+    icone: "M12 3 4 7v10l8 4 8-4V7zM4 7l8 4 8-4M12 11v10",
+    badge: "bibliotheque",
+  },
   {
     libelle: "Styles",
     chemin: "/styles",
@@ -36,6 +42,10 @@ export function valeurBadge(menu: Menu | null, cle?: CleBadge): number {
 /** « Créer » (la racine) n'est actif que sur la racine ; « Projets » (/lots et ses sous-pages) sur toutes ses pages. */
 export function estActif(chemin: string, pathname: string): boolean {
   if (chemin === "/") return pathname === "/";
-  if (chemin === "/lots") return pathname === "/lots" || (pathname.startsWith("/lots/") && !pathname.startsWith("/lots/nouveau"));
+  if (chemin === "/lots")
+    return (
+      pathname === "/lots" ||
+      (pathname.startsWith("/lots/") && !pathname.startsWith("/lots/nouveau"))
+    );
   return pathname === chemin || pathname.startsWith(`${chemin}/`);
 }

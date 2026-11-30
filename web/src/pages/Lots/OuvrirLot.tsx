@@ -13,7 +13,11 @@ export function OuvrirLot() {
 
   useEffect(() => {
     api<EnTeteLot>(`/lots/${id}`)
-      .then((lot) => setCible(`/lots/${lot.id}/${CLES_ETAPES[Math.min(lot.etape_courante, CLES_ETAPES.length) - 1]}`))
+      .then((lot) =>
+        setCible(
+          `/lots/${lot.id}/${CLES_ETAPES[Math.min(lot.etape_courante, CLES_ETAPES.length) - 1]}`,
+        ),
+      )
       .catch((e) => setErreur(messageErreur(e)));
   }, [id]);
 

@@ -1,8 +1,20 @@
-import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type KeyboardEvent,
+} from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { api, messageErreur } from "../api/client";
 import { surChangementEtPeriodique } from "../api/rafraichissement";
-import type { Notification, Notifications, Recherche, ResultatRecherche } from "../api/types";
+import type {
+  Notification,
+  Notifications,
+  Recherche,
+  ResultatRecherche,
+} from "../api/types";
 import "./RechercheEtNotifications.css";
 
 const DELAI_RECHERCHE_MS = 200;
@@ -66,7 +78,8 @@ export function RechercheGlobale() {
   useEffect(() => {
     if (!ouverte) return;
     const surClic = (e: MouseEvent) => {
-      if (refBloc.current && !refBloc.current.contains(e.target as Node)) setOuverte(false);
+      if (refBloc.current && !refBloc.current.contains(e.target as Node))
+        setOuverte(false);
     };
     document.addEventListener("mousedown", surClic);
     return () => document.removeEventListener("mousedown", surClic);
@@ -74,7 +87,8 @@ export function RechercheGlobale() {
 
   const surTouche = (e: KeyboardEvent<HTMLInputElement>) => {
     if (!ouverte || !resultats) {
-      if (e.key === "ArrowDown" && resultats && resultats.length > 0) setOuverte(true);
+      if (e.key === "ArrowDown" && resultats && resultats.length > 0)
+        setOuverte(true);
       return;
     }
     if (e.key === "ArrowDown") {
@@ -102,10 +116,21 @@ export function RechercheGlobale() {
       <label htmlFor="global-search" className="visuellement-cache">
         Rechercher partout
       </label>
-      <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" className="recherche__icone">
+      <svg
+        width="16"
+        height="16"
+        viewBox="0 0 16 16"
+        aria-hidden="true"
+        className="recherche__icone"
+      >
         <path
           d="M7 2.5 A4.5 4.5 0 1 0 7 11.5 A4.5 4.5 0 1 0 7 2.5 Z M10.5 10.5 L14 14"
-          style={{ fill: "none", stroke: "var(--texte-secondaire)", strokeWidth: 1.6, strokeLinecap: "round" }}
+          style={{
+            fill: "none",
+            stroke: "var(--texte-secondaire)",
+            strokeWidth: 1.6,
+            strokeLinecap: "round",
+          }}
         />
       </svg>
       <input
@@ -118,7 +143,9 @@ export function RechercheGlobale() {
         aria-expanded={ouverte}
         aria-controls={idListe}
         aria-autocomplete="list"
-        aria-activedescendant={ouverte && actif >= 0 ? idOption(actif) : undefined}
+        aria-activedescendant={
+          ouverte && actif >= 0 ? idOption(actif) : undefined
+        }
         value={q}
         onChange={(e) => setQ(e.target.value)}
         onFocus={() => {
@@ -127,9 +154,18 @@ export function RechercheGlobale() {
         onKeyDown={surTouche}
       />
       {ouverte && resultats ? (
-        <ul id={idListe} role="listbox" aria-label="Résultats de la recherche" className="recherche__liste">
-          {erreur ? <li className="recherche__rien">Recherche impossible : {erreur}</li> : null}
-          {!erreur && resultats.length === 0 ? <li className="recherche__rien">Aucun résultat</li> : null}
+        <ul
+          id={idListe}
+          role="listbox"
+          aria-label="Résultats de la recherche"
+          className="recherche__liste"
+        >
+          {erreur ? (
+            <li className="recherche__rien">Recherche impossible : {erreur}</li>
+          ) : null}
+          {!erreur && resultats.length === 0 ? (
+            <li className="recherche__rien">Aucun résultat</li>
+          ) : null}
           {resultats.map((r, i) => (
             <li
               key={`${r.type}-${r.id}`}
@@ -180,7 +216,8 @@ export function Notifications() {
   useEffect(() => {
     if (!ouvert) return;
     const surClic = (e: MouseEvent) => {
-      if (refBloc.current && !refBloc.current.contains(e.target as Node)) setOuvert(false);
+      if (refBloc.current && !refBloc.current.contains(e.target as Node))
+        setOuvert(false);
     };
     const surTouche = (e: globalThis.KeyboardEvent) => {
       if (e.key === "Escape") {
@@ -201,7 +238,9 @@ export function Notifications() {
       setListe((l) => l.map((x) => (x.id === n.id ? { ...x, lu: true } : x)));
       setNonLues((v) => Math.max(0, v - 1));
       try {
-        await api(`/notifications/${encodeURIComponent(String(n.id))}/lu`, { method: "POST" });
+        await api(`/notifications/${encodeURIComponent(String(n.id))}/lu`, {
+          method: "POST",
+        });
       } catch (e) {
         setErreur(messageErreur(e));
       }
@@ -223,7 +262,11 @@ export function Notifications() {
   };
 
   const libelle =
-    nonLues === 0 ? "Notifications : aucune nouvelle" : nonLues === 1 ? "Notifications : 1 nouvelle" : `Notifications : ${nonLues} nouvelles`;
+    nonLues === 0
+      ? "Notifications : aucune nouvelle"
+      : nonLues === 1
+        ? "Notifications : 1 nouvelle"
+        : `Notifications : ${nonLues} nouvelles`;
 
   return (
     <div className="notifs" ref={refBloc}>
@@ -242,29 +285,65 @@ export function Notifications() {
         <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">
           <path
             d="M4.5 12.5 V8 Q4.5 3.5 9 3.5 Q13.5 3.5 13.5 8 V12.5 L15 14 H3 Z M7.5 15.5 Q9 17 10.5 15.5"
-            style={{ fill: "none", stroke: "currentColor", strokeWidth: 1.5, strokeLinejoin: "round", strokeLinecap: "round" }}
+            style={{
+              fill: "none",
+              stroke: "currentColor",
+              strokeWidth: 1.5,
+              strokeLinejoin: "round",
+              strokeLinecap: "round",
+            }}
           />
         </svg>
-        {nonLues > 0 ? <span aria-hidden="true" className="notifs__point" /> : null}
+        {nonLues > 0 ? (
+          <span aria-hidden="true" className="notifs__point" />
+        ) : null}
       </button>
       {ouvert ? (
-        <div id="notif-panel" role="region" aria-label="Notifications" className="notifs__panneau">
+        <div
+          id="notif-panel"
+          role="region"
+          aria-label="Notifications"
+          className="notifs__panneau"
+        >
           <div className="notifs__entete">
-            <span>{nonLues === 0 ? "Aucune nouvelle" : nonLues === 1 ? "1 nouvelle" : `${nonLues} nouvelles`}</span>
+            <span>
+              {nonLues === 0
+                ? "Aucune nouvelle"
+                : nonLues === 1
+                  ? "1 nouvelle"
+                  : `${nonLues} nouvelles`}
+            </span>
             {nonLues > 0 ? (
-              <button type="button" className="notifs__tout-lu" onClick={toutLu}>
+              <button
+                type="button"
+                className="notifs__tout-lu"
+                onClick={toutLu}
+              >
                 Tout marquer lu
               </button>
             ) : null}
           </div>
-          {erreur ? <p className="notifs__vide">Notifications non chargées : {erreur}</p> : null}
-          {!erreur && liste.length === 0 ? <p className="notifs__vide">Aucune notification</p> : null}
+          {erreur ? (
+            <p className="notifs__vide">
+              Notifications non chargées : {erreur}
+            </p>
+          ) : null}
+          {!erreur && liste.length === 0 ? (
+            <p className="notifs__vide">Aucune notification</p>
+          ) : null}
           {liste.length > 0 ? (
             <ul role="list">
               {liste.map((n) => (
                 <li key={n.id}>
-                  <button type="button" className={`notif${n.lu ? " notif--lu" : ""}`} onClick={() => marquerLu(n)}>
-                    <span aria-hidden="true" className={`notif__point${n.lu ? " notif__point--lu" : ""}`} />
+                  <button
+                    type="button"
+                    className={`notif${n.lu ? " notif--lu" : ""}`}
+                    onClick={() => marquerLu(n)}
+                  >
+                    <span
+                      aria-hidden="true"
+                      className={`notif__point${n.lu ? " notif__point--lu" : ""}`}
+                    />
                     <span className="notif__corps">
                       <span className="notif__titre">{n.titre}</span>
                       <span className="notif__texte">
@@ -278,7 +357,9 @@ export function Notifications() {
               ))}
             </ul>
           ) : null}
-          <p className="notifs__note">Les notifications restent dans l'app ; rien n'est envoyé par mail.</p>
+          <p className="notifs__note">
+            Les notifications restent dans l'app ; rien n'est envoyé par mail.
+          </p>
         </div>
       ) : null}
     </div>

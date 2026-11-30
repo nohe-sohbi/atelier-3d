@@ -2,11 +2,27 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { api, messageErreur } from "../../api/client";
 import { signalerChangement } from "../../api/rafraichissement";
-import { ATTENTE_WORKER_MS, AttenteAbandonnee, attendreTache } from "../../api/taches";
-import type { EnTeteLot, ObjetLot, ObjetsLot, StyleResume, Styles, Tache } from "../../api/types";
+import {
+  ATTENTE_WORKER_MS,
+  AttenteAbandonnee,
+  attendreTache,
+} from "../../api/taches";
+import type {
+  EnTeteLot,
+  ObjetLot,
+  ObjetsLot,
+  StyleResume,
+  Styles,
+  Tache,
+} from "../../api/types";
 import { Chargement, Erreur, EtatVide } from "../../components/Etats";
 import { DemandeClaudeCode } from "./DemandeClaudeCode";
-import { LIBELLES_VOIES, pluriel, texteDimensions, texteResume } from "./commun";
+import {
+  LIBELLES_VOIES,
+  pluriel,
+  texteDimensions,
+  texteResume,
+} from "./commun";
 
 interface Props {
   lotId: number;
@@ -53,9 +69,16 @@ export function Brief({ lotId, onChangement }: Props) {
           },
           { signal: controle.signal },
         );
-        if (t.etat !== "terminee") setAlerte(t.erreur ?? `La proposition est ${t.etat}.`);
-        setObjets(await api<ObjetsLot>(`/lots/${lotId}/objets`, { signal: controle.signal }));
-        setLot(await api<EnTeteLot>(`/lots/${lotId}`, { signal: controle.signal }));
+        if (t.etat !== "terminee")
+          setAlerte(t.erreur ?? `La proposition est ${t.etat}.`);
+        setObjets(
+          await api<ObjetsLot>(`/lots/${lotId}/objets`, {
+            signal: controle.signal,
+          }),
+        );
+        setLot(
+          await api<EnTeteLot>(`/lots/${lotId}`, { signal: controle.signal }),
+        );
         changer();
       } catch (e) {
         if (e instanceof AttenteAbandonnee || controle.signal.aborted) return;
@@ -73,7 +96,11 @@ export function Brief({ lotId, onChangement }: Props) {
 
   const charger = useCallback(async () => {
     try {
-      const [l, s, o] = await Promise.all([api<EnTeteLot>(`/lots/${lotId}`), api<Styles>("/styles"), api<ObjetsLot>(`/lots/${lotId}/objets`)]);
+      const [l, s, o] = await Promise.all([
+        api<EnTeteLot>(`/lots/${lotId}`),
+        api<Styles>("/styles"),
+        api<ObjetsLot>(`/lots/${lotId}/objets`),
+      ]);
       setLot(l);
       setTheme(l.theme);
       setBesoin(l.besoin);
@@ -82,8 +109,14 @@ export function Brief({ lotId, onChangement }: Props) {
       setObjets(o);
       setErreur(null);
       // Une proposition partie avant (écran quitté, rechargé) : on reprend son suivi.
-      if (o.proposition && (o.proposition.etat === "en_attente" || o.proposition.etat === "en_cours")) suivre(o.proposition.id);
-      else if (o.proposition?.etat === "echouee") setAlerte(o.proposition.erreur ?? "La dernière proposition a échoué.");
+      if (
+        o.proposition &&
+        (o.proposition.etat === "en_attente" ||
+          o.proposition.etat === "en_cours")
+      )
+        suivre(o.proposition.id);
+      else if (o.proposition?.etat === "echouee")
+        setAlerte(o.proposition.erreur ?? "La dernière proposition a échoué.");
     } catch (e) {
       setErreur(messageErreur(e));
     }
@@ -94,11 +127,25 @@ export function Brief({ lotId, onChangement }: Props) {
     return () => attente.current?.abort();
   }, [charger]);
 
-  const enregistrer = (champs: { theme?: string; besoin?: string; style_id?: number }) => {
-    envoye.current = { ...envoye.current, ...Object.fromEntries(Object.entries(champs).filter(([k]) => k !== "style_id")) };
+  const enregistrer = (champs: {
+    theme?: string;
+    besoin?: string;
+    style_id?: number;
+  }) => {
+    envoye.current = {
+      ...envoye.current,
+      ...Object.fromEntries(
+        Object.entries(champs).filter(([k]) => k !== "style_id"),
+      ),
+    };
     const envoi = sauvegarde.current
       .catch(() => undefined)
-      .then(() => api<EnTeteLot>(`/lots/${lotId}`, { method: "PATCH", body: JSON.stringify(champs) }))
+      .then(() =>
+        api<EnTeteLot>(`/lots/${lotId}`, {
+          method: "PATCH",
+          body: JSON.stringify(champs),
+        }),
+      )
       .then((l) => {
         setLot(l);
         changer();
@@ -107,7 +154,11 @@ export function Brief({ lotId, onChangement }: Props) {
     return envoi;
   };
 
-  const enregistrerChamp = async (champs: { theme?: string; besoin?: string; style_id?: number }) => {
+  const enregistrerChamp = async (champs: {
+    theme?: string;
+    besoin?: string;
+    style_id?: number;
+  }) => {
     try {
       await enregistrer(champs);
     } catch (e) {
@@ -121,9 +172,13 @@ export function Brief({ lotId, onChangement }: Props) {
     setOccupe(true);
     try {
       // Ce qui est tapé et pas encore enregistré part avant la demande ; un enregistrement en cours est attendu.
-      if (theme !== envoye.current.theme || besoin !== envoye.current.besoin) enregistrer({ theme, besoin });
+      if (theme !== envoye.current.theme || besoin !== envoye.current.besoin)
+        enregistrer({ theme, besoin });
       await sauvegarde.current;
-      const { tache_id } = await api<{ tache_id: number }>(`/lots/${lotId}/proposition`, { method: "POST" });
+      const { tache_id } = await api<{ tache_id: number }>(
+        `/lots/${lotId}/proposition`,
+        { method: "POST" },
+      );
       await suivre(tache_id);
     } catch (e) {
       setAlerte(messageErreur(e));
@@ -134,11 +189,24 @@ export function Brief({ lotId, onChangement }: Props) {
   const basculer = async (o: ObjetLot) => {
     setAlerte(null);
     const poser = (retire: boolean) =>
-      setObjets((avant) => avant && { ...avant, objets: avant.objets.map((x) => (x.id === o.id ? { ...x, retire } : x)) });
+      setObjets(
+        (avant) =>
+          avant && {
+            ...avant,
+            objets: avant.objets.map((x) =>
+              x.id === o.id ? { ...x, retire } : x,
+            ),
+          },
+      );
     // La case répond tout de suite ; la réponse de l'API (compteur, résumé) suit, ou l'annule.
     poser(!o.retire);
     try {
-      setObjets(await api<ObjetsLot>(`/lots/${lotId}/objets/${o.id}`, { method: "PATCH", body: JSON.stringify({ retenu: o.retire }) }));
+      setObjets(
+        await api<ObjetsLot>(`/lots/${lotId}/objets/${o.id}`, {
+          method: "PATCH",
+          body: JSON.stringify({ retenu: o.retire }),
+        }),
+      );
       changer();
     } catch (e) {
       poser(o.retire);
@@ -174,12 +242,18 @@ export function Brief({ lotId, onChangement }: Props) {
 
   return (
     <div className="brief">
-      <section aria-labelledby="brief-titre" className="brief__panneau brief__panneau--champs">
+      <section
+        aria-labelledby="brief-titre"
+        className="brief__panneau brief__panneau--champs"
+      >
         <div>
           <h2 id="brief-titre" className="brief__titre">
             Ta demande
           </h2>
-          <p className="brief__texte">Un thème, un style, une phrase. Claude propose la liste d'objets à fabriquer.</p>
+          <p className="brief__texte">
+            Un thème, un style, une phrase. Claude propose la liste d'objets à
+            fabriquer.
+          </p>
         </div>
         <div className="brief__champ">
           <label htmlFor="brief-theme">Thème</label>
@@ -189,7 +263,9 @@ export function Brief({ lotId, onChangement }: Props) {
             className="champ brief__saisie"
             value={theme}
             onChange={(e) => setTheme(e.target.value)}
-            onBlur={() => theme !== envoye.current.theme && enregistrerChamp({ theme })}
+            onBlur={() =>
+              theme !== envoye.current.theme && enregistrerChamp({ theme })
+            }
           />
         </div>
         <div className="brief__champ">
@@ -198,7 +274,10 @@ export function Brief({ lotId, onChangement }: Props) {
             id="brief-style"
             className="champ brief__saisie"
             value={lot.style ? String(lot.style.id) : ""}
-            onChange={(e) => e.target.value && enregistrerChamp({ style_id: Number(e.target.value) })}
+            onChange={(e) =>
+              e.target.value &&
+              enregistrerChamp({ style_id: Number(e.target.value) })
+            }
           >
             {lot.style ? null : <option value="">Choisis un style</option>}
             {styles.map((s) => (
@@ -208,7 +287,8 @@ export function Brief({ lotId, onChangement }: Props) {
             ))}
           </select>
           <p className="brief__aide">
-            Le style fixe la palette, les matériaux et les budgets de tout le projet. <Link to="/styles">Voir les styles</Link>
+            Le style fixe la palette, les matériaux et les budgets de tout le
+            projet. <Link to="/styles">Voir les styles</Link>
           </p>
         </div>
         <div className="brief__champ">
@@ -219,18 +299,36 @@ export function Brief({ lotId, onChangement }: Props) {
             className="brief__saisie"
             value={besoin}
             onChange={(e) => setBesoin(e.target.value)}
-            onBlur={() => besoin !== envoye.current.besoin && enregistrerChamp({ besoin })}
+            onBlur={() =>
+              besoin !== envoye.current.besoin && enregistrerChamp({ besoin })
+            }
           />
         </div>
-        <button type="button" className="bouton" onClick={proposer} disabled={occupe}>
+        <button
+          type="button"
+          className="bouton"
+          onClick={proposer}
+          disabled={occupe}
+        >
           <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
-            <path d="M13 3 V6.5 H9.5 M12.6 6.2 A5 5 0 1 0 13 9.5" style={{ fill: "none", stroke: "currentColor", strokeWidth: 1.6, strokeLinecap: "round", strokeLinejoin: "round" }} />
+            <path
+              d="M13 3 V6.5 H9.5 M12.6 6.2 A5 5 0 1 0 13 9.5"
+              style={{
+                fill: "none",
+                stroke: "currentColor",
+                strokeWidth: 1.6,
+                strokeLinecap: "round",
+                strokeLinejoin: "round",
+              }}
+            />
           </svg>
           {aDesObjets ? "Reproposer la liste" : "Proposer la liste"}
         </button>
         {tache ? (
           <p role="status" className="brief__progression">
-            {tache.etat === "en_cours" ? "Claude prépare la liste…" : "Demande envoyée…"}
+            {tache.etat === "en_cours"
+              ? "Claude prépare la liste…"
+              : "Demande envoyée…"}
             {enAttenteMs >= ATTENTE_WORKER_MS
               ? ` En attente depuis ${Math.round(enAttenteMs / 1000)} s : le worker la prendra dès qu'il tourne (python dev.py le lance avec l'API).`
               : ""}
@@ -238,21 +336,29 @@ export function Brief({ lotId, onChangement }: Props) {
         ) : null}
       </section>
 
-      <section aria-labelledby="liste-titre" className="brief__panneau brief__panneau--liste">
+      <section
+        aria-labelledby="liste-titre"
+        className="brief__panneau brief__panneau--liste"
+      >
         <div className="brief__liste-entete">
           <h2 id="liste-titre" className="brief__titre brief__titre--liste">
             Liste proposée
           </h2>
-          <span className="secondaire">{pluriel(resume.retenus, "objet retenu", "objets retenus")}</span>
+          <span className="secondaire">
+            {pluriel(resume.retenus, "objet retenu", "objets retenus")}
+          </span>
         </div>
         <p className="brief__texte">
-          Claude classe chaque objet, puis les règles de routage choisissent sa voie : ta bibliothèque d'abord, puis un équivalent CC0, le code pour le
-          géométrique, l'IA pour l'ornemental. Un objet géométrique sans générateur est marqué « À créer ».
+          Claude classe chaque objet, puis les règles de routage choisissent sa
+          voie : ta bibliothèque d'abord, puis un équivalent CC0, le code pour
+          le géométrique, l'IA pour l'ornemental. Un objet géométrique sans
+          générateur est marqué « À créer ».
         </p>
         {objets.simule ? (
           <p className="brief__simule">
-            <span className="pastille pastille--neutre">simulé</span> Liste simulée : l'API Claude est en mode simulé (Réglages). Ces objets servent à essayer
-            l'écran.
+            <span className="pastille pastille--neutre">simulé</span> Liste
+            simulée : l'API Claude est en mode simulé (Réglages). Ces objets
+            servent à essayer l'écran.
           </p>
         ) : null}
         {alerte ? (
@@ -262,9 +368,16 @@ export function Brief({ lotId, onChangement }: Props) {
         ) : null}
 
         {aDesObjets ? (
-          <ul role="list" aria-label="Objets proposés" className="brief__objets">
+          <ul
+            role="list"
+            aria-label="Objets proposés"
+            className="brief__objets"
+          >
             {objets.objets.map((o) => (
-              <li key={o.id} className={`brief__objet${o.retire ? " brief__objet--retire" : ""}`}>
+              <li
+                key={o.id}
+                className={`brief__objet${o.retire ? " brief__objet--retire" : ""}`}
+              >
                 <input
                   type="checkbox"
                   id={`objet-${o.id}`}
@@ -277,23 +390,42 @@ export function Brief({ lotId, onChangement }: Props) {
                   <label htmlFor={`objet-${o.id}`} className="brief__objet-nom">
                     {o.nom}
                   </label>
-                  {o.description ? <div className="brief__objet-desc">{o.description}</div> : null}
+                  {o.description ? (
+                    <div className="brief__objet-desc">{o.description}</div>
+                  ) : null}
                   {o.pieces.length > 0 ? (
                     <div className="brief__objet-desc">
-                      {pluriel(o.pieces.length, "pièce", "pièces")} : {o.pieces.map((p) => `${p.nom} (${LIBELLES_VOIES[p.voie]})`).join(" · ")}
+                      {pluriel(o.pieces.length, "pièce", "pièces")} :{" "}
+                      {o.pieces
+                        .map((p) => `${p.nom} (${LIBELLES_VOIES[p.voie]})`)
+                        .join(" · ")}
                     </div>
                   ) : null}
-                  {o.raison_voie ? <div className="brief__objet-raison">{o.raison_voie}</div> : null}
+                  {o.raison_voie ? (
+                    <div className="brief__objet-raison">{o.raison_voie}</div>
+                  ) : null}
                   {o.voie === "a_creer" ? (
-                    <button type="button" className="brief__lien" onClick={() => setDemande(o)}>
+                    <button
+                      type="button"
+                      className="brief__lien"
+                      onClick={() => setDemande(o)}
+                    >
                       Préparer la demande pour Claude Code
                     </button>
                   ) : null}
                 </div>
-                <span className={`voie voie--${o.voie}`}>{LIBELLES_VOIES[o.voie]}</span>
+                <span className={`voie voie--${o.voie}`}>
+                  {LIBELLES_VOIES[o.voie]}
+                </span>
                 <span
                   className="brief__dimensions mono"
-                  title={o.dimensions ? (o.dimensions.source === "style" ? "Dimensions du style" : "Dimensions proposées par Claude") : undefined}
+                  title={
+                    o.dimensions
+                      ? o.dimensions.source === "style"
+                        ? "Dimensions du style"
+                        : "Dimensions proposées par Claude"
+                      : undefined
+                  }
                 >
                   {texteDimensions(o.dimensions)}
                 </span>
@@ -310,17 +442,41 @@ export function Brief({ lotId, onChangement }: Props) {
         {aDesObjets ? (
           <div className="brief__pied">
             <p className="brief__resume">{texteResume(resume)}</p>
-            <button type="button" className="bouton bouton--primaire" onClick={valider} disabled={occupe || resume.retenus === 0}>
+            <button
+              type="button"
+              className="bouton bouton--primaire"
+              onClick={valider}
+              disabled={occupe || resume.retenus === 0}
+            >
               Choisir les looks →
-              <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
-                <path d="M3 8 H13 M9 4 L13 8 L9 12" style={{ fill: "none", stroke: "currentColor", strokeWidth: 1.8, strokeLinecap: "round", strokeLinejoin: "round" }} />
+              <svg
+                width="16"
+                height="16"
+                viewBox="0 0 16 16"
+                aria-hidden="true"
+              >
+                <path
+                  d="M3 8 H13 M9 4 L13 8 L9 12"
+                  style={{
+                    fill: "none",
+                    stroke: "currentColor",
+                    strokeWidth: 1.8,
+                    strokeLinecap: "round",
+                    strokeLinejoin: "round",
+                  }}
+                />
               </svg>
             </button>
           </div>
         ) : null}
       </section>
 
-      <DemandeClaudeCode lotId={lotId} objet={demande} onFermer={fermerDemande} onVoieChangee={voieChangee} />
+      <DemandeClaudeCode
+        lotId={lotId}
+        objet={demande}
+        onFermer={fermerDemande}
+        onVoieChangee={voieChangee}
+      />
     </div>
   );
 }

@@ -131,10 +131,7 @@
     "message": "API Claude simulée, modèle claude-sonnet-5-5",
     "details": {
       "mode": "simule",
-      "modeles": [
-        "claude-sonnet-5-5",
-        "claude-haiku-5-5"
-      ],
+      "modeles": ["claude-sonnet-5-5", "claude-haiku-5-5"],
       "modele": "claude-sonnet-5-5"
     }
   },
@@ -147,10 +144,7 @@
       "gpu": "GPU simulée",
       "vram_total_mo": 12288,
       "vram_libre_mo": 11264,
-      "modeles": [
-        "Pixal3D",
-        "Trellis.2"
-      ],
+      "modeles": ["Pixal3D", "Trellis.2"],
       "version": "simule"
     }
   },
@@ -431,90 +425,23 @@
       "lod_pct": 10.0
     },
     "dimensions_m": {
-      "scutum": [
-        0.65,
-        0.2,
-        1.1
-      ],
-      "gladius": [
-        0.08,
-        0.04,
-        0.65
-      ],
-      "pilum": [
-        0.06,
-        0.06,
-        2.0
-      ],
-      "amphore": [
-        0.35,
-        0.35,
-        0.9
-      ],
-      "colonne": [
-        0.6,
-        0.6,
-        4.5
-      ],
-      "brasero": [
-        0.6,
-        0.6,
-        0.9
-      ],
-      "table": [
-        1.2,
-        0.7,
-        0.75
-      ],
-      "banc": [
-        1.2,
-        0.35,
-        0.45
-      ],
-      "arche": [
-        3.0,
-        0.6,
-        4.0
-      ],
-      "mur": [
-        3.0,
-        0.4,
-        3.0
-      ],
-      "sol": [
-        2.0,
-        2.0,
-        0.1
-      ],
-      "casque": [
-        0.24,
-        0.3,
-        0.28
-      ],
-      "lampe": [
-        0.12,
-        0.08,
-        0.06
-      ],
-      "caisse": [
-        0.6,
-        0.4,
-        0.4
-      ],
-      "ratelier": [
-        1.2,
-        0.4,
-        1.6
-      ]
+      "scutum": [0.65, 0.2, 1.1],
+      "gladius": [0.08, 0.04, 0.65],
+      "pilum": [0.06, 0.06, 2.0],
+      "amphore": [0.35, 0.35, 0.9],
+      "colonne": [0.6, 0.6, 4.5],
+      "brasero": [0.6, 0.6, 0.9],
+      "table": [1.2, 0.7, 0.75],
+      "banc": [1.2, 0.35, 0.45],
+      "arche": [3.0, 0.6, 4.0],
+      "mur": [3.0, 0.4, 3.0],
+      "sol": [2.0, 2.0, 0.1],
+      "casque": [0.24, 0.3, 0.28],
+      "lampe": [0.12, 0.08, 0.06],
+      "caisse": [0.6, 0.4, 0.4],
+      "ratelier": [1.2, 0.4, 1.6]
     },
-    "objets_planche": [
-      "caisse",
-      "amphore",
-      "lampe",
-      "banc",
-      "casque",
-      "table"
-    ],
+    "objets_planche": ["caisse", "amphore", "lampe", "banc", "casque", "table"],
     "prompts_reference": {
       "prop": "{objet}, Rome antique stylisée, prop de jeu vidéo, formes lisibles, couleurs {palette}, fond neutre uni, éclairage doux, vue trois-quarts, sans texte",
       "archi": "{objet}, module d'architecture romaine stylisée, jeu vidéo, proportions nettes, couleurs {palette}, fond neutre uni, vue trois-quarts, sans texte"
@@ -888,90 +815,23 @@
       "lod_pct": 10.0
     },
     "dimensions_m": {
-      "scutum": [
-        0.65,
-        0.2,
-        1.1
-      ],
-      "gladius": [
-        0.08,
-        0.04,
-        0.65
-      ],
-      "pilum": [
-        0.06,
-        0.06,
-        2.0
-      ],
-      "amphore": [
-        0.35,
-        0.35,
-        0.9
-      ],
-      "colonne": [
-        0.6,
-        0.6,
-        4.5
-      ],
-      "brasero": [
-        0.6,
-        0.6,
-        0.9
-      ],
-      "table": [
-        1.2,
-        0.7,
-        0.75
-      ],
-      "banc": [
-        1.2,
-        0.35,
-        0.45
-      ],
-      "arche": [
-        3.0,
-        0.6,
-        4.0
-      ],
-      "mur": [
-        3.0,
-        0.4,
-        3.0
-      ],
-      "sol": [
-        2.0,
-        2.0,
-        0.1
-      ],
-      "casque": [
-        0.24,
-        0.3,
-        0.28
-      ],
-      "lampe": [
-        0.12,
-        0.08,
-        0.06
-      ],
-      "caisse": [
-        0.6,
-        0.4,
-        0.4
-      ],
-      "ratelier": [
-        1.2,
-        0.4,
-        1.6
-      ]
+      "scutum": [0.65, 0.2, 1.1],
+      "gladius": [0.08, 0.04, 0.65],
+      "pilum": [0.06, 0.06, 2.0],
+      "amphore": [0.35, 0.35, 0.9],
+      "colonne": [0.6, 0.6, 4.5],
+      "brasero": [0.6, 0.6, 0.9],
+      "table": [1.2, 0.7, 0.75],
+      "banc": [1.2, 0.35, 0.45],
+      "arche": [3.0, 0.6, 4.0],
+      "mur": [3.0, 0.4, 3.0],
+      "sol": [2.0, 2.0, 0.1],
+      "casque": [0.24, 0.3, 0.28],
+      "lampe": [0.12, 0.08, 0.06],
+      "caisse": [0.6, 0.4, 0.4],
+      "ratelier": [1.2, 0.4, 1.6]
     },
-    "objets_planche": [
-      "caisse",
-      "amphore",
-      "lampe",
-      "banc",
-      "casque",
-      "table"
-    ],
+    "objets_planche": ["caisse", "amphore", "lampe", "banc", "casque", "table"],
     "prompts_reference": {
       "prop": "{objet}, Formes simples, prop de jeu vidéo, formes lisibles, couleurs {palette}, fond neutre uni, vue trois-quarts, sans texte",
       "archi": "{objet}, module d'architecture, Formes simples, jeu vidéo, proportions nettes, couleurs {palette}, fond neutre uni, vue trois-quarts, sans texte"
@@ -1017,14 +877,7 @@
     "params": {
       "style_id": 2,
       "code": "medieval-stylise-v0",
-      "objets": [
-        "caisse",
-        "amphore",
-        "lampe",
-        "banc",
-        "casque",
-        "table"
-      ]
+      "objets": ["caisse", "amphore", "lampe", "banc", "casque", "table"]
     },
     "resultat": {
       "reprise": {
@@ -1037,14 +890,7 @@
           "5": "sim-image-5f8396b7736a"
         }
       },
-      "images": [
-        1,
-        2,
-        3,
-        4,
-        5,
-        6
-      ],
+      "images": [1, 2, 3, 4, 5, 6],
       "simule": true,
       "credits": 18,
       "duree_s": 1.0
@@ -1228,90 +1074,23 @@
       "lod_pct": 10.0
     },
     "dimensions_m": {
-      "scutum": [
-        0.65,
-        0.2,
-        1.1
-      ],
-      "gladius": [
-        0.08,
-        0.04,
-        0.65
-      ],
-      "pilum": [
-        0.06,
-        0.06,
-        2.0
-      ],
-      "amphore": [
-        0.35,
-        0.35,
-        0.9
-      ],
-      "colonne": [
-        0.6,
-        0.6,
-        4.5
-      ],
-      "brasero": [
-        0.6,
-        0.6,
-        0.9
-      ],
-      "table": [
-        1.2,
-        0.7,
-        0.75
-      ],
-      "banc": [
-        1.2,
-        0.35,
-        0.45
-      ],
-      "arche": [
-        3.0,
-        0.6,
-        4.0
-      ],
-      "mur": [
-        3.0,
-        0.4,
-        3.0
-      ],
-      "sol": [
-        2.0,
-        2.0,
-        0.1
-      ],
-      "casque": [
-        0.24,
-        0.3,
-        0.28
-      ],
-      "lampe": [
-        0.12,
-        0.08,
-        0.06
-      ],
-      "caisse": [
-        0.6,
-        0.4,
-        0.4
-      ],
-      "ratelier": [
-        1.2,
-        0.4,
-        1.6
-      ]
+      "scutum": [0.65, 0.2, 1.1],
+      "gladius": [0.08, 0.04, 0.65],
+      "pilum": [0.06, 0.06, 2.0],
+      "amphore": [0.35, 0.35, 0.9],
+      "colonne": [0.6, 0.6, 4.5],
+      "brasero": [0.6, 0.6, 0.9],
+      "table": [1.2, 0.7, 0.75],
+      "banc": [1.2, 0.35, 0.45],
+      "arche": [3.0, 0.6, 4.0],
+      "mur": [3.0, 0.4, 3.0],
+      "sol": [2.0, 2.0, 0.1],
+      "casque": [0.24, 0.3, 0.28],
+      "lampe": [0.12, 0.08, 0.06],
+      "caisse": [0.6, 0.4, 0.4],
+      "ratelier": [1.2, 0.4, 1.6]
     },
-    "objets_planche": [
-      "caisse",
-      "amphore",
-      "lampe",
-      "banc",
-      "casque",
-      "table"
-    ],
+    "objets_planche": ["caisse", "amphore", "lampe", "banc", "casque", "table"],
     "prompts_reference": {
       "prop": "{objet}, Formes simples, prop de jeu vidéo, formes lisibles, couleurs {palette}, fond neutre uni, vue trois-quarts, sans texte",
       "archi": "{objet}, module d'architecture, Formes simples, jeu vidéo, proportions nettes, couleurs {palette}, fond neutre uni, vue trois-quarts, sans texte"
@@ -1752,14 +1531,8 @@
           "source": "style"
         },
         "pieces": [],
-        "materiaux": [
-          "materiau"
-        ],
-        "parametres": [
-          "largeur",
-          "hauteur",
-          "usure"
-        ]
+        "materiaux": ["materiau"],
+        "parametres": ["largeur", "hauteur", "usure"]
       },
       {
         "id": 2,
@@ -1790,14 +1563,8 @@
           "source": "claude"
         },
         "pieces": [],
-        "materiaux": [
-          "materiau"
-        ],
-        "parametres": [
-          "emplacements",
-          "hauteur",
-          "usure"
-        ]
+        "materiaux": ["materiau"],
+        "parametres": ["emplacements", "hauteur", "usure"]
       },
       {
         "id": 3,
@@ -1828,9 +1595,7 @@
           "source": "claude"
         },
         "pieces": [],
-        "materiaux": [
-          "materiau"
-        ],
+        "materiaux": ["materiau"],
         "parametres": []
       },
       {
@@ -1883,13 +1648,8 @@
             "etape": "brief"
           }
         ],
-        "materiaux": [
-          "materiau"
-        ],
-        "parametres": [
-          "hauteur",
-          "cannelures"
-        ]
+        "materiaux": ["materiau"],
+        "parametres": ["hauteur", "cannelures"]
       },
       {
         "id": 5,
@@ -1920,9 +1680,7 @@
           "source": "claude"
         },
         "pieces": [],
-        "materiaux": [
-          "materiau"
-        ],
+        "materiaux": ["materiau"],
         "parametres": []
       }
     ],
@@ -2108,14 +1866,8 @@
           "source": "style"
         },
         "pieces": [],
-        "materiaux": [
-          "materiau"
-        ],
-        "parametres": [
-          "largeur",
-          "hauteur",
-          "usure"
-        ]
+        "materiaux": ["materiau"],
+        "parametres": ["largeur", "hauteur", "usure"]
       },
       {
         "id": 2,
@@ -2146,14 +1898,8 @@
           "source": "claude"
         },
         "pieces": [],
-        "materiaux": [
-          "materiau"
-        ],
-        "parametres": [
-          "emplacements",
-          "hauteur",
-          "usure"
-        ]
+        "materiaux": ["materiau"],
+        "parametres": ["emplacements", "hauteur", "usure"]
       },
       {
         "id": 3,
@@ -2184,9 +1930,7 @@
           "source": "claude"
         },
         "pieces": [],
-        "materiaux": [
-          "materiau"
-        ],
+        "materiaux": ["materiau"],
         "parametres": []
       },
       {
@@ -2239,13 +1983,8 @@
             "etape": "brief"
           }
         ],
-        "materiaux": [
-          "materiau"
-        ],
-        "parametres": [
-          "hauteur",
-          "cannelures"
-        ]
+        "materiaux": ["materiau"],
+        "parametres": ["hauteur", "cannelures"]
       },
       {
         "id": 5,
@@ -2276,9 +2015,7 @@
           "source": "claude"
         },
         "pieces": [],
-        "materiaux": [
-          "materiau"
-        ],
+        "materiaux": ["materiau"],
         "parametres": []
       }
     ],
@@ -2425,14 +2162,8 @@
           "source": "style"
         },
         "pieces": [],
-        "materiaux": [
-          "materiau"
-        ],
-        "parametres": [
-          "largeur",
-          "hauteur",
-          "usure"
-        ]
+        "materiaux": ["materiau"],
+        "parametres": ["largeur", "hauteur", "usure"]
       },
       {
         "id": 2,
@@ -2463,14 +2194,8 @@
           "source": "claude"
         },
         "pieces": [],
-        "materiaux": [
-          "materiau"
-        ],
-        "parametres": [
-          "emplacements",
-          "hauteur",
-          "usure"
-        ]
+        "materiaux": ["materiau"],
+        "parametres": ["emplacements", "hauteur", "usure"]
       },
       {
         "id": 3,
@@ -2501,9 +2226,7 @@
           "source": "claude"
         },
         "pieces": [],
-        "materiaux": [
-          "materiau"
-        ],
+        "materiaux": ["materiau"],
         "parametres": []
       },
       {
@@ -2556,13 +2279,8 @@
             "etape": "brief"
           }
         ],
-        "materiaux": [
-          "materiau"
-        ],
-        "parametres": [
-          "hauteur",
-          "cannelures"
-        ]
+        "materiaux": ["materiau"],
+        "parametres": ["hauteur", "cannelures"]
       },
       {
         "id": 5,
@@ -2593,9 +2311,7 @@
           "source": "claude"
         },
         "pieces": [],
-        "materiaux": [
-          "materiau"
-        ],
+        "materiaux": ["materiau"],
         "parametres": []
       }
     ],
@@ -3579,9 +3295,7 @@
     ],
     "choisies": 2,
     "a_choisir": 3,
-    "sans_choix": [
-      "Objet simulé 4 (mixte)"
-    ],
+    "sans_choix": ["Objet simulé 4 (mixte)"],
     "sans_reference": [],
     "deja_lances": 0,
     "peut_lancer": true,
@@ -3763,17 +3477,12 @@
     }
   },
   "POST /api/lots/{id}/lancer": {
-    "taches": [
-      8,
-      9
-    ],
+    "taches": [8, 9],
     "lances": 2,
     "par_code": 0,
     "par_ia": 2,
     "en_attente": 0,
-    "mis_de_cote": [
-      "Objet simulé 4 (mixte)"
-    ]
+    "mis_de_cote": ["Objet simulé 4 (mixte)"]
   },
   "GET /api/lots/{id}/generation": {
     "lot_id": 5,
@@ -4827,11 +4536,7 @@
           }
         ],
         "faits": {
-          "dimensions_m": [
-            0.35,
-            0.35,
-            0.9
-          ],
+          "dimensions_m": [0.35, 0.35, 0.9],
           "tris": {
             "lod0": 3816,
             "lod1": 1908,
@@ -4908,11 +4613,7 @@
           }
         ],
         "faits": {
-          "dimensions_m": [
-            0.35,
-            0.35,
-            0.9
-          ],
+          "dimensions_m": [0.35, 0.35, 0.9],
           "tris": {
             "lod0": 3816,
             "lod1": 1908,
@@ -5038,11 +4739,7 @@
       }
     ],
     "faits": {
-      "dimensions_m": [
-        0.35,
-        0.35,
-        0.9
-      ],
+      "dimensions_m": [0.35, 0.35, 0.9],
       "tris": {
         "lod0": 3816,
         "lod1": 1908,
@@ -5123,11 +4820,7 @@
       }
     ],
     "faits": {
-      "dimensions_m": [
-        0.35,
-        0.35,
-        0.9
-      ],
+      "dimensions_m": [0.35, 0.35, 0.9],
       "tris": {
         "lod0": 3816,
         "lod1": 1908,
@@ -5245,11 +4938,7 @@
           }
         ],
         "faits": {
-          "dimensions_m": [
-            0.35,
-            0.35,
-            0.9
-          ],
+          "dimensions_m": [0.35, 0.35, 0.9],
           "tris": {
             "lod0": 3816,
             "lod1": 1908,
@@ -5326,11 +5015,7 @@
           }
         ],
         "faits": {
-          "dimensions_m": [
-            0.35,
-            0.35,
-            0.9
-          ],
+          "dimensions_m": [0.35, 0.35, 0.9],
           "tris": {
             "lod0": 3816,
             "lod1": 1908,

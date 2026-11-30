@@ -30,7 +30,11 @@ export function FileDeTaches() {
     <div className="reglages__file">
       <EtatDuWorker worker={donnees.worker} />
       <h3 className="reglages__h3">Tâches récentes</h3>
-      <ListeTaches taches={donnees.taches} onChangement={charger} vide="Aucune tâche pour l'instant : elles apparaissent ici dès qu'un projet ou un style en lance." />
+      <ListeTaches
+        taches={donnees.taches}
+        onChangement={charger}
+        vide="Aucune tâche pour l'instant : elles apparaissent ici dès qu'un projet ou un style en lance."
+      />
     </div>
   );
 }

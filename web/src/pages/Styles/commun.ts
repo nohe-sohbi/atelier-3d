@@ -5,10 +5,16 @@ export const formatNombre = new Intl.NumberFormat("fr-FR");
 export function dateCourte(iso: string | null | undefined): string {
   if (!iso) return "";
   const d = new Date(iso);
-  return Number.isNaN(d.getTime()) ? iso : d.toLocaleDateString("fr-FR", { day: "numeric", month: "short" });
+  return Number.isNaN(d.getTime())
+    ? iso
+    : d.toLocaleDateString("fr-FR", { day: "numeric", month: "short" });
 }
 
-export function pluriel(n: number, singulier: string, plurielMot: string): string {
+export function pluriel(
+  n: number,
+  singulier: string,
+  plurielMot: string,
+): string {
   return `${formatNombre.format(n)} ${n > 1 ? plurielMot : singulier}`;
 }
 
@@ -33,7 +39,10 @@ export function libelleEtat(etat: StyleResume["etat"]): "Actif" | "Brouillon" {
 }
 
 /** « 6 images, 18 crédits » d'après le tarif de l'adaptateur ; sans tarif lu, le nombre d'images seul. */
-export function coutPlanche(images: number, estimation: EstimationPlanche | null): string {
+export function coutPlanche(
+  images: number,
+  estimation: EstimationPlanche | null,
+): string {
   const texte = pluriel(images, "image", "images");
   if (!estimation) return texte;
   return `${texte}, ${pluriel(images * estimation.credits_par_image, "crédit", "crédits")}${estimation.simule ? " · simulé" : ""}`;
@@ -43,10 +52,14 @@ export function coutPlanche(images: number, estimation: EstimationPlanche | null
 export function lireDimensions(texte: string): Record<string, number[]> {
   const out: Record<string, number[]> = {};
   for (const ligne of texte.split("\n")) {
-    const parties = ligne.trim().split(/[\s;]+/).filter(Boolean);
+    const parties = ligne
+      .trim()
+      .split(/[\s;]+/)
+      .filter(Boolean);
     if (parties.length < 4) continue;
     const nombres = parties.slice(1, 4).map((p) => Number(p.replace(",", ".")));
-    if (nombres.every((n) => Number.isFinite(n) && n > 0)) out[slug(parties[0]!).replace(/-/g, "_")] = nombres;
+    if (nombres.every((n) => Number.isFinite(n) && n > 0))
+      out[slug(parties[0]!).replace(/-/g, "_")] = nombres;
   }
   return out;
 }

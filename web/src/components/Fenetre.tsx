@@ -33,7 +33,9 @@ export function Fenetre({ ouverte, titre, onFermer, children }: FenetreProps) {
         return;
       }
       if (e.key === "Tab" && fenetre) {
-        const elements = Array.from(fenetre.querySelectorAll<HTMLElement>(FOCUSABLES));
+        const elements = Array.from(
+          fenetre.querySelectorAll<HTMLElement>(FOCUSABLES),
+        );
         if (elements.length === 0) {
           e.preventDefault();
           return;
@@ -78,11 +80,21 @@ export function Fenetre({ ouverte, titre, onFermer, children }: FenetreProps) {
           <h2 id={idTitre} className="fenetre__titre">
             {titre}
           </h2>
-          <button type="button" className="fenetre__fermer" aria-label="Fermer" onClick={onFermer}>
+          <button
+            type="button"
+            className="fenetre__fermer"
+            aria-label="Fermer"
+            onClick={onFermer}
+          >
             <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
               <path
                 d="M3 3 L13 13 M13 3 L3 13"
-                style={{ fill: "none", stroke: "currentColor", strokeWidth: 1.6, strokeLinecap: "round" }}
+                style={{
+                  fill: "none",
+                  stroke: "currentColor",
+                  strokeWidth: 1.6,
+                  strokeLinecap: "round",
+                }}
               />
             </svg>
           </button>

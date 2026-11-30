@@ -5,7 +5,11 @@ export type EtatPastille = EtatTest | "Non testé" | "Test en cours…";
 
 export function Pastille({ etat }: { etat: EtatPastille }) {
   const ton =
-    etat === "Erreur" || etat === "Introuvable" ? "erreur" : etat === "Non testé" || etat === "Test en cours…" ? "neutre" : "succes";
+    etat === "Erreur" || etat === "Introuvable"
+      ? "erreur"
+      : etat === "Non testé" || etat === "Test en cours…"
+        ? "neutre"
+        : "succes";
   return (
     <span className={`pastille pastille--${ton}`} role="status">
       {etat}
@@ -13,16 +17,40 @@ export function Pastille({ etat }: { etat: EtatPastille }) {
   );
 }
 
-export function Ligne({ libelle, htmlFor, colonne, children }: { libelle: string; htmlFor?: string; colonne?: boolean; children: ReactNode }) {
+export function Ligne({
+  libelle,
+  htmlFor,
+  colonne,
+  children,
+}: {
+  libelle: string;
+  htmlFor?: string;
+  colonne?: boolean;
+  children: ReactNode;
+}) {
   return (
     <div className="ligne">
-      <dt className="ligne__dt">{htmlFor ? <label htmlFor={htmlFor}>{libelle}</label> : libelle}</dt>
-      <dd className={`ligne__dd${colonne ? " ligne__dd--colonne" : ""}`}>{children}</dd>
+      <dt className="ligne__dt">
+        {htmlFor ? <label htmlFor={htmlFor}>{libelle}</label> : libelle}
+      </dt>
+      <dd className={`ligne__dd${colonne ? " ligne__dd--colonne" : ""}`}>
+        {children}
+      </dd>
     </div>
   );
 }
 
-export function Interrupteur({ nom, libelle, valeur, onChange }: { nom: string; libelle: string; valeur: ModeService; onChange: (m: ModeService) => void }) {
+export function Interrupteur({
+  nom,
+  libelle,
+  valeur,
+  onChange,
+}: {
+  nom: string;
+  libelle: string;
+  valeur: ModeService;
+  onChange: (m: ModeService) => void;
+}) {
   const id = useId();
   return (
     <div className="interrupteur" role="radiogroup" aria-label={libelle}>
@@ -55,7 +83,16 @@ export interface ChampCleProps {
 }
 
 /** Champ de clé API : vide par défaut, aperçu en placeholder, bouton pour effacer (envoie null). */
-export function ChampCle({ id, definie, apercu, valeur, effacee, note, onChange, onEffacer }: ChampCleProps) {
+export function ChampCle({
+  id,
+  definie,
+  apercu,
+  valeur,
+  effacee,
+  note,
+  onChange,
+  onEffacer,
+}: ChampCleProps) {
   return (
     <>
       <input
@@ -63,7 +100,13 @@ export function ChampCle({ id, definie, apercu, valeur, effacee, note, onChange,
         type="password"
         className="champ champ--cle"
         autoComplete="off"
-        placeholder={effacee ? "Sera effacée à l'enregistrement" : definie ? apercu || "••••" : "Aucune clé"}
+        placeholder={
+          effacee
+            ? "Sera effacée à l'enregistrement"
+            : definie
+              ? apercu || "••••"
+              : "Aucune clé"
+        }
         value={valeur}
         disabled={effacee}
         onChange={(e) => onChange(e.target.value)}
