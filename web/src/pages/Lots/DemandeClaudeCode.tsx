@@ -14,7 +14,8 @@ interface Props {
 }
 
 function texteEtat(d: Demande): string {
-  if (d.etat === "script_detecte") return `${d.script_attendu} est là : l'objet passe en voie code. ${d.tests.raison}.`;
+  if (d.etat === "script_detecte")
+    return `${d.script_attendu} est là : l'objet passe en voie code. ${d.tests.raison}.`;
   if (d.etat === "ecrite") {
     return (
       `En attente de ${d.script_attendu}. L'app regarde le dossier des générateurs toutes les 30 s : dès que le script apparaît, ` +
@@ -25,7 +26,12 @@ function texteEtat(d: Demande): string {
 }
 
 /** Fenêtre « Demande pour Claude Code » (ClaudeRequest.dc.html) : l'app écrit la demande, Claude Code écrit le script. */
-export function DemandeClaudeCode({ lotId, objet, onFermer, onVoieChangee }: Props) {
+export function DemandeClaudeCode({
+  lotId,
+  objet,
+  onFermer,
+  onVoieChangee,
+}: Props) {
   const [demande, setDemande] = useState<Demande | null>(null);
   const [erreur, setErreur] = useState<string | null>(null);
   const [copie, setCopie] = useState(false);
@@ -47,7 +53,9 @@ export function DemandeClaudeCode({ lotId, objet, onFermer, onVoieChangee }: Pro
       await navigator.clipboard.writeText(demande.texte_a_coller);
       setCopie(true);
     } catch {
-      setErreur("Copie impossible ici : sélectionne le texte et copie-le à la main.");
+      setErreur(
+        "Copie impossible ici : sélectionne le texte et copie-le à la main.",
+      );
     }
   };
 
@@ -55,7 +63,11 @@ export function DemandeClaudeCode({ lotId, objet, onFermer, onVoieChangee }: Pro
     if (!objet) return;
     setOccupe(true);
     try {
-      setDemande(await api<Demande>(`/lots/${lotId}/objets/${objet.id}/demande`, { method: "POST" }));
+      setDemande(
+        await api<Demande>(`/lots/${lotId}/objets/${objet.id}/demande`, {
+          method: "POST",
+        }),
+      );
     } catch (e) {
       setErreur(messageErreur(e));
     } finally {
@@ -67,7 +79,10 @@ export function DemandeClaudeCode({ lotId, objet, onFermer, onVoieChangee }: Pro
     if (!objet) return;
     setOccupe(true);
     try {
-      await api(`/lots/${lotId}/objets/${objet.id}`, { method: "PATCH", body: JSON.stringify({ voie: "ia" }) });
+      await api(`/lots/${lotId}/objets/${objet.id}`, {
+        method: "PATCH",
+        body: JSON.stringify({ voie: "ia" }),
+      });
       onVoieChangee();
       onFermer();
     } catch (e) {
@@ -78,9 +93,14 @@ export function DemandeClaudeCode({ lotId, objet, onFermer, onVoieChangee }: Pro
   };
 
   return (
-    <Fenetre ouverte={objet !== null} titre={`Demande pour Claude Code · ${objet?.nom ?? ""}`} onFermer={onFermer}>
+    <Fenetre
+      ouverte={objet !== null}
+      titre={`Demande pour Claude Code · ${objet?.nom ?? ""}`}
+      onFermer={onFermer}
+    >
       <p className="fenetre-lot__sous-titre">
-        Aucun générateur code ne sait fabriquer ce type d'objet. L'app prépare la demande ; Claude Code écrit le script dans ton dépôt.
+        Aucun générateur code ne sait fabriquer ce type d'objet. L'app prépare
+        la demande ; Claude Code écrit le script dans ton dépôt.
       </p>
       <div className="fenetre-lot__corps">
         {erreur ? <Erreur message={erreur} /> : null}
@@ -89,18 +109,28 @@ export function DemandeClaudeCode({ lotId, objet, onFermer, onVoieChangee }: Pro
           <>
             <div className="demande__fichier">
               <span className="mono">{demande.chemin_md}</span>
-              <span className={`pastille ${demande.etat === "a_ecrire" ? "pastille--neutre" : "pastille--succes"}`}>{demande.libelle_etat}</span>
+              <span
+                className={`pastille ${demande.etat === "a_ecrire" ? "pastille--neutre" : "pastille--succes"}`}
+              >
+                {demande.libelle_etat}
+              </span>
             </div>
             <pre className="demande__md">{demande.markdown}</pre>
             <div className="demande__bloc">
               <span className="demande__legende" id="demande-coller">
                 Texte à coller dans Claude Code
               </span>
-              <p className="demande__coller mono" aria-labelledby="demande-coller">
+              <p
+                className="demande__coller mono"
+                aria-labelledby="demande-coller"
+              >
                 {demande.texte_a_coller}
               </p>
             </div>
-            <div role="status" className={`demande__etat demande__etat--${demande.etat}`}>
+            <div
+              role="status"
+              className={`demande__etat demande__etat--${demande.etat}`}
+            >
               <span aria-hidden="true" className="demande__point" />
               <span>{texteEtat(demande)}</span>
             </div>
@@ -108,15 +138,32 @@ export function DemandeClaudeCode({ lotId, objet, onFermer, onVoieChangee }: Pro
         ) : null}
       </div>
       <div className="fenetre-lot__pied">
-        <button type="button" className="fenetre-lot__lien" onClick={passerEnIA} disabled={occupe}>
+        <button
+          type="button"
+          className="fenetre-lot__lien"
+          onClick={passerEnIA}
+          disabled={occupe}
+        >
           Passer en voie IA à la place
         </button>
         <span className="fenetre-lot__espace" />
-        <button type="button" className="bouton" onClick={copier} disabled={!demande}>
+        <button
+          type="button"
+          className="bouton"
+          onClick={copier}
+          disabled={!demande}
+        >
           {copie ? "Texte copié" : "Copier le texte"}
         </button>
-        <button type="button" className="bouton bouton--primaire" onClick={ecrire} disabled={!demande || demande.etat !== "a_ecrire" || occupe}>
-          {demande && demande.etat !== "a_ecrire" ? "Demande écrite" : "Écrire dans le dépôt"}
+        <button
+          type="button"
+          className="bouton bouton--primaire"
+          onClick={ecrire}
+          disabled={!demande || demande.etat !== "a_ecrire" || occupe}
+        >
+          {demande && demande.etat !== "a_ecrire"
+            ? "Demande écrite"
+            : "Écrire dans le dépôt"}
         </button>
       </div>
     </Fenetre>

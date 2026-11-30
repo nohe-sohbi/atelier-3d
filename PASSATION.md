@@ -9,6 +9,7 @@ Ce fichier n'est pas dans `docs/` (lecture seule) : il se supprime quand la pass
 ## 1. Où on en est
 
 **Mise à jour du 21 octobre 2026, session locale (Debian 13 ; Blender 5.2.2 LTS, glTF-Validator et Git LFS installés).**
+
 - La PR #1 a été fusionnée le 19 octobre (§4.3 fait) : on travaille sur `main`.
 - §4.0 fait : 3 correctifs propres à la machine (base créée à plusieurs, Vite en IPv4, port 8000 déjà pris).
 - §4.1 fait : relecture de l'étape 2 corrigée, un test par constat.
@@ -28,24 +29,25 @@ Ce qui suit est l'état laissé par la session cloud.
 Branche `claude/atelier-3d-status-xp09v0`, PR #1 (brouillon) vers `main`, non fusionnée.
 `main` ne contient encore que la documentation.
 
-| Étape du plan | État |
-|---|---|
-| 0 · Préparation | faite (par Nohé) |
-| 1 · Socle | **faite**, prouvée de bout en bout, relue par un relecteur indépendant, corrigée |
-| 2 · Styles | **faite**, prouvée de bout en bout ; **relecture indépendante rendue, pas encore corrigée** (§4.1) |
-| 3 · Lots et Brief | **API faite et testée** (commit `d69ad23`) ; **écrans pas commencés** (§4.2) |
-| 4 à 13 | pas commencées |
+| Étape du plan     | État                                                                                               |
+| ----------------- | -------------------------------------------------------------------------------------------------- |
+| 0 · Préparation   | faite (par Nohé)                                                                                   |
+| 1 · Socle         | **faite**, prouvée de bout en bout, relue par un relecteur indépendant, corrigée                   |
+| 2 · Styles        | **faite**, prouvée de bout en bout ; **relecture indépendante rendue, pas encore corrigée** (§4.1) |
+| 3 · Lots et Brief | **API faite et testée** (commit `d69ad23`) ; **écrans pas commencés** (§4.2)                       |
+| 4 à 13            | pas commencées                                                                                     |
 
 Tests au dernier commit, dans le cloud (Linux, sans Blender) :
 
-| Suite | Résultat |
-|---|---|
-| Python (`pytest`) | 153 passent, 1 sauté (marqué `blender`) |
-| Interface (`vitest`) | 44 passent |
-| Bout en bout (Playwright contre `python dev.py`) | 7 scénarios passent |
-| `ruff`, `eslint`, `tsc` + build Vite | verts |
+| Suite                                            | Résultat                                |
+| ------------------------------------------------ | --------------------------------------- |
+| Python (`pytest`)                                | 153 passent, 1 sauté (marqué `blender`) |
+| Interface (`vitest`)                             | 44 passent                              |
+| Bout en bout (Playwright contre `python dev.py`) | 7 scénarios passent                     |
+| `ruff`, `eslint`, `tsc` + build Vite             | verts                                   |
 
 **Jamais vérifié** (impossible dans le cloud) :
+
 - Windows : `dev.py`, l'arrêt par `taskkill`, les chemins ;
 - Blender réel, glTF-Validator, butler ;
 - les services réels : Meshy, API Claude, ComfyUI, itch.io ;
@@ -66,6 +68,7 @@ python dev.py
 Si le dépôt est déjà cloné : `git fetch origin` puis `git checkout claude/atelier-3d-status-xp09v0` puis `git pull`.
 
 Ce que tu dois voir :
+
 - **Au lancement.** Le terminal dit « Blender détecté : … ». `config.local.yaml` est créé avec ce chemin. Le navigateur s'ouvre sur http://127.0.0.1:5173.
 - **Réglages.** La carte Blender passe à « Détecté » et donne la version 5.2.x. Les services restent en mode simulé, qui est le défaut.
 - **Styles.** Le style pilote s'affiche, et « Nouveau style » produit une planche de 6 images simulées. Le détail est dans la description de la PR #1.
@@ -85,14 +88,15 @@ Ensuite, lance Claude Code dans le dossier du dépôt et colle :
 
 ## 3. Décisions déjà prises par Nohé, et ce qui change en local
 
-| Sujet | Décision du 18 oct. (cloud) | En local |
-|---|---|---|
-| Base de départ | Reprise sélective de la branche `claude/sleepy-mendel-tc8e34` (jamais modifiée) | Inchangé ; elle reste une source à piocher (§5) |
-| Où pousser | Sur cette branche, PR vers main ; Nohé fusionne | **Sur cette branche jusqu'à la fusion de la PR #1**, puis règle de `CLAUDE.md` : commit, puis push sur main |
-| Périmètre et ordre | 1, 2, 3, 4 puis 8 à 11 (rien de ce qui exige Blender) | **Ordre du plan de `docs/`** : 3, 4, 5, 6, 7, 8… Blender est là |
-| Blender | Option `python_bpy` supprimée ; Blender 5.2 LTS lancé en exécutable, détecté au 1er lancement ; tests marqués `blender` | Inchangé ; les tests `blender` tournent chez Nohé (`pytest -m blender`) |
+| Sujet              | Décision du 18 oct. (cloud)                                                                                             | En local                                                                                                    |
+| ------------------ | ----------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| Base de départ     | Reprise sélective de la branche `claude/sleepy-mendel-tc8e34` (jamais modifiée)                                         | Inchangé ; elle reste une source à piocher (§5)                                                             |
+| Où pousser         | Sur cette branche, PR vers main ; Nohé fusionne                                                                         | **Sur cette branche jusqu'à la fusion de la PR #1**, puis règle de `CLAUDE.md` : commit, puis push sur main |
+| Périmètre et ordre | 1, 2, 3, 4 puis 8 à 11 (rien de ce qui exige Blender)                                                                   | **Ordre du plan de `docs/`** : 3, 4, 5, 6, 7, 8… Blender est là                                             |
+| Blender            | Option `python_bpy` supprimée ; Blender 5.2 LTS lancé en exécutable, détecté au 1er lancement ; tests marqués `blender` | Inchangé ; les tests `blender` tournent chez Nohé (`pytest -m blender`)                                     |
 
 Règles de travail tenues depuis le début, à garder :
+
 - **`docs/` en lecture seule.** Toute contradiction entre maquette, cahier et plan va dans `A-TRANCHER.md`, avec le choix provisoire fait dans le code et la question à Nohé. Rien n'est tranché en silence.
 - **Jamais de fausse donnée à l'écran.** Ce qui vient d'un adaptateur simulé est marqué « simulé ». En base, cela donne `simule = 1` ou `"simule": true`.
 - **Couleurs** dans `web/src/styles/tokens.css` seulement. Un test vérifie que chacune existe dans `docs/maquette/`.
@@ -123,19 +127,20 @@ Un relecteur indépendant a relu l'étape 2 et reproduit la plupart des constats
 
 **Importants**
 
-| # | Constat | Correctif proposé |
-|---|---|---|
-| I1 | Le prompt de la planche d'un nouveau style reprend le texte thématique du style de référence (« Rome antique… »), et la description saisie ne sert à rien | Construire le gabarit depuis la description du nouveau style (`styles.creer`) |
-| I2 | Un seul appel Meshy pour les 6 images avec « objets génériques », puis les étiquettes caisse, amphore… sont collées après coup : elles sont inventées | Un appel `n=1` par objet, avec `prompt_planche(s, objet)` |
-| I3 | Les images d'inspiration sont stockées mais jamais envoyées à Meshy | Les passer à `image_vers_image`, ou retirer la promesse du libellé et la consigner |
-| I4 | `modifier` écrit le yaml avant la base : en cas d'échec, le fichier et la table divergent | Base d'abord, ou restauration du yaml |
-| I5 | Renommer une couleur dans « Modifier » donne 422 sans issue : les matériaux ne suivent pas | Slugifier les clés et remapper `materiaux[*].base`, ou verrouiller le nom |
-| I6 | `dupliquer` n'est pas transactionnel ; un dossier résiduel bloque la version pour toujours (409) | Transaction, et `rmtree` du dossier copié en cas d'échec |
-| I7 | Réimport au démarrage : un brouillon devient « Actif » et un style validé perd sa planche | `etat` selon `brut["planche"]`, et recréer les `planche_images` gardées |
-| I8 | Le tarif de 3 crédits par image est écrit en dur dans `commun.ts`, `routes/styles.py` et le simulateur ; en réel, la réponse Meshy n'a pas de champ `credits` | Un tarif exposé par l'adaptateur et une route d'estimation ; l'interface n'affiche que ce chiffre |
-| I9 | En réel, un refus Meshy (402 ou 403) part en relances au lieu d'un échec définitif | Le convertir en `TacheDefinitive` |
+| #   | Constat                                                                                                                                                       | Correctif proposé                                                                                 |
+| --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| I1  | Le prompt de la planche d'un nouveau style reprend le texte thématique du style de référence (« Rome antique… »), et la description saisie ne sert à rien     | Construire le gabarit depuis la description du nouveau style (`styles.creer`)                     |
+| I2  | Un seul appel Meshy pour les 6 images avec « objets génériques », puis les étiquettes caisse, amphore… sont collées après coup : elles sont inventées         | Un appel `n=1` par objet, avec `prompt_planche(s, objet)`                                         |
+| I3  | Les images d'inspiration sont stockées mais jamais envoyées à Meshy                                                                                           | Les passer à `image_vers_image`, ou retirer la promesse du libellé et la consigner                |
+| I4  | `modifier` écrit le yaml avant la base : en cas d'échec, le fichier et la table divergent                                                                     | Base d'abord, ou restauration du yaml                                                             |
+| I5  | Renommer une couleur dans « Modifier » donne 422 sans issue : les matériaux ne suivent pas                                                                    | Slugifier les clés et remapper `materiaux[*].base`, ou verrouiller le nom                         |
+| I6  | `dupliquer` n'est pas transactionnel ; un dossier résiduel bloque la version pour toujours (409)                                                              | Transaction, et `rmtree` du dossier copié en cas d'échec                                          |
+| I7  | Réimport au démarrage : un brouillon devient « Actif » et un style validé perd sa planche                                                                     | `etat` selon `brut["planche"]`, et recréer les `planche_images` gardées                           |
+| I8  | Le tarif de 3 crédits par image est écrit en dur dans `commun.ts`, `routes/styles.py` et le simulateur ; en réel, la réponse Meshy n'a pas de champ `credits` | Un tarif exposé par l'adaptateur et une route d'estimation ; l'interface n'affiche que ce chiffre |
+| I9  | En réel, un refus Meshy (402 ou 403) part en relances au lieu d'un échec définitif                                                                            | Le convertir en `TacheDefinitive`                                                                 |
 
 **Mineurs**, à faire au passage :
+
 - M1 : `garder_image` ne met pas le yaml à jour après validation.
 - M2 : `dupliquer` recopie les crédits de la planche.
 - M3 : transactions manquantes dans `styles.py`.
@@ -158,6 +163,7 @@ Un relecteur indépendant a relu l'étape 2 et reproduit la plupart des constats
 - M15 : `modifier` accepte des tolérances et des textures négatives.
 
 Tests manquants signalés par le relecteur :
+
 - B1, B2, I5, I6 et I7 ;
 - un échec Meshy `FAILED` ou un délai dépassé ;
 - les routes `/api/taches`, `/relancer` et `/annuler` appelées en HTTP ;
@@ -187,6 +193,7 @@ L'API est faite. Elle est décrite dans `api/routes/lots.py` et `api/routes/rout
    - onglets avec `aria-current="step"` ; une étape non atteinte a `aria-disabled` ;
    - « Appliquer la vN » si `style_plus_recent` est présent : il n'affiche que l'estimation.
 5. **`/lots/:id/brief`** :
+
    - champs : thème, style (liste de `GET /api/styles`), besoin ;
    - « Proposer » ou « Reproposer la liste » : `POST …/proposition`, puis `attendreTache`, puis rechargement ;
    - bandeau « Liste simulée » quand `simule` est vrai ;
@@ -196,12 +203,13 @@ L'API est faite. Elle est décrite dans `api/routes/lots.py` et `api/routes/rout
    - « Générer les références → » : `POST valider-brief`, puis `/lots/{id}/references`. Un 409 s'affiche tel quel.
    - Les couleurs des pastilles existent dans la maquette mais pas encore dans `tokens.css` : il faut les y ajouter.
 
-     | Voie | Fond | Texte |
-     |---|---|---|
-     | Code | `#EAEDF3` | `#2F3A55` |
-     | Mixte | `#F1ECFA` | `#5B3FA6` |
+     | Voie      | Fond      | Texte     |
+     | --------- | --------- | --------- |
+     | Code      | `#EAEDF3` | `#2F3A55` |
+     | Mixte     | `#F1ECFA` | `#5B3FA6` |
      | Réutilisé | `#E2EFEF` | `#1D5C5C` |
-     | À créer | `#FBEEDC` | `#8A4B00` |
+     | À créer   | `#FBEEDC` | `#8A4B00` |
+
 6. **Fenêtre « Demande pour Claude Code »**, sur la base de `components/Fenetre.tsx` :
    - chemin, Markdown, texte à coller ;
    - Copier (`navigator.clipboard`) ;
@@ -230,15 +238,15 @@ La règle de `CLAUDE.md` reprend : chaque étape finie, commit, puis push sur ma
 
 Pour chaque étape, lis d'abord la ligne du plan dans `docs/cahier-des-charges/04-plan-de-developpement.md`, puis `03-fonctionnalites.md`. Ensuite, si elle existe, lis la conception cloud :
 
-| Étape | Conception cloud |
-|---|---|
-| 4 · File de tâches et Génération | `PLAN-CLOUD.md` §9 |
+| Étape                                      | Conception cloud                    |
+| ------------------------------------------ | ----------------------------------- |
+| 4 · File de tâches et Génération           | `PLAN-CLOUD.md` §9                  |
 | 5, 6, 7 · Fabrication code, références, IA | aucune : à concevoir depuis `docs/` |
-| 8 · Revue | `PLAN-CLOUD.md` §10 |
-| 9 · Bibliothèque et Fiche asset | `PLAN-CLOUD.md` §11 |
-| 10 · Publication | `PLAN-CLOUD.md` §12 |
-| 11 · Générateurs et Accueil | `PLAN-CLOUD.md` §13 |
-| 12, 13 | aucune |
+| 8 · Revue                                  | `PLAN-CLOUD.md` §10                 |
+| 9 · Bibliothèque et Fiche asset            | `PLAN-CLOUD.md` §11                 |
+| 10 · Publication                           | `PLAN-CLOUD.md` §12                 |
+| 11 · Générateurs et Accueil                | `PLAN-CLOUD.md` §13                 |
+| 12, 13                                     | aucune                              |
 
 Pour les étapes 8 à 11, la conception cloud prévoyait des données insérées par les tests faute de fabrication. Avec 5 à 7 faites avant, branche-les sur les vrais essais.
 
@@ -257,25 +265,28 @@ Pour les étapes 8 à 11, la conception cloud prévoyait des données insérées
 - **Générateur factice** pour les tests : `tests/fabrique_generateur.py`. Le contrat d'un générateur est dans `generators/CONTRAT.md`.
 - **Migrations** `api/migrations/NNN_nom.sql`, par plages :
 
-  | Plage | Usage |
-  |---|---|
-  | 000 | socle |
-  | 010 | styles |
-  | 020 | lots et brief |
-  | 030 | file et coûts (étape 4) |
+  | Plage     | Usage                      |
+  | --------- | -------------------------- |
+  | 000       | socle                      |
+  | 010       | styles                     |
+  | 020       | lots et brief              |
+  | 030       | file et coûts (étape 4)    |
   | 040 à 069 | réservées aux étapes 5 à 7 |
-  | 070 | revue |
-  | 080 | bibliothèque |
-  | 090 | publication |
-  | 100 | générateurs et accueil |
+  | 070       | revue                      |
+  | 080       | bibliothèque               |
+  | 090       | publication                |
+  | 100       | générateurs et accueil     |
 
   Chaque migration est indépendante. Une colonne s'ajoute par `ALTER`, une seule fois. Pour changer un `CHECK`, on recrée la table, comme dans `020_lots_brief.sql`.
+
 - **Claude simulé.** `api/adapters/claude/simule.py::proposition_brief_simulee` répond une liste déterministe, liée à l'empreinte du besoin, qui couvre toutes les natures. Les noms disent « Objet simulé ».
 - **Branche d'archive.** `origin/claude/sleepy-mendel-tc8e34` est intacte. Elle contient encore des pièces utiles aux étapes 5 et 8, à reprendre avec relecture et le trailer `Repris-de: origin/claude/sleepy-mendel-tc8e34 @ 18d6c5f` :
+
   - `pipeline/` ;
   - `pipeline/meta.py`, dont il faut retirer la licence par défaut ;
   - `tests/pipeline/conftest.py::dossier_asset()`, un dossier d'asset complet sans Blender ;
   - les générateurs.
 
   Pour lire un fichier : `git show origin/claude/sleepy-mendel-tc8e34:pipeline/meta.py`. Après la fusion, Nohé peut la garder en tag (`archive/etape-1-brouillon-2026-10-18`) ou la supprimer.
+
 - **Trailers de commit** utilisés jusqu'ici : `Co-Authored-By` et `Claude-Session`. La session locale suit ses propres réglages.

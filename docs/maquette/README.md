@@ -19,6 +19,7 @@ Six étapes par projet : **Objets, Look, Fabrication, Validation, Essai, Jeu.** 
 en une phrase ce que l'utilisateur fait ici.
 
 Vocabulaire de l'interface, qui remplace celui de l'ancienne maquette :
+
 - « Lot » devient « Projet » ;
 - « Brief » devient l'écran « Créer », puis l'étape « Objets » ;
 - « Références » devient « Look » ;

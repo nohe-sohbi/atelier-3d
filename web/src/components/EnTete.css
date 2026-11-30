@@ -58,7 +58,9 @@
 .entete__lien[aria-current="page"] {
   color: var(--texte);
   background: var(--blanc);
-  box-shadow: 0 1px 2px var(--liseret), 0 4px 14px var(--liseret);
+  box-shadow:
+    0 1px 2px var(--liseret),
+    0 4px 14px var(--liseret);
 }
 .entete__badge {
   min-width: 20px;

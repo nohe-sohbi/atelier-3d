@@ -4,13 +4,13 @@ Ce que l'app doit faire, pourquoi, et dans quel ordre on la construit. Ces fichi
 
 ## Les fichiers
 
-| Fichier | Ce qu'il contient | Quand le lire |
-|---|---|---|
-| [01-cahier-des-charges.md](01-cahier-des-charges.md) | Vision, périmètre v1, principes, pipeline, style system, Definition of Done d'un asset, contrôles qualité, revue, licences, risques, décisions | Avant toute étape, pour les règles de fond |
-| [02-audit-fonctionnel.md](02-audit-fonctionnel.md) | Écran par écran : ce que fait chaque bouton, avec quel outil (API, Blender, SQLite…), et l'architecture de l'app | Quand tu construis un écran |
-| [03-fonctionnalites.md](03-fonctionnalites.md) | Les 28 fonctionnalités (codes A1 à D3), l'étape où chacune est construite, et les 15 corrections apportées à la maquette | Pour savoir ce qu'une étape doit livrer |
-| [04-plan-de-developpement.md](04-plan-de-developpement.md) | Les 13 étapes, leurs dates, et le détail de l'étape en cours | Au début de chaque étape |
-| [05-glossaire.md](05-glossaire.md) | Les termes du projet en une phrase | En cas de doute sur un mot |
+| Fichier                                                    | Ce qu'il contient                                                                                                                              | Quand le lire                              |
+| ---------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------ |
+| [01-cahier-des-charges.md](01-cahier-des-charges.md)       | Vision, périmètre v1, principes, pipeline, style system, Definition of Done d'un asset, contrôles qualité, revue, licences, risques, décisions | Avant toute étape, pour les règles de fond |
+| [02-audit-fonctionnel.md](02-audit-fonctionnel.md)         | Écran par écran : ce que fait chaque bouton, avec quel outil (API, Blender, SQLite…), et l'architecture de l'app                               | Quand tu construis un écran                |
+| [03-fonctionnalites.md](03-fonctionnalites.md)             | Les 28 fonctionnalités (codes A1 à D3), l'étape où chacune est construite, et les 15 corrections apportées à la maquette                       | Pour savoir ce qu'une étape doit livrer    |
+| [04-plan-de-developpement.md](04-plan-de-developpement.md) | Les 13 étapes, leurs dates, et le détail de l'étape en cours                                                                                   | Au début de chaque étape                   |
+| [05-glossaire.md](05-glossaire.md)                         | Les termes du projet en une phrase                                                                                                             | En cas de doute sur un mot                 |
 
 La maquette des écrans est à côté, dans [../maquette/](../maquette/README.md).
 

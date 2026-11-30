@@ -19,7 +19,11 @@ const PREFIXE = "/api";
 export async function api<T>(chemin: string, init?: RequestInit): Promise<T> {
   const entetes = new Headers(init?.headers);
   entetes.set("Accept", "application/json");
-  if (init?.body !== undefined && !(init.body instanceof FormData) && !entetes.has("Content-Type")) {
+  if (
+    init?.body !== undefined &&
+    !(init.body instanceof FormData) &&
+    !entetes.has("Content-Type")
+  ) {
     entetes.set("Content-Type", "application/json");
   }
 
@@ -43,7 +47,8 @@ export async function api<T>(chemin: string, init?: RequestInit): Promise<T> {
 
   if (!reponse.ok) {
     const c = (corps ?? {}) as { erreur?: unknown; detail?: unknown };
-    const erreur = typeof c.erreur === "string" ? c.erreur : `Erreur ${reponse.status}`;
+    const erreur =
+      typeof c.erreur === "string" ? c.erreur : `Erreur ${reponse.status}`;
     throw new ErreurApi(reponse.status, erreur, c.detail);
   }
   return corps as T;
@@ -51,7 +56,8 @@ export async function api<T>(chemin: string, init?: RequestInit): Promise<T> {
 
 export function messageErreur(e: unknown): string {
   if (e instanceof ErreurApi) {
-    if (typeof e.detail === "string" && e.detail) return `${e.erreur} : ${e.detail}`;
+    if (typeof e.detail === "string" && e.detail)
+      return `${e.erreur} : ${e.detail}`;
     return e.erreur;
   }
   if (e instanceof Error) return e.message;

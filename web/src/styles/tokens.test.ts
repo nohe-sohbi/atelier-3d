@@ -9,7 +9,11 @@ const MAQUETTE = join(RACINE, "docs", "maquette");
 
 function fichiersCss(dossier: string): string[] {
   return readdirSync(dossier, { withFileTypes: true }).flatMap((e) =>
-    e.isDirectory() ? fichiersCss(join(dossier, e.name)) : e.name.endsWith(".css") ? [join(dossier, e.name)] : [],
+    e.isDirectory()
+      ? fichiersCss(join(dossier, e.name))
+      : e.name.endsWith(".css")
+        ? [join(dossier, e.name)]
+        : [],
   );
 }
 
@@ -21,9 +25,13 @@ describe("couleurs de l'interface", () => {
 
   it("tokens.css n'utilise que des couleurs présentes dans la maquette (docs/maquette)", () => {
     const tokens = readFileSync(join(__dirname, "tokens.css"), "utf8");
-    const couleurs = [...tokens.matchAll(/#[0-9a-fA-F]{6}\b/g)].map((m) => m[0].toLowerCase());
+    const couleurs = [...tokens.matchAll(/#[0-9a-fA-F]{6}\b/g)].map((m) =>
+      m[0].toLowerCase(),
+    );
     expect(couleurs.length).toBeGreaterThan(10);
-    expect([...new Set(couleurs)].filter((c) => !maquette.includes(c))).toEqual([]);
+    expect([...new Set(couleurs)].filter((c) => !maquette.includes(c))).toEqual(
+      [],
+    );
   });
 
   it("aucune autre feuille de style n'écrit une couleur en dur : tout passe par les variables", () => {
@@ -31,7 +39,8 @@ describe("couleurs de l'interface", () => {
     for (const f of fichiersCss(join(RACINE, "web", "src"))) {
       if (f.endsWith("tokens.css")) continue;
       const css = readFileSync(f, "utf8");
-      if (/#[0-9a-fA-F]{3,8}\b/.test(css) || /rgba?\(/.test(css)) fautifs.push(f.replace(RACINE, ""));
+      if (/#[0-9a-fA-F]{3,8}\b/.test(css) || /rgba?\(/.test(css))
+        fautifs.push(f.replace(RACINE, ""));
     }
     expect(fautifs).toEqual([]);
   });

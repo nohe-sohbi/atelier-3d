@@ -186,7 +186,12 @@ export type ServiceTestable =
   | "git_lfs";
 
 /** « Introuvable » : l'outil n'est pas sur la machine ; jamais affiché en vert. */
-export type EtatTest = "Connecté" | "Détecté" | "Joignable" | "Introuvable" | "Erreur";
+export type EtatTest =
+  | "Connecté"
+  | "Détecté"
+  | "Joignable"
+  | "Introuvable"
+  | "Erreur";
 
 export interface ResultatTest {
   ok: boolean;
@@ -318,7 +323,12 @@ export interface TacheLancee {
 
 /* ---------- Tâches ---------- */
 
-export type EtatTache = "en_attente" | "en_cours" | "terminee" | "echouee" | "annulee";
+export type EtatTache =
+  | "en_attente"
+  | "en_cours"
+  | "terminee"
+  | "echouee"
+  | "annulee";
 
 export interface Tache {
   id: number;
@@ -335,8 +345,21 @@ export interface Tache {
 
 export type GroupeLots = "tous" | "en_cours" | "termines" | "brouillons";
 export type TonLot = "accent" | "run" | "warn" | "good" | "idle";
-export type CleEtapeLot = "brief" | "references" | "generation" | "revue" | "essai" | "jeu";
-export type Voie = "code" | "ia" | "mixte" | "cc0" | "a_creer" | "reutilise" | "hors_perimetre";
+export type CleEtapeLot =
+  | "brief"
+  | "references"
+  | "generation"
+  | "revue"
+  | "essai"
+  | "jeu";
+export type Voie =
+  | "code"
+  | "ia"
+  | "mixte"
+  | "cc0"
+  | "a_creer"
+  | "reutilise"
+  | "hors_perimetre";
 
 export interface StyleDuLot {
   id: number;
@@ -441,7 +464,12 @@ export interface ObjetLot {
   voie_forcee: boolean;
   retire: boolean;
   etape: string;
-  dimensions: { largeur: number; profondeur: number; hauteur: number; source: string } | null;
+  dimensions: {
+    largeur: number;
+    profondeur: number;
+    hauteur: number;
+    source: string;
+  } | null;
   generateur: string | null;
   pieces: PieceObjet[];
 }
@@ -544,7 +572,14 @@ export interface TachesRecentes {
 
 export interface JournalTache {
   tache_id: number;
-  evenements: Array<{ id: number; date: string; type: string; niveau: string; titre: string; texte: string }>;
+  evenements: Array<{
+    id: number;
+    date: string;
+    type: string;
+    niveau: string;
+    titre: string;
+    texte: string;
+  }>;
 }
 
 export interface PuceEtape {
@@ -563,7 +598,12 @@ export interface ObjetGeneration {
   ton: TonLot;
   pct: number;
   /** Le dernier essai de fabrication (étape 5), s'il y en a un. */
-  essai: { id: number; numero: number; etat: string; erreur: string | null } | null;
+  essai: {
+    id: number;
+    numero: number;
+    etat: string;
+    erreur: string | null;
+  } | null;
   vignette: string | null;
   planche: string | null;
   asset_id: string | null;
@@ -589,7 +629,12 @@ export interface Generation {
   objets: ObjetGeneration[];
   reutilises: string[];
   taches: TacheVue[];
-  generateurs: Array<{ nom: string; detail: string; etat: string; ton: TonLot }>;
+  generateurs: Array<{
+    nom: string;
+    detail: string;
+    etat: string;
+    ton: TonLot;
+  }>;
   worker: EtatWorker;
   fabrication: { autres_voies: number; raison_ia: string };
   limites_files: Record<string, number>;
@@ -625,7 +670,12 @@ export interface ObjetReferences {
   choix_id: number | null;
   propositions: Proposition[];
   series: number;
-  preparation: { tache_id: number; etat: EtatTache; pct: number | null; texte: string | null } | null;
+  preparation: {
+    tache_id: number;
+    etat: EtatTache;
+    pct: number | null;
+    texte: string | null;
+  } | null;
   erreur: { tache_id: number; message: string; peut_relancer: boolean } | null;
 }
 
@@ -668,9 +718,24 @@ export interface Lancement {
 }
 
 /** GET /api/lots/{id}/validation : les objets fabriqués d'un projet, leur verdict et ce qui reste à décider. */
-export type EtatObjetValidation = "a_valider" | "garde" | "jete" | "en_fabrication" | "look";
-export type DecisionObjet = "garder" | "jeter" | "refaire" | "corriger" | "annuler";
-export type MotifJet = "proportions" | "details_flous" | "ne_ressemble_pas" | "hors_style" | "inutile";
+export type EtatObjetValidation =
+  | "a_valider"
+  | "garde"
+  | "jete"
+  | "en_fabrication"
+  | "look";
+export type DecisionObjet =
+  | "garder"
+  | "jeter"
+  | "refaire"
+  | "corriger"
+  | "annuler";
+export type MotifJet =
+  | "proportions"
+  | "details_flous"
+  | "ne_ressemble_pas"
+  | "hors_style"
+  | "inutile";
 
 export interface RaisonVerdict {
   ok: boolean;
@@ -717,7 +782,13 @@ export interface ObjetValidation {
 export interface ValidationVue {
   lot_id: number;
   objets: ObjetValidation[];
-  resume: { total: number; a_valider: number; gardes: number; jetes: number; pas_prets: number };
+  resume: {
+    total: number;
+    a_valider: number;
+    gardes: number;
+    jetes: number;
+    pas_prets: number;
+  };
   termine: boolean;
   collection: string;
 }

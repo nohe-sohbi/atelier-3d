@@ -10,7 +10,11 @@ export function BarreOnglets({ menu }: { menu: Menu | null }) {
       {ENTREES.map((e) => {
         const valeur = valeurBadge(menu, e.badge);
         return (
-          <LienMenu key={e.chemin} chemin={e.chemin} className="onglets-bas__lien">
+          <LienMenu
+            key={e.chemin}
+            chemin={e.chemin}
+            className="onglets-bas__lien"
+          >
             <span className="onglets-bas__icone">
               <Icone d={e.icone} />
               {valeur > 0 ? (

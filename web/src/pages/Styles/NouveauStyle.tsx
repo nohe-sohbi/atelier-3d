@@ -1,8 +1,21 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api, messageErreur } from "../../api/client";
 import { signalerChangement } from "../../api/rafraichissement";
-import { ATTENTE_WORKER_MS, AttenteAbandonnee, attendreTache } from "../../api/taches";
-import type { Couleur, EstimationPlanche, ImagePlanche, StyleDetail, StyleEnvoye, StyleResume, Tache, TacheLancee } from "../../api/types";
+import {
+  ATTENTE_WORKER_MS,
+  AttenteAbandonnee,
+  attendreTache,
+} from "../../api/taches";
+import type {
+  Couleur,
+  EstimationPlanche,
+  ImagePlanche,
+  StyleDetail,
+  StyleEnvoye,
+  StyleResume,
+  Tache,
+  TacheLancee,
+} from "../../api/types";
 import { Fenetre } from "../../components/Fenetre";
 import { coutPlanche, lireDimensions, pluriel, slug } from "./commun";
 
@@ -30,7 +43,14 @@ interface Ligne {
   hex: string;
 }
 
-export function NouveauStyle({ ouverte, onFermer, styles, styleExistant, estimation, onTermine }: Props) {
+export function NouveauStyle({
+  ouverte,
+  onFermer,
+  styles,
+  styleExistant,
+  estimation,
+  onTermine,
+}: Props) {
   const [etape, setEtape] = useState<1 | 2>(1);
   const [nom, setNom] = useState("");
   const [code, setCode] = useState("");
@@ -103,10 +123,14 @@ export function NouveauStyle({ ouverte, onFermer, styles, styleExistant, estimat
   const maxImages = estimation?.images_max ?? 6;
   const ref = styles.find((s) => s.id === refId);
   // Une image par objet à dessiner : les types saisis à la main, ou ceux du style de référence.
-  const imagesAvant = manuel ? Math.min(maxImages, Object.keys(lireDimensions(dimensions)).length) : (ref?.images_planche ?? 0);
+  const imagesAvant = manuel
+    ? Math.min(maxImages, Object.keys(lireDimensions(dimensions)).length)
+    : ref?.images_planche ?? 0;
   const imagesPlanche = cree?.images_planche ?? imagesAvant;
   const gardees = cree?.planche.filter((i) => i.gardee).length ?? 0;
-  const titre = styleExistant ? `Planche de style · ${styleExistant.nom}` : "Nouveau style";
+  const titre = styleExistant
+    ? `Planche de style · ${styleExistant.nom}`
+    : "Nouveau style";
 
   /** Tes images d'inspiration proposent la palette : leurs couleurs dominantes, nommées, à retoucher. */
   const choisirImages = async (choisies: File[]) => {
@@ -117,7 +141,10 @@ export function NouveauStyle({ ouverte, onFermer, styles, styleExistant, estimat
     try {
       const fd = new FormData();
       choisies.forEach((f) => fd.append("fichiers", f));
-      const r = await api<{ palette: Ligne[]; images: number }>("/styles/palette", { method: "POST", body: fd });
+      const r = await api<{ palette: Ligne[]; images: number }>(
+        "/styles/palette",
+        { method: "POST", body: fd },
+      );
       setPalette(r.palette);
       setPaletteTouchee(true); // changer de style de référence ne l'écrase plus
       setPaletteDesImages(r.images);
@@ -134,17 +161,24 @@ export function NouveauStyle({ ouverte, onFermer, styles, styleExistant, estimat
       nom: nom.trim(),
       code: codeModifie ? code.trim() : undefined,
       description: description.trim(),
-      palette: Object.fromEntries(palette.filter((c) => c.nom.trim()).map((c) => [c.nom.trim(), c.hex])),
+      palette: Object.fromEntries(
+        palette.filter((c) => c.nom.trim()).map((c) => [c.nom.trim(), c.hex]),
+      ),
       budgets_depuis: refId,
     };
     if (manuel) {
-      corps.budgets = Object.fromEntries(CATEGORIES.map(([cle]) => [cle, Number(budgets[cle] ?? 0)]));
+      corps.budgets = Object.fromEntries(
+        CATEGORIES.map(([cle]) => [cle, Number(budgets[cle] ?? 0)]),
+      );
       corps.texel_density = Number(texel);
       corps.dimensions_m = lireDimensions(dimensions);
     }
     setOccupe(true);
     try {
-      const d = await api<StyleDetail>("/styles", { method: "POST", body: JSON.stringify(corps) });
+      const d = await api<StyleDetail>("/styles", {
+        method: "POST",
+        body: JSON.stringify(corps),
+      });
       if (fichiers.length > 0) {
         const fd = new FormData();
         fichiers.forEach((f) => fd.append("fichiers", f));
@@ -177,7 +211,11 @@ export function NouveauStyle({ ouverte, onFermer, styles, styleExistant, estimat
         { signal: controle.signal },
       );
       if (t.etat !== "terminee") setErreur(t.erreur ?? `tâche ${t.etat}`);
-      setCree(await api<StyleDetail>(`/styles/${styleId}`, { signal: controle.signal }));
+      setCree(
+        await api<StyleDetail>(`/styles/${styleId}`, {
+          signal: controle.signal,
+        }),
+      );
       signalerChangement();
     } catch (e) {
       if (e instanceof AttenteAbandonnee || controle.signal.aborted) return;
@@ -194,7 +232,12 @@ export function NouveauStyle({ ouverte, onFermer, styles, styleExistant, estimat
   const garder = async (img: ImagePlanche) => {
     if (!cree) return;
     try {
-      setCree(await api<StyleDetail>(`/styles/${cree.id}/planche/${img.id}`, { method: "PUT", body: JSON.stringify({ gardee: !img.gardee }) }));
+      setCree(
+        await api<StyleDetail>(`/styles/${cree.id}/planche/${img.id}`, {
+          method: "PUT",
+          body: JSON.stringify({ gardee: !img.gardee }),
+        }),
+      );
     } catch (e) {
       setErreur(messageErreur(e));
     }
@@ -225,7 +268,11 @@ export function NouveauStyle({ ouverte, onFermer, styles, styleExistant, estimat
         {(["Définir", "Planche de style"] as const).map((libelle, i) => {
           const n = (i + 1) as 1 | 2;
           return (
-            <li key={libelle} aria-current={n === etape ? "step" : undefined} className={`fenetre-style__etape${n < etape ? " fenetre-style__etape--faite" : ""}`}>
+            <li
+              key={libelle}
+              aria-current={n === etape ? "step" : undefined}
+              className={`fenetre-style__etape${n < etape ? " fenetre-style__etape--faite" : ""}`}
+            >
               <span className="fenetre-style__point">{n}</span>
               {libelle}
             </li>
@@ -234,7 +281,11 @@ export function NouveauStyle({ ouverte, onFermer, styles, styleExistant, estimat
       </ol>
 
       {erreur ? (
-        <div role="alert" className="fenetre-style__alerte" style={{ margin: "16px 24px 0" }}>
+        <div
+          role="alert"
+          className="fenetre-style__alerte"
+          style={{ margin: "16px 24px 0" }}
+        >
           {erreur}
         </div>
       ) : null}
@@ -245,7 +296,14 @@ export function NouveauStyle({ ouverte, onFermer, styles, styleExistant, estimat
             <div className="fenetre-style__grille2">
               <div className="fenetre-style__champ">
                 <label htmlFor="ns-nom">Nom</label>
-                <input id="ns-nom" type="text" className="champ" placeholder="Ex. : Science-fiction propre" value={nom} onChange={(e) => setNom(e.target.value)} />
+                <input
+                  id="ns-nom"
+                  type="text"
+                  className="champ"
+                  placeholder="Ex. : Science-fiction propre"
+                  value={nom}
+                  onChange={(e) => setNom(e.target.value)}
+                />
               </div>
               <div className="fenetre-style__champ">
                 <label htmlFor="ns-code">Code</label>
@@ -259,17 +317,29 @@ export function NouveauStyle({ ouverte, onFermer, styles, styleExistant, estimat
                     setCodeModifie(true);
                   }}
                 />
-                <span className="fenetre-style__aide">Rempli depuis le nom ; il apparaît dans le meta.json de chaque asset.</span>
+                <span className="fenetre-style__aide">
+                  Rempli depuis le nom ; il apparaît dans le meta.json de chaque
+                  asset.
+                </span>
               </div>
             </div>
             <div className="fenetre-style__champ">
               <label htmlFor="ns-desc">Description</label>
-              <textarea id="ns-desc" rows={3} value={description} onChange={(e) => setDescription(e.target.value)} />
-              <span className="fenetre-style__aide">Claude s'en sert pour écrire les consignes d'image de chaque objet.</span>
+              <textarea
+                id="ns-desc"
+                rows={3}
+                value={description}
+                onChange={(e) => setDescription(e.target.value)}
+              />
+              <span className="fenetre-style__aide">
+                Claude s'en sert pour écrire les consignes d'image de chaque
+                objet.
+              </span>
             </div>
             <div className="fenetre-style__champ">
               <span className="fenetre-style__legende-champ">
-                Images d'inspiration <span className="secondaire">· facultatif</span>
+                Images d'inspiration{" "}
+                <span className="secondaire">· facultatif</span>
               </span>
               <input
                 ref={refFichiers}
@@ -278,9 +348,15 @@ export function NouveauStyle({ ouverte, onFermer, styles, styleExistant, estimat
                 multiple
                 className="visuellement-cache"
                 aria-label="Choisir des images d'inspiration"
-                onChange={(e) => choisirImages(Array.from(e.target.files ?? []))}
+                onChange={(e) =>
+                  choisirImages(Array.from(e.target.files ?? []))
+                }
               />
-              <button type="button" className="fenetre-style__depot" onClick={() => refFichiers.current?.click()}>
+              <button
+                type="button"
+                className="fenetre-style__depot"
+                onClick={() => refFichiers.current?.click()}
+              >
                 {fichiers.length === 0
                   ? "Choisis des images sur ta machine · elles donnent la palette et guident la planche, elles ne sont pas publiées"
                   : `${pluriel(fichiers.length, "image choisie", "images choisies")} : ${fichiers.map((f) => f.name).join(", ")}`}
@@ -288,7 +364,8 @@ export function NouveauStyle({ ouverte, onFermer, styles, styleExistant, estimat
             </div>
             <div className="fenetre-style__champ">
               <span className="fenetre-style__legende-champ" id="ns-palette">
-                Palette <span className="secondaire">· 8 à 12 couleurs nommées</span>
+                Palette{" "}
+                <span className="secondaire">· 8 à 12 couleurs nommées</span>
               </span>
               {lecture ? (
                 <span role="status" className="fenetre-style__aide">
@@ -296,11 +373,18 @@ export function NouveauStyle({ ouverte, onFermer, styles, styleExistant, estimat
                 </span>
               ) : paletteDesImages !== null ? (
                 <span role="status" className="fenetre-style__aide">
-                  Tirée de {paletteDesImages === 1 ? "ton image" : `tes ${paletteDesImages} images`} : retouche une couleur, renomme-la, ajoute-en ou
-                  retire-en.
+                  Tirée de{" "}
+                  {paletteDesImages === 1
+                    ? "ton image"
+                    : `tes ${paletteDesImages} images`}{" "}
+                  : retouche une couleur, renomme-la, ajoute-en ou retire-en.
                 </span>
               ) : null}
-              <ul role="list" aria-labelledby="ns-palette" className="fenetre-style__pastilles">
+              <ul
+                role="list"
+                aria-labelledby="ns-palette"
+                className="fenetre-style__pastilles"
+              >
                 {palette.map((c, i) => (
                   <li key={i} className="fenetre-style__couleur">
                     <input
@@ -309,7 +393,13 @@ export function NouveauStyle({ ouverte, onFermer, styles, styleExistant, estimat
                       value={c.hex}
                       onChange={(e) => {
                         setPaletteTouchee(true);
-                        setPalette(palette.map((x, j) => (j === i ? { ...x, hex: e.target.value.toUpperCase() } : x)));
+                        setPalette(
+                          palette.map((x, j) =>
+                            j === i
+                              ? { ...x, hex: e.target.value.toUpperCase() }
+                              : x,
+                          ),
+                        );
                       }}
                     />
                     <input
@@ -318,7 +408,11 @@ export function NouveauStyle({ ouverte, onFermer, styles, styleExistant, estimat
                       value={c.nom}
                       onChange={(e) => {
                         setPaletteTouchee(true);
-                        setPalette(palette.map((x, j) => (j === i ? { ...x, nom: e.target.value } : x)));
+                        setPalette(
+                          palette.map((x, j) =>
+                            j === i ? { ...x, nom: e.target.value } : x,
+                          ),
+                        );
                       }}
                     />
                     <button
@@ -341,7 +435,13 @@ export function NouveauStyle({ ouverte, onFermer, styles, styleExistant, estimat
                     onClick={() => {
                       setPaletteTouchee(true);
                       // Une palette vide : la valeur native d'un champ couleur (noir), à choisir ensuite.
-                      setPalette([...palette, { nom: "", hex: palette[palette.length - 1]?.hex ?? "#000000" }]);
+                      setPalette([
+                        ...palette,
+                        {
+                          nom: "",
+                          hex: palette[palette.length - 1]?.hex ?? "#000000",
+                        },
+                      ]);
                     }}
                   >
                     Ajouter une couleur
@@ -351,7 +451,16 @@ export function NouveauStyle({ ouverte, onFermer, styles, styleExistant, estimat
             </div>
             <div className="fenetre-style__champ">
               <label htmlFor="ns-budget">Budgets et échelle</label>
-              <select id="ns-budget" className="champ" value={refId === null ? "vide" : String(refId)} onChange={(e) => setRefId(e.target.value === "vide" ? null : Number(e.target.value))}>
+              <select
+                id="ns-budget"
+                className="champ"
+                value={refId === null ? "vide" : String(refId)}
+                onChange={(e) =>
+                  setRefId(
+                    e.target.value === "vide" ? null : Number(e.target.value),
+                  )
+                }
+              >
                 {styles.map((s) => (
                   <option key={s.id} value={s.id}>
                     Reprendre ceux de {s.nom} ({s.code})
@@ -359,25 +468,56 @@ export function NouveauStyle({ ouverte, onFermer, styles, styleExistant, estimat
                 ))}
                 <option value="vide">Les saisir à la main</option>
               </select>
-              {!manuel ? <span className="fenetre-style__aide">Budgets, tolérances, dimensions par type et gabarits de consignes du style choisi. Modifiables ensuite dans Styles.</span> : null}
+              {!manuel ? (
+                <span className="fenetre-style__aide">
+                  Budgets, tolérances, dimensions par type et gabarits de
+                  consignes du style choisi. Modifiables ensuite dans Styles.
+                </span>
+              ) : null}
             </div>
             {manuel ? (
               <div className="fenetre-style__grille2">
                 {CATEGORIES.map(([cle, libelle]) => (
                   <div key={cle} className="fenetre-style__champ">
                     <label htmlFor={`ns-budget-${cle}`}>{libelle} (tris)</label>
-                    <input id={`ns-budget-${cle}`} type="number" min={1} className="champ" value={budgets[cle] ?? ""} onChange={(e) => setBudgets({ ...budgets, [cle]: e.target.value })} />
+                    <input
+                      id={`ns-budget-${cle}`}
+                      type="number"
+                      min={1}
+                      className="champ"
+                      value={budgets[cle] ?? ""}
+                      onChange={(e) =>
+                        setBudgets({ ...budgets, [cle]: e.target.value })
+                      }
+                    />
                   </div>
                 ))}
                 <div className="fenetre-style__champ">
                   <label htmlFor="ns-texel">Densité de texels (px/m)</label>
-                  <input id="ns-texel" type="number" min={1} className="champ" value={texel} onChange={(e) => setTexel(e.target.value)} />
+                  <input
+                    id="ns-texel"
+                    type="number"
+                    min={1}
+                    className="champ"
+                    value={texel}
+                    onChange={(e) => setTexel(e.target.value)}
+                  />
                 </div>
                 <div className="fenetre-style__champ">
-                  <label htmlFor="ns-dimensions">Dimensions réelles par type</label>
-                  <textarea id="ns-dimensions" rows={3} placeholder={"caisse 0.6 0.4 0.4\nlampe 0.12 0.08 0.06"} value={dimensions} onChange={(e) => setDimensions(e.target.value)} />
+                  <label htmlFor="ns-dimensions">
+                    Dimensions réelles par type
+                  </label>
+                  <textarea
+                    id="ns-dimensions"
+                    rows={3}
+                    placeholder={"caisse 0.6 0.4 0.4\nlampe 0.12 0.08 0.06"}
+                    value={dimensions}
+                    onChange={(e) => setDimensions(e.target.value)}
+                  />
                   <span className="fenetre-style__aide">
-                    Une ligne par type : nom, largeur, profondeur, hauteur en mètres. Les {maxImages} premiers servent à la planche, une image chacun.
+                    Une ligne par type : nom, largeur, profondeur, hauteur en
+                    mètres. Les {maxImages} premiers servent à la planche, une
+                    image chacun.
                   </span>
                 </div>
               </div>
@@ -388,18 +528,34 @@ export function NouveauStyle({ ouverte, onFermer, styles, styleExistant, estimat
               Annuler
             </button>
             <span className="fenetre-style__espace" />
-            <button type="button" className="bouton bouton--primaire" onClick={soumettre} disabled={occupe || !nom.trim() || imagesAvant === 0}>
-              Générer la première planche · {coutPlanche(imagesAvant, estimation)}
+            <button
+              type="button"
+              className="bouton bouton--primaire"
+              onClick={soumettre}
+              disabled={occupe || !nom.trim() || imagesAvant === 0}
+            >
+              Générer la première planche ·{" "}
+              {coutPlanche(imagesAvant, estimation)}
             </button>
           </div>
         </>
       ) : (
         <>
           <div className="fenetre-style__corps">
-            <p className="secondaire" style={{ fontSize: "13.5px", lineHeight: 1.5 }}>
-              {pluriel(imagesPlanche, "objet générique dessiné", "objets génériques dessinés")} dans ce style. Garde ceux qui te ressemblent ; « Refaire » relance
-              {estimation ? ` une image à ${pluriel(estimation.credits_par_image, "crédit", "crédits")}` : " une image"}. Les images gardées servent de référence
-              de style à chaque lot.
+            <p
+              className="secondaire"
+              style={{ fontSize: "13.5px", lineHeight: 1.5 }}
+            >
+              {pluriel(
+                imagesPlanche,
+                "objet générique dessiné",
+                "objets génériques dessinés",
+              )}{" "}
+              dans ce style. Garde ceux qui te ressemblent ; « Refaire » relance
+              {estimation
+                ? ` une image à ${pluriel(estimation.credits_par_image, "crédit", "crédits")}`
+                : " une image"}
+              . Les images gardées servent de référence de style à chaque lot.
             </p>
             {tache ? (
               <p role="status" className="fenetre-style__progression">
@@ -412,25 +568,59 @@ export function NouveauStyle({ ouverte, onFermer, styles, styleExistant, estimat
             {cree && cree.planche.length === 0 && !tache ? (
               <div className="fenetre-style__progression">
                 Aucune image pour l'instant.{" "}
-                <button type="button" className="bouton bouton--petit" onClick={() => lancer(cree.id, `/styles/${cree.id}/planche`)} disabled={occupe}>
+                <button
+                  type="button"
+                  className="bouton bouton--petit"
+                  onClick={() => lancer(cree.id, `/styles/${cree.id}/planche`)}
+                  disabled={occupe}
+                >
                   Générer la planche · {coutPlanche(imagesPlanche, estimation)}
                 </button>
               </div>
             ) : null}
             {cree && cree.planche.length > 0 ? (
-              <ul role="list" aria-label="Images de la planche" className="fenetre-style__tuiles">
+              <ul
+                role="list"
+                aria-label="Images de la planche"
+                className="fenetre-style__tuiles"
+              >
                 {cree.planche.map((img) => (
-                  <li key={img.id} className={`fenetre-style__tuile${img.gardee ? " fenetre-style__tuile--gardee" : ""}`}>
+                  <li
+                    key={img.id}
+                    className={`fenetre-style__tuile${img.gardee ? " fenetre-style__tuile--gardee" : ""}`}
+                  >
                     <div className="fenetre-style__tuile-image">
                       <img src={img.url} alt={img.objet} />
-                      {img.simule ? <span className="pastille pastille--neutre styles__simule">simulé</span> : null}
+                      {img.simule ? (
+                        <span className="pastille pastille--neutre styles__simule">
+                          simulé
+                        </span>
+                      ) : null}
                     </div>
                     <div className="fenetre-style__tuile-bas">
-                      <span className="fenetre-style__tuile-nom">{img.objet.replace(/_/g, " ")}</span>
-                      <button type="button" className={`bouton bouton--petit${img.gardee ? " bouton--garde" : ""}`} aria-pressed={img.gardee} onClick={() => garder(img)} disabled={occupe}>
+                      <span className="fenetre-style__tuile-nom">
+                        {img.objet.replace(/_/g, " ")}
+                      </span>
+                      <button
+                        type="button"
+                        className={`bouton bouton--petit${img.gardee ? " bouton--garde" : ""}`}
+                        aria-pressed={img.gardee}
+                        onClick={() => garder(img)}
+                        disabled={occupe}
+                      >
                         {img.gardee ? "Gardée" : "Garder"}
                       </button>
-                      <button type="button" className="bouton bouton--petit" onClick={() => lancer(cree.id, `/styles/${cree.id}/planche/${img.id}/refaire`)} disabled={occupe}>
+                      <button
+                        type="button"
+                        className="bouton bouton--petit"
+                        onClick={() =>
+                          lancer(
+                            cree.id,
+                            `/styles/${cree.id}/planche/${img.id}/refaire`,
+                          )
+                        }
+                        disabled={occupe}
+                      >
                         Refaire
                       </button>
                     </div>
@@ -441,13 +631,19 @@ export function NouveauStyle({ ouverte, onFermer, styles, styleExistant, estimat
           </div>
           <div className="fenetre-style__pied">
             <span>
-              {pluriel(gardees, "image gardée", "images gardées")} sur {cree?.planche.length ?? 0}
+              {pluriel(gardees, "image gardée", "images gardées")} sur{" "}
+              {cree?.planche.length ?? 0}
             </span>
             <span className="fenetre-style__espace" />
             <button type="button" className="bouton" onClick={onFermer}>
               Plus tard
             </button>
-            <button type="button" className="bouton bouton--primaire" onClick={valider} disabled={occupe || gardees === 0}>
+            <button
+              type="button"
+              className="bouton bouton--primaire"
+              onClick={valider}
+              disabled={occupe || gardees === 0}
+            >
               Valider le style
             </button>
           </div>

@@ -46,50 +46,93 @@ const BRIEF = {
   [`GET /api/lots/${LID}/objets`]: OBJETS,
 };
 const A_CREER = OBJETS.objets.find((o) => o.voie === "a_creer")!;
-const DECOCHE = OBJETS.objets.find((o) => OBJETS_UN_DECOCHE.objets.some((x) => x.id === o.id && x.retire && !o.retire))!;
+const DECOCHE = OBJETS.objets.find((o) =>
+  OBJETS_UN_DECOCHE.objets.some((x) => x.id === o.id && x.retire && !o.retire),
+)!;
 
 describe("Lots", () => {
   it("liste les lots de l'API : filtres avec compteurs, étape, où il en est, lien vers l'étape", async () => {
-    const { appels } = mockApi({ ...BASE, "GET /api/lots": (_i: unknown, url: URL) => (url.searchParams.get("groupe") === "termines" ? { ...LOTS, lots: [] } : LOTS) });
+    const { appels } = mockApi({
+      ...BASE,
+      "GET /api/lots": (_i: unknown, url: URL) =>
+        url.searchParams.get("groupe") === "termines"
+          ? { ...LOTS, lots: [] }
+          : LOTS,
+    });
     const utilisateur = userEvent.setup();
     rendreApp("/lots");
-    expect(screen.getByRole("heading", { level: 1, name: "Projets" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { level: 1, name: "Projets" }),
+    ).toBeInTheDocument();
     const table = await screen.findByRole("table", { name: "Projets" });
     const lot = LOTS.lots[0]!;
     const ligne = within(table).getByRole("row", { name: new RegExp(lot.nom) });
-    expect(within(ligne).getByRole("link", { name: lot.nom })).toHaveAttribute("href", lot.lien);
+    expect(within(ligne).getByRole("link", { name: lot.nom })).toHaveAttribute(
+      "href",
+      lot.lien,
+    );
     expect(within(ligne).getByText(lot.libelle_etape)).toBeInTheDocument();
     expect(within(ligne).getByText(lot.statut)).toHaveClass(`ton--${lot.ton}`);
     expect(within(ligne).getByText(lot.detail)).toBeInTheDocument();
     expect(within(ligne).getByText(lot.style!.code)).toBeInTheDocument();
-    expect(within(table).getAllByRole("row")).toHaveLength(LOTS.lots.length + 1);
+    expect(within(table).getAllByRole("row")).toHaveLength(
+      LOTS.lots.length + 1,
+    );
 
-    const filtres = within(screen.getByRole("group", { name: "Filtrer les projets" }));
-    expect(filtres.getByRole("button", { name: `Tous · ${LOTS.compteurs.tous}` })).toHaveAttribute("aria-pressed", "true");
-    await utilisateur.click(filtres.getByRole("button", { name: `Terminés · ${LOTS.compteurs.termines}` }));
+    const filtres = within(
+      screen.getByRole("group", { name: "Filtrer les projets" }),
+    );
+    expect(
+      filtres.getByRole("button", { name: `Tous · ${LOTS.compteurs.tous}` }),
+    ).toHaveAttribute("aria-pressed", "true");
+    await utilisateur.click(
+      filtres.getByRole("button", {
+        name: `Terminés · ${LOTS.compteurs.termines}`,
+      }),
+    );
     expect(await screen.findByText("Aucun projet terminé")).toBeInTheDocument();
-    expect(appels.some((a) => a.chemin === "/api/lots?groupe=termines")).toBe(true);
-    expect(filtres.getByRole("button", { name: /^Terminés/ })).toHaveAttribute("aria-pressed", "true");
+    expect(appels.some((a) => a.chemin === "/api/lots?groupe=termines")).toBe(
+      true,
+    );
+    expect(filtres.getByRole("button", { name: /^Terminés/ })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
   });
 
   it("sans projet : état vide et Nouveau projet", async () => {
     mockApi({ ...BASE, "GET /api/lots": LOTS_VIDES });
     rendreApp("/lots");
-    expect(await screen.findByText("Aucun projet pour l'instant")).toBeInTheDocument();
-    expect(screen.getAllByRole("link", { name: "Nouveau projet" }).length).toBeGreaterThan(1);
+    expect(
+      await screen.findByText("Aucun projet pour l'instant"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getAllByRole("link", { name: "Nouveau projet" }).length,
+    ).toBeGreaterThan(1);
   });
 
   it("/lots/nouveau ramène à l'écran Créer, sans rien créer", async () => {
     const { appels } = mockApi({ ...BASE, "GET /api/styles": STYLES });
     rendreApp("/lots/nouveau");
-    expect(await screen.findByRole("heading", { level: 1, name: "Que veux-tu créer ?" })).toBeInTheDocument();
+    expect(
+      await screen.findByRole("heading", {
+        level: 1,
+        name: "Que veux-tu créer ?",
+      }),
+    ).toBeInTheDocument();
     expect(appels.filter((a) => a.methode === "POST")).toHaveLength(0);
   });
 
   it("/lots/:id ouvre le projet sur l'étape où il en est", async () => {
-    mockApi({ ...BASE, [`GET /api/lots/${LID}`]: LOT_VALIDE, [`GET /api/lots/${LID}/references`]: REFERENCES });
+    mockApi({
+      ...BASE,
+      [`GET /api/lots/${LID}`]: LOT_VALIDE,
+      [`GET /api/lots/${LID}/references`]: REFERENCES,
+    });
     rendreApp(`/lots/${LID}`);
-    expect(await screen.findByRole("heading", { name: "Choisis un look par objet" })).toBeInTheDocument();
+    expect(
+      await screen.findByRole("heading", { name: "Choisis un look par objet" }),
+    ).toBeInTheDocument();
   });
 });
 
@@ -97,14 +140,38 @@ describe("En-tête de projet", () => {
   it("étapes non atteintes verrouillées, étape courante marquée, puce du style vers Styles, ligne d'état", async () => {
     mockApi(BRIEF);
     rendreApp(`/lots/${LID}/brief`);
-    const etapes = within(await screen.findByRole("list", { name: "Étapes du projet" }));
-    expect(etapes.getAllByRole("listitem").map((li) => li.textContent?.replace(/\(terminée\)/, "").replace(/^\S/, ""))).toEqual(["Objets", "Look", "Fabrication", "Validation", "Essai", "Jeu"]);
-    expect(etapes.getByText("Objets").closest("li")).toHaveAttribute("aria-current", "step");
-    for (const nom of [/Look/, /Fabrication/, /Validation/, /Essai/, /Jeu/]) expect(etapes.getByRole("link", { name: nom })).toHaveAttribute("aria-disabled", "true");
-    expect(screen.getByRole("heading", { level: 1, name: LOT_ENTETE_PROPOSE.nom })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: LOT_ENTETE_PROPOSE.style!.code })).toHaveAttribute("href", `/styles?style=${LOT_ENTETE_PROPOSE.style!.code}`);
+    const etapes = within(
+      await screen.findByRole("list", { name: "Étapes du projet" }),
+    );
+    expect(
+      etapes
+        .getAllByRole("listitem")
+        .map((li) =>
+          li.textContent?.replace(/\(terminée\)/, "").replace(/^\S/, ""),
+        ),
+    ).toEqual(["Objets", "Look", "Fabrication", "Validation", "Essai", "Jeu"]);
+    expect(etapes.getByText("Objets").closest("li")).toHaveAttribute(
+      "aria-current",
+      "step",
+    );
+    for (const nom of [/Look/, /Fabrication/, /Validation/, /Essai/, /Jeu/])
+      expect(etapes.getByRole("link", { name: nom })).toHaveAttribute(
+        "aria-disabled",
+        "true",
+      );
+    expect(
+      screen.getByRole("heading", { level: 1, name: LOT_ENTETE_PROPOSE.nom }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: LOT_ENTETE_PROPOSE.style!.code }),
+    ).toHaveAttribute(
+      "href",
+      `/styles?style=${LOT_ENTETE_PROPOSE.style!.code}`,
+    );
     expect(screen.getByText(LOT_ENTETE_PROPOSE.ligne_etat)).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /Appliquer la v/ })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: /Appliquer la v/ }),
+    ).not.toBeInTheDocument();
   });
 
   it("renommer envoie PATCH {nom} ; Dupliquer ouvre la copie", async () => {
@@ -117,15 +184,27 @@ describe("En-tête de projet", () => {
     });
     const utilisateur = userEvent.setup();
     rendreApp(`/lots/${LID}/brief`);
-    await utilisateur.click(await screen.findByRole("button", { name: "Renommer le projet" }));
+    await utilisateur.click(
+      await screen.findByRole("button", { name: "Renommer le projet" }),
+    );
     const champ = screen.getByLabelText("Nom du projet");
     await utilisateur.clear(champ);
     await utilisateur.type(champ, "Mon lot{Enter}");
-    expect(await screen.findByRole("heading", { level: 1, name: "Mon lot" })).toBeInTheDocument();
-    expect(appels.find((a) => a.methode === "PATCH" && a.chemin === `/api/lots/${LID}`)?.corps).toEqual({ nom: "Mon lot" });
+    expect(
+      await screen.findByRole("heading", { level: 1, name: "Mon lot" }),
+    ).toBeInTheDocument();
+    expect(
+      appels.find(
+        (a) => a.methode === "PATCH" && a.chemin === `/api/lots/${LID}`,
+      )?.corps,
+    ).toEqual({ nom: "Mon lot" });
 
-    await utilisateur.click(screen.getByRole("button", { name: "Dupliquer le projet" }));
-    expect(await screen.findByRole("heading", { level: 1, name: LOT_DUPLIQUE.nom })).toBeInTheDocument();
+    await utilisateur.click(
+      screen.getByRole("button", { name: "Dupliquer le projet" }),
+    );
+    expect(
+      await screen.findByRole("heading", { level: 1, name: LOT_DUPLIQUE.nom }),
+    ).toBeInTheDocument();
   });
 
   it("« Appliquer la v1 » quand le style a une version plus récente : l'estimation seulement", async () => {
@@ -138,10 +217,22 @@ describe("En-tête de projet", () => {
     const utilisateur = userEvent.setup();
     rendreApp(`/lots/${LID}/references`);
     const v = LOT_ENTETE_STYLE_PLUS_RECENT.style_plus_recent!;
-    await utilisateur.click(await screen.findByRole("button", { name: `Appliquer la v${v.version}` }));
-    const fenetre = screen.getByRole("dialog", { name: `Appliquer la v${v.version} · ${v.code}` });
-    expect(await within(fenetre).findByText(new RegExp(`${ESTIMATION_APPLIQUER.objets_ia.length} objets? IA à régénérer`))).toBeInTheDocument();
-    expect(within(fenetre).getByRole("status")).toHaveTextContent(ESTIMATION_APPLIQUER.raison);
+    await utilisateur.click(
+      await screen.findByRole("button", { name: `Appliquer la v${v.version}` }),
+    );
+    const fenetre = screen.getByRole("dialog", {
+      name: `Appliquer la v${v.version} · ${v.code}`,
+    });
+    expect(
+      await within(fenetre).findByText(
+        new RegExp(
+          `${ESTIMATION_APPLIQUER.objets_ia.length} objets? IA à régénérer`,
+        ),
+      ),
+    ).toBeInTheDocument();
+    expect(within(fenetre).getByRole("status")).toHaveTextContent(
+      ESTIMATION_APPLIQUER.raison,
+    );
   });
 });
 
@@ -149,47 +240,83 @@ describe("Brief", () => {
   it("liste simulée : bandeau, pastilles de voie, dimensions, raison, résumé ; hors périmètre non cochable", async () => {
     mockApi(BRIEF);
     rendreApp(`/lots/${LID}/brief`);
-    const liste = within(await screen.findByRole("list", { name: "Objets proposés" }));
+    const liste = within(
+      await screen.findByRole("list", { name: "Objets proposés" }),
+    );
     expect(screen.getByText(/Liste simulée/)).toBeInTheDocument();
     expect(liste.getAllByRole("listitem")).toHaveLength(OBJETS.objets.length);
     for (const o of OBJETS.objets) {
       const item = within(liste.getByText(o.nom).closest("li")!);
-      expect(item.getByRole("checkbox", { name: o.nom })).toHaveProperty("checked", !o.retire);
+      expect(item.getByRole("checkbox", { name: o.nom })).toHaveProperty(
+        "checked",
+        !o.retire,
+      );
       expect(item.getByText(texteDimensions(o.dimensions))).toBeInTheDocument();
-      if (o.raison_voie) expect(item.getByText(o.raison_voie)).toBeInTheDocument();
+      if (o.raison_voie)
+        expect(item.getByText(o.raison_voie)).toBeInTheDocument();
     }
     const hors = OBJETS.objets.find((o) => o.voie === "hors_perimetre")!;
     expect(screen.getByRole("checkbox", { name: hors.nom })).toBeDisabled();
-    expect(screen.getAllByText("À créer").length).toBe(OBJETS.objets.filter((o) => o.voie === "a_creer").length);
-    expect(screen.getAllByRole("button", { name: "Préparer la demande pour Claude Code" })).toHaveLength(OBJETS.objets.filter((o) => o.voie === "a_creer").length);
+    expect(screen.getAllByText("À créer").length).toBe(
+      OBJETS.objets.filter((o) => o.voie === "a_creer").length,
+    );
+    expect(
+      screen.getAllByRole("button", {
+        name: "Préparer la demande pour Claude Code",
+      }),
+    ).toHaveLength(OBJETS.objets.filter((o) => o.voie === "a_creer").length);
     expect(screen.getByText(texteResume(OBJETS.resume))).toBeInTheDocument();
-    expect(screen.getByText(`${OBJETS.resume.retenus} objets retenus`)).toBeInTheDocument();
+    expect(
+      screen.getByText(`${OBJETS.resume.retenus} objets retenus`),
+    ).toBeInTheDocument();
   });
 
   it("décocher envoie PATCH {retenu: false} et le compteur suit la réponse", async () => {
-    const { appels } = mockApi({ ...BRIEF, [`PATCH /api/lots/${LID}/objets/${DECOCHE.id}`]: OBJETS_UN_DECOCHE });
+    const { appels } = mockApi({
+      ...BRIEF,
+      [`PATCH /api/lots/${LID}/objets/${DECOCHE.id}`]: OBJETS_UN_DECOCHE,
+    });
     const utilisateur = userEvent.setup();
     rendreApp(`/lots/${LID}/brief`);
-    await utilisateur.click(await screen.findByRole("checkbox", { name: DECOCHE.nom }));
-    expect(await screen.findByText(`${OBJETS_UN_DECOCHE.resume.retenus} objets retenus`)).toBeInTheDocument();
-    expect(appels.find((a) => a.methode === "PATCH")?.corps).toEqual({ retenu: false });
-    expect(screen.getByRole("checkbox", { name: DECOCHE.nom })).not.toBeChecked();
+    await utilisateur.click(
+      await screen.findByRole("checkbox", { name: DECOCHE.nom }),
+    );
+    expect(
+      await screen.findByText(
+        `${OBJETS_UN_DECOCHE.resume.retenus} objets retenus`,
+      ),
+    ).toBeInTheDocument();
+    expect(appels.find((a) => a.methode === "PATCH")?.corps).toEqual({
+      retenu: false,
+    });
+    expect(
+      screen.getByRole("checkbox", { name: DECOCHE.nom }),
+    ).not.toBeChecked();
   });
 
   it("Choisir les looks : un 409 s'affiche tel quel ; accepté, l'écran Look s'ouvre", async () => {
     let accepte = false;
     mockApi({
       ...BRIEF,
-      [`POST /api/lots/${LID}/valider-brief`]: () => (accepte ? LOT_VALIDE : reponseErreur(409, REFUS_VALIDATION.erreur)),
+      [`POST /api/lots/${LID}/valider-brief`]: () =>
+        accepte ? LOT_VALIDE : reponseErreur(409, REFUS_VALIDATION.erreur),
       [`GET /api/lots/${LID}/references`]: REFERENCES_EN_PREPARATION,
     });
     const utilisateur = userEvent.setup();
     rendreApp(`/lots/${LID}/brief`);
-    await utilisateur.click(await screen.findByRole("button", { name: "Choisir les looks →" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent(REFUS_VALIDATION.erreur);
+    await utilisateur.click(
+      await screen.findByRole("button", { name: "Choisir les looks →" }),
+    );
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      REFUS_VALIDATION.erreur,
+    );
     accepte = true;
-    await utilisateur.click(screen.getByRole("button", { name: "Choisir les looks →" }));
-    expect(await screen.findByRole("heading", { name: "Choisis un look par objet" })).toBeInTheDocument();
+    await utilisateur.click(
+      screen.getByRole("button", { name: "Choisir les looks →" }),
+    );
+    expect(
+      await screen.findByRole("heading", { name: "Choisis un look par objet" }),
+    ).toBeInTheDocument();
     expect(screen.getAllByText(/En attente/).length).toBeGreaterThan(0); // les 4 propositions se préparent
   });
 
@@ -204,19 +331,35 @@ describe("Brief", () => {
         objets = OBJETS;
         return PROPOSITION_LANCEE;
       },
-      [`GET /api/taches/${PROPOSITION_LANCEE.tache_id}`]: { ...TACHE_TERMINEE, id: PROPOSITION_LANCEE.tache_id },
+      [`GET /api/taches/${PROPOSITION_LANCEE.tache_id}`]: {
+        ...TACHE_TERMINEE,
+        id: PROPOSITION_LANCEE.tache_id,
+      },
     });
     const utilisateur = userEvent.setup();
     rendreApp(`/lots/${LID}/brief`);
     const besoin = await screen.findByLabelText("Ce que tu veux");
     await utilisateur.clear(besoin);
     await utilisateur.type(besoin, "Des tonneaux et des caisses.");
-    await utilisateur.click(screen.getByRole("button", { name: "Proposer la liste" }));
-    expect(await screen.findByRole("list", { name: "Objets proposés" })).toBeInTheDocument();
-    const ordre = appels.filter((a) => a.methode !== "GET").map((a) => `${a.methode} ${a.chemin}`);
-    expect(ordre).toEqual([`PATCH /api/lots/${LID}`, `POST /api/lots/${LID}/proposition`]);
-    expect(appels.find((a) => a.methode === "PATCH")?.corps).toMatchObject({ besoin: "Des tonneaux et des caisses." });
-    expect(screen.getByRole("button", { name: "Reproposer la liste" })).toBeEnabled();
+    await utilisateur.click(
+      screen.getByRole("button", { name: "Proposer la liste" }),
+    );
+    expect(
+      await screen.findByRole("list", { name: "Objets proposés" }),
+    ).toBeInTheDocument();
+    const ordre = appels
+      .filter((a) => a.methode !== "GET")
+      .map((a) => `${a.methode} ${a.chemin}`);
+    expect(ordre).toEqual([
+      `PATCH /api/lots/${LID}`,
+      `POST /api/lots/${LID}/proposition`,
+    ]);
+    expect(appels.find((a) => a.methode === "PATCH")?.corps).toMatchObject({
+      besoin: "Des tonneaux et des caisses.",
+    });
+    expect(
+      screen.getByRole("button", { name: "Reproposer la liste" }),
+    ).toBeEnabled();
   });
 });
 
@@ -230,21 +373,39 @@ describe("Demande pour Claude Code", () => {
     const utilisateur = userEvent.setup();
     rendreApp(`/lots/${LID}/brief`);
     const item = (await screen.findByText(A_CREER.nom)).closest("li")!;
-    const ouvreur = within(item).getByRole("button", { name: "Préparer la demande pour Claude Code" });
+    const ouvreur = within(item).getByRole("button", {
+      name: "Préparer la demande pour Claude Code",
+    });
     await utilisateur.click(ouvreur);
-    const fenetre = within(screen.getByRole("dialog", { name: `Demande pour Claude Code · ${A_CREER.nom}` }));
+    const fenetre = within(
+      screen.getByRole("dialog", {
+        name: `Demande pour Claude Code · ${A_CREER.nom}`,
+      }),
+    );
     expect(await fenetre.findByText(DEMANDE.chemin_md)).toBeInTheDocument();
     expect(fenetre.getByText("Pas encore écrite")).toBeInTheDocument();
     expect(fenetre.getByText(/# Générateur à écrire/)).toBeInTheDocument();
 
-    await utilisateur.click(fenetre.getByRole("button", { name: "Copier le texte" }));
+    await utilisateur.click(
+      fenetre.getByRole("button", { name: "Copier le texte" }),
+    );
     expect(await navigator.clipboard.readText()).toBe(DEMANDE.texte_a_coller); // presse-papiers de user-event
-    expect(fenetre.getByRole("button", { name: "Texte copié" })).toBeInTheDocument();
+    expect(
+      fenetre.getByRole("button", { name: "Texte copié" }),
+    ).toBeInTheDocument();
 
-    await utilisateur.click(fenetre.getByRole("button", { name: "Écrire dans le dépôt" }));
-    expect(await fenetre.findByText(DEMANDE_ECRITE.libelle_etat)).toBeInTheDocument();
-    expect(fenetre.getByRole("button", { name: "Demande écrite" })).toBeDisabled();
-    expect(fenetre.getByRole("status")).toHaveTextContent(DEMANDE_ECRITE.script_attendu);
+    await utilisateur.click(
+      fenetre.getByRole("button", { name: "Écrire dans le dépôt" }),
+    );
+    expect(
+      await fenetre.findByText(DEMANDE_ECRITE.libelle_etat),
+    ).toBeInTheDocument();
+    expect(
+      fenetre.getByRole("button", { name: "Demande écrite" }),
+    ).toBeDisabled();
+    expect(fenetre.getByRole("status")).toHaveTextContent(
+      DEMANDE_ECRITE.script_attendu,
+    );
     expect(appels.filter((a) => a.methode === "POST")).toHaveLength(1);
 
     await utilisateur.keyboard("{Escape}");
@@ -266,12 +427,28 @@ describe("Demande pour Claude Code", () => {
     const utilisateur = userEvent.setup();
     rendreApp(`/lots/${LID}/brief`);
     const item = (await screen.findByText(A_CREER.nom)).closest("li")!;
-    await utilisateur.click(within(item).getByRole("button", { name: "Préparer la demande pour Claude Code" }));
-    await utilisateur.click(await screen.findByRole("button", { name: "Passer en voie IA à la place" }));
-    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
-    expect(appels.find((a) => a.methode === "PATCH")?.corps).toEqual({ voie: "ia" });
+    await utilisateur.click(
+      within(item).getByRole("button", {
+        name: "Préparer la demande pour Claude Code",
+      }),
+    );
+    await utilisateur.click(
+      await screen.findByRole("button", {
+        name: "Passer en voie IA à la place",
+      }),
+    );
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
+    );
+    expect(appels.find((a) => a.methode === "PATCH")?.corps).toEqual({
+      voie: "ia",
+    });
     const apres = OBJETS_PASSE_EN_IA.objets.find((o) => o.id === A_CREER.id)!;
-    expect(await within((await screen.findByText(A_CREER.nom)).closest("li")!).findByText(apres.voie === "ia" ? "IA" : apres.voie)).toBeInTheDocument();
+    expect(
+      await within(
+        (await screen.findByText(A_CREER.nom)).closest("li")!,
+      ).findByText(apres.voie === "ia" ? "IA" : apres.voie),
+    ).toBeInTheDocument();
   });
 });
 
@@ -280,7 +457,14 @@ describe("outils des lots", () => {
     const maintenant = new Date("2026-10-19T12:00:00Z");
     expect(ilYA("2026-10-19T11:48:00Z", maintenant)).toBe("il y a 12 min");
     expect(ilYA("2026-10-18T09:00:00Z", maintenant)).toBe("hier");
-    expect(texteDimensions({ largeur: 0.65, profondeur: 0.2, hauteur: 1.1, source: "style" })).toBe("0,65 × 1,10 m");
+    expect(
+      texteDimensions({
+        largeur: 0.65,
+        profondeur: 0.2,
+        hauteur: 1.1,
+        source: "style",
+      }),
+    ).toBe("0,65 × 1,10 m");
     expect(texteDimensions(null)).toBe("—");
   });
 });

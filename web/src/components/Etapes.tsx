@@ -28,25 +28,43 @@ export function Etapes({ etapes, courante }: Props) {
   return (
     <ol className="etapes" aria-label="Étapes du projet">
       {etapes.map((e, i) => {
-        const etat = i === courante ? "courante" : (e.faite ?? i < courante) ? "faite" : "a-venir";
+        const etat =
+          i === courante
+            ? "courante"
+            : e.faite ?? i < courante
+              ? "faite"
+              : "a-venir";
         const contenu = (
           <>
             <span className="etapes__rond" aria-hidden="true">
               {etat === "faite" ? "✓" : i + 1}
             </span>
             <span className="etapes__libelle">{e.libelle}</span>
-            {e.detail ? <small className="etapes__detail">{e.detail}</small> : null}
-            {etat === "faite" ? <span className="visuellement-cache"> (terminée)</span> : null}
+            {e.detail ? (
+              <small className="etapes__detail">{e.detail}</small>
+            ) : null}
+            {etat === "faite" ? (
+              <span className="visuellement-cache"> (terminée)</span>
+            ) : null}
           </>
         );
         return (
-          <li key={e.cle} className={`etapes__etape etapes__etape--${etat}`} aria-current={etat === "courante" ? "step" : undefined}>
+          <li
+            key={e.cle}
+            className={`etapes__etape etapes__etape--${etat}`}
+            aria-current={etat === "courante" ? "step" : undefined}
+          >
             {e.lien && (etat !== "a-venir" || e.atteinte) ? (
               <Link to={e.lien} className="etapes__contenu">
                 {contenu}
               </Link>
             ) : e.lien ? (
-              <span role="link" aria-disabled="true" className="etapes__contenu" title="Étape pas encore atteinte">
+              <span
+                role="link"
+                aria-disabled="true"
+                className="etapes__contenu"
+                title="Étape pas encore atteinte"
+              >
                 {contenu}
               </span>
             ) : (

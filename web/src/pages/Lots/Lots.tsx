@@ -14,7 +14,9 @@ const FILTRES: Array<{ groupe: GroupeLots; libelle: string; vide: string }> = [
 ];
 
 function groupeDepuis(valeur: string | null): GroupeLots {
-  return FILTRES.some((f) => f.groupe === valeur) ? (valeur as GroupeLots) : "tous";
+  return FILTRES.some((f) => f.groupe === valeur)
+    ? (valeur as GroupeLots)
+    : "tous";
 }
 
 export function Lots() {
@@ -43,24 +45,43 @@ export function Lots() {
       <div className="lots__entete">
         <div>
           <h1 className="page-titre">Projets</h1>
-          <p className="page-sous-titre">Un projet, c'est une demande, une liste d'objets et six étapes. Il s'ouvre sur l'étape où il en est.</p>
+          <p className="page-sous-titre">
+            Un projet, c'est une demande, une liste d'objets et six étapes. Il
+            s'ouvre sur l'étape où il en est.
+          </p>
         </div>
         <Link to="/" className="bouton bouton--primaire">
           <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">
-            <path d="M7 2 V12 M2 7 H12" style={{ fill: "none", stroke: "currentColor", strokeWidth: 1.8, strokeLinecap: "round" }} />
+            <path
+              d="M7 2 V12 M2 7 H12"
+              style={{
+                fill: "none",
+                stroke: "currentColor",
+                strokeWidth: 1.8,
+                strokeLinecap: "round",
+              }}
+            />
           </svg>
           Nouveau projet
         </Link>
       </div>
 
-      <div role="group" aria-label="Filtrer les projets" className="lots__filtres">
+      <div
+        role="group"
+        aria-label="Filtrer les projets"
+        className="lots__filtres"
+      >
         {FILTRES.map((f) => (
           <button
             key={f.groupe}
             type="button"
             className="lots__filtre"
             aria-pressed={f.groupe === groupe}
-            onClick={() => setParams(f.groupe === "tous" ? {} : { groupe: f.groupe }, { replace: true })}
+            onClick={() =>
+              setParams(f.groupe === "tous" ? {} : { groupe: f.groupe }, {
+                replace: true,
+              })
+            }
           >
             {f.libelle}
             {donnees ? ` · ${donnees.compteurs[f.groupe]}` : ""}
@@ -73,7 +94,11 @@ export function Lots() {
       {donnees && donnees.lots.length === 0 ? (
         <EtatVide
           titre={filtre.vide}
-          texte={groupe === "tous" ? "Un projet part d'une phrase et d'un style : l'app propose la liste d'objets à fabriquer." : undefined}
+          texte={
+            groupe === "tous"
+              ? "Un projet part d'une phrase et d'un style : l'app propose la liste d'objets à fabriquer."
+              : undefined
+          }
           enfants={
             groupe === "tous" ? (
               <Link to="/" className="bouton bouton--primaire">
@@ -105,13 +130,22 @@ export function Lots() {
                     <Link to={l.lien} className="lots__nom">
                       {nomDuLot(l.nom)}
                     </Link>
-                    <div className="lots__theme">{[l.theme, pluriel(l.nb_objets, "objet", "objets")].filter(Boolean).join(" · ")}</div>
+                    <div className="lots__theme">
+                      {[l.theme, pluriel(l.nb_objets, "objet", "objets")]
+                        .filter(Boolean)
+                        .join(" · ")}
+                    </div>
                   </td>
-                  <td className="lots__style mono">{l.style ? l.style.code : "—"}</td>
+                  <td className="lots__style mono">
+                    {l.style ? l.style.code : "—"}
+                  </td>
                   <td>
                     <span aria-hidden="true" className="lots__segments">
                       {[1, 2, 3, 4, 5, 6].map((i) => (
-                        <span key={i} className={`lots__segment${i < l.etape ? " lots__segment--fait" : i === l.etape ? " lots__segment--courant" : ""}`} />
+                        <span
+                          key={i}
+                          className={`lots__segment${i < l.etape ? " lots__segment--fait" : i === l.etape ? " lots__segment--courant" : ""}`}
+                        />
                       ))}
                     </span>
                     <span className="lots__etape">{l.libelle_etape}</span>
@@ -126,7 +160,11 @@ export function Lots() {
                     <time dateTime={l.maj_le}>{ilYA(l.maj_le)}</time>
                   </td>
                   <td className="lots__action">
-                    <Link to={l.lien} className="bouton bouton--petit" aria-label={`${l.action} : ${nomDuLot(l.nom)}`}>
+                    <Link
+                      to={l.lien}
+                      className="bouton bouton--petit"
+                      aria-label={`${l.action} : ${nomDuLot(l.nom)}`}
+                    >
                       {l.action}
                     </Link>
                   </td>

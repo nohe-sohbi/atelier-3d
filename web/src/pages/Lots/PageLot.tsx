@@ -15,15 +15,18 @@ import "./Lots.css";
 const AIDES: Partial<Record<CleEtapeLot, { titre: string; texte: string }>> = {
   brief: {
     titre: "Ici, tu choisis ce qui sera fabriqué.",
-    texte: "L'app propose une liste d'objets d'après ta demande. Décoche ce dont tu n'as pas besoin : tu pourras en ajouter plus tard.",
+    texte:
+      "L'app propose une liste d'objets d'après ta demande. Décoche ce dont tu n'as pas besoin : tu pourras en ajouter plus tard.",
   },
   references: {
     titre: "Ici, tu choisis à quoi ressemble chaque objet.",
-    texte: "Pour chacun, l'app a dessiné plusieurs images. Garde celle qui ressemble le plus à ce que tu imagines : la 3D sera fabriquée d'après elle.",
+    texte:
+      "Pour chacun, l'app a dessiné plusieurs images. Garde celle qui ressemble le plus à ce que tu imagines : la 3D sera fabriquée d'après elle.",
   },
   generation: {
     titre: "Ici, il n'y a rien à faire.",
-    texte: "L'app fabrique les objets. Tu es prévenu quand c'est prêt. Si un objet échoue, elle réessaie seule, sans te demander.",
+    texte:
+      "L'app fabrique les objets. Tu es prévenu quand c'est prêt. Si un objet échoue, elle réessaie seule, sans te demander.",
   },
 };
 
@@ -57,7 +60,9 @@ export function PageLot({ etape }: { etape: CleEtapeLot }) {
       ) : etape === "revue" ? (
         <Validation lotId={lotId} onChangement={changement} />
       ) : (
-        <EtatVide titre={`${A_VENIR[etape]} à l'étape ${ETAPE_DU_PLAN[etape]} du plan`} />
+        <EtatVide
+          titre={`${A_VENIR[etape]} à l'étape ${ETAPE_DU_PLAN[etape]} du plan`}
+        />
       )}
     </div>
   );

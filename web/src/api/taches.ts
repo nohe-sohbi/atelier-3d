@@ -31,7 +31,11 @@ function pause(ms: number, signal?: AbortSignal): Promise<void> {
 export async function attendreTache(
   tacheId: number,
   surAvancement?: (t: Tache, enAttenteDepuisMs: number) => void,
-  options: { intervalleMs?: number; maxLectures?: number; signal?: AbortSignal } = {},
+  options: {
+    intervalleMs?: number;
+    maxLectures?: number;
+    signal?: AbortSignal;
+  } = {},
 ): Promise<Tache> {
   const { signal } = options;
   const intervalle = options.intervalleMs ?? 1000;
@@ -46,9 +50,10 @@ export async function attendreTache(
       if (signal?.aborted) throw new AttenteAbandonnee();
       throw e;
     }
-    debutAttente = t.etat === "en_attente" ? (debutAttente ?? Date.now()) : null;
+    debutAttente = t.etat === "en_attente" ? debutAttente ?? Date.now() : null;
     surAvancement?.(t, debutAttente === null ? 0 : Date.now() - debutAttente);
-    if (t.etat === "terminee" || t.etat === "echouee" || t.etat === "annulee") return t;
+    if (t.etat === "terminee" || t.etat === "echouee" || t.etat === "annulee")
+      return t;
     await pause(intervalle, signal);
   }
   throw new Error("la tâche ne finit pas");
