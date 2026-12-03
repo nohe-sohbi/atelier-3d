@@ -177,15 +177,30 @@ def test_un_controle_bloquant_en_echec_rejoue_les_controles(atelier):
         f"les contrôles de « {objet['nom']} » devraient passer 4 fois, glTF-Validator a été "
         f"lancé {len(controles)} fois",
     )
-    fichiers = {a["fichier"] for a in controles}
+    # Même chemin complet et même contenu : ni un autre fichier du même nom, ni un fichier réécrit.
+    passages = {(a.get("chemin"), a.get("empreinte")) for a in controles}
+    chemin, empreinte = next(iter(passages)) if len(passages) == 1 else (None, None)
     attendu(
-        len(fichiers) == 1,
-        f"les contrôles devraient relire le même fichier, ils en ont lu : {sorted(fichiers)}",
+        chemin and empreinte,
+        f"les contrôles devraient relire le même fichier, inchangé ; chemins et empreintes lus : "
+        f"{sorted(passages, key=str)}",
+    )
+    finitions = len(atelier.appels("blender", "finir"))
+    attendu(
+        finitions == 1,
+        f"« {objet['nom']} » ne devrait passer qu'une fois par la finition de Blender (le fichier "
+        f"contrôlé n'est pas refait) : {finitions} finition(s)",
     )
     meshy = _taches(atelier, lot_id, "generer_ia")
     attendu(
         len(meshy) == 1,
         f"« {objet['nom']} » ne devrait pas être refait chez Meshy : {_resume(meshy)}",
+    )
+    objets_3d = len(atelier.demandes_meshy("3d"))
+    attendu(
+        objets_3d == 1,
+        f"Meshy ne devrait avoir reçu qu'une demande d'objet 3D pour « {objet['nom']} » : "
+        f"{objets_3d} demande(s)",
     )
     imports = len(atelier.appels("blender", "importer"))
     attendu(

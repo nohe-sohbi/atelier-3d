@@ -71,6 +71,7 @@ def test_corriger_renvoie_au_look_avec_4_nouvelles_images(atelier):
     objet = objets[0]
     avant = _credits(atelier, lot_id)
     remarques = ("les anses sont trop fines", "plus de patine")
+    deja = len(atelier.demandes_meshy("image"))
 
     r = atelier.decider(lot_id, objet["id"], "corriger", notes=[remarques[0]], texte=remarques[1])
     attendu(r.code == 200, f"corriger « {objet['nom']} » devrait être accepté : {r!r}")
@@ -94,20 +95,20 @@ def test_corriger_renvoie_au_look_avec_4_nouvelles_images(atelier):
             f"la consigne de « {objet['nom']} » devrait reprendre « {remarque} », "
             f"elle dit : {consigne}",
         )
-    # La consigne envoyée à Meshy pour la 2e série : celle de la dernière demande d'images.
-    demandes = [
-        t
-        for t in atelier.lire(f"/taches?lot_id={lot_id}")["taches"]
-        if t["type"] == "references_images" and t["objet_id"] == objet["id"]
-    ]
-    attendu(demandes, f"aucune demande d'images à Meshy pour « {objet['nom']} »")
-    derniere = max(demandes, key=lambda t: t["id"])
-    envoyee = derniere["params"].get("consigne")
+    # Ce que Meshy a reçu pour la 2e série : les demandes d'images arrivées après « Corriger ».
+    recues = atelier.demandes_meshy("image")[deja:]
     attendu(
-        derniere["etat"] == "terminee" and envoyee == consigne,
-        f"les nouvelles images de « {objet['nom']} » devraient être demandées avec la consigne "
-        f"corrigée ; demande {derniere['etat']}, consigne envoyée : {envoyee!r}",
+        len(recues) == 4,
+        f"Meshy devrait avoir reçu 4 demandes d'images après la correction de « {objet['nom']} », "
+        f"il en a reçu {len(recues)}",
     )
+    for i, demande in enumerate(recues, start=1):
+        for remarque in remarques:
+            attendu(
+                remarque in demande["prompt"],
+                f"la demande d'image n° {i} de la série 2 envoyée à Meshy devrait reprendre "
+                f"« {remarque} », elle dit : {demande['prompt']}",
+            )
     apres = _credits(atelier, lot_id)
     attendu(
         apres - avant == 12,
