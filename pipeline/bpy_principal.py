@@ -158,9 +158,8 @@ def apercus(entree: dict, style) -> dict:
             obj = module.build(
                 {**dict(v.get("params") or {}), "id": "apercu"}, style, int(v.get("seed", 0))
             )
-        except (
-            Exception
-        ) as e:  # noqa: BLE001 - un jeu de paramètres refusé n'empêche pas les autres
+        # Un jeu de paramètres refusé n'empêche pas les autres.
+        except Exception as e:  # noqa: BLE001
             resultats.append({"ok": False, "erreur": f"{type(e).__name__}: {e}"})
             continue
         if isinstance(obj, list | tuple):
@@ -194,9 +193,8 @@ def main() -> int:
             )
         ecrire_json(chemin_sortie, {"ok": True, **fn(entree, style)})
         return 0
-    except (
-        Exception
-    ) as e:  # noqa: BLE001 - tout échec part dans le rapport, avec sa pile dans le journal
+    # Tout échec part dans le rapport, avec sa pile dans le journal.
+    except Exception as e:  # noqa: BLE001
         traceback.print_exc()
         ecrire_json(chemin_sortie, {"ok": False, "erreur": f"{type(e).__name__}: {e}"})
         return 1
