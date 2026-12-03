@@ -1,0 +1,23 @@
+# La mémoire du projet (PRODUIT.md, ARCHITECTURE.md) dit-elle vrai ? Rouge dès qu'elle ment.
+name: Mémoire
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: memoire-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  memoire:
+    name: Mémoire
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Mémoire
+        run: python scripts/memoire.py

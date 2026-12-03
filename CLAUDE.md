@@ -4,6 +4,14 @@ Application locale pour fabriquer une bibliothèque d'assets 3D de jeu : un brie
 une liste d'objets ; chaque objet est fabriqué (script Blender, Meshy, ComfyUI ou import CC0),
 fini, testé, rendu, jugé en revue, puis rangé en bibliothèque et publié.
 
+## Avant de toucher à l'app
+
+1. Lis PRODUIT.md (ce que l'app est, l'objectif en cours, le parcours et ses règles, les chantiers), et la fiche de
+   l'idée que tu construis quand il y en a une (dossier fiches/).
+2. Lis ARCHITECTURE.md (les services, les modules et leurs frontières, les contrats avec l'extérieur, les conventions).
+3. Si ton changement contredit cette mémoire, mets-la à jour dans le même changement.
+4. `make memoire` doit finir sur « La mémoire dit vrai. ».
+
 ## Pile
 
 - API : Python 3.12, FastAPI, SQLite (atelier.db) avec migrations versionnées.
@@ -28,7 +36,9 @@ fini, testé, rendu, jugé en revue, puis rangé en bibliothèque et publié.
 - Secrets et chemins dans config.local.yaml, non versionné.
 - Chaque changement : commit sur une branche `claude/*`, push, PR vers main. Nohé l'essaie et la fusionne :
   sa fusion valide le changement. Jamais de commit direct sur main.
-- docs/ est en lecture seule : une décision se change avec Nohé, jamais dans le code.
+- docs/ est en lecture seule : une décision se change avec Nohé, jamais dans le code. La mémoire du projet vit donc
+  à la racine (PRODUIT.md, ARCHITECTURE.md), vérifiée par `make memoire` (`scripts/memoire.py`, une copie à
+  l'identique du contrôle de la méthode : seul son bloc « Réglages » est propre au projet).
 
 ## Fini veut dire
 

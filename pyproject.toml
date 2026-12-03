@@ -37,3 +37,7 @@ markers = ["blender: exige un Blender 5.2 configuré ; sauté sinon"]
 [tool.ruff]
 line-length = 100
 target-version = "py312"
+
+[tool.ruff.format]
+# Copie à l'identique du contrôle de la méthode : la reformater la ferait diverger de l'original.
+exclude = ["scripts/memoire.py"]
