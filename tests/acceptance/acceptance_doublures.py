@@ -5,10 +5,13 @@ appelle exactement comme les vrais : même ligne de commande, mêmes fichiers d'
 rapport. Seul ce qui se passe derrière est doublé.
 
 - Blender : les commandes de pipeline/bpy_principal.py (version, importer, generer, finir, rendre, apercus). La
-  doublure ne sait pas modeler : l'objet qu'elle rend est toujours une boîte, à la taille que la vraie finition
-  viserait (la taille du type dans le style ; les proportions de l'objet reçu pour un objet fait par IA), découpée
-  pour tenir le budget de triangles et les ratios des niveaux de détail du style, posée au sol, centrée, avec une
-  collision. Ses « .blend » sont des GLB : seule la doublure les relit.
+  doublure ne sait pas modeler : l'objet qu'elle rend est toujours une boîte (pour un objet fait par script, autant de
+  boîtes séparées que de pièces déclarées par son MANIFESTE), à la taille que la vraie finition viserait (la taille
+  du type dans le style ; les proportions de l'objet reçu pour un objet fait par IA), découpée pour tenir le budget
+  de triangles et les ratios des niveaux de détail du style, posée au sol, centrée, avec une collision. Ses aperçus
+  et ses rendus dépendent d'une graine (réglages et seed d'une variante ; objet et vue d'un rendu) : deux variantes
+  différentes donnent deux images bien distinctes, comme le vrai Blender. Ses « .blend » sont des GLB : seule la
+  doublure les relit.
 - glTF-Validator : relit le GLB ; aucune erreur s'il se lit, une erreur sinon.
 
 Chaque appel est noté dans <ATELIER_DOUBLURES>/appels.jsonl. Un scénario peut programmer la réponse d'un appel dans
@@ -118,13 +121,27 @@ def _boite(dims, n: int):
     return np.array(sommets), np.array(faces), np.array(uv)
 
 
-def _maillage(dims, n: int):
+def _maillage(dims, n: int, pieces: int = 1):
+    """`pieces` boîtes côte à côte le long de X (séparées d'un écart), qui remplissent ensemble `dims` ; chaque
+    pièce a sa bande de la grille UV."""
+    import numpy as np
     import trimesh
 
-    sommets, faces, uv = _boite(dims, n)
-    m = trimesh.Trimesh(vertices=_produit(sommets, APP_VERS_GLTF), faces=faces, process=False)
+    largeur, profondeur, hauteur = (float(x) for x in dims)
+    ecart = largeur * 0.1 / pieces if pieces > 1 else 0.0
+    cote = (largeur - ecart * (pieces - 1)) / pieces
+    sommets, faces, uvs = [], [], []
+    for k in range(pieces):
+        s, f, uv = _boite((cote, profondeur, hauteur), n)
+        s[:, 0] += -largeur / 2 + cote / 2 + k * (cote + ecart)
+        faces.append(f + sum(len(x) for x in sommets))
+        sommets.append(s)
+        uvs.append(np.column_stack([uv[:, 0], (uv[:, 1] + k) / pieces]))
+    m = trimesh.Trimesh(
+        vertices=_produit(np.vstack(sommets), APP_VERS_GLTF), faces=np.vstack(faces), process=False
+    )
     m.visual = trimesh.visual.TextureVisuals(
-        uv=uv,
+        uv=np.vstack(uvs),
         material=trimesh.visual.material.PBRMaterial(
             baseColorFactor=(180, 160, 130, 255), metallicFactor=0.0, roughnessFactor=0.8
         ),
@@ -273,9 +290,9 @@ def _finir(entree: dict) -> dict:
         normalisation["echelle"] = round(echelle, 5)
     budget = int((style.get("budgets_tris") or {}).get(categorie, 12 * DECOUPE_MAX**2))
     ratios = list(style.get("lod_ratios") or [1.0, 0.5, 0.25])
-    n0 = max(2, min(DECOUPE_MAX, int(math.sqrt(budget / 12))))
+    n0 = max(2, min(DECOUPE_MAX, int(math.sqrt(budget / (12 * pieces)))))
     decoupes = [n0] + [max(1, round(n0 * math.sqrt(r))) for r in ratios[1:3]]
-    lods = [_maillage(dims, n) for n in decoupes]
+    lods = [_maillage(dims, n, pieces) for n in decoupes]
     collision = _maillage(dims, 1)
     dossier = Path(entree["dossier"])
     dossier.mkdir(parents=True, exist_ok=True)
@@ -310,24 +327,31 @@ def _finir(entree: dict) -> dict:
     return rapport
 
 
-def _image(chemin: str | Path, taille: int, teinte: int) -> None:
+def _image(chemin: str | Path, taille: int, graine: str) -> None:
+    """Une image qui dépend de sa graine : forme et couleurs bien distinctes d'une graine à l'autre."""
+    import hashlib
+
     from PIL import Image, ImageDraw
 
+    h = hashlib.sha1(graine.encode()).digest()
     chemin = Path(chemin)
     chemin.parent.mkdir(parents=True, exist_ok=True)
-    image = Image.new("RGB", (taille, taille), (236, 232, 224))
-    ImageDraw.Draw(image).rectangle(
-        (taille // 4, taille // 4, 3 * taille // 4, 3 * taille // 4),
-        fill=(150 + teinte % 80, 120, 90),
-    )
+    image = Image.new("RGB", (taille, taille), (h[0], h[1], h[2]))
+    dessin = ImageDraw.Draw(image)
+    for i in range(4):
+        x0, y0 = h[3 + i] % (taille // 2), h[7 + i] % (taille // 2)
+        cote = taille // 4 + h[11 + i] % (taille // 3)
+        dessin.rectangle(
+            (x0, y0, x0 + cote, y0 + cote), fill=(h[15 + i], h[(16 + i) % 20], 255 - h[i])
+        )
     image.save(chemin, "PNG")
 
 
 def _rendre(entree: dict) -> dict:
     taille = int(entree.get("taille_px") or 512)
     dossier = Path(entree["dossier"])
-    for i, vue in enumerate(VUES):
-        _image(dossier / f"{vue}.png", taille, i * 17)
+    for vue in VUES:
+        _image(dossier / f"{vue}.png", taille, f"{entree.get('id')}-{vue}")
     return {"moteur": entree.get("moteur", "eevee"), "vues": list(VUES), "taille_px": taille}
 
 
@@ -335,8 +359,9 @@ def _apercus(entree: dict) -> dict:
     nom = Path(entree["fichier"]).stem
     dims = _dimensions_type(_style(entree), nom)
     resultats = []
-    for i, v in enumerate(entree.get("variantes") or []):
-        _image(v["sortie"], int(entree.get("taille_px") or 384), i * 29)
+    for v in entree.get("variantes") or []:
+        graine = json.dumps([v.get("params"), v.get("seed")], sort_keys=True)
+        _image(v["sortie"], int(entree.get("taille_px") or 384), graine)
         resultats.append(
             {
                 "ok": True,
