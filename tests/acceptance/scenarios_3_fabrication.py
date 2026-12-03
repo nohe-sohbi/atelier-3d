@@ -156,8 +156,8 @@ def test_un_objet_par_script_lance_arrive_pret_a_garder(atelier):
 @phrase(
     "F-03",
     "Quand un contrôle bloquant échoue sur un objet fait par IA, l'app ne le refait pas chez "
-    "Meshy : elle rejoue 4 fois les contrôles sur le même fichier, puis l'objet reste en échec à "
-    "la Fabrication.",
+    "Meshy : elle joue les contrôles 4 fois en tout sur le même fichier, puis l'objet reste en "
+    "échec à la Fabrication.",
 )
 def test_un_controle_bloquant_en_echec_rejoue_les_controles(atelier):
     # Plus de réponses en erreur que de passages attendus : c'est l'app qui s'arrête, pas la
