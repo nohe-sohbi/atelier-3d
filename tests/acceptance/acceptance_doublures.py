@@ -430,13 +430,33 @@ def blender(args: list[str]) -> int:
 # --- glTF-Validator ----------------------------------------------------------------------------------------
 
 
+def _empreinte(chemin: str | Path) -> str | None:
+    """L'empreinte SHA-256 du contenu d'un fichier, ou None s'il ne se lit pas."""
+    import hashlib
+
+    try:
+        return hashlib.sha256(Path(chemin).read_bytes()).hexdigest()
+    except OSError:
+        return None
+
+
 def gltf_validator(args: list[str]) -> int:
     if "--version" in args:
         noter("gltf_validator", {"commande": "--version"})
         print("gltf_validator 2.0.0-dev.3.10 (doublure du banc d'essai)")
         return 0
     glb = args[-1] if args else ""
-    noter("gltf_validator", {"commande": "valider", "fichier": Path(glb).name})
+    # Le chemin complet et l'empreinte du contenu : un scénario peut ainsi prouver que plusieurs passages relisent
+    # le même fichier, inchangé (un nom seul ne distingue ni un autre dossier ni un fichier réécrit).
+    noter(
+        "gltf_validator",
+        {
+            "commande": "valider",
+            "fichier": Path(glb).name,
+            "chemin": os.path.abspath(glb) if glb else "",
+            "empreinte": _empreinte(glb),
+        },
+    )
     programmee = reponse_programmee("gltf_validator", "valider")
     if programmee is not None:
         messages = [{"severity": 0, "message": m} for m in programmee.get("erreurs", [])]

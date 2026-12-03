@@ -231,6 +231,23 @@ class Atelier:
         file.append({"commande": commande, **reponse})
         fichier.write_text(json.dumps(file, ensure_ascii=False), encoding="utf-8")
 
+    # --- les services simulés ------------------------------------------------------------------------
+    def demandes_meshy(self, genre: str | None = None) -> list[dict]:
+        """Ce que Meshy simulé a reçu, dans l'ordre des demandes : genre (« image » ou « 3d ») et entrée
+        (prompt, images et n pour une image ; image et options pour un objet 3D).
+
+        Lu dans l'état que l'adaptateur simulé tient lui-même (lots/.simule/meshy.json) : c'est ce que le vrai
+        Meshy recevrait, et non ce que l'app a noté dans ses tâches."""
+        etat = self.dossier / "lots" / ".simule" / "meshy.json"
+        if not etat.is_file():
+            return []
+        taches = json.loads(etat.read_text(encoding="utf-8") or "{}").get("taches", {})
+        return [
+            {"genre": t["genre"], **t["entree"]}
+            for t in taches.values()
+            if genre is None or t["genre"] == genre
+        ]
+
     # --- Créer -------------------------------------------------------------------------------------
     def creer_projet(
         self, besoin: str, theme: str = "", nom: str = "", style_id: int | None = None
