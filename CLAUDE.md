@@ -70,6 +70,7 @@ des dossiers neufs par scénario. Ils sont la définition de « fini ».
   et l'attente avant une relance du worker (0 s au lieu de 5 s ; le nombre de tentatives est gardé).
 - Services extérieurs : Meshy, l'API Claude, ComfyUI et itch.io restent en mode simulé, le défaut de l'app
   (`config.local.yaml`) ; leurs adaptateurs réels ne sont pas joués. Blender et glTF-Validator sont doublés en tête du
-  PATH (`tests/acceptance/acceptance_doublures.py`) : l'objet fini est toujours une boîte à la taille visée. Aucun
-  réseau pendant un scénario. Chez Nohé, l'app lance le vrai Blender 5.2 indiqué dans Réglages.
+  PATH (`tests/acceptance/acceptance_doublures.py`) : l'objet fini est une boîte à la taille visée (une boîte par
+  pièce déclarée pour un objet fait par script). Aucun réseau pendant un scénario. Chez Nohé, l'app lance le vrai
+  Blender 5.2 indiqué dans Réglages.
 - Le banc tourne sous Linux et macOS (doublures en scripts shell) ; pas sous Windows.
