@@ -81,7 +81,7 @@ Validée par Nohé le 4 déc. 2026.
 | IN-02 | Une liste d'objets ne se valide pas tant qu'un objet coché n'a aucun moyen d'être fabriqué | O-02 | |
 | IN-03 | Rien n'est fabriqué sans look choisi | L-03, L-04 | |
 | IN-04 | Couleurs, matériaux, budgets et tolérances viennent du style du projet, jamais du code | | CLAUDE.md |
-| IN-05 | Meshy coûte 3 crédits l'image et 30 l'objet 3D ; un objet fait par script ne coûte rien ; un objet déjà reçu n'est jamais payé deux fois | L-01, L-02, F-01, F-02, F-04 | Cahier des charges ; Nohé, 4 déc. 2026 |
+| IN-05 | Meshy coûte 3 crédits l'image et 30 l'objet 3D ; un objet fait par script ne coûte rien ; un objet déjà reçu n'est jamais payé deux fois | L-01, L-02, F-01, F-02, F-04, F-07 | Cahier des charges ; Nohé, 4 déc. 2026 |
 | IN-06 | Meshy, l'API Claude, ComfyUI et itch.io sont simulés par défaut ; ce qui vient d'un simulé est marqué « simulé » | O-01 | CLAUDE.md |
 | IN-07 | Mêmes paramètres, même résultat : un objet fait par script se refait à l'identique | | Cahier des charges |
 
@@ -89,7 +89,7 @@ Validée par Nohé le 4 déc. 2026.
 
 | Date | Décision | Garde-fou |
 |---|---|---|
-| 9 oct. 2026 | Relance automatique après des contrôles ratés sur un objet fait par IA : un nouvel objet chez Meshy, 3 au plus depuis le dernier lancement à la main (cahier des charges) | F-03, F-05, F-08 |
+| 9 oct. 2026 | Relance automatique après des contrôles ratés sur un objet fait par IA : un nouvel objet chez Meshy, 3 au plus (cahier des charges) | F-03, F-05 |
 | 28 oct. 2026 | Le parcours d'un projet a 6 étapes : Objets, Look, Fabrication, Validation, Essai, Jeu | O-01, V-01 |
 | 28 oct. 2026 | Pack : un fichier maître par objet (3 niveaux de détail et la collision) ; exports dédiés par moteur ; « Je ne sais pas encore », le choix par défaut, donne le fichier maître | vigilance humaine, jusqu'à l'écran Jeu |
 | 28 oct. 2026 | Plafond Claude atteint : l'action est refusée avec sa raison, jamais de bascule silencieuse en simulé | `tests/api/test_file_couts.py` |
@@ -98,6 +98,7 @@ Validée par Nohé le 4 déc. 2026.
 | 3 déc. 2026 | L'objectif passe avant la connexion : le pack se télécharge depuis l'app ; seul le lien de partage attend la connexion et la mise en ligne | vigilance humaine |
 | 3 déc. 2026 | La mémoire du projet vit à la racine (PRODUIT.md, ARCHITECTURE.md) ; docs/ reste en lecture seule | `scripts/memoire.py` |
 | 4 déc. 2026 | « Refaire » après une panne de Blender réutilise l'objet déjà reçu de Meshy : aucun crédit dépensé (Nohé) | F-04, F-06, F-07 |
+| 4 déc. 2026 | Les 3 relances automatiques se comptent depuis le dernier lancement à la main (« Lancer », « Refaire », une autre image) : décidé pour Nohé, confirmé par sa fusion | F-08 |
 
 ## Les chantiers
 
@@ -110,6 +111,8 @@ Validée par Nohé le 4 déc. 2026.
   pas encore » donne le fichier maître), une vérification finale, puis le .zip fabriqué par le serveur et téléchargé.
 - Les messages de l'app disent encore « lot », « brief » et « revue » (par exemple « valide d'abord le brief ») : les
   dire avec les mots du jour.
+- Après une panne de Blender par délai dépassé, abandonnée par la file, l'écran Fabrication affiche encore
+  « Finition en cours » alors que la tâche a échoué : l'essai doit passer en échec.
 
 **À décider** : rien.
 
