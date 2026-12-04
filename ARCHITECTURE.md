@@ -1,7 +1,57 @@
 # Architecture et conventions de code
 
-Ce fichier complète CLAUDE.md. Il fixe où va chaque chose et comment les modules se parlent.
-Le cahier des charges (docs/) reste la référence fonctionnelle ; docs/ ne se modifie pas ici.
+Comment l'app est construite. Ce que l'app fait et pourquoi est dans PRODUIT.md ; le cahier des charges (docs/) reste
+la référence fonctionnelle et ne se modifie pas ici. `make memoire` vérifie que cette page dit vrai.
+
+## Les services
+
+| Service | Ce qu'il fait | Où il tourne |
+|---|---|---|
+| L'API | FastAPI, point d'entrée `api/main.py` (`create_app`) ; sert aussi l'interface construite (web/dist) | uvicorn, lancé par `dev.py`, port 8000 |
+| Le worker | Boucle sur la table `taches` (files gpu, meshy, blender, api) ; un gestionnaire par type dans `worker/handlers` | `worker/main.py`, lancé par `dev.py` |
+| La base | SQLite (`atelier.db`, WAL), migrations versionnées dans `api/migrations` | fichier local, chemin dans `api/chemins.py` |
+| L'interface | Vite + React + TypeScript (`web/src`), ne lit que l'API | Vite en développement (port 5173), sinon web/dist servi par l'API |
+| Blender 5.2 LTS | Génère, finit, rend et dessine les versions, sans fenêtre (`pipeline/blender.py`, `pipeline/bpy_principal.py`) | lancé par le worker, un à la fois |
+| glTF-Validator | Contrôle le .glb fini (`pipeline/validate.py`) | lancé par le worker |
+
+## Les modules et leurs frontières
+
+| Module | Rôle | Ne doit jamais importer |
+|---|---|---|
+| `api/routes` | Une route par écran ou domaine ; traduit HTTP en appels de service | `worker`, `pipeline` (passe par `api/services`) |
+| `api/services` | La logique métier, partagée par les routes et le worker | `api/routes`, `worker`, `fastapi` |
+| `api/adapters` | Les services extérieurs (Meshy, Claude, ComfyUI, itch.io), réel et simulé derrière une même interface | `api/routes`, `worker`, `pipeline` |
+| `worker` | Exécute les tâches de la file ; les relance ou les échoue | `api/routes`, `fastapi` |
+| `pipeline` | La fabrication hors de l'app, souvent dans Blender : finition, contrôles, rendus, planches | `api/routes`, `api/adapters`, `worker` |
+| `generators` | Un générateur code par type d'objet (MANIFESTE + `build`) | `api/routes`, `api/adapters`, `worker` |
+| `web` | L'interface ; un dossier par écran dans `web/src/pages` | rien du serveur : il ne lit que l'API (`web/src/api`) |
+
+`pipeline` et `generators` lisent le style par `api/services/style_yaml.py` ; `api/services` appelle `pipeline` par
+des imports locaux, au moment de fabriquer.
+
+## Les contrats avec l'extérieur
+
+Chaque service a un dossier dans `api/adapters` : `base.py` (l'interface), `simule.py` (le défaut : il répond comme le
+vrai sans rien dépenser, et ce qu'il produit est marqué « simulé » à l'écran), `reel.py`, et `get_<service>(config)`
+qui choisit selon config.local.yaml (modèle : `config.local.example.yaml`).
+
+| Service | Ce que l'app lui demande | Ce qu'on en sait |
+|---|---|---|
+| Meshy | Des images de référence (texte ou images vers image) et un objet 3D texturé depuis une image | 3 crédits l'image, 30 l'objet 3D (`CREDITS_IMAGE`, `CREDITS_3D`, tarif du cahier des charges) ; refus définitif sur crédits insuffisants ou clé refusée (`RefusMeshy`) |
+| API Claude | La liste d'objets d'un besoin, en JSON (`proposer_liste`) | Plafond mensuel : atteint, l'action est refusée avec sa raison, jamais de bascule en simulé |
+| ComfyUI | La voie locale sur carte graphique | Simulé seulement dans ce parcours |
+| itch.io | La publication, par `butler` | Simulé ; la publication n'est pas dans l'objectif en cours |
+| Blender, glTF-Validator | Des outils locaux, pas des adaptateurs : un chemin de fichier ou un nom de commande dans Réglages | Les scénarios les remplacent par des doublures (`tests/acceptance/acceptance_doublures.py`) |
+
+## Les contournements
+
+Un palliatif posé dans le code parce qu'il manque quelque chose en amont. Chacun a un marqueur
+« Contournement C-nn » à chaque endroit du code où il agit.
+
+| ID | Ce qui manque en amont | Le palliatif | On le retire quand | Version notée |
+|---|---|---|---|---|
+
+Aucun aujourd'hui.
 
 ## Arborescence
 
@@ -63,19 +113,20 @@ tests/          pytest : tests/api, tests/pipeline. Les tests qui exigent Blende
   fichier, et un test Python vérifie qu'il est à jour.
 - Chemins de réglage (Blender, glTF-Validator, butler) : soit un chemin de fichier qui doit exister,
   soit un nom de commande résolu dans le PATH. Une seule règle pour tous les outils.
-- Fichiers servis à l'interface (rendus, GLB, planches, archives) : uniquement sous `/api/fichiers/...`.
+- Fichiers servis à l'interface (rendus, GLB, planches, archives) : uniquement sous `/api/fichiers/`.
 - Plages de numéros de migrations réservées par chantier :
   000-009 socle (modèle de données A1) · 010-019 styles · 020-029 lots/brief ·
   030-039 file de tâches/coûts · 040-049 fabrication code · 050-059 références · 060-069 fabrication IA ·
   070-079 revue · 080-089 bibliothèque · 090-099 publication · 100-109 générateurs/accueil.
   Chaque migration est indépendante des suivantes (CREATE TABLE IF NOT EXISTS, une colonne par
   ALTER TABLE, jamais la même colonne dans deux migrations).
-- Chemins de fichiers : `lots/<lot_id>/` pour le travail d'un lot, `assets/<THEME>/<id>/` pour les
-  livrables gardés, `reports/<lot_id>/` pour rapports et planches.
+- Chemins de fichiers : lots/<lot_id>/ pour le travail d'un projet, assets/<THEME>/<id>/ pour les
+  livrables gardés, reports/<lot_id>/ pour rapports et planches.
 
 ## Lancer et tester
 
 Voir README.md : `python dev.py`, `pytest`, `npm --prefix web test`, `npm --prefix web run test:e2e`.
+La suite complète : `make test` ; les scénarios : `make scenarios` ; la mémoire : `make memoire` (voir CLAUDE.md).
 
 ## Travailler à plusieurs sessions en parallèle
 

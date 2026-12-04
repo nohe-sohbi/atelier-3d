@@ -95,9 +95,8 @@ def mesurer(glb: Path) -> dict[str, Any] | None:
     """Mesures sur le LOD0 du fichier : taille, pied au sol, écart du point d'ancrage. None si le fichier ne se lit pas."""
     try:
         mesh = validate.maillage_par_suffixe(validate.charger_maillages(glb), "_LOD0")
-    except (
-        Exception
-    ):  # noqa: BLE001 - un fichier illisible ne doit pas casser l'écran : le verdict le dit
+    # Un fichier illisible ne doit pas casser l'écran : le verdict le dit.
+    except Exception:  # noqa: BLE001
         return None
     if mesh is None or len(mesh.vertices) == 0:
         return None

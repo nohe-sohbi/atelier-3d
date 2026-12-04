@@ -1,0 +1,489 @@
+"""Doublures des programmes que l'app lance sur la machine : Blender et glTF-Validator.
+
+Le banc d'essai met en tête du PATH deux commandes, `blender` et `gltf_validator`, qui lancent ce fichier. L'app les
+appelle exactement comme les vrais : même ligne de commande, mêmes fichiers d'entrée et de sortie, même lecture du
+rapport. Seul ce qui se passe derrière est doublé.
+
+- Blender : les commandes de pipeline/bpy_principal.py (version, importer, generer, finir, rendre, apercus). La
+  doublure ne sait pas modeler : l'objet qu'elle rend est toujours une boîte (pour un objet fait par script, autant de
+  boîtes séparées que de pièces déclarées par son MANIFESTE), à la taille que la vraie finition viserait (la taille
+  du type dans le style ; les proportions de l'objet reçu pour un objet fait par IA), découpée pour tenir le budget
+  de triangles et les ratios des niveaux de détail du style, posée au sol, centrée, avec une collision. Ses aperçus
+  et ses rendus dépendent d'une graine (réglages et seed d'une variante ; objet et vue d'un rendu) : deux variantes
+  différentes donnent deux images bien distinctes, comme le vrai Blender. Ses « .blend » sont des GLB : seule la
+  doublure les relit.
+- glTF-Validator : relit le GLB ; aucune erreur s'il se lit, une erreur sinon.
+
+Chaque appel est noté dans <ATELIER_DOUBLURES>/appels.jsonl. Un scénario peut programmer la réponse d'un appel dans
+<ATELIER_DOUBLURES>/file_<outil>.json : une liste lue sous verrou, dont la première entrée qui correspond à la commande
+(ou à « * ») est consommée. Sans entrée programmée, la doublure fait ce que ferait le vrai programme.
+"""
+
+from __future__ import annotations
+
+import fcntl
+import json
+import math
+import os
+import sys
+from contextlib import contextmanager
+from pathlib import Path
+
+VUES = ("face", "dos", "profil", "trois_quarts", "dessus")
+# app (Z en haut, face avant -Y) -> glTF (Y en haut, face avant +Z), en vecteurs ligne : v @ APP_VERS_GLTF
+APP_VERS_GLTF = ((1.0, 0.0, 0.0), (0.0, 0.0, -1.0), (0.0, 1.0, 0.0))
+GLTF_VERS_APP = ((1.0, 0.0, 0.0), (0.0, 0.0, 1.0), (0.0, -1.0, 0.0))
+CASES_UV = 3  # 6 faces dans une grille UV de 3 × 3 cases, sans chevauchement
+DECOUPE_MAX = 10  # 12 × 10² = 1 200 triangles au plus pour le niveau de détail 0
+
+
+# --- journal et réponses programmées ------------------------------------------------------------------------
+
+
+def _dossier() -> Path:
+    d = Path(os.environ.get("ATELIER_DOUBLURES") or ".")
+    d.mkdir(parents=True, exist_ok=True)
+    return d
+
+
+@contextmanager
+def _verrou():
+    with (_dossier() / ".verrou").open("a+") as f:
+        fcntl.flock(f, fcntl.LOCK_EX)
+        try:
+            yield
+        finally:
+            fcntl.flock(f, fcntl.LOCK_UN)
+
+
+def noter(outil: str, appel: dict) -> None:
+    with _verrou(), (_dossier() / "appels.jsonl").open("a", encoding="utf-8") as f:
+        f.write(json.dumps({"outil": outil, **appel}, ensure_ascii=False) + "\n")
+
+
+def reponse_programmee(outil: str, commande: str) -> dict | None:
+    fichier = _dossier() / f"file_{outil}.json"
+    with _verrou():
+        if not fichier.is_file():
+            return None
+        file = json.loads(fichier.read_text(encoding="utf-8") or "[]")
+        for i, r in enumerate(file):
+            if r.get("commande") in (commande, "*"):
+                del file[i]
+                fichier.write_text(json.dumps(file, ensure_ascii=False), encoding="utf-8")
+                return r
+    return None
+
+
+# --- géométrie ---------------------------------------------------------------------------------------------
+
+
+def _produit(points, matrice):
+    import numpy as np
+
+    return np.asarray(points, dtype=float) @ np.asarray(matrice, dtype=float)
+
+
+def _boite(dims, n: int):
+    """Boîte posée au sol et centrée (repère de l'app), faces séparées découpées en n × n, chacune dans sa case UV."""
+    import numpy as np
+
+    dx, dy, dz = (d / 2 for d in dims)
+    # Chaque face : un coin et deux côtés, dans le sens trigonométrique vu de l'extérieur.
+    reperes = (
+        ((1, -1, -1), (0, 2, 0), (0, 0, 2)),
+        ((-1, 1, -1), (0, -2, 0), (0, 0, 2)),
+        ((1, 1, -1), (-2, 0, 0), (0, 0, 2)),
+        ((-1, -1, -1), (2, 0, 0), (0, 0, 2)),
+        ((-1, -1, 1), (2, 0, 0), (0, 2, 0)),
+        ((-1, 1, -1), (2, 0, 0), (0, -2, 0)),
+    )
+    sommets, faces, uv = [], [], []
+    marge = 0.08 / CASES_UV
+    for k, (o, a, b) in enumerate(reperes):
+        u0, v0 = (k % CASES_UV) / CASES_UV, (k // CASES_UV) / CASES_UV
+        base = len(sommets)
+        for j in range(n + 1):
+            for i in range(n + 1):
+                s, t = i / n, j / n
+                x, y, z = (o[c] + a[c] * s + b[c] * t for c in range(3))
+                sommets.append((x * dx, y * dy, z * dz + dz))
+                uv.append(
+                    (
+                        u0 + marge + s * (1 / CASES_UV - 2 * marge),
+                        v0 + marge + t * (1 / CASES_UV - 2 * marge),
+                    )
+                )
+        for j in range(n):
+            for i in range(n):
+                q = base + j * (n + 1) + i
+                faces += [(q, q + 1, q + n + 2), (q, q + n + 2, q + n + 1)]
+    return np.array(sommets), np.array(faces), np.array(uv)
+
+
+def _maillage(dims, n: int, pieces: int = 1):
+    """`pieces` boîtes côte à côte le long de X (séparées d'un écart), qui remplissent ensemble `dims` ; chaque
+    pièce a sa bande de la grille UV."""
+    import numpy as np
+    import trimesh
+
+    largeur, profondeur, hauteur = (float(x) for x in dims)
+    ecart = largeur * 0.1 / pieces if pieces > 1 else 0.0
+    cote = (largeur - ecart * (pieces - 1)) / pieces
+    sommets, faces, uvs = [], [], []
+    for k in range(pieces):
+        s, f, uv = _boite((cote, profondeur, hauteur), n)
+        s[:, 0] += -largeur / 2 + cote / 2 + k * (cote + ecart)
+        faces.append(f + sum(len(x) for x in sommets))
+        sommets.append(s)
+        uvs.append(np.column_stack([uv[:, 0], (uv[:, 1] + k) / pieces]))
+    m = trimesh.Trimesh(
+        vertices=_produit(np.vstack(sommets), APP_VERS_GLTF), faces=np.vstack(faces), process=False
+    )
+    m.visual = trimesh.visual.TextureVisuals(
+        uv=np.vstack(uvs),
+        material=trimesh.visual.material.PBRMaterial(
+            baseColorFactor=(180, 160, 130, 255), metallicFactor=0.0, roughnessFactor=0.8
+        ),
+    )
+    return m
+
+
+def _ecrire_glb(chemin: Path, noeuds: dict) -> None:
+    import trimesh
+
+    scene = trimesh.Scene()
+    for nom, m in noeuds.items():
+        scene.add_geometry(m, node_name=nom, geom_name=nom)
+    chemin.parent.mkdir(parents=True, exist_ok=True)
+    chemin.write_bytes(trimesh.exchange.gltf.export_glb(scene))
+
+
+def _lire(chemin: str | Path):
+    """Les morceaux d'un GLB (ou d'un « .blend » de la doublure), dans le repère de l'app."""
+    import trimesh
+
+    scene = trimesh.load(str(chemin), file_type="glb", force="scene", process=False)
+    morceaux = []
+    for noeud in scene.graph.nodes_geometry:
+        transform, nom_geom = scene.graph[noeud]
+        g = scene.geometry.get(nom_geom)
+        if isinstance(g, trimesh.Trimesh) and len(g.faces):
+            g = g.copy()
+            g.apply_transform(transform)
+            g.vertices = _produit(g.vertices, GLTF_VERS_APP)
+            morceaux.append(g)
+    return morceaux
+
+
+def _composantes(morceaux):
+    """Les morceaux reliés par des sommets partagés (sans scipy ni networkx, absents de l'app)."""
+    import numpy as np
+    import trimesh
+
+    tout = trimesh.util.concatenate(morceaux)
+    tout.merge_vertices(merge_tex=True, merge_norm=True)
+    etiquettes = np.arange(len(tout.vertices))
+    aretes = tout.edges_unique
+    while True:
+        mini = np.minimum(etiquettes[aretes[:, 0]], etiquettes[aretes[:, 1]])
+        nouvelles = etiquettes.copy()
+        np.minimum.at(nouvelles, aretes[:, 0], mini)
+        np.minimum.at(nouvelles, aretes[:, 1], mini)
+        nouvelles = nouvelles[nouvelles]
+        if np.array_equal(nouvelles, etiquettes):
+            break
+        etiquettes = nouvelles
+    par_face = etiquettes[tout.faces[:, 0]]
+    return [tout.submesh([np.flatnonzero(par_face == e)], append=True) for e in np.unique(par_face)]
+
+
+def _dims(m) -> list[float]:
+    mini, maxi = m.bounds
+    return [round(float(x), 4) for x in (maxi - mini)]
+
+
+def _style(entree: dict) -> dict:
+    return entree.get("style") or {}
+
+
+# --- Blender -----------------------------------------------------------------------------------------------
+
+
+def _version(entree: dict) -> dict:
+    return {"version": "5.2.2 LTS"}
+
+
+def _importer(entree: dict) -> dict:
+    morceaux = _lire(entree["glb"])
+    dossier = Path(entree["dossier"])
+    dossier.mkdir(parents=True, exist_ok=True)
+    blend = dossier / "generation.blend"
+    blend.write_bytes(Path(entree["glb"]).read_bytes())
+    import trimesh
+
+    tout = trimesh.util.concatenate(morceaux)
+    return {
+        "blend": str(blend),
+        "objet": entree["id"],
+        "tris": len(tout.faces),
+        "dimensions_m": _dims(tout),
+        "materiaux": [],
+        "images": [],
+    }
+
+
+def _dimensions_type(style: dict, type_objet: str | None, defaut=(0.5, 0.5, 0.5)) -> list[float]:
+    d = (style.get("dimensions_m") or {}).get(type_objet or "")
+    return [float(x) for x in d] if d else list(defaut)
+
+
+def _generer(entree: dict) -> dict:
+    nom = Path(entree["fichier"]).stem
+    dims = _dimensions_type(_style(entree), nom)
+    dossier = Path(entree["dossier"])
+    blend = dossier / "generation.blend"
+    m = _maillage(dims, 4)
+    _ecrire_glb(blend, {entree["id"]: m})
+    return {
+        "blend": str(blend),
+        "objet": entree["id"],
+        "tris": len(m.faces),
+        "dimensions_m": [round(float(x), 4) for x in dims],
+        "materiaux": [],
+        "generateur": {"nom": nom, "version": "doublure"},
+        "params": {
+            k: v
+            for k, v in (entree.get("params") or {}).items()
+            if isinstance(v, int | float | str)
+        },
+    }
+
+
+def _finir(entree: dict) -> dict:
+    style = _style(entree)
+    infos = entree.get("infos") or {}
+    voie = entree.get("voie", "code")
+    id_asset = entree["id"]
+    categorie = infos.get("categorie")
+    morceaux = _composantes(_lire(entree["blend"]))
+    tris_generation = int(sum(len(m.faces) for m in morceaux))
+    attendu = infos.get("dimensions_m") or _dimensions_type(
+        style, infos.get("dimensions_type"), (0, 0, 0)
+    )
+    normalisation: dict = {"dimensions_type": infos.get("dimensions_type")}
+    if voie == "code":
+        dims = (
+            [float(x) for x in attendu]
+            if all(attendu)
+            else _dims(max(morceaux, key=lambda m: m.area))
+        )
+        pieces = int(infos.get("pieces_declarees") or 1)
+    else:
+        # Comme la vraie finition d'un objet reçu : les débris partent, l'échelle se fait sur la plus grande taille.
+        corps = max(morceaux, key=lambda m: m.area)
+        mesure = _dims(corps)
+        echelle = (max(attendu) / max(mesure)) if all(attendu) and max(mesure) > 0 else 1.0
+        dims = [x * echelle for x in mesure]
+        pieces = 1
+        normalisation["reparation"] = {"pieces": 1, "debris_retires": len(morceaux) - 1}
+        normalisation["echelle"] = round(echelle, 5)
+    budget = int((style.get("budgets_tris") or {}).get(categorie, 12 * DECOUPE_MAX**2))
+    ratios = list(style.get("lod_ratios") or [1.0, 0.5, 0.25])
+    n0 = max(2, min(DECOUPE_MAX, int(math.sqrt(budget / (12 * pieces)))))
+    decoupes = [n0] + [max(1, round(n0 * math.sqrt(r))) for r in ratios[1:3]]
+    lods = [_maillage(dims, n, pieces) for n in decoupes]
+    collision = _maillage(dims, 1)
+    dossier = Path(entree["dossier"])
+    dossier.mkdir(parents=True, exist_ok=True)
+    glb, fbx, blend = (dossier / f"{id_asset}{ext}" for ext in (".glb", ".fbx", ".blend"))
+    noeuds = {f"{id_asset}_LOD{i}": m for i, m in enumerate(lods)}
+    noeuds[f"{id_asset}_COL"] = collision
+    _ecrire_glb(glb, noeuds)
+    fbx.write_bytes(b"Kaydara FBX Binary  \x00\x1a\x00" + b"doublure du banc d'essai")
+    blend.write_bytes(glb.read_bytes())
+    normalisation["dimensions_m"] = [round(float(x), 4) for x in dims]
+    normalisation["dimensions_attendues_m"] = list(attendu) if all(attendu) else None
+    rapport = {
+        "id": id_asset,
+        "voie": voie,
+        "categorie": categorie,
+        "dimensions_type": infos.get("dimensions_type"),
+        "symetrique": infos.get("symetrique"),
+        "pieces_declarees": pieces,
+        "tris_generation": tris_generation,
+        "normalisation": normalisation,
+        "materiaux": {"images": []},
+        "tris_lod0": len(lods[0].faces),
+        "tris_lod1": len(lods[1].faces),
+        "tris_lod2": len(lods[2].faces),
+        "tris_collision": len(collision.faces),
+        "fichiers": {"glb": glb.name, "fbx": fbx.name, "blend": blend.name},
+        "textures": [],
+    }
+    (dossier / "rapport_interne.json").write_text(
+        json.dumps(rapport, ensure_ascii=False), encoding="utf-8"
+    )
+    return rapport
+
+
+def _image(chemin: str | Path, taille: int, graine: str) -> None:
+    """Une image qui dépend de sa graine : forme et couleurs bien distinctes d'une graine à l'autre."""
+    import hashlib
+
+    from PIL import Image, ImageDraw
+
+    h = hashlib.sha1(graine.encode()).digest()
+    chemin = Path(chemin)
+    chemin.parent.mkdir(parents=True, exist_ok=True)
+    image = Image.new("RGB", (taille, taille), (h[0], h[1], h[2]))
+    dessin = ImageDraw.Draw(image)
+    for i in range(4):
+        x0, y0 = h[3 + i] % (taille // 2), h[7 + i] % (taille // 2)
+        cote = taille // 4 + h[11 + i] % (taille // 3)
+        dessin.rectangle(
+            (x0, y0, x0 + cote, y0 + cote), fill=(h[15 + i], h[(16 + i) % 20], 255 - h[i])
+        )
+    image.save(chemin, "PNG")
+
+
+def _rendre(entree: dict) -> dict:
+    taille = int(entree.get("taille_px") or 512)
+    dossier = Path(entree["dossier"])
+    for vue in VUES:
+        _image(dossier / f"{vue}.png", taille, f"{entree.get('id')}-{vue}")
+    return {"moteur": entree.get("moteur", "eevee"), "vues": list(VUES), "taille_px": taille}
+
+
+def _apercus(entree: dict) -> dict:
+    nom = Path(entree["fichier"]).stem
+    dims = _dimensions_type(_style(entree), nom)
+    resultats = []
+    for v in entree.get("variantes") or []:
+        graine = json.dumps([v.get("params"), v.get("seed")], sort_keys=True)
+        _image(v["sortie"], int(entree.get("taille_px") or 384), graine)
+        resultats.append(
+            {
+                "ok": True,
+                "sortie": v["sortie"],
+                "tris": 48,
+                "dimensions_m": [round(float(x), 4) for x in dims],
+            }
+        )
+    return {"variantes": resultats, "moteur": entree.get("moteur", "eevee")}
+
+
+COMMANDES = {
+    "version": _version,
+    "importer": _importer,
+    "generer": _generer,
+    "finir": _finir,
+    "rendre": _rendre,
+    "apercus": _apercus,
+}
+
+
+def _ecrire(chemin: str, contenu: dict) -> None:
+    Path(chemin).write_text(json.dumps(contenu, ensure_ascii=False), encoding="utf-8")
+
+
+def blender(args: list[str]) -> int:
+    if "--version" in args:
+        noter("blender", {"commande": "--version"})
+        print("Blender 5.2.2 LTS (doublure du banc d'essai)")
+        return 0
+    apres = args[args.index("--") + 1 :] if "--" in args else []
+    if len(apres) < 2:
+        print("doublure de Blender : attendu « -- <entree.json> <sortie.json> »", file=sys.stderr)
+        return 2
+    chemin_entree, chemin_sortie = apres[:2]
+    entree = json.loads(Path(chemin_entree).read_text(encoding="utf-8"))
+    commande = str(entree.get("commande"))
+    noter("blender", {"commande": commande, "id": entree.get("id")})
+    programmee = reponse_programmee("blender", commande)
+    if programmee is not None:
+        if programmee.get("plante"):
+            print(
+                f"doublure de Blender : arrêt brutal programmé pendant « {commande} »",
+                file=sys.stderr,
+            )
+            return 134
+        _ecrire(
+            chemin_sortie, {"ok": False, "erreur": programmee.get("erreur") or "échec programmé"}
+        )
+        return 1
+    fn = COMMANDES.get(commande)
+    if fn is None:
+        _ecrire(
+            chemin_sortie,
+            {"ok": False, "erreur": f"commande inconnue de la doublure : {commande!r}"},
+        )
+        return 1
+    try:
+        _ecrire(chemin_sortie, {"ok": True, **fn(entree)})
+    except Exception as e:  # noqa: BLE001 - comme bpy_principal : tout échec part dans le rapport
+        _ecrire(chemin_sortie, {"ok": False, "erreur": f"{type(e).__name__}: {e}"})
+        return 1
+    return 0
+
+
+# --- glTF-Validator ----------------------------------------------------------------------------------------
+
+
+def _empreinte(chemin: str | Path) -> str | None:
+    """L'empreinte SHA-256 du contenu d'un fichier, ou None s'il ne se lit pas."""
+    import hashlib
+
+    try:
+        return hashlib.sha256(Path(chemin).read_bytes()).hexdigest()
+    except OSError:
+        return None
+
+
+def gltf_validator(args: list[str]) -> int:
+    if "--version" in args:
+        noter("gltf_validator", {"commande": "--version"})
+        print("gltf_validator 2.0.0-dev.3.10 (doublure du banc d'essai)")
+        return 0
+    glb = args[-1] if args else ""
+    # Le chemin complet et l'empreinte du contenu : un scénario peut ainsi prouver que plusieurs passages relisent
+    # le même fichier, inchangé (un nom seul ne distingue ni un autre dossier ni un fichier réécrit).
+    noter(
+        "gltf_validator",
+        {
+            "commande": "valider",
+            "fichier": Path(glb).name,
+            "chemin": os.path.abspath(glb) if glb else "",
+            "empreinte": _empreinte(glb),
+        },
+    )
+    programmee = reponse_programmee("gltf_validator", "valider")
+    if programmee is not None:
+        messages = [{"severity": 0, "message": m} for m in programmee.get("erreurs", [])]
+        print(
+            json.dumps(
+                {"issues": {"numErrors": len(messages), "numWarnings": 0, "messages": messages}}
+            )
+        )
+        return 0
+    try:
+        _lire(glb)
+        issues = {"numErrors": 0, "numWarnings": 0, "messages": []}
+    except Exception as e:  # noqa: BLE001 - un fichier illisible est une erreur du rapport
+        issues = {
+            "numErrors": 1,
+            "numWarnings": 0,
+            "messages": [{"severity": 0, "message": str(e)}],
+        }
+    print(json.dumps({"issues": issues}))
+    return 0
+
+
+if __name__ == "__main__":
+    outil, *reste = sys.argv[1:] or [""]
+    if outil == "blender":
+        sys.exit(blender(reste))
+    if outil == "gltf_validator":
+        sys.exit(gltf_validator(reste))
+    print(f"doublure inconnue : {outil!r}", file=sys.stderr)
+    sys.exit(2)

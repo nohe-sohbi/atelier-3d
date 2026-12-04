@@ -140,10 +140,9 @@ def router(
                     "Aucun générateur pour ce type : à écrire avec Claude Code, ou passer en voie IA"
                 )
                 return decision
-        elif c == "personnage":
-            if nature == "personnage":
-                decision["raison"] = "Personnage ou créature : hors périmètre pour l'instant"
-                return decision
+        elif c == "personnage" and nature == "personnage":
+            decision["raison"] = "Personnage ou créature : hors périmètre pour l'instant"
+            return decision
     # Aucune règle : honnête, à créer.
     return {
         "voie": "a_creer",

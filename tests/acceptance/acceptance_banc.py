@@ -1,0 +1,504 @@
+"""Banc d'essai des scénarios : la vraie app, pilotée comme l'interface la pilote, sur une base jetable.
+
+Chargé par le lanceur (acceptance_lanceur.py) comme greffon pytest, à la place de toute configuration du projet.
+
+- L'app : l'API FastAPI réelle (create_app, son cycle de vie, ses routes, ses erreurs), appelée par son client de
+  test aux mêmes adresses que l'interface ; le worker réel, poussé tour par tour par le scénario (jamais par une
+  horloge) jusqu'à ce qu'il n'ait plus rien à faire.
+- Les données : une base SQLite, une config, des styles, des générateurs et un dossier de projets neufs par scénario,
+  copiés depuis le dépôt (config.local.example.yaml, style/, generators/) dans un dossier temporaire.
+- Les services payants (Meshy, API Claude, ComfyUI, itch.io) restent en mode simulé : c'est le réglage par défaut de
+  l'app, et celui de l'objectif en cours. Leurs adaptateurs réels ne sont pas joués ici.
+- Les programmes que l'app lance (Blender, glTF-Validator) sont doublés au bout du PATH : acceptance_doublures.py.
+- Aucun réseau : toute connexion vers une autre machine pendant un scénario est refusée, avec son adresse.
+
+Réglages de l'app changés par le banc : les chemins (ATELIER_DB, ATELIER_CONFIG, ATELIER_LOTS, ATELIER_STYLES,
+ATELIER_GENERATEURS), le chemin de Blender (« blender », la doublure), et l'attente avant une relance du worker
+(0 s au lieu de 5 s, le nombre de tentatives est gardé).
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import shutil
+import socket
+import stat
+import sys
+from pathlib import Path
+from typing import Any
+
+import pytest
+import yaml
+
+RACINE = Path(__file__).resolve().parents[2]
+DOUBLURES = Path(__file__).with_name("acceptance_doublures.py")
+STATUTS = ("observed", "validated", "rejected")
+TOURS_MAX = 60
+ATTENTE_TOUR_S = 120
+
+
+# --- le registre des phrases ---------------------------------------------------------------------------------
+
+
+def phrase(identifiant: str, texte: str, statut: str = "observed", note: str | None = None):
+    """Déclare la phrase qu'un scénario prouve : son identifiant, son texte, son statut, la note de Nohé s'il a dit non."""
+    if statut not in STATUTS:
+        raise ValueError(
+            f"statut inconnu pour {identifiant} : {statut!r} (attendu : {', '.join(STATUTS)})"
+        )
+    if statut == "rejected" and not note:
+        raise ValueError(f"{identifiant} est refusée : la note de Nohé doit l'accompagner")
+
+    def marquer(fn):
+        fn.__phrase__ = {
+            "id": identifiant,
+            "texte": " ".join(texte.split()),
+            "statut": statut,
+            "note": note,
+        }
+        return fn
+
+    return marquer
+
+
+def ko(message: str) -> None:
+    """Échec d'un scénario, en français, qui nomme l'élément et ce qui était attendu."""
+    pytest.fail(message, pytrace=False)
+
+
+def attendu(condition: Any, message: str) -> None:
+    if not condition:
+        ko(message)
+
+
+# --- aucun réseau --------------------------------------------------------------------------------------------
+
+_LOCAUX = {"127.0.0.1", "::1", "localhost", "testserver", ""}
+
+
+def _locale(adresse: Any) -> bool:
+    if isinstance(adresse, str | bytes):  # socket Unix
+        return True
+    hote = adresse[0] if isinstance(adresse, tuple) and adresse else adresse
+    return isinstance(hote, str) and hote in _LOCAUX
+
+
+@pytest.fixture(autouse=True)
+def _sans_reseau(monkeypatch):
+    for v in ("HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "http_proxy", "https_proxy", "all_proxy"):
+        monkeypatch.delenv(v, raising=False)
+    vrai_connect, vrai_connect_ex, vrai_sendto = (
+        socket.socket.connect,
+        socket.socket.connect_ex,
+        socket.socket.sendto,
+    )
+    vrai_getaddrinfo = socket.getaddrinfo
+
+    def refuser(adresse) -> None:
+        raise ConnectionRefusedError(
+            f"banc d'essai : connexion refusée vers {adresse!r} (aucun réseau pendant un scénario ; "
+            "un service extérieur doit passer par son adaptateur simulé ou une doublure)"
+        )
+
+    def connect(self, adresse):
+        if self.family == getattr(socket, "AF_UNIX", None) or _locale(adresse):
+            return vrai_connect(self, adresse)
+        refuser(adresse)
+
+    def connect_ex(self, adresse):
+        if self.family == getattr(socket, "AF_UNIX", None) or _locale(adresse):
+            return vrai_connect_ex(self, adresse)
+        refuser(adresse)
+
+    def sendto(self, donnees, *args):
+        adresse = args[-1]
+        if _locale(adresse):
+            return vrai_sendto(self, donnees, *args)
+        refuser(adresse)
+
+    def getaddrinfo(hote, *args, **kwargs):
+        if hote is None or (isinstance(hote, str) and hote in _LOCAUX):
+            return vrai_getaddrinfo(hote, *args, **kwargs)
+        refuser(hote)
+
+    monkeypatch.setattr(socket.socket, "connect", connect)
+    monkeypatch.setattr(socket.socket, "connect_ex", connect_ex)
+    monkeypatch.setattr(socket.socket, "sendto", sendto)
+    monkeypatch.setattr(socket, "getaddrinfo", getaddrinfo)
+    yield
+
+
+# --- l'app ---------------------------------------------------------------------------------------------------
+
+
+class Reponse:
+    """Une réponse de l'API : son code et son corps JSON."""
+
+    def __init__(self, methode: str, chemin: str, r) -> None:
+        self.methode, self.chemin, self.code = methode, chemin, r.status_code
+        try:
+            self.corps = r.json()
+        except ValueError:
+            self.corps = r.text
+
+    def __repr__(self) -> str:
+        return f"{self.methode} {self.chemin} → {self.code} {self.corps!r}"[:600]
+
+
+class Atelier:
+    """L'app d'un scénario, et les gestes de l'utilisateur dans ses écrans."""
+
+    def __init__(self, dossier: Path, client) -> None:
+        self.dossier = dossier
+        self.client = client
+        self.doublures = dossier / "doublures"
+        self._worker = None
+
+    # --- appels à l'API, comme l'interface -----------------------------------------------------------
+    def appeler(
+        self, methode: str, chemin: str, attendu_code: int | None = None, **kwargs
+    ) -> Reponse:
+        r = Reponse(methode, chemin, self.client.request(methode, "/api" + chemin, **kwargs))
+        if attendu_code is not None and r.code != attendu_code:
+            ko(
+                f"{methode} {chemin} devait répondre {attendu_code}, l'app répond {r.code} : {r.corps!r}"[
+                    :900
+                ]
+            )
+        return r
+
+    def lire(self, chemin: str) -> Any:
+        return self.appeler("GET", chemin, 200).corps
+
+    # --- le worker -----------------------------------------------------------------------------------
+    def worker(self):
+        if self._worker is None:
+            from worker.main import Worker
+
+            self._worker = Worker(verrou="banc-d-essai", tick_s=0.05, backoff_base_s=0)
+        return self._worker
+
+    def travailler(self) -> None:
+        """Fait tourner le worker jusqu'à ce qu'il n'y ait plus de tâche à prendre ni en cours."""
+        from api import db
+
+        w = self.worker()
+        for _ in range(TOURS_MAX):
+            w.tour()
+            if not w.attendre_fin(ATTENTE_TOUR_S):
+                ko(f"le worker n'a pas fini ses tâches en {ATTENTE_TOUR_S} s")
+            conn = db.connexion()
+            try:
+                reste = db.une(
+                    conn,
+                    "SELECT COUNT(*) AS n FROM taches WHERE etat IN ('en_attente', 'en_cours')",
+                )
+            finally:
+                conn.close()
+            if not reste["n"]:
+                return
+        ko(
+            f"le travail de fond ne se termine pas : il reste {reste['n']} tâche(s) après {TOURS_MAX} tours du worker"
+        )
+
+    def arreter(self) -> None:
+        if self._worker is not None:
+            self._worker.arreter(delai_s=5)
+            self._worker = None
+
+    # --- les doublures -------------------------------------------------------------------------------
+    def appels(self, outil: str, commande: str | None = None) -> list[dict]:
+        """Ce que l'app a demandé à une doublure (blender, gltf_validator)."""
+        journal = self.doublures / "appels.jsonl"
+        if not journal.is_file():
+            return []
+        lignes = [
+            json.loads(x) for x in journal.read_text(encoding="utf-8").splitlines() if x.strip()
+        ]
+        return [
+            x
+            for x in lignes
+            if x["outil"] == outil and (commande is None or x.get("commande") == commande)
+        ]
+
+    def programmer(self, outil: str, commande: str, **reponse) -> None:
+        """La prochaine fois que l'app lance `commande`, la doublure répond ceci (erreur=…, plante=True, erreurs=[…])."""
+        # Le dossier des doublures n'existe qu'après leur premier appel : un scénario programme souvent avant.
+        self.doublures.mkdir(parents=True, exist_ok=True)
+        fichier = self.doublures / f"file_{outil}.json"
+        file = json.loads(fichier.read_text(encoding="utf-8")) if fichier.is_file() else []
+        file.append({"commande": commande, **reponse})
+        fichier.write_text(json.dumps(file, ensure_ascii=False), encoding="utf-8")
+
+    # --- les services simulés ------------------------------------------------------------------------
+    def demandes_meshy(self, genre: str | None = None) -> list[dict]:
+        """Ce que Meshy simulé a reçu, dans l'ordre des demandes : genre (« image » ou « 3d ») et entrée
+        (prompt, images et n pour une image ; image et options pour un objet 3D).
+
+        Lu dans l'état que l'adaptateur simulé tient lui-même (lots/.simule/meshy.json) : c'est ce que le vrai
+        Meshy recevrait, et non ce que l'app a noté dans ses tâches."""
+        etat = self.dossier / "lots" / ".simule" / "meshy.json"
+        if not etat.is_file():
+            return []
+        taches = json.loads(etat.read_text(encoding="utf-8") or "{}").get("taches", {})
+        return [
+            {"genre": t["genre"], **t["entree"]}
+            for t in taches.values()
+            if genre is None or t["genre"] == genre
+        ]
+
+    # --- Créer -------------------------------------------------------------------------------------
+    def creer_projet(
+        self, besoin: str, theme: str = "", nom: str = "", style_id: int | None = None
+    ) -> dict:
+        """« Créer » : le projet est créé, la liste d'objets est demandée, le travail de fond la prépare."""
+        corps = {"besoin": besoin, "theme": theme, "nom": nom}
+        if style_id is not None:
+            corps["style_id"] = style_id
+        projet = self.appeler("POST", "/lots", 201, json=corps).corps
+        self.appeler("POST", f"/lots/{projet['id']}/proposition", 202)
+        self.travailler()
+        return projet
+
+    def projet(self, lot_id: int, etape: str = "brief") -> dict:
+        return self.lire(f"/lots/{lot_id}?etape={etape}")
+
+    def projets(self, groupe: str = "tous") -> dict:
+        return self.lire(f"/lots?groupe={groupe}")
+
+    # --- Objets ------------------------------------------------------------------------------------
+    def objets(self, lot_id: int) -> dict:
+        return self.lire(f"/lots/{lot_id}/objets")
+
+    def objet(self, lot_id: int, nom: str) -> dict:
+        for o in self.objets(lot_id)["objets"]:
+            if o["nom"] == nom:
+                return o
+        ko(f"l'objet « {nom} » n'est pas dans la liste du projet {lot_id}")
+        raise AssertionError  # pour les vérificateurs de types
+
+    def modifier_objet(self, lot_id: int, objet_id: int, **champs) -> Reponse:
+        return self.appeler("PATCH", f"/lots/{lot_id}/objets/{objet_id}", json=champs)
+
+    def valider_objets(self, lot_id: int) -> Reponse:
+        """« Générer les références → » : la liste est validée, les looks se préparent."""
+        r = self.appeler("POST", f"/lots/{lot_id}/valider-brief")
+        if r.code == 200:
+            self.travailler()
+        return r
+
+    # --- Look --------------------------------------------------------------------------------------
+    def look(self, lot_id: int) -> dict:
+        return self.lire(f"/lots/{lot_id}/references")
+
+    def choisir_look(self, lot_id: int, objet_id: int, proposition_id: int) -> Reponse:
+        return self.appeler(
+            "PUT",
+            f"/lots/{lot_id}/objets/{objet_id}/reference",
+            json={"proposition_id": proposition_id},
+        )
+
+    def lancer_fabrication(self, lot_id: int) -> Reponse:
+        """« Lancer la fabrication » depuis le Look ; le travail de fond fabrique."""
+        r = self.appeler("POST", f"/lots/{lot_id}/lancer")
+        if r.code == 202:
+            self.travailler()
+        return r
+
+    # --- Fabrication et Validation -----------------------------------------------------------------
+    def fabrication(self, lot_id: int) -> dict:
+        return self.lire(f"/lots/{lot_id}/generation")
+
+    def validation(self, lot_id: int) -> dict:
+        return self.lire(f"/lots/{lot_id}/validation")
+
+    def decider(self, lot_id: int, objet_id: int, decision: str, **corps) -> Reponse:
+        return self.appeler(
+            "POST",
+            f"/lots/{lot_id}/objets/{objet_id}/decision",
+            json={"decision": decision, **corps},
+        )
+
+    # --- un parcours entier, pour les scénarios qui partent de la Validation ------------------------
+    def projet_a_valider(self, besoin: str, nombre: int = 1) -> tuple[int, list[dict]]:
+        """Crée un projet, garde les `nombre` premiers objets à fabriquer (passés en voie IA), retire les autres,
+        choisit la première image de chacun, lance la fabrication et attend la fin. Renvoie le projet et ses objets
+        tels que la Validation les montre."""
+        projet = self.creer_projet(besoin)
+        lot_id = projet["id"]
+        a_fabriquer = [
+            o
+            for o in self.objets(lot_id)["objets"]
+            if not o["retire"] and o["voie"] in ("ia", "code", "a_creer")
+        ]
+        attendu(
+            len(a_fabriquer) >= nombre,
+            f"la liste proposée n'a que {len(a_fabriquer)} objet(s) à fabriquer, il en faut {nombre}",
+        )
+        for o in a_fabriquer[nombre:]:
+            self.modifier_objet(lot_id, o["id"], retenu=False)
+        for o in a_fabriquer[:nombre]:
+            if o["voie"] != "ia":
+                self.modifier_objet(lot_id, o["id"], voie="ia")
+        r = self.valider_objets(lot_id)
+        attendu(r.code == 200, f"la liste du projet {lot_id} devait se valider : {r!r}")
+        for o in self.look(lot_id)["objets"]:
+            attendu(o["propositions"], f"« {o['nom']} » n'a aucune image proposée au Look")
+            self.choisir_look(lot_id, o["id"], o["propositions"][0]["id"])
+        r = self.lancer_fabrication(lot_id)
+        attendu(r.code == 202, f"la fabrication du projet {lot_id} devait se lancer : {r!r}")
+        return lot_id, self.validation(lot_id)["objets"]
+
+
+def _commande(bin_: Path, nom: str) -> None:
+    """Une commande `nom` en tête du PATH qui lance la doublure avec le Python du banc."""
+    chemin = bin_ / nom
+    chemin.write_text(
+        f'#!/bin/sh\nexec "{sys.executable}" "{DOUBLURES}" {nom} "$@"\n', encoding="utf-8"
+    )
+    chemin.chmod(chemin.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+
+
+@pytest.fixture
+def atelier(tmp_path, monkeypatch):
+    """Une app neuve : base, config, styles, générateurs et projets dans un dossier jetable ; doublures au PATH."""
+    config = tmp_path / "config.local.yaml"
+    brut = yaml.safe_load((RACINE / "config.local.example.yaml").read_text(encoding="utf-8")) or {}
+    brut.setdefault("blender", {})["chemin"] = "blender"
+    brut.setdefault("gltf_validator", {})["chemin"] = "gltf_validator"
+    config.write_text(yaml.safe_dump(brut, allow_unicode=True, sort_keys=False), encoding="utf-8")
+    ignorer = shutil.ignore_patterns("__pycache__", "*.pyc")
+    shutil.copytree(RACINE / "style", tmp_path / "style", ignore=ignorer)
+    shutil.copytree(RACINE / "generators", tmp_path / "generators", ignore=ignorer)
+    (tmp_path / "lots").mkdir()
+    bin_ = tmp_path / "bin"
+    bin_.mkdir()
+    _commande(bin_, "blender")
+    _commande(bin_, "gltf_validator")
+    monkeypatch.setenv("PATH", f"{bin_}{os.pathsep}{os.environ.get('PATH', '')}")
+    monkeypatch.setenv("ATELIER_DOUBLURES", str(tmp_path / "doublures"))
+    monkeypatch.setenv("ATELIER_DB", str(tmp_path / "atelier.db"))
+    monkeypatch.setenv("ATELIER_CONFIG", str(config))
+    monkeypatch.setenv("ATELIER_LOTS", str(tmp_path / "lots"))
+    monkeypatch.setenv("ATELIER_STYLES", str(tmp_path / "style"))
+    monkeypatch.setenv("ATELIER_GENERATEURS", str(tmp_path / "generators"))
+    monkeypatch.chdir(tmp_path)
+
+    from fastapi.testclient import TestClient
+
+    from api.main import create_app
+
+    with TestClient(create_app()) as client:
+        app = Atelier(tmp_path, client)
+        try:
+            yield app
+        finally:
+            app.arreter()
+
+
+# --- le registre, le filtre et le rapport (greffon pytest) ---------------------------------------------------
+
+
+def pytest_addoption(parser) -> None:
+    groupe = parser.getgroup("scenarios", "scénarios d'Atelier 3D")
+    groupe.addoption(
+        "--phrases", default="", help="identifiants des phrases à jouer, séparés par des virgules"
+    )
+    groupe.addoption(
+        "--rapport-json", default="", help="où écrire les résultats bruts, pour le lanceur"
+    )
+
+
+class _Registre:
+    def __init__(self) -> None:
+        self.phrases: dict[str, dict] = {}  # nodeid -> phrase
+        self.erreurs: list[str] = []
+        self.resultats: dict[str, dict] = {}
+        self.total = 0
+
+
+_REGISTRE = _Registre()
+
+
+def pytest_collection_modifyitems(session, config, items) -> None:
+    vus: dict[str, str] = {}
+    for item in items:
+        fichier = Path(str(item.fspath)).name
+        if not fichier.startswith("scenarios_"):
+            continue
+        p = getattr(getattr(item, "function", None), "__phrase__", None)
+        if p is None:
+            _REGISTRE.erreurs.append(
+                f"{item.nodeid} : ce test ne déclare aucune phrase (@phrase(...))"
+            )
+            continue
+        if p["id"] in vus:
+            _REGISTRE.erreurs.append(
+                f"{p['id']} est déclarée deux fois : {vus[p['id']]} et {item.nodeid}"
+            )
+            continue
+        vus[p["id"]] = item.nodeid
+        _REGISTRE.phrases[item.nodeid] = {**p, "theme": _theme(item)}
+    _REGISTRE.total = len(_REGISTRE.phrases)
+    demandes = [x.strip() for x in config.getoption("--phrases").split(",") if x.strip()]
+    inconnues = [x for x in demandes if x not in vus]
+    if inconnues:
+        _REGISTRE.erreurs.append("phrase(s) inconnue(s) : " + ", ".join(inconnues))
+    if _REGISTRE.erreurs:
+        _ecrire_json(config)
+        raise pytest.UsageError(
+            "registre des phrases en erreur :\n- " + "\n- ".join(_REGISTRE.erreurs)
+        )
+    if demandes:
+        gardes = [i for i in items if _REGISTRE.phrases.get(i.nodeid, {}).get("id") in demandes]
+        config.hook.pytest_deselected(items=[i for i in items if i not in gardes])
+        items[:] = gardes
+        _REGISTRE.phrases = {i.nodeid: _REGISTRE.phrases[i.nodeid] for i in gardes}
+
+
+def _theme(item) -> str:
+    module = getattr(item, "module", None)
+    return getattr(module, "THEME", None) or Path(str(item.fspath)).stem
+
+
+def pytest_runtest_logreport(report) -> None:
+    p = _REGISTRE.phrases.get(report.nodeid)
+    if p is None:
+        return
+    r = _REGISTRE.resultats.setdefault(report.nodeid, {"ok": True, "messages": []})
+    if report.failed:
+        r["ok"] = False
+        texte = getattr(report.longrepr, "reprcrash", None)
+        message = texte.message if texte is not None else str(report.longrepr)
+        etape = {"setup": "préparation", "teardown": "rangement"}.get(report.when, "")
+        r["messages"].append((f"[{etape}] " if etape else "") + message.strip())
+    elif report.skipped:
+        r["ok"] = False
+        r["messages"].append("sauté : un scénario ne se saute pas")
+
+
+def _ecrire_json(config) -> None:
+    chemin = config.getoption("--rapport-json")
+    if not chemin:
+        return
+    lignes = [
+        {
+            **p,
+            "ok": _REGISTRE.resultats.get(n, {}).get("ok", False),
+            "messages": _REGISTRE.resultats.get(n, {}).get("messages", ["pas joué"]),
+        }
+        for n, p in _REGISTRE.phrases.items()
+    ]
+    Path(chemin).write_text(
+        json.dumps(
+            {"total": _REGISTRE.total, "phrases": lignes, "erreurs": _REGISTRE.erreurs},
+            ensure_ascii=False,
+            indent=2,
+        ),
+        encoding="utf-8",
+    )
+
+
+def pytest_sessionfinish(session, exitstatus) -> None:
+    _ecrire_json(session.config)

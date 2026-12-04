@@ -35,3 +35,6 @@ Thumbs.db
 build/
 web/public/comparaison/
 venv/
+
+# Rapport des scénarios (make scenarios)
+reports/scenarios.md
