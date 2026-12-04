@@ -242,6 +242,9 @@ def test_un_controle_bloquant_en_echec_rejoue_les_controles(atelier):
     "F-04",
     "Après une panne de Blender à la finition d'un objet fait par IA, « Refaire » commande un "
     "nouvel objet à Meshy (30 crédits de plus) au lieu de reprendre celui déjà reçu.",
+    statut="rejected",
+    note="Nohé, 4 déc. 2026 : « Refaire » doit réutiliser l'objet déjà reçu de Meshy ; Blender "
+    "recommence avec lui, aucun crédit dépensé.",
 )
 def test_refaire_apres_une_panne_de_finition_recommande_a_meshy(atelier):
     atelier.programmer("blender", "finir", erreur="panne de Blender programmée")
