@@ -178,12 +178,10 @@ def _echec_qualite(
 
     suite = fabrication_ia.relancer_auto(conn, cfg, essai, message)
     if suite is None:
-        n = int(
-            db.une(
-                conn, "SELECT COUNT(*) AS n FROM essais WHERE objet_id = ?", (essai["objet_id"],)
-            )["n"]
+        n = fabrication_ia.relances_faites(conn, essai)
+        final = (
+            f"{message} (après {n} relance{'s' if n > 1 else ''} automatique{'s' if n > 1 else ''})"
         )
-        final = f"{message} (après {n - 1} relance{'s' if n > 2 else ''} automatique{'s' if n > 2 else ''})"
         conn.execute("UPDATE essais SET erreur = ? WHERE id = ?", (final[:2000], essai["id"]))
         conn.commit()
         raise TacheDefinitive(final)

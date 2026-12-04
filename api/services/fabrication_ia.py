@@ -171,13 +171,14 @@ def lancer(
 def _objet_a_reprendre(
     conn: sqlite3.Connection, objet_id: int, reference: dict | None
 ) -> dict | None:
-    """Le dernier essai de l'objet, s'il a échoué sur la machine après avoir reçu son objet de Meshy pour la même
-    image : son objet peut être repris tel quel. Un essai jugé par les contrôles (rapport en échec) ne se reprend
-    pas : il faut un autre objet."""
+    """Le dernier essai de l'objet, s'il a reçu son objet de Meshy pour la même image sans que les contrôles l'aient
+    jugé : son objet peut être repris tel quel. On regarde ce que l'essai contient, pas son état : une panne que la
+    file a retentée puis abandonnée (délai dépassé) laisse l'essai à l'étape où il s'est arrêté. Un essai jugé par les
+    contrôles (rapport en échec) ou réussi ne se reprend pas : il faut un autre objet."""
     dernier = db.une(
         conn, "SELECT * FROM essais WHERE objet_id = ? ORDER BY numero DESC LIMIT 1", (objet_id,)
     )
-    if dernier is None or dernier["etat"] != "echec" or dernier["rapport_tests_json"]:
+    if dernier is None or dernier["etat"] == "pret" or dernier["rapport_tests_json"]:
         return None
     source = json.loads(dernier["source_json"] or "{}")
     avant = (source.get("reference") or {}).get("proposition_id")
@@ -188,13 +189,23 @@ def _objet_a_reprendre(
     return {"essai": dernier, "source": source}
 
 
+def relances_faites(conn: sqlite3.Connection, essai: dict) -> int:
+    """Les relances automatiques qui ont mené à cet essai depuis le dernier lancement à la main (« Lancer »,
+    « Refaire », une autre image) : la chaîne de ses `relance_de`."""
+    n, courant = 0, essai
+    while courant is not None:
+        avant = json.loads(courant["source_json"] or "{}").get("relance_de")
+        if not avant:
+            break
+        n += 1
+        courant = db.une(conn, "SELECT * FROM essais WHERE id = ?", (avant,))
+    return n
+
+
 def relancer_auto(conn: sqlite3.Connection, cfg: dict, essai: dict, motif: str) -> int | None:
     """Un nouvel essai après un contrôle en échec, s'il reste des relances ; None sinon."""
     objet = db.une(conn, "SELECT * FROM objets WHERE id = ?", (essai["objet_id"],))
-    n = int(
-        db.une(conn, "SELECT COUNT(*) AS n FROM essais WHERE objet_id = ?", (objet["id"],))["n"]
-    )
-    if n >= 1 + cfgmod.relances_max(cfg):
+    if relances_faites(conn, essai) >= cfgmod.relances_max(cfg):
         return None
     evenements.ecrire(
         conn,
