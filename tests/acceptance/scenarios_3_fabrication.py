@@ -385,3 +385,128 @@ def test_choisir_une_autre_image_apres_une_panne_recommande_a_meshy(atelier):
         etat == "a_valider",
         f"« {objet['nom']} » devrait arriver à la Validation, il est « {etat} »",
     )
+
+
+# Le message exact du lanceur de Blender (pipeline/blender.py) quand Blender dépasse son délai :
+# l'app ne reconnaît un délai dépassé qu'à ce message ; la doublure le rend comme motif d'échec de
+# « finir ».
+DELAI_DEPASSE = "Blender ne finit pas « finir » (délai dépassé : 900 s)"
+
+
+@phrase(
+    "F-07",
+    "Quand Blender dépasse son délai à la finition d'un objet fait par IA, à chaque tentative, "
+    "« Refaire » reprend ensuite l'objet déjà reçu de Meshy, sans crédit de plus.",
+    statut="validated",
+)
+def test_refaire_apres_des_delais_depasses_reprend_l_objet_recu(atelier):
+    # Un délai dépassé par tentative de la finition (1 + 3 reprises de la file), pas plus : l'essai
+    # repris par « Refaire » trouve Blender en état de finir.
+    for _ in range(4):
+        atelier.programmer("blender", "finir", erreur=DELAI_DEPASSE)
+    lot_id, objets = atelier.projet_a_valider(BESOIN, 1)
+    objet = objets[0]
+
+    finition = _taches(atelier, lot_id, "finir_ia")
+    attendu(
+        len(finition) == 1
+        and finition[0]["etat"] == "echouee"
+        and finition[0]["tentatives"] == 4
+        and "délai dépassé" in (finition[0]["erreur"] or ""),
+        f"la finition de « {objet['nom']} » devrait échouer après 4 tentatives, sur un délai "
+        f"dépassé : {_resume(finition)}",
+    )
+    ligne = _ligne(atelier, lot_id, objet)
+    attendu(
+        ligne["peut_fabriquer"] and ligne["essai"],
+        f"l'écran Fabrication devrait proposer « Refaire » pour « {objet['nom']} » : "
+        f"peut_fabriquer {ligne['peut_fabriquer']!r}, essai {ligne['essai']!r}",
+    )
+    avant = _credits(atelier, lot_id)
+
+    # « Refaire » de l'écran Fabrication.
+    atelier.appeler("POST", f"/lots/{lot_id}/fabriquer", 202, json={"objet_id": objet["id"]})
+    atelier.travailler()
+    commandes = atelier.appels("meshy", "image_vers_3d")
+    attendu(
+        len(commandes) == 1,
+        f"« Refaire » devrait reprendre l'objet déjà reçu : Meshy devrait n'avoir reçu qu'une "
+        f"demande d'objet 3D pour « {objet['nom']} », il en a reçu {len(commandes)}",
+    )
+    apres = _credits(atelier, lot_id)
+    attendu(
+        apres == avant == 42,
+        f"« Refaire » ne devrait dépenser aucun crédit : {avant} avant, {apres} après "
+        "(42 attendus : 4 images et 1 objet 3D)",
+    )
+    livre = [a["empreinte"] for a in atelier.appels("meshy", "telecharger")]
+    importes = [a["empreinte"] for a in atelier.appels("blender", "importer")]
+    attendu(
+        len(livre) == 1 and len(importes) == 2 and all(e == livre[0] for e in importes),
+        f"Blender devrait importer de nouveau l'objet reçu de Meshy (même contenu) : "
+        f"{len(livre)} objet(s) livré(s), {len(importes)} import(s), "
+        f"{sum(e == (livre or [None])[0] for e in importes)} de même contenu que l'objet reçu",
+    )
+    essai = _ligne(atelier, lot_id, objet)["essai"] or {}
+    attendu(
+        essai.get("numero") == 2 and essai.get("etat") == "pret",
+        f"l'essai n° 2 de « {objet['nom']} » devrait être prêt : {essai!r}",
+    )
+    _pret_a_garder(atelier, lot_id, objet)
+
+
+@phrase(
+    "F-08",
+    "Les 3 relances automatiques se comptent depuis le dernier lancement à la main : après une "
+    "panne de Blender et « Refaire », des contrôles qui ratent encore font commander 3 nouveaux "
+    "objets à Meshy avant l'arrêt.",
+    statut="validated",
+)
+def test_les_relances_automatiques_se_comptent_depuis_le_dernier_lancement(atelier):
+    atelier.programmer("blender", "finir", erreur="panne de Blender programmée")
+    # L'essai 1 s'arrête à la finition, avant les contrôles ; l'essai repris et tous les suivants
+    # ratent les contrôles. Plus de réponses en erreur que de passages possibles : c'est l'app qui
+    # s'arrête, pas la doublure.
+    for _ in range(10):
+        atelier.programmer(
+            "gltf_validator",
+            "valider",
+            erreurs=["Accessor element out of range (erreur programmée)"],
+        )
+    lot_id, objets = atelier.projet_a_valider(BESOIN, 1)
+    objet = objets[0]
+    ligne = _ligne(atelier, lot_id, objet)
+    attendu(
+        ligne["statut"].startswith("Échec à l'étape Finition") and ligne["peut_fabriquer"],
+        f"après la panne, l'écran Fabrication devrait proposer « Refaire » pour "
+        f"« {objet['nom']} » : « {ligne['statut']} », peut_fabriquer {ligne['peut_fabriquer']!r}",
+    )
+
+    # « Refaire » de l'écran Fabrication : un lancement à la main.
+    atelier.appeler("POST", f"/lots/{lot_id}/fabriquer", 202, json={"objet_id": objet["id"]})
+    atelier.travailler()
+    motif = "après 3 relances automatiques"
+    commandes = atelier.appels("meshy", "image_vers_3d")
+    attendu(
+        len(commandes) == 4,
+        f"après « Refaire », 3 nouveaux objets devraient être commandés à Meshy avant l'arrêt : "
+        f"4 demandes d'objet 3D attendues en tout (1 d'origine, 3 relances), "
+        f"{len(commandes)} reçue(s)",
+    )
+    essai = _ligne(atelier, lot_id, objet)["essai"] or {}
+    attendu(
+        essai.get("numero") == 5 and essai.get("etat") == "echec",
+        f"l'essai n° 5 de « {objet['nom']} » devrait être le dernier, en échec : {essai!r}",
+    )
+    attendu(
+        motif in (essai.get("erreur") or ""),
+        f"l'échec de « {objet['nom']} » devrait dire « {motif} », il dit : {essai.get('erreur')!r}",
+    )
+    credits = _credits(atelier, lot_id)
+    attendu(
+        credits == 12 + 4 * 30,
+        f"4 images (12 crédits) puis 4 objets 3D (30 chacun) : 132 crédits attendus, "
+        f"l'écran Fabrication en compte {credits}",
+    )
+    a_valider = atelier.validation(lot_id)["resume"]["a_valider"]
+    attendu(a_valider == 0, f"rien ne devrait être à valider, la Validation en compte {a_valider}")
