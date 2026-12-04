@@ -16,6 +16,8 @@ vrai aujourd'hui, et `make memoire` la vérifie contre le code.
 - Le produit fini (cahier des charges du 9 oct. 2026) : 20 assets romains publiés, tous conformes aux règles d'asset,
   15 minutes de temps humain au plus par asset validé, une bibliothèque homogène vérifiée sur une planche d'ensemble.
 
+Validée par Nohé le 4 déc. 2026.
+
 ## L'objectif
 
 - But : un objet de bout en bout. Je décris un projet, je garde un objet, je l'essaie dans la scène (Essai), puis je
@@ -94,14 +96,18 @@ vrai aujourd'hui, et `make memoire` la vérifie contre le code.
 | 28 oct. 2026 | Licence de publication : CC0 par défaut | vigilance humaine |
 | 3 déc. 2026 | L'objectif passe avant la connexion : le pack se télécharge depuis l'app ; seul le lien de partage attend la connexion et la mise en ligne | vigilance humaine |
 | 3 déc. 2026 | La mémoire du projet vit à la racine (PRODUIT.md, ARCHITECTURE.md) ; docs/ reste en lecture seule | `scripts/memoire.py` |
+| 4 déc. 2026 | « Refaire » après une panne de Blender réutilise l'objet déjà reçu de Meshy : aucun crédit dépensé (Nohé) | F-04 |
 
 ## Les chantiers
 
 **Suivant**, dans l'ordre :
 
-- Relance automatique après un contrôle bloquant raté sur un objet fait par IA : le cahier des charges prévoit une
-  nouvelle tentative chez Meshy, 3 au plus ; aujourd'hui l'app rejoue les contrôles sur le même fichier puis abandonne
-  (F-03).
+- Reprendre après un échec, sans payer deux fois :
+  - relance automatique après un contrôle bloquant raté sur un objet fait par IA : le cahier des charges prévoit une
+    nouvelle tentative chez Meshy, 3 au plus ; aujourd'hui l'app rejoue les contrôles sur le même fichier puis
+    abandonne (F-03) ;
+  - « Refaire » après une panne de Blender réutilise l'objet déjà reçu, sans crédit (F-04, refusée par Nohé le 4 déc.
+    2026) ; seuls « Choisir une autre image » et « Corriger » redemandent à Meshy.
 - Essai : l'objet gardé s'essaie dans la scène d'essai de la maquette (vue d'ensemble, vue du joueur, jour, soir,
   intérieur), avec un verdict, des questions et « Récupérer pour mon jeu ». Séparer d'abord les deux sens du mot
   « essai ».
@@ -110,11 +116,7 @@ vrai aujourd'hui, et `make memoire` la vérifie contre le code.
 - Les messages de l'app disent encore « lot », « brief » et « revue » (par exemple « valide d'abord le brief ») : les
   dire avec les mots du jour.
 
-**À décider** :
-
-- « Refaire » après une panne de Blender à la finition commande un nouvel objet à Meshy (30 crédits) au lieu de
-  reprendre celui déjà reçu (F-04). Recommandé : reprendre l'objet reçu, sans crédit ; seul « Choisir une autre image »
-  ou « Corriger » recommande chez Meshy.
+**À décider** : rien.
 
 **Proposé** :
 
