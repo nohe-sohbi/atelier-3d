@@ -36,7 +36,7 @@ Validée par Nohé le 4 déc. 2026.
 | Objet | Une chose à fabriquer pour le projet | Décoché, il est retiré du projet et n'est pas fabriqué | `objets`, `retire` |
 | Voie | Comment un objet est fabriqué : par script, par IA, mixte, importé (CC0), réutilisé, hors périmètre, ou « à créer » quand aucun script ne sait le faire | Un objet coché « à créer » bloque la liste (IN-02) | `voie`, `VOIES_SANS_FABRICATION` |
 | Look | Les images (IA) ou les versions (script) proposées pour un objet ; on en choisit une avant de fabriquer | Un objet sans look choisi n'est pas fabriqué (IN-03) | `references`, `reference_id` |
-| Fabrication | Le passage d'un objet par Meshy (voie IA) ou par son générateur (voie script), puis par Blender : finition, contrôles, rendus | Un contrôle bloquant qui échoue arrête l'objet avant la Validation | `fabrication`, `fabrication_ia` |
+| Fabrication | Le passage d'un objet par Meshy (voie IA) ou par son générateur (voie script), puis par Blender : finition, contrôles, rendus | Un contrôle bloquant qui échoue arrête l'objet avant la Validation ; fait par IA, l'objet est recommandé à Meshy, 3 fois au plus | `fabrication`, `fabrication_ia` |
 | Contrôles | Les 12 vérifications automatiques de l'objet fini : taille, budget, pièces, fichier glTF… | Les seuils viennent du style, jamais du code (IN-04) | `pipeline/validate.py` |
 | Validation | La décision humaine sur chaque objet fabriqué : garder, jeter, refaire, corriger, ou annuler une décision | Corriger ne vaut que pour un objet fait par IA | `decider` |
 | Essai | L'étape où l'on regarde ses objets gardés ensemble, dans une scène, avant de les accepter | Le même mot désigne aujourd'hui une tentative de fabrication (`essais`, « essai n° 2 ») : à séparer avant de construire l'écran Essai | `essai_fait` |
@@ -69,7 +69,7 @@ Validée par Nohé le 4 déc. 2026.
 | Lancer la fabrication | Refusée sans aucune image choisie ; au lancement, les objets sans image sont retirés | L-03, L-04 |
 | Fabriquer un objet par IA | Meshy (30 crédits) puis Blender : import, finition, contrôles, rendus | F-01 |
 | Fabriquer un objet par script | Le générateur puis Blender, sans crédit | F-02 |
-| Reprendre après un échec | Un contrôle bloquant ne fait pas refaire l'objet chez Meshy ; « Refaire » après une panne de Blender commande un nouvel objet | F-03, F-04 |
+| Reprendre après un échec | Contrôles ratés : un nouvel objet chez Meshy (30 crédits), 3 fois au plus, puis l'objet reste en échec ; « Refaire » après une panne de Blender reprend l'objet déjà reçu, sans crédit, tant que l'image choisie n'a pas changé | F-03 à F-06 |
 | Garder ou jeter | Tous les objets décidés, le projet passe à l'Essai ; annuler une décision le ramène à la Validation | V-01 |
 | Corriger un objet fait par IA | Retour au Look avec 4 nouvelles images (12 crédits) dessinées d'après tes remarques ; le projet entier revient au Look | V-02, V-03 |
 
@@ -81,7 +81,7 @@ Validée par Nohé le 4 déc. 2026.
 | IN-02 | Une liste d'objets ne se valide pas tant qu'un objet coché n'a aucun moyen d'être fabriqué | O-02 | |
 | IN-03 | Rien n'est fabriqué sans look choisi | L-03, L-04 | |
 | IN-04 | Couleurs, matériaux, budgets et tolérances viennent du style du projet, jamais du code | | CLAUDE.md |
-| IN-05 | Meshy coûte 3 crédits l'image et 30 l'objet 3D ; un objet fait par script ne coûte rien | L-01, L-02, F-01, F-02 | Cahier des charges |
+| IN-05 | Meshy coûte 3 crédits l'image et 30 l'objet 3D ; un objet fait par script ne coûte rien ; un objet déjà reçu n'est jamais payé deux fois | L-01, L-02, F-01, F-02, F-04 | Cahier des charges ; Nohé, 4 déc. 2026 |
 | IN-06 | Meshy, l'API Claude, ComfyUI et itch.io sont simulés par défaut ; ce qui vient d'un simulé est marqué « simulé » | O-01 | CLAUDE.md |
 | IN-07 | Mêmes paramètres, même résultat : un objet fait par script se refait à l'identique | | Cahier des charges |
 
@@ -96,18 +96,13 @@ Validée par Nohé le 4 déc. 2026.
 | 28 oct. 2026 | Licence de publication : CC0 par défaut | vigilance humaine |
 | 3 déc. 2026 | L'objectif passe avant la connexion : le pack se télécharge depuis l'app ; seul le lien de partage attend la connexion et la mise en ligne | vigilance humaine |
 | 3 déc. 2026 | La mémoire du projet vit à la racine (PRODUIT.md, ARCHITECTURE.md) ; docs/ reste en lecture seule | `scripts/memoire.py` |
-| 4 déc. 2026 | « Refaire » après une panne de Blender réutilise l'objet déjà reçu de Meshy : aucun crédit dépensé (Nohé) | F-04 |
+| 4 déc. 2026 | « Refaire » après une panne de Blender réutilise l'objet déjà reçu de Meshy : aucun crédit dépensé (Nohé) | F-04, F-06 |
+| 9 oct. 2026 | Relance automatique après des contrôles ratés sur un objet fait par IA : un nouvel objet chez Meshy, 3 au plus (cahier des charges) | F-03, F-05 |
 
 ## Les chantiers
 
 **Suivant**, dans l'ordre :
 
-- Reprendre après un échec, sans payer deux fois :
-  - relance automatique après un contrôle bloquant raté sur un objet fait par IA : le cahier des charges prévoit une
-    nouvelle tentative chez Meshy, 3 au plus ; aujourd'hui l'app rejoue les contrôles sur le même fichier puis
-    abandonne (F-03) ;
-  - « Refaire » après une panne de Blender réutilise l'objet déjà reçu, sans crédit (F-04, refusée par Nohé le 4 déc.
-    2026) ; seuls « Choisir une autre image » et « Corriger » redemandent à Meshy.
 - Essai : l'objet gardé s'essaie dans la scène d'essai de la maquette (vue d'ensemble, vue du joueur, jour, soir,
   intérieur), avec un verdict, des questions et « Récupérer pour mon jeu ». Séparer d'abord les deux sens du mot
   « essai ».

@@ -183,9 +183,10 @@ def _echec_qualite(
                 conn, "SELECT COUNT(*) AS n FROM essais WHERE objet_id = ?", (essai["objet_id"],)
             )["n"]
         )
-        raise TacheDefinitive(
-            f"{message} (après {n - 1} relance{'s' if n > 2 else ''} automatique{'s' if n > 2 else ''})"
-        )
+        final = f"{message} (après {n - 1} relance{'s' if n > 2 else ''} automatique{'s' if n > 2 else ''})"
+        conn.execute("UPDATE essais SET erreur = ? WHERE id = ?", (final[:2000], essai["id"]))
+        conn.commit()
+        raise TacheDefinitive(final)
     return {"essai": essai["id"], "relance": suite, "motif": message}
 
 
