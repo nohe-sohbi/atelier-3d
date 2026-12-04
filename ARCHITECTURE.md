@@ -50,8 +50,7 @@ Un palliatif posé dans le code parce qu'il manque quelque chose en amont. Chacu
 
 | ID | Ce qui manque en amont | Le palliatif | On le retire quand | Version notée |
 |---|---|---|---|---|
-
-Aucun aujourd'hui.
+| C-01 | FastAPI 0.165.1 appelle get_logger d'opentelemetry-api avec ses arguments par position ; opentelemetry-api 1.46.0 (sorti le 4 déc. 2026) ne les accepte plus : chaque requête à l'API plante | opentelemetry-api fixé à la version d'avant dans `pyproject.toml` | une version de FastAPI ou d'opentelemetry-api qui s'accordent à nouveau (retirer la ligne, réinstaller, `make test` vert) | `opentelemetry-api==1.45.3` |
 
 ## Arborescence
 
