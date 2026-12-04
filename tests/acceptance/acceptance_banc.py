@@ -9,6 +9,8 @@ Chargé par le lanceur (acceptance_lanceur.py) comme greffon pytest, à la place
   copiés depuis le dépôt (config.local.example.yaml, style/, generators/) dans un dossier temporaire.
 - Les services payants (Meshy, API Claude, ComfyUI, itch.io) restent en mode simulé : c'est le réglage par défaut de
   l'app, et celui de l'objectif en cours. Leurs adaptateurs réels ne sont pas joués ici.
+- Meshy simulé est observé sans être changé : pour un objet 3D, l'image envoyée et l'objet livré sont notés avec
+  l'empreinte de leur contenu, dans le journal des doublures.
 - Les programmes que l'app lance (Blender, glTF-Validator) sont doublés au bout du PATH : acceptance_doublures.py.
 - Aucun réseau : toute connexion vers une autre machine pendant un scénario est refusée, avec son adresse.
 
@@ -209,7 +211,8 @@ class Atelier:
 
     # --- les doublures -------------------------------------------------------------------------------
     def appels(self, outil: str, commande: str | None = None) -> list[dict]:
-        """Ce que l'app a demandé à une doublure (blender, gltf_validator)."""
+        """Ce que l'app a demandé à une doublure (blender, gltf_validator), ou à Meshy simulé sous l'œil du banc
+        (meshy : image_vers_3d avec l'image envoyée, telecharger avec l'objet 3D livré, chacun avec son empreinte)."""
         journal = self.doublures / "appels.jsonl"
         if not journal.is_file():
             return []
@@ -351,6 +354,46 @@ class Atelier:
         return lot_id, self.validation(lot_id)["objets"]
 
 
+def _espionner_meshy(monkeypatch) -> None:
+    """Note, sans rien changer à ses réponses, ce que Meshy simulé reçoit et livre pour un objet 3D : l'image
+    envoyée et l'objet téléchargé, avec l'empreinte de leur contenu (journal des doublures, outil « meshy »).
+    L'app et le worker tournent dans ce processus : l'adaptateur simulé qu'ils créent est celui-ci."""
+    from api.adapters.meshy.simule import MeshySimule
+    from tests.acceptance.acceptance_doublures import empreinte, noter
+
+    vrai_image_vers_3d, vrai_telecharger = MeshySimule.image_vers_3d, MeshySimule.telecharger
+
+    def image_vers_3d(self, image, options=None):
+        task_id = vrai_image_vers_3d(self, image, options)
+        noter(
+            "meshy",
+            {
+                "commande": "image_vers_3d",
+                "id": task_id,
+                "image": os.path.abspath(image),
+                "empreinte": empreinte(image),
+            },
+        )
+        return task_id
+
+    def telecharger(self, task_id, dossier):
+        chemin = vrai_telecharger(self, task_id, dossier)
+        if Path(chemin).is_file():  # un objet 3D ; les images arrivent dans un dossier
+            noter(
+                "meshy",
+                {
+                    "commande": "telecharger",
+                    "id": task_id,
+                    "chemin": os.path.abspath(chemin),
+                    "empreinte": empreinte(chemin),
+                },
+            )
+        return chemin
+
+    monkeypatch.setattr(MeshySimule, "image_vers_3d", image_vers_3d)
+    monkeypatch.setattr(MeshySimule, "telecharger", telecharger)
+
+
 def _commande(bin_: Path, nom: str) -> None:
     """Une commande `nom` en tête du PATH qui lance la doublure avec le Python du banc."""
     chemin = bin_ / nom
@@ -384,6 +427,7 @@ def atelier(tmp_path, monkeypatch):
     monkeypatch.setenv("ATELIER_STYLES", str(tmp_path / "style"))
     monkeypatch.setenv("ATELIER_GENERATEURS", str(tmp_path / "generators"))
     monkeypatch.chdir(tmp_path)
+    _espionner_meshy(monkeypatch)
 
     from fastapi.testclient import TestClient
 

@@ -1,5 +1,7 @@
 """Fabrication : un objet lancé devient un fichier 3D fini, contrôlé et rendu, ou reste en échec."""
 
+import hashlib
+
 from tests.acceptance.acceptance_banc import attendu, phrase
 
 THEME = "Fabrication"
@@ -155,98 +157,59 @@ def test_un_objet_par_script_lance_arrive_pret_a_garder(atelier):
 
 @phrase(
     "F-03",
-    "Quand un contrôle bloquant échoue sur un objet fait par IA, l'app ne le refait pas chez "
-    "Meshy : elle joue les contrôles 4 fois en tout sur le même fichier, puis l'objet reste en "
-    "échec à la Fabrication.",
+    "Quand un contrôle bloquant échoue sur un objet fait par IA, l'app en commande un nouveau à "
+    "Meshy (30 crédits) ; s'il passe les contrôles, il arrive à la Validation prêt à garder.",
+    statut="validated",
 )
-def test_un_controle_bloquant_en_echec_rejoue_les_controles(atelier):
-    # Plus de réponses en erreur que de passages attendus : c'est l'app qui s'arrête, pas la
-    # doublure.
-    for _ in range(6):
-        atelier.programmer(
-            "gltf_validator",
-            "valider",
-            erreurs=["Accessor element out of range (erreur programmée)"],
-        )
+def test_un_controle_bloquant_en_echec_recommande_un_objet_a_meshy(atelier):
+    # Une seule réponse en erreur : le 1er objet reçu échoue aux contrôles, le suivant les passe.
+    atelier.programmer(
+        "gltf_validator", "valider", erreurs=["Accessor element out of range (erreur programmée)"]
+    )
     lot_id, objets = atelier.projet_a_valider(BESOIN, 1)
     objet = objets[0]
 
+    commandes = atelier.appels("meshy", "image_vers_3d")
+    attendu(
+        len(commandes) == 2,
+        f"après l'échec des contrôles, Meshy devrait avoir reçu une 2e demande d'objet 3D pour "
+        f"« {objet['nom']} » : {len(commandes)} demande(s) en tout",
+    )
+    generations = sorted(_taches(atelier, lot_id, "generer_ia"), key=lambda t: t["id"])
+    finitions = sorted(_taches(atelier, lot_id, "finir_ia"), key=lambda t: t["id"])
+    attendu(
+        len(generations) == 2 and len(finitions) == 2 and generations[1]["id"] > finitions[0]["id"],
+        f"la 2e commande à Meshy devrait suivre la finition du 1er objet : "
+        f"{_resume(generations + finitions)}",
+    )
     controles = atelier.appels("gltf_validator", "valider")
+    premier = [a for a in controles if a.get("chemin") == controles[0].get("chemin")]
     attendu(
-        len(controles) == 4,
-        f"les contrôles de « {objet['nom']} » devraient passer 4 fois, glTF-Validator a été "
-        f"lancé {len(controles)} fois",
+        len(premier) == 1 and finitions[0]["tentatives"] == 1,
+        f"les contrôles ne devraient passer qu'une fois sur le 1er objet reçu : {len(premier)} "
+        f"passage(s), finition du 1er objet : {_resume(finitions[:1])}",
     )
-    # Même chemin complet et même contenu : ni un autre fichier du même nom, ni un fichier réécrit.
-    passages = {(a.get("chemin"), a.get("empreinte")) for a in controles}
-    chemin, empreinte = next(iter(passages)) if len(passages) == 1 else (None, None)
+    essai = _ligne(atelier, lot_id, objet)["essai"] or {}
     attendu(
-        chemin and empreinte,
-        f"les contrôles devraient relire le même fichier, inchangé ; chemins et empreintes lus : "
-        f"{sorted(passages, key=str)}",
+        essai.get("numero") == 2 and essai.get("etat") == "pret",
+        f"l'essai n° 2 de « {objet['nom']} » devrait être prêt : {essai!r}",
     )
-    finitions = len(atelier.appels("blender", "finir"))
-    attendu(
-        finitions == 1,
-        f"« {objet['nom']} » ne devrait passer qu'une fois par la finition de Blender (le fichier "
-        f"contrôlé n'est pas refait) : {finitions} finition(s)",
-    )
-    meshy = _taches(atelier, lot_id, "generer_ia")
-    attendu(
-        len(meshy) == 1,
-        f"« {objet['nom']} » ne devrait pas être refait chez Meshy : {_resume(meshy)}",
-    )
-    objets_3d = len(atelier.demandes_meshy("3d"))
-    attendu(
-        objets_3d == 1,
-        f"Meshy ne devrait avoir reçu qu'une demande d'objet 3D pour « {objet['nom']} » : "
-        f"{objets_3d} demande(s)",
-    )
-    imports = len(atelier.appels("blender", "importer"))
-    attendu(
-        imports == 1,
-        f"un seul objet reçu de Meshy devrait être importé dans Blender : {imports} import(s)",
-    )
+    _pret_a_garder(atelier, lot_id, objet)
     credits = _credits(atelier, lot_id)
     attendu(
-        credits == 42,
-        f"aucun crédit de plus que la première fabrication (42 en tout) : {credits}",
-    )
-    finition = _taches(atelier, lot_id, "finir_ia")
-    attendu(
-        len(finition) == 1 and finition[0]["etat"] == "echouee" and finition[0]["tentatives"] == 4,
-        f"la finition de « {objet['nom']} » devrait échouer après 4 tentatives : "
-        f"{_resume(finition)}",
-    )
-    ligne = _ligne(atelier, lot_id, objet)
-    essai = ligne["essai"] or {}
-    attendu(
-        essai.get("numero") == 1 and essai.get("etat") == "echec",
-        f"l'essai n° 1 de « {objet['nom']} » devrait être en échec : {ligne['essai']!r}",
-    )
-    attendu(
-        ligne["statut"].startswith("Échec à l'étape Tests"),
-        f"l'écran Fabrication devrait dire « Échec à l'étape Tests… » pour « {objet['nom']} », "
-        f"il dit « {ligne['statut']} »",
-    )
-    a_valider = atelier.validation(lot_id)["resume"]["a_valider"]
-    attendu(a_valider == 0, f"rien ne devrait être à valider, la Validation en compte {a_valider}")
-    projet = atelier.projet(lot_id)
-    attendu(
-        projet["etape"] == 3,
-        f"le projet devrait rester à l'étape 3 (Fabrication), il est à l'étape {projet['etape']}",
+        credits == 12 + 30 + 30,
+        f"4 images (12 crédits) puis 2 objets 3D (30 chacun) : 72 crédits attendus, "
+        f"l'écran Fabrication en compte {credits}",
     )
 
 
 @phrase(
     "F-04",
-    "Après une panne de Blender à la finition d'un objet fait par IA, « Refaire » commande un "
-    "nouvel objet à Meshy (30 crédits de plus) au lieu de reprendre celui déjà reçu.",
-    statut="rejected",
-    note="Nohé, 4 déc. 2026 : « Refaire » doit réutiliser l'objet déjà reçu de Meshy ; Blender "
-    "recommence avec lui, aucun crédit dépensé.",
+    "Après une panne de Blender à la finition d'un objet fait par IA, « Refaire » reprend l'objet "
+    "déjà reçu de Meshy : l'essai n° 2 arrive à la Validation prêt à garder, sans crédit de plus.",
+    statut="validated",
 )
-def test_refaire_apres_une_panne_de_finition_recommande_a_meshy(atelier):
+def test_refaire_apres_une_panne_de_finition_reprend_l_objet_recu(atelier):
     atelier.programmer("blender", "finir", erreur="panne de Blender programmée")
     lot_id, objets = atelier.projet_a_valider(BESOIN, 1)
     objet = objets[0]
@@ -273,10 +236,143 @@ def test_refaire_apres_une_panne_de_finition_recommande_a_meshy(atelier):
     # « Refaire (essai 2) » de l'écran Fabrication.
     atelier.appeler("POST", f"/lots/{lot_id}/fabriquer", 202, json={"objet_id": objet["id"]})
     atelier.travailler()
-    meshy = _taches(atelier, lot_id, "generer_ia")
+    commandes = atelier.appels("meshy", "image_vers_3d")
     attendu(
-        len(meshy) == 2 and all(t["etat"] == "terminee" for t in meshy),
-        f"« Refaire » devrait commander un nouvel objet à Meshy : {_resume(meshy)}",
+        len(commandes) == 1,
+        f"« Refaire » devrait reprendre l'objet déjà reçu : Meshy devrait n'avoir reçu qu'une "
+        f"demande d'objet 3D pour « {objet['nom']} », il en a reçu {len(commandes)}",
+    )
+    apres = _credits(atelier, lot_id)
+    attendu(
+        apres == avant == 42,
+        f"« Refaire » ne devrait dépenser aucun crédit : {avant} avant, {apres} après "
+        "(42 attendus : 4 images et 1 objet 3D)",
+    )
+    livre = [a["empreinte"] for a in atelier.appels("meshy", "telecharger")]
+    importes = [a["empreinte"] for a in atelier.appels("blender", "importer")]
+    attendu(
+        len(livre) == 1 and len(importes) == 2 and all(e == livre[0] for e in importes),
+        f"Blender devrait importer 2 fois l'objet reçu de Meshy (même contenu) : "
+        f"{len(livre)} objet(s) livré(s), {len(importes)} import(s), "
+        f"{sum(e == (livre or [None])[0] for e in importes)} de même contenu que l'objet reçu",
+    )
+    essai = _ligne(atelier, lot_id, objet)["essai"] or {}
+    attendu(
+        essai.get("numero") == 2 and essai.get("etat") == "pret",
+        f"l'essai n° 2 de « {objet['nom']} » devrait être prêt : {essai!r}",
+    )
+    _pret_a_garder(atelier, lot_id, objet)
+
+
+@phrase(
+    "F-05",
+    "Si les contrôles bloquants échouent encore après 3 nouveaux objets commandés à Meshy, l'app "
+    "s'arrête : l'objet reste en échec à la Fabrication, avec le motif « après 3 relances "
+    "automatiques ».",
+    statut="validated",
+)
+def test_apres_3_relances_automatiques_l_objet_reste_en_echec(atelier):
+    # Plus de réponses en erreur que de passages possibles : c'est l'app qui s'arrête, pas la
+    # doublure.
+    for _ in range(10):
+        atelier.programmer(
+            "gltf_validator",
+            "valider",
+            erreurs=["Accessor element out of range (erreur programmée)"],
+        )
+    lot_id, objets = atelier.projet_a_valider(BESOIN, 1)
+    objet = objets[0]
+    motif = "après 3 relances automatiques"
+
+    commandes = atelier.appels("meshy", "image_vers_3d")
+    attendu(
+        len(commandes) == 4,
+        f"Meshy devrait avoir reçu 4 demandes d'objet 3D pour « {objet['nom']} » (la 1re, puis 3 "
+        f"relances, pas de 5e) : {len(commandes)} demande(s)",
+    )
+    ligne = _ligne(atelier, lot_id, objet)
+    essai = ligne["essai"] or {}
+    attendu(
+        essai.get("numero") == 4 and essai.get("etat") == "echec",
+        f"l'essai n° 4 de « {objet['nom']} » devrait être le dernier, en échec : {essai!r}",
+    )
+    attendu(
+        motif in (essai.get("erreur") or ""),
+        f"l'échec de « {objet['nom']} » devrait dire « {motif} », il dit : {essai.get('erreur')!r}",
+    )
+    finitions = sorted(_taches(atelier, lot_id, "finir_ia"), key=lambda t: t["id"])
+    derniere = finitions[-1] if finitions else {}
+    attendu(
+        derniere.get("etat") == "echouee" and motif in (derniere.get("erreur") or ""),
+        f"la dernière finition de « {objet['nom']} » devrait échouer avec « {motif} » : "
+        f"{_resume(finitions[-1:])}",
+    )
+    attendu(
+        ligne["statut"].startswith("Échec"),
+        f"l'écran Fabrication devrait montrer « {objet['nom']} » en échec : « {ligne['statut']} »",
+    )
+    credits = _credits(atelier, lot_id)
+    attendu(
+        credits == 12 + 4 * 30,
+        f"4 images (12 crédits) puis 4 objets 3D (30 chacun) : 132 crédits attendus, "
+        f"l'écran Fabrication en compte {credits}",
+    )
+    a_valider = atelier.validation(lot_id)["resume"]["a_valider"]
+    attendu(a_valider == 0, f"rien ne devrait être à valider, la Validation en compte {a_valider}")
+
+
+@phrase(
+    "F-06",
+    "Après une panne de Blender, choisir une autre image puis relancer commande un nouvel objet à "
+    "Meshy (30 crédits) : l'objet reçu pour l'ancienne image n'est pas repris.",
+    statut="validated",
+)
+def test_choisir_une_autre_image_apres_une_panne_recommande_a_meshy(atelier):
+    atelier.programmer("blender", "finir", erreur="panne de Blender programmée")
+    lot_id, objets = atelier.projet_a_valider(BESOIN, 1)
+    objet = objets[0]
+    ligne = _ligne(atelier, lot_id, objet)
+    attendu(
+        ligne["peut_rechoisir"],
+        f"l'écran Fabrication devrait proposer « Choisir une autre image » pour « {objet['nom']} » "
+        f"après la panne : {ligne['statut']}",
+    )
+    avant = _credits(atelier, lot_id)
+
+    # « Choisir une autre image » de l'écran Fabrication : l'objet revient au Look.
+    atelier.appeler("POST", f"/lots/{lot_id}/objets/{objet['id']}/rouvrir", 200)
+    vue = next((o for o in atelier.look(lot_id)["objets"] if o["id"] == objet["id"]), None)
+    attendu(vue is not None, f"« {objet['nom']} » devrait être revenu au Look")
+    ancienne = next((p for p in vue["propositions"] if p["id"] == vue["choix_id"]), None)
+    nouvelle = next((p for p in vue["propositions"] if p["id"] != vue["choix_id"]), None)
+    attendu(
+        ancienne and nouvelle,
+        f"le Look devrait montrer l'image choisie de « {objet['nom']} » et une autre",
+    )
+    r = atelier.choisir_look(lot_id, objet["id"], nouvelle["id"])
+    attendu(r.code == 200, f"choisir une autre image devrait être accepté : {r!r}")
+    r = atelier.lancer_fabrication(lot_id)
+    attendu(r.code == 202, f"la fabrication du projet {lot_id} devrait se relancer : {r!r}")
+
+    commandes = atelier.appels("meshy", "image_vers_3d")
+    attendu(
+        len(commandes) == 2,
+        f"la nouvelle image de « {objet['nom']} » devrait partir à Meshy : {len(commandes)} "
+        "demande(s) d'objet 3D en tout",
+    )
+    images = {
+        p["id"]: hashlib.sha256(atelier.client.get(p["url"]).content).hexdigest()
+        for p in (ancienne, nouvelle)
+    }
+    attendu(
+        commandes[1]["empreinte"] == images[nouvelle["id"]] != images[ancienne["id"]],
+        f"la 2e demande à Meshy devrait porter l'image nouvellement choisie de « {objet['nom']} »",
+    )
+    importes = [a["empreinte"] for a in atelier.appels("blender", "importer")]
+    attendu(
+        len(importes) == 2 and importes[1] != importes[0],
+        f"Blender devrait importer le nouvel objet, pas celui reçu pour l'ancienne image : "
+        f"{len(importes)} import(s), {len(set(importes))} contenu(s) différent(s)",
     )
     apres = _credits(atelier, lot_id)
     attendu(
@@ -284,13 +380,8 @@ def test_refaire_apres_une_panne_de_finition_recommande_a_meshy(atelier):
         f"le nouvel objet de « {objet['nom']} » devrait coûter 30 crédits : "
         f"{avant} avant, {apres} après",
     )
-    imports = len(atelier.appels("blender", "importer"))
+    etat = next(o["etat"] for o in atelier.validation(lot_id)["objets"] if o["id"] == objet["id"])
     attendu(
-        imports == 2,
-        f"le nouvel objet reçu de Meshy devrait être importé dans Blender : {imports} import(s)",
-    )
-    essai = _ligne(atelier, lot_id, objet)["essai"] or {}
-    attendu(
-        essai.get("numero") == 2 and essai.get("etat") == "pret",
-        f"l'essai n° 2 de « {objet['nom']} » devrait être prêt : {essai!r}",
+        etat == "a_valider",
+        f"« {objet['nom']} » devrait arriver à la Validation, il est « {etat} »",
     )
