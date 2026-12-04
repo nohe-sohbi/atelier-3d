@@ -5,10 +5,7 @@ import { App } from "../App";
 /** Rend l'application complète sur un chemin donné. */
 export function rendreApp(chemin = "/") {
   return render(
-    <MemoryRouter
-      initialEntries={[chemin]}
-      future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
-    >
+    <MemoryRouter initialEntries={[chemin]}>
       <App />
     </MemoryRouter>,
   );
