@@ -72,7 +72,7 @@ Validée par Nohé le 4 déc. 2026.
 | Reprendre après un échec | Contrôles ratés : un nouvel objet chez Meshy (30 crédits), 3 fois au plus, puis l'objet reste en échec ; « Refaire » après une panne de Blender reprend l'objet déjà reçu, sans crédit, tant que l'image choisie n'a pas changé | F-03 à F-08 |
 | Garder ou jeter | Tous les objets décidés, le projet passe à l'Essai ; annuler une décision le ramène à la Validation | V-01 |
 | Corriger un objet fait par IA | Retour au Look avec 4 nouvelles images (12 crédits) dessinées d'après tes remarques ; le projet entier revient au Look | V-02, V-03 |
-| Essayer ses objets ensemble | Les objets gardés dans une scène, avec un personnage de 1,75 m, deux vues et trois lumières ; un verdict tiré des mesures : taille, pose au sol, triangles (`fiches/essai.md`) | E-01, E-02, E-03 |
+| Essayer ses objets ensemble | Les objets gardés dans une scène, avec un personnage de 1,75 m, deux vues et trois lumières ; un verdict tiré des mesures : taille, pose au sol, triangles, couleurs face à la palette du style (`fiches/essai.md`) | E-01, E-02, E-03, E-08, E-09, E-10 |
 | Accepter l'essai | « Récupérer pour mon jeu » fait passer le projet au Jeu, quel que soit le verdict ; refusé tant qu'un objet reste à valider ou quand aucun n'est gardé ; revenir ensuite sur une décision ramène le projet à l'Essai | E-04 à E-07 |
 
 ## Les règles
@@ -104,6 +104,8 @@ Validée par Nohé le 4 déc. 2026.
 | 5 déc. 2026 | « Récupérer pour mon jeu » accepte l'essai même quand le verdict invite à regarder : la décision est à l'utilisateur (décidé pour Nohé, confirmé par sa fusion) | E-04 |
 | 5 déc. 2026 | L'essai accepté vaut pour les objets gardés à ce moment : revenir sur une décision le fait refaire avant le Jeu (décidé pour Nohé, confirmé par sa fusion) | E-05 |
 | 5 déc. 2026 | « Essai » ne désigne que l'étape ; une fabrication d'un objet se compte « fabrication n° 2 » (décidé pour Nohé, confirmé par sa fusion) | F-04 |
+| 5 déc. 2026 | « Assez léger » vérifie chaque objet dans son propre budget de triangles ; pas de budget pour toute la scène d'essai (Nohé) | E-02 |
+| 5 déc. 2026 | Le verdict de l'Essai vérifie les couleurs des objets gardés contre la palette du style, avant le pack (Nohé) ; l'écart et la part tolérés viennent du style (décidé pour Nohé, confirmé par sa fusion) | E-08, E-09, E-10 |
 
 ## Les chantiers
 
@@ -116,12 +118,7 @@ Validée par Nohé le 4 déc. 2026.
 - Après une panne de Blender par délai dépassé, abandonnée par la file, l'écran Fabrication affiche encore
   « Finition en cours » alors que la tâche a échoué : la fabrication doit passer en échec.
 
-**À décider** :
-
-- Le verdict de l'Essai et la palette : mesurer les couleurs des objets gardés contre la palette du style maintenant,
-  ou après le pack (`fiches/essai.md`, R11). Recommandé : après le pack.
-- Un budget de triangles pour toute la scène d'essai, dans le style (la maquette dit 50 000), ou seulement celui de
-  chaque objet, déjà contrôlé (`fiches/essai.md`, R12). Recommandé : celui de chaque objet.
+**À décider** : rien pour l'instant.
 
 **Proposé** :
 

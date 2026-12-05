@@ -157,6 +157,32 @@ def test_creer_a_la_main(client):
         and d["texel_density"] == 1024
     )
     assert d["objets_planche"] == ["caisse"]
+    # Les tolérances d'un nouveau style, couleurs de l'Essai comprises (fiches/essai.md, R11).
+    assert d["tolerances"]["palette_delta_e"] == 25 and d["tolerances"]["palette_hors_pct"] == 25
+
+
+def test_un_style_d_apres_un_ancien_style_recoit_les_tolerances_de_couleur(client, atelier):
+    """Un style de référence écrit avant les tolérances de couleur les transmet complétées au style créé d'après lui."""
+    pilote = atelier.styles / "rome-stylise-v0" / "style.yaml"
+    pilote.write_text(
+        "".join(
+            ligne
+            for ligne in pilote.read_text(encoding="utf-8").splitlines(keepends=True)
+            if not ligne.lstrip().startswith(("palette_delta_e", "palette_hors_pct"))
+        ),
+        encoding="utf-8",
+    )
+    r = client.post(
+        "/api/styles",
+        json={
+            "nom": "Médiéval stylisé",
+            "palette": PALETTE,
+            "budgets_depuis": _pilote(client)["id"],
+        },
+    )
+    assert r.status_code == 201, r.text
+    tol = r.json()["tolerances"]
+    assert tol["dimensions_pct"] == 5 and tol["palette_delta_e"] == 25
 
 
 def test_modifier_puis_refus_si_un_lot_utilise(client, conn):

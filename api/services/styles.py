@@ -35,6 +35,16 @@ _CODE = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*-v(\d+)$")
 _FICHIER = re.compile(r"^[A-Za-z0-9._-]+$")
 ETATS = ("brouillon", "valide")
 
+# Les tolérances d'un nouveau style ; ensuite, elles vivent dans son style.yaml.
+TOLERANCES_PAR_DEFAUT = {
+    "dimensions_pct": 5,
+    "texel_pct": 15,
+    "symetrie_m": 0.005,
+    "lod_pct": 10,
+    "palette_delta_e": 25,
+    "palette_hors_pct": 25,
+}
+
 
 class StyleIntrouvable(LookupError):
     pass
@@ -502,9 +512,11 @@ def creer(conn: sqlite3.Connection, donnees: dict) -> dict:
         "textures_px": donnees.get("textures_px") or (reference or {}).get("textures_px"),
         "lod_ratios": (reference or {}).get("lod_ratios") or [1.0, 0.5, 0.25],
         "usure": (reference or {}).get("usure") or {"aretes": 0.4, "cavites": 0.3},
-        "tolerances": donnees.get("tolerances")
-        or (reference or {}).get("tolerances")
-        or {"dimensions_pct": 5, "texel_pct": 15, "symetrie_m": 0.005, "lod_pct": 10},
+        # Un style créé d'après un style plus ancien reçoit les tolérances apparues depuis (la palette de l'Essai).
+        "tolerances": {
+            **TOLERANCES_PAR_DEFAUT,
+            **(donnees.get("tolerances") or (reference or {}).get("tolerances") or {}),
+        },
         "dimensions_m": donnees.get("dimensions_m") or (reference or {}).get("dimensions_m"),
         "objets_planche": (reference or {}).get("objets_planche"),
         "pivot": (reference or {}).get("pivot")

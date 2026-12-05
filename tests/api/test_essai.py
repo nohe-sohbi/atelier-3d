@@ -49,7 +49,8 @@ def test_un_controle_absent_n_est_pas_une_mesure(client, conn, atelier):
         r["texte"] for r in client.get(f"/api/lots/{lid}/essai").json()["verdict"]["raisons"]
     ]
 
-    assert raisons == ["Rien ne flotte et rien ne se chevauche"]
+    assert not [r for r in raisons if r.startswith(("Proportions réalistes", "Assez léger"))]
+    assert "Rien ne flotte et rien ne se chevauche" in raisons
 
 
 def test_un_objet_recoche_apres_l_essai_fait_repasser_par_l_essai(client, conn, atelier):
@@ -77,3 +78,37 @@ def test_un_objet_recoche_apres_l_essai_fait_repasser_par_l_essai(client, conn, 
     lots_svc.synchroniser_etat(conn, lid)
     conn.commit()
     assert client.get(f"/api/lots/{lid}").json()["libelle_etape"] == "Étape 5 sur 6 · Essai"
+
+
+def _raisons(client, lid):
+    return [r["texte"] for r in client.get(f"/api/lots/{lid}/essai").json()["verdict"]["raisons"]]
+
+
+def test_la_vraie_amphore_de_la_maquette_est_dans_la_palette_du_style(client, conn, atelier):
+    """L'amphore de la maquette (couleur de base linéaire, vue #B5582E) : « terre cuite », la couleur du style."""
+    lid, oid, _ = _projet(client, conn, atelier)
+    assert _decider(client, lid, oid, "garder").status_code == 200
+
+    assert "Même palette : terre cuite, tirée du style Rome antique stylisée" in _raisons(
+        client, lid
+    )
+
+
+def test_un_style_sans_tolerances_de_couleur_ne_fait_pas_verifier_les_couleurs(
+    client, conn, atelier
+):
+    yaml = atelier.styles / "rome-stylise-v0" / "style.yaml"
+    yaml.write_text(
+        "".join(
+            ligne
+            for ligne in yaml.read_text(encoding="utf-8").splitlines(keepends=True)
+            if not ligne.lstrip().startswith(("palette_delta_e", "palette_hors_pct"))
+        ),
+        encoding="utf-8",
+    )
+    lid, oid, _ = _projet(client, conn, atelier)
+    assert _decider(client, lid, oid, "garder").status_code == 200
+
+    raisons = _raisons(client, lid)
+    assert not [r for r in raisons if "palette" in r]
+    assert "Rien ne flotte et rien ne se chevauche" in raisons

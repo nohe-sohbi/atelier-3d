@@ -42,8 +42,8 @@ de jour, le soir ou à l'intérieur, et l'app lui dit si l'ensemble tient la rou
 | R8 | Les réponses aux deux questions guident (une suggestion, un lien) ; elles ne bloquent rien et ne sont pas enregistrées | `web/src/pages/Lots/Essai.test.tsx` | Claude : la maquette ; l'acceptation est le seul geste qui compte |
 | R9 | Un mot, un sens : « Essai » ne désigne que l'étape. Un passage d'un objet par la fabrication se compte « fabrication n° 2 » (« Refaire (fabrication n° 2) », « 30 crédits · 2 fabrications ») ; une tâche relancée après une erreur fait une « nouvelle tentative » | F-04, `web/src/pages/Lots/Generation.test.tsx`, `web/src/pages/Lots/Validation.test.tsx`, `tests/api/test_file_couts.py` | Claude : « Fabrication » est déjà le mot du passage par Meshy ou le générateur puis Blender ; « tentative » est déjà le mot d'une tâche relancée. Dans le code, la table `essais` garde son nom |
 | R10 | L'écran Essai ne coûte rien : aucun crédit, aucun appel à un service extérieur | `tests/api/test_essai.py` | Claude : il ne lit que des fichiers déjà fabriqués |
-| R11 | La raison « Même palette » de la maquette : l'app mesure les couleurs de chaque objet gardé et les compare à la palette du style | à prouver | à demander : maintenant, ou après le pack (recommandé : après, l'objectif arrive plus vite ; aucune mesure des couleurs n'existe, ni sa tolérance dans le style) |
-| R12 | La raison « Assez léger » compare le total des triangles à un budget de la scène | à prouver | à demander : un budget de scène dans le style (la maquette dit 50 000), ou chaque objet dans son propre budget, déjà contrôlé (recommandé) |
+| R11 | La raison « Même palette » : l'app mesure les couleurs de la surface de chaque objet gardé (son niveau le plus fin, pondérées par la surface) et les compare à la palette du style. Un objet dont trop de surface est loin de toute couleur de la palette fait passer le verdict à « À regarder avant de récupérer », en le nommant avec sa couleur. L'écart toléré et la part tolérée viennent du style ; un style qui ne les a pas ne fait pas vérifier les couleurs, et rien ne s'affiche à leur sujet | E-08, E-09, E-10, `tests/api/test_palette.py`, `tests/api/test_essai.py` | 5 déc. 2026 · Nohé : maintenant, avant le pack. Les seuils : Claude |
+| R12 | « Assez léger » dit que chaque objet est dans son propre budget de triangles ; il n'y a pas de budget pour toute la scène | E-02 | 5 déc. 2026 · Nohé |
 
 ## États
 
@@ -62,6 +62,11 @@ Le projet, du point de vue de l'Essai (`etape_du_lot`, colonne `essai_fait`) :
   caisse 0,40 m, personnage 1,75 m », « Rien ne flotte et rien ne se chevauche », « Assez léger : 1 820 triangles pour
   1 objet, chacun dans son budget ». « Récupérer pour mon jeu » : le projet passe à l'étape Jeu. (E-01, E-02)
 - Variante : deux objets gardés et un jeté : la scène en montre deux, le jeté n'y est pas. (E-01)
+- Variante : la caisse est couleur pierre, une couleur du style : le verdict ajoute « Même palette : pierre, tirée du
+  style Rome antique stylisée ». (E-08)
+- Variante : la caisse est peinte en bleu : verdict « À regarder avant de récupérer », raison « Caisse sort de la
+  palette du style : 100 % de sa surface en bleu » ; avec un écart toléré de 50 dans le style, elle compte pour le
+  fer. (E-09, E-10)
 - Variante : un objet gardé flotte à 3 cm : verdict « À regarder avant de récupérer », raison « Caisse flotte à 3,0
   cm au-dessus du sol » ; « Récupérer pour mon jeu » marche quand même. (E-03, E-04)
 - Variante : essai accepté, puis « Revenir dessus » sur un objet à la Validation, puis le garder de nouveau : le
@@ -97,8 +102,14 @@ Le projet, du point de vue de l'Essai (`etape_du_lot`, colonne `essai_fait`) :
 - La maquette propose « Changer les looks » (vers le Look) quand l'ambiance déplaît ; un objet gardé ne change de look
   qu'après « Revenir dessus » à la Validation. Le bouton garde son texte et mène à la Validation.
 - Nohé a dit le 28 oct. 2026 « zéro compromis » : rien n'est retiré de la maquette sans son accord (`A-TRANCHER.md`).
-  Une raison du verdict que l'app ne sait pas mesurer ne s'affiche pas (pas de fausses données) et ne disparaît pas
-  non plus : elle attend sa réponse (R11, R12).
+  Une raison du verdict que l'app ne sait pas mesurer ne s'affiche pas (pas de fausses données). Le « budget de la
+  scène : 50 000 » de la maquette est retiré avec son accord du 5 déc. 2026 (R12).
+- Dans un .glb, le facteur de couleur de base d'un matériau est en valeurs linéaires, une texture de couleur en sRGB :
+  comparer le facteur tel quel à la palette (sRGB) fausse tout. Passé en sRGB, celui des modèles de la maquette donne
+  exactement « terre cuite » (amphore) et « bois » (caisse), les couleurs que la maquette annonce
+  (`api/services/palette.py`).
+- Un style écrit avant les tolérances de couleur (`palette_delta_e`, `palette_hors_pct`) ne fait pas vérifier les
+  couleurs ; un style créé d'après lui les reçoit (`TOLERANCES_PAR_DEFAUT`, `api/services/styles.py`).
 - Le mot « essai » au sens d'une fabrication était à l'écran Fabrication, à la Validation, dans la source d'un objet
   (`api/services/validation.py`) et dans le message d'une tâche relancée (`api/services/taches.py`). Un nouveau texte
   qui compte les passages d'un objet dit « fabrication n° », jamais « essai » (R9).
@@ -111,7 +122,7 @@ Le projet, du point de vue de l'Essai (`etape_du_lot`, colonne `essai_fait`) :
 - Toute la route pour un projet d'un objet gardé : le verdict d'ensemble servi par l'API, l'écran avec la scène (deux
   vues, trois lumières, le personnage, la sélection), les deux questions, « Récupérer pour mon jeu » qui fait passer le
   projet au Jeu, et le retour à l'Essai après « Revenir dessus ». Avec le changement de mot (R9). Cas couverts : tous
-  ceux ci-dessus. R11 et R12 suivent ses réponses.
+  ceux ci-dessus. Puis la raison « Même palette » (R11), demandée par Nohé avant le pack.
 
 ## Pas vérifié
 
@@ -119,3 +130,5 @@ Le projet, du point de vue de l'Essai (`etape_du_lot`, colonne `essai_fait`) :
 - Des objets très différents de taille dans la même scène (une arche de 4 m et une lampe de 6 cm) : les deux vues
   doivent cadrer l'ensemble, à regarder en vrai.
 - Le confort sur téléphone (390 px) d'une scène de 3D avec ses deux rangées de boutons.
+- Les seuils de couleur (écart 25, part hors palette 25 %) sur de vrais objets texturés par Meshy : l'ombre et l'usure
+  peintes dans la texture éloignent des couleurs de la palette. À régler dans le style si le verdict se trompe.

@@ -428,7 +428,9 @@
       "dimensions_pct": 5.0,
       "texel_pct": 15.0,
       "symetrie_m": 0.005,
-      "lod_pct": 10.0
+      "lod_pct": 10.0,
+      "palette_delta_e": 25.0,
+      "palette_hors_pct": 25.0
     },
     "dimensions_m": {
       "scutum": [
@@ -885,7 +887,9 @@
       "dimensions_pct": 5.0,
       "texel_pct": 15.0,
       "symetrie_m": 0.005,
-      "lod_pct": 10.0
+      "lod_pct": 10.0,
+      "palette_delta_e": 25.0,
+      "palette_hors_pct": 25.0
     },
     "dimensions_m": {
       "scutum": [
@@ -1225,7 +1229,9 @@
       "dimensions_pct": 5.0,
       "texel_pct": 15.0,
       "symetrie_m": 0.005,
-      "lod_pct": 10.0
+      "lod_pct": 10.0,
+      "palette_delta_e": 25.0,
+      "palette_hors_pct": 25.0
     },
     "dimensions_m": {
       "scutum": [
@@ -5478,6 +5484,10 @@
         },
         {
           "ok": true,
+          "texte": "Même palette : terre cuite, tirée du style Rome antique stylisée"
+        },
+        {
+          "ok": true,
           "texte": "Rien ne flotte et rien ne se chevauche"
         },
         {
@@ -5608,6 +5618,10 @@
         {
           "ok": true,
           "texte": "Proportions réalistes : amphore nette 0,90 m, personnage 1,75 m"
+        },
+        {
+          "ok": true,
+          "texte": "Même palette : terre cuite, tirée du style Rome antique stylisée"
         },
         {
           "ok": true,

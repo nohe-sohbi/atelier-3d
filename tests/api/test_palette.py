@@ -65,3 +65,81 @@ def test_route_palette(client):
         "/api/styles/palette", files=[("fichiers", ("notes.png", b"pas une image", "image/png"))]
     )
     assert r.status_code == 422 and "pas lisible" in r.json()["erreur"]
+
+
+# --- Les couleurs d'un objet fini face à la palette ------------------------------------------------------------------
+
+
+def _lineaire(hexa: str) -> list[int]:
+    """Le facteur de couleur glTF (linéaire, 0-255 comme trimesh le donne) qui se voit `hexa` à l'écran."""
+    c = palette._rgb(hexa) / 255.0
+    return [round(float(x) * 255) for x in palette._vers_lineaire(c)] + [255]
+
+
+def _glb(tmp_path, noeuds: dict, nom="objet.glb"):
+    import trimesh
+
+    scene = trimesh.Scene()
+    for n, m in noeuds.items():
+        scene.add_geometry(m, node_name=n, geom_name=n)
+    chemin = tmp_path / nom
+    chemin.write_bytes(trimesh.exchange.gltf.export_glb(scene))
+    return chemin
+
+
+def _boite(facteur=None, texture=None):
+    import trimesh
+
+    m = trimesh.creation.box(extents=(1, 1, 1))
+    uv = np.tile([[0.5, 0.5]], (len(m.vertices), 1))
+    m.visual = trimesh.visual.TextureVisuals(
+        uv=uv,
+        material=trimesh.visual.material.PBRMaterial(
+            baseColorFactor=facteur, baseColorTexture=texture
+        ),
+    )
+    return m
+
+
+PALETTE = {"pierre": "#A39F93", "fer": "#5B5E63", "terre_cuite": "#B5582E"}
+
+
+def test_la_couleur_de_base_est_lineaire_et_se_voit_en_srgb(tmp_path):
+    glb = _glb(tmp_path, {"Caisse_LOD0": _boite(facteur=_lineaire("#A39F93"))})
+    couleurs, aires = palette.couleurs_de_surface(glb)
+    assert _proche("#A39F93", couleurs[0]) and aires.sum() > 0
+    c = palette.comparer_a_la_palette(couleurs, aires, PALETTE, 25)
+    assert c == {"parts": {"pierre": 1.0}, "hors": 0.0, "hors_nom": None}
+
+
+def test_une_texture_compte_avec_son_facteur(tmp_path):
+    texture = Image.new(
+        "RGB", (8, 8), (60, 120, 196)
+    )  # #3C78C4, en sRGB comme toute texture de couleur
+    glb = _glb(tmp_path, {"Caisse_LOD0": _boite(facteur=[255, 255, 255, 255], texture=texture)})
+    couleurs, aires = palette.couleurs_de_surface(glb)
+    assert _proche("#3C78C4", couleurs[0])
+    c = palette.comparer_a_la_palette(couleurs, aires, PALETTE, 25)
+    assert c["hors"] == 1.0 and c["hors_nom"] == "bleu" and c["parts"] == {}
+    # Avec un écart toléré plus large, le bleu compte pour le fer, la couleur la plus proche de la palette.
+    assert palette.comparer_a_la_palette(couleurs, aires, PALETTE, 50)["parts"] == {"fer": 1.0}
+
+
+def test_seul_le_niveau_le_plus_fin_compte_jamais_la_collision(tmp_path):
+    glb = _glb(
+        tmp_path,
+        {
+            "Caisse_LOD0": _boite(facteur=_lineaire("#A39F93")),
+            "Caisse_LOD1": _boite(facteur=_lineaire("#3C78C4")),
+            "Caisse_COL": _boite(facteur=_lineaire("#3C78C4")),
+        },
+    )
+    couleurs, aires = palette.couleurs_de_surface(glb)
+    assert palette.comparer_a_la_palette(couleurs, aires, PALETTE, 25)["parts"] == {"pierre": 1.0}
+
+
+def test_un_fichier_illisible_n_a_pas_de_couleurs(tmp_path):
+    faux = tmp_path / "faux.glb"
+    faux.write_bytes(b"pas un glb")
+    assert palette.couleurs_de_surface(faux) is None
+    assert palette.couleurs_de_surface(tmp_path / "absent.glb") is None

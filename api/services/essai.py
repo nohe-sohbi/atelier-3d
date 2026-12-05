@@ -3,8 +3,8 @@
 
 Le verdict ne dit que ce que l'app mesure sur les fichiers, comme celui de la Validation : la hauteur de chaque objet
 face au personnage de 1,75 m et son contrôle « Dimensions », la pose au sol, les triangles du niveau le plus fin et
-le contrôle « Polycount » (budgets du style). La palette et un budget de la scène ne sont pas mesurés : rien n'est
-affiché à leur sujet (questions ouvertes, fiches/essai.md, R11 et R12).
+le contrôle « Polycount » (chaque objet dans son propre budget : pas de budget pour toute la scène, R12), et les
+couleurs de la surface de chaque objet face à la palette du style, aux tolérances du style (R11).
 
 L'essai accepté vaut pour les objets gardés à ce moment : revenir sur une décision à la Validation, ou changer les
 objets du projet, l'efface (`lots.synchroniser_etat`, `lots.oublier_essai`), et le projet repasse par l'Essai avant le
@@ -18,7 +18,7 @@ from typing import Any
 
 from api import db
 from api.services import lots as lots_svc
-from api.services import validation
+from api.services import palette, styles, validation
 from api.services.routage import VOIES_SANS_FABRICATION
 
 PERSONNAGE_M = 1.75  # l'étalon de la scène, le même que celui de la Validation
@@ -53,11 +53,77 @@ def _garde(conn: sqlite3.Connection, o: dict) -> dict[str, Any]:
         "hauteur_m": round(mesure["hauteur"], 4) if mesure else None,
         "triangles": mesure["triangles"] if mesure else None,
         "_mesure": mesure,
+        "_couleurs": palette.couleurs_de_surface(glb) if mesure else None,
         "_controles": [c for c in rapport.get("controles", []) if isinstance(c, dict)],
     }
 
 
-def verdict(gardes: list[dict]) -> dict:
+def _style(conn: sqlite3.Connection, lot: dict) -> Any | None:
+    """Le style du projet (nom, palette, tolérances), ou None s'il n'en a pas ou qu'il ne se lit pas."""
+    r = (
+        db.une(conn, "SELECT code FROM styles WHERE id = ?", (lot["style_id"],))
+        if lot.get("style_id")
+        else None
+    )
+    if r is None:
+        return None
+    try:
+        return styles.charger_style(r["code"])
+    except Exception:  # noqa: BLE001 : sans style lisible, les couleurs ne sont pas vérifiées
+        return None
+
+
+def _liste(noms: list[str]) -> str:
+    return noms[0] if len(noms) == 1 else ", ".join(noms[:-1]) + " et " + noms[-1]
+
+
+def _palette(gardes: list[dict], style: Any | None) -> tuple[list[dict], dict | None]:
+    """Les couleurs face à la palette du style : un défaut par objet qui en sort, et la raison « Même palette » quand
+    chaque objet a été mesuré et qu'aucun n'en sort. Rien sans les tolérances de couleur dans le style."""
+    tol = style.tolerances if style is not None else {}
+    if (
+        not gardes
+        or "palette_delta_e" not in tol
+        or "palette_hors_pct" not in tol
+        or not style.palette
+    ):
+        return [], None
+    defauts: list[dict] = []
+    tout_mesure = True
+    aires_par_couleur: dict[str, float] = {}
+    for g in gardes:
+        if g["_couleurs"] is None:
+            tout_mesure = False
+            continue
+        couleurs, aires = g["_couleurs"]
+        c = palette.comparer_a_la_palette(couleurs, aires, style.palette, tol["palette_delta_e"])
+        hors = c["hors"] * 100
+        if hors > tol["palette_hors_pct"]:
+            defauts.append(
+                {
+                    "ok": False,
+                    "texte": f"{g['nom']} sort de la palette du style : {round(hors)} % de sa surface "
+                    f"en {c['hors_nom']}",
+                }
+            )
+        aire = float(aires.sum())
+        for nom, part in c["parts"].items():
+            aires_par_couleur[nom] = aires_par_couleur.get(nom, 0.0) + part * aire
+    if defauts or not tout_mesure or not aires_par_couleur:
+        return defauts, None
+    # Les couleurs de la palette qui couvrent le plus de surface : au moins une, trois au plus, 10 % au moins chacune.
+    total = sum(aires_par_couleur.values())
+    rangees = sorted(aires_par_couleur, key=lambda n: -aires_par_couleur[n])
+    citees = [n for n in rangees if aires_par_couleur[n] >= 0.1 * total][:3] or rangees[:1]
+    noms = [n.replace("_", " ") for n in citees]
+    return [], {
+        "ok": True,
+        "texte": f"Même palette : {_liste(noms)}, {'tirée' if len(noms) == 1 else 'tirées'} "
+        f"du style {style.brut.get('nom') or style.nom}",
+    }
+
+
+def verdict(gardes: list[dict], style: Any | None = None) -> dict:
     """« Ça tient bien ensemble » ou « À regarder avant de récupérer », avec ses raisons : les défauts d'abord, objet
     par objet, puis ce qui va bien."""
     if not gardes:
@@ -76,6 +142,9 @@ def verdict(gardes: list[dict]) -> dict:
             tailles_ok = False
             detail = f" ({c['detail']})" if c.get("detail") else ""
             pas_bien.append({"ok": False, "texte": f"{g['nom']} n'a pas la taille prévue{detail}"})
+
+    hors_palette, meme_palette = _palette(lisibles, style)
+    pas_bien += hors_palette
 
     au_sol = True
     for g in lisibles:
@@ -114,6 +183,8 @@ def verdict(gardes: list[dict]) -> dict:
                 "texte": f"Proportions réalistes : {hauteurs}, personnage {validation.metre(PERSONNAGE_M)} m",
             }
         )
+    if meme_palette:
+        bien.append(meme_palette)
     if lisibles and au_sol:
         bien.append({"ok": True, "texte": "Rien ne flotte et rien ne se chevauche"})
     if lisibles and legers:
@@ -158,7 +229,7 @@ def vue(conn: sqlite3.Connection, lot_id: int) -> dict:
     return {
         "lot_id": lot_id,
         "objets": [{k: v for k, v in g.items() if not k.startswith("_")} for g in gardes],
-        "verdict": verdict(gardes),
+        "verdict": verdict(gardes, _style(conn, lot)),
         "personnage_m": PERSONNAGE_M,
         "accepte": bool(lot.get("essai_fait")),
         "peut_accepter": refus is None,
