@@ -64,7 +64,8 @@ def _dossier_asset(essai: dict) -> Path:
     return fabrication.dossier_essai(essai) / "asset"
 
 
-def _glb(essai: dict) -> Path | None:
+def glb_essai(essai: dict) -> Path | None:
+    """Le fichier .glb fini d'une fabrication (niveaux de détail et collision), ou None."""
     return next(iter(sorted(_dossier_asset(essai).glob("*.glb"))), None)
 
 
@@ -75,9 +76,9 @@ def modele_public(essai_id: int) -> Path:
         essai = db.une(conn, "SELECT * FROM essais WHERE id = ?", (essai_id,))
     finally:
         conn.close()
-    glb = _glb(essai) if essai else None
+    glb = glb_essai(essai) if essai else None
     if glb is None:
-        raise FileNotFoundError(f"modèle de l'essai {essai_id}")
+        raise FileNotFoundError(f"modèle de la fabrication {essai_id}")
     return glb
 
 
@@ -88,11 +89,17 @@ def _json(chemin: Path) -> dict:
         return {}
 
 
+def rapport_essai(essai: dict) -> dict:
+    """Le rapport des contrôles d'une fabrication (rapport.json), vide s'il ne se lit pas."""
+    return _json(_dossier_asset(essai) / "rapport.json")
+
+
 # --- mesures et verdict ------------------------------------------------------------------------------------
 
 
 def mesurer(glb: Path) -> dict[str, Any] | None:
-    """Mesures sur le LOD0 du fichier : taille, pied au sol, écart du point d'ancrage. None si le fichier ne se lit pas."""
+    """Mesures sur le LOD0 du fichier : taille, pied au sol, écart du point d'ancrage, triangles. None si le fichier ne
+    se lit pas."""
     try:
         mesh = validate.maillage_par_suffixe(validate.charger_maillages(glb), "_LOD0")
     # Un fichier illisible ne doit pas casser l'écran : le verdict le dit.
@@ -110,14 +117,15 @@ def mesurer(glb: Path) -> dict[str, Any] | None:
         "hauteur": float(taille[2]),
         "pied": float(mini[2]),
         "decalage": float((centre[0] ** 2 + centre[1] ** 2) ** 0.5),
+        "triangles": len(mesh.faces),
     }
 
 
-def _cm(v: float) -> str:
+def cm(v: float) -> str:
     return f"{abs(v) * 100:.1f}".replace(".", ",") + " cm"
 
 
-def _metre(v: float) -> str:
+def metre(v: float) -> str:
     return f"{v:.2f}".replace(".", ",")
 
 
@@ -142,7 +150,7 @@ def verdict(controles: list[dict], mesure: dict | None) -> dict:
         mesures_ok.append(
             {
                 "ok": True,
-                "texte": f"Taille : {_metre(mesure['largeur'])} × {_metre(mesure['profondeur'])} × {_metre(mesure['hauteur'])} m",
+                "texte": f"Taille : {metre(mesure['largeur'])} × {metre(mesure['profondeur'])} × {metre(mesure['hauteur'])} m",
             }
         )
         pied = mesure["pied"]
@@ -153,9 +161,9 @@ def verdict(controles: list[dict], mesure: dict | None) -> dict:
                 {
                     "ok": False,
                     "texte": (
-                        f"Flotte à {_cm(pied)} au-dessus du sol"
+                        f"Flotte à {cm(pied)} au-dessus du sol"
                         if pied > 0
-                        else f"Enfoncé de {_cm(pied)} sous le sol"
+                        else f"Enfoncé de {cm(pied)} sous le sol"
                     ),
                 }
             )
@@ -164,7 +172,7 @@ def verdict(controles: list[dict], mesure: dict | None) -> dict:
             mesures_ok.append({"ok": True, "texte": "Bien centré sur son point d'ancrage"})
         else:
             pas_bien.append(
-                {"ok": False, "texte": f"Point d'ancrage décalé de {_cm(mesure['decalage'])}"}
+                {"ok": False, "texte": f"Point d'ancrage décalé de {cm(mesure['decalage'])}"}
             )
     bien = mesures_ok + reussites
     return {
@@ -185,8 +193,8 @@ def _etat(o: dict) -> str:
 
 def _source(o: dict, essai: dict) -> str:
     if o["voie"] == "ia":
-        return f"Faite par Meshy d'après ton look · essai {essai['numero']}"
-    return f"Faite par script ({o['generateur'] or 'sans nom'}) · essai {essai['numero']}"
+        return f"Faite par Meshy d'après ton look · fabrication n° {essai['numero']}"
+    return f"Faite par script ({o['generateur'] or 'sans nom'}) · fabrication n° {essai['numero']}"
 
 
 def _objet_vue(conn: sqlite3.Connection, o: dict) -> dict:
@@ -222,8 +230,8 @@ def _objet_vue(conn: sqlite3.Connection, o: dict) -> dict:
     if essai is None:
         return vue
     asset = _dossier_asset(essai)
-    glb = _glb(essai)
-    rapport = _json(asset / "rapport.json")
+    glb = glb_essai(essai)
+    rapport = rapport_essai(essai)
     meta = _json(asset / "meta.json")
     controles = [c for c in rapport.get("controles", []) if isinstance(c, dict)]
     rendus = asset / "rendus"
@@ -398,6 +406,8 @@ def decider(
         asset = _asset(conn, objet_id)
         with db.transaction(conn):
             conn.execute("UPDATE objets SET etape = 'revue' WHERE id = ?", (objet_id,))
+            # L'essai accepté valait pour les objets gardés d'alors : il se refait avant le Jeu.
+            conn.execute("UPDATE lots SET essai_fait = 0, jeu_fait = 0 WHERE id = ?", (lot_id,))
             if asset:
                 conn.execute(
                     "UPDATE assets SET statut = 'revue', maj_le = ? WHERE id = ?",

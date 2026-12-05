@@ -5,6 +5,7 @@ import { Aide } from "../../components/Aide";
 import { EtatVide } from "../../components/Etats";
 import { Brief } from "./Brief";
 import { EnTeteLot } from "./EnTeteLot";
+import { Essai } from "./Essai";
 import { Generation } from "./Generation";
 import { Validation } from "./Validation";
 import { References } from "./References";
@@ -28,14 +29,18 @@ const AIDES: Partial<Record<CleEtapeLot, { titre: string; texte: string }>> = {
     texte:
       "L'app fabrique les objets. Tu es prévenu quand c'est prêt. Si un objet échoue, elle réessaie seule, sans te demander.",
   },
+  essai: {
+    titre: "Ici, tu vois tous tes objets ensemble.",
+    texte:
+      "C'est le moment de vérifier que l'ensemble tient la route : les tailles entre elles, les couleurs, l'ambiance. Clique sur un objet pour le désigner.",
+  },
 };
 
 const A_VENIR: Partial<Record<CleEtapeLot, string>> = {
-  essai: "L'essai en scène arrive",
   jeu: "La récupération du pack arrive",
 };
 
-/** Un écran de projet : l'en-tête commun, l'aide de l'étape, puis l'écran (Objets, Look, Fabrication, Validation) ou « arrive à l'étape N » pour la suite. */
+/** Un écran de projet : l'en-tête commun, l'aide de l'étape, puis l'écran (Objets, Look, Fabrication, Validation, Essai) ou « arrive à l'étape N » pour la suite. */
 export function PageLot({ etape }: { etape: CleEtapeLot }) {
   const { id } = useParams();
   const lotId = Number(id);
@@ -59,6 +64,8 @@ export function PageLot({ etape }: { etape: CleEtapeLot }) {
         <Generation lotId={lotId} onChangement={changement} />
       ) : etape === "revue" ? (
         <Validation lotId={lotId} onChangement={changement} />
+      ) : etape === "essai" ? (
+        <Essai lotId={lotId} onChangement={changement} />
       ) : (
         <EtatVide
           titre={`${A_VENIR[etape]} à l'étape ${ETAPE_DU_PLAN[etape]} du plan`}

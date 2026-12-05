@@ -114,7 +114,7 @@ Validée par Nohé le 4 déc. 2026.
 - Les messages de l'app disent encore « lot », « brief » et « revue » (par exemple « valide d'abord le brief ») : les
   dire avec les mots du jour.
 - Après une panne de Blender par délai dépassé, abandonnée par la file, l'écran Fabrication affiche encore
-  « Finition en cours » alors que la tâche a échoué : l'essai doit passer en échec.
+  « Finition en cours » alors que la tâche a échoué : la fabrication doit passer en échec.
 
 **À décider** :
 

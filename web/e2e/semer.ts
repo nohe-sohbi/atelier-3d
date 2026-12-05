@@ -8,10 +8,14 @@ export interface ProjetSeme {
   lot_id: number;
   amphore: number;
   caisse: number;
-  lanterne: number;
+  /** Absente quand `enFabrication` est faux. */
+  lanterne: number | null;
 }
 
-export function semerValidation(nom = "Projet de démonstration"): ProjetSeme {
+export function semerValidation(
+  nom = "Projet de démonstration",
+  { enFabrication = true }: { enFabrication?: boolean } = {},
+): ProjetSeme {
   const dossier = dossierServeur();
   const r = spawnSync(
     python(),
@@ -24,6 +28,7 @@ export function semerValidation(nom = "Projet de démonstration"): ProjetSeme {
       join(dossier, "lots"),
       "--nom",
       nom,
+      ...(enFabrication ? [] : ["--sans-lanterne"]),
     ],
     {
       cwd: RACINE,

@@ -100,8 +100,11 @@ def _objet_pret(
     return oid
 
 
-def semer_validation(conn, nom: str = "Port de pêche (démo validation)") -> dict:
-    """Un projet avec deux objets prêts à valider (une amphore nette, une caisse « à regarder ») et une lanterne en fabrication."""
+def semer_validation(
+    conn, nom: str = "Port de pêche (démo validation)", en_fabrication: bool = True
+) -> dict:
+    """Un projet avec deux objets prêts à valider (une amphore nette, une caisse « à regarder ») et, sauf
+    `en_fabrication=False`, une lanterne en fabrication (sans elle, les deux décidés, le projet passe à l'Essai)."""
     lot = lots_svc.creer(
         conn,
         nom=nom,
@@ -135,11 +138,13 @@ def semer_validation(conn, nom: str = "Port de pêche (démo validation)") -> di
         (404, 202, 100),
         [0.6, 0.4, 0.4],
     )
-    conn.execute(
-        "INSERT INTO objets(lot_id, nom, type_objet, etape, voie, generateur) VALUES (?, 'Lanterne', 'lanterne', 'generation', 'ia', 'meshy')",
-        (lid,),
-    )
-    lanterne = conn.execute("SELECT last_insert_rowid() AS id").fetchone()["id"]
+    lanterne = None
+    if en_fabrication:
+        conn.execute(
+            "INSERT INTO objets(lot_id, nom, type_objet, etape, voie, generateur) VALUES (?, 'Lanterne', 'lanterne', 'generation', 'ia', 'meshy')",
+            (lid,),
+        )
+        lanterne = conn.execute("SELECT last_insert_rowid() AS id").fetchone()["id"]
     conn.commit()
     lots_svc.synchroniser_etat(conn, lid)
     return {"lot_id": lid, "amphore": amphore, "caisse": caisse, "lanterne": lanterne}
@@ -150,6 +155,9 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("--db", help="base SQLite (défaut : celle de l'app)")
     p.add_argument("--lots", help="dossier des projets (défaut : celui de l'app)")
     p.add_argument("--nom", default="Port de pêche (démo validation)")
+    p.add_argument(
+        "--sans-lanterne", action="store_true", help="aucun objet en fabrication (vers l'Essai)"
+    )
     a = p.parse_args(argv)
     if a.db:
         os.environ["ATELIER_DB"] = a.db
@@ -157,7 +165,7 @@ def main(argv: list[str] | None = None) -> None:
         os.environ["ATELIER_LOTS"] = a.lots
     conn = db.connexion()
     try:
-        print(json.dumps(semer_validation(conn, a.nom)))
+        print(json.dumps(semer_validation(conn, a.nom, en_fabrication=not a.sans_lanterne)))
     finally:
         conn.close()
 

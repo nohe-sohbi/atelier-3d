@@ -85,7 +85,7 @@ def test_la_vue_donne_le_verdict_les_fichiers_et_les_mesures_du_vrai_fichier(cli
     assert o["credits_correction"] == 12  # 4 images à 3 crédits
     assert o["modele"] == f"/api/fichiers/essais/{essai}/modele.glb"
     assert [x["nom"] for x in o["vues"]] == ["face"] and o["planche"].endswith("/planche.png")
-    assert o["source"] == "Faite par Meshy d'après ton look · essai 1"
+    assert o["source"] == "Faite par Meshy d'après ton look · fabrication n° 1"
     assert o["faits"] == {
         "dimensions_m": [0.35, 0.35, 0.9],
         "tris": {"lod0": 3816, "lod1": 1908, "lod2": 954},

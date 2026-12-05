@@ -2,6 +2,7 @@ import { vi } from "vitest";
 import type {
   DemandeClaudeCode,
   EnTeteLot,
+  EssaiVue,
   EstimationAppliquerStyle,
   EstimationPlanche,
   EtatWorker,
@@ -212,4 +213,9 @@ export const OBJET_JETE = depuis<ObjetValidation>(
 );
 export const LOT_ENTETE_VALIDATION = depuis<EnTeteLot>(
   "GET /api/lots/{id}#validation",
+);
+export const LOT_ENTETE_ESSAI = depuis<EnTeteLot>("GET /api/lots/{id}#essai");
+export const ESSAI = depuis<EssaiVue>("GET /api/lots/{id}/essai");
+export const ESSAI_ACCEPTE = depuis<EssaiVue>(
+  "POST /api/lots/{id}/essai/accepter",
 );

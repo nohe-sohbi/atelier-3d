@@ -284,7 +284,7 @@ def echouer_tache(
                 conn,
                 "tache_relancee",
                 f"Tâche {t['type']} relancée",
-                f"Tentative {t['tentatives']} échouée : {erreur}. Nouvel essai dans {delai:.0f} s.",
+                f"Tentative {t['tentatives']} échouée : {erreur}. Nouvelle tentative dans {delai:.0f} s.",
                 niveau="alerte",
                 lot_id=t["lot_id"],
                 objet_id=t["objet_id"],

@@ -36,6 +36,13 @@
   --voile: rgba(27, 26, 24, 0.4);
   --liseret: rgba(0, 0, 0, 0.08);
   --voile-clair: rgba(255, 255, 255, 0.9); /* légende posée sur une image */
+  /* fonds de la scène d'essai, par lumière (maquette, écran Essai) */
+  --essai-ciel-jour: #cfe3f5;
+  --essai-sol-jour: #efe9dd;
+  --essai-ciel-soir: #26304f;
+  --essai-sol-soir: #e69a5e;
+  --essai-lampe: #3a3328;
+  --essai-nuit: #15130f;
 
   --police: "Inter", system-ui, sans-serif;
   --police-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;

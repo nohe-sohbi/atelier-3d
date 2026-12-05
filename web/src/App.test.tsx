@@ -148,10 +148,8 @@ describe("Navigation", () => {
     ).toBeInTheDocument();
   });
 
-  it.each([
-    ["essai", "L'essai en scène arrive à l'étape 8 du plan"],
-    ["jeu", "La récupération du pack arrive à l'étape 10 du plan"],
-  ])(
+  // L'écran Essai a ses propres tests (pages/Lots/Essai.test.tsx).
+  it.each([["jeu", "La récupération du pack arrive à l'étape 10 du plan"]])(
     "/lots/:id/%s : l'en-tête du projet, puis « %s »",
     async (etape, texte) => {
       mockApi(API);
