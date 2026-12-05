@@ -3,7 +3,10 @@
 import json
 import struct
 
+import yaml
+
 from tests.acceptance.acceptance_banc import attendu, ko, phrase
+from tests.acceptance.acceptance_doublures import facteur_lineaire
 
 THEME = "Essai"
 
@@ -17,6 +20,13 @@ AUCUN_GARDE = "Aucun objet gardé : rien à essayer ni à récupérer"
 A_DECIDER = "Décide d'abord chaque objet à la Validation"
 # Les milliers d'un nombre (1 820) se séparent par une espace : normale, ou l'une de ces insécables.
 ESPACES = ("\u00a0", "\u202f")
+
+# Le style du banc : la copie de style/rome-stylise-v0, celui d'un projet créé sans en choisir un.
+STYLE = "Rome antique stylisée"
+STYLE_YAML = ("style", "rome-stylise-v0", "style.yaml")
+PIERRE = "#A39F93"  # « pierre » dans la palette du style
+# Loin de la palette : sa couleur la plus proche est « fer », à 43,7 d'écart perceptuel (CIELAB).
+BLEU = "#3C78C4"
 
 
 def _etape(atelier, lot_id: int, numero: int, libelle: str) -> None:
@@ -63,16 +73,102 @@ def _textes(verdict: dict) -> list[str]:
     return [("✓ " if r["ok"] else "✗ ") + r["texte"] for r in verdict.get("raisons") or []]
 
 
-def _noeuds_glb(contenu: bytes) -> list[str]:
-    """Les noms des nœuds d'un GLB, lus dans son bloc JSON : 12 octets d'en-tête, puis la longueur et le genre du
-    premier bloc."""
+def _json_glb(contenu: bytes) -> dict:
+    """Le bloc JSON d'un GLB : 12 octets d'en-tête, puis la longueur et le genre du premier bloc ; vide sinon."""
     if len(contenu) < 20:
-        return []
+        return {}
     longueur, genre = struct.unpack_from("<I4s", contenu, 12)
     if genre != b"JSON":
-        return []
-    gltf = json.loads(contenu[20 : 20 + longueur])
-    return [str(n.get("name") or "") for n in gltf.get("nodes", [])]
+        return {}
+    return json.loads(contenu[20 : 20 + longueur])
+
+
+def _noeuds_glb(contenu: bytes) -> list[str]:
+    """Les noms des nœuds d'un GLB, lus dans son bloc JSON."""
+    return [str(n.get("name") or "") for n in _json_glb(contenu).get("nodes", [])]
+
+
+def _couleurs_lod0(contenu: bytes) -> list[list[float]]:
+    """Les couleurs de base (facteurs glTF, linéaires) des matériaux du niveau de détail le plus fin d'un GLB (nœuds
+    « …_LOD0 »), telles que la scène les affiche ; un matériau sans facteur est blanc."""
+    gltf = _json_glb(contenu)
+    meshes, materiaux = gltf.get("meshes", []), gltf.get("materials", [])
+    couleurs = []
+    for n in gltf.get("nodes", []):
+        if not str(n.get("name") or "").endswith("_LOD0") or "mesh" not in n:
+            continue
+        for p in meshes[n["mesh"]].get("primitives", []):
+            m = materiaux[p["material"]] if "material" in p else {}
+            pbr = m.get("pbrMetallicRoughness") or {}
+            couleurs.append([float(x) for x in pbr.get("baseColorFactor") or (1, 1, 1, 1)])
+    return couleurs
+
+
+def _sans_insecables(texte: str) -> str:
+    for espace in ESPACES:
+        texte = texte.replace(espace, " ")
+    return texte
+
+
+def _dit(verdict: dict, texte: str, ok: bool) -> bool:
+    """Le verdict donne-t-il cette raison (ok ou défaut) ? Une espace insécable vaut une espace."""
+    return any(
+        r["ok"] is ok and _sans_insecables(r["texte"]) == texte
+        for r in verdict.get("raisons") or []
+    )
+
+
+def _regler_style(atelier, **tolerances) -> None:
+    """Change des tolérances dans le style du banc (la copie de style/ du scénario), comme on les change dans son
+    fichier, avant de créer le projet : l'app le relit à chaque usage."""
+    chemin = atelier.dossier.joinpath(*STYLE_YAML)
+    attendu(chemin.is_file(), f"le style du banc devrait être copié dans {chemin}")
+    brut = yaml.safe_load(chemin.read_text(encoding="utf-8"))
+    attendu(
+        brut.get("nom") == STYLE,
+        f"le style du banc devrait s'appeler « {STYLE} » : « {brut.get('nom')} »",
+    )
+    brut.setdefault("tolerances", {}).update(tolerances)
+    chemin.write_text(yaml.safe_dump(brut, allow_unicode=True, sort_keys=False), encoding="utf-8")
+
+
+def _peint(atelier, couleur: str) -> tuple[int, dict]:
+    """Un projet d'un objet fait par IA, peint de `couleur` par Blender à la finition (tous ses niveaux de détail),
+    arrivé à la Validation puis gardé : le projet est à l'Essai, et sa scène montre l'objet de cette couleur."""
+    atelier.programmer("blender", "finir", couleur=couleur)
+    lot_id, objets = atelier.projet_a_valider(BESOIN, 1)
+    objet = objets[0]
+    if objet["etat"] != "a_valider":
+        ligne = next(o for o in atelier.fabrication(lot_id)["objets"] if o["id"] == objet["id"])
+        ko(
+            f"« {objet['nom']} », peint {couleur}, devrait arriver à la Validation : il est "
+            f"« {objet['etat']} », la Fabrication dit « {ligne['statut']} »"
+        )
+    _decider(atelier, lot_id, objet, "garder")
+    _etape(atelier, lot_id, 5, "Étape 5 sur 6 · Essai")
+
+    vue = _essai(atelier, lot_id)
+    modele = next((o["modele"] for o in vue["objets"] if o["id"] == objet["id"]), None)
+    attendu(
+        modele, f"l'Essai devrait montrer le fichier 3D de « {objet['nom']} » : {vue['objets']}"
+    )
+    r = atelier.client.get(modele)
+    attendu(
+        r.status_code == 200,
+        f"le fichier 3D de « {objet['nom']} » ({modele}) devrait se télécharger : {r.status_code}",
+    )
+    # Le facteur glTF est linéaire, écrit sur 8 bits : à 1/255 près de celui de la couleur voulue.
+    voulu = facteur_lineaire(couleur)
+    couleurs = _couleurs_lod0(r.content)
+    attendu(
+        couleurs
+        and all(
+            all(abs(a - b) <= 1 / 255 for a, b in zip(c, voulu, strict=True)) for c in couleurs
+        ),
+        f"le niveau le plus fin de « {objet['nom']} » devrait être peint {couleur} (facteur linéaire "
+        f"{[round(x, 4) for x in voulu]}) : facteurs {couleurs}",
+    )
+    return lot_id, objet
 
 
 def _flottant(atelier) -> tuple[int, dict]:
@@ -354,3 +450,85 @@ def test_un_objet_a_valider_bloque_recuperer_pour_mon_jeu(atelier):
         f"« {objets[1]['nom']} » restant à valider : {r!r}",
     )
     _etape(atelier, lot_id, 4, "Étape 4 sur 6 · Validation")
+
+
+@phrase(
+    "E-08",
+    "Un objet gardé couleur pierre (#A39F93), une couleur de la palette du style, fait dire au "
+    "verdict « Même palette : pierre, tirée du style Rome antique stylisée ».",
+    statut="validated",
+)
+def test_un_objet_garde_couleur_pierre_est_dans_la_meme_palette(atelier):
+    lot_id, objet = _peint(atelier, PIERRE)
+
+    verdict = _essai(atelier, lot_id)["verdict"] or {}
+    palette = f"Même palette : pierre, tirée du style {STYLE}"
+    attendu(
+        _dit(verdict, palette, ok=True),
+        f"le verdict de l'Essai devrait dire « {palette} » (ok), « {objet['nom']} » étant couleur "
+        f"pierre ({PIERRE}) : {_textes(verdict)}",
+    )
+
+
+@phrase(
+    "E-09",
+    "Un objet gardé peint en bleu (#3C78C4), loin de la palette du style, fait dire au verdict "
+    "« À regarder avant de récupérer », avec la raison « <nom> sort de la palette du style : "
+    "100 % de sa surface en bleu ».",
+    statut="validated",
+)
+def test_un_objet_garde_bleu_sort_de_la_palette(atelier):
+    lot_id, objet = _peint(atelier, BLEU)
+
+    verdict = _essai(atelier, lot_id)["verdict"] or {}
+    attendu(
+        verdict.get("etat") == "attention" and verdict.get("titre") == A_REGARDER,
+        f"le verdict de l'Essai devrait être « {A_REGARDER} » (attention), « {objet['nom']} » étant "
+        f"peint en bleu ({BLEU}) : « {verdict.get('titre')} » ({verdict.get('etat')!r}), "
+        f"raisons {_textes(verdict)}",
+    )
+    hors = f"{objet['nom']} sort de la palette du style : 100 % de sa surface en bleu"
+    attendu(
+        _dit(verdict, hors, ok=False),
+        f"le verdict devrait relever « {hors} » : {_textes(verdict)}",
+    )
+    attendu(
+        not any(
+            r["ok"] and r["texte"].startswith("Même palette") for r in verdict.get("raisons") or []
+        ),
+        f"le verdict ne devrait pas dire « Même palette » quand « {objet['nom']} » sort de la "
+        f"palette : {_textes(verdict)}",
+    )
+
+
+@phrase(
+    "E-10",
+    "Le même objet bleu, avec un écart de couleur toléré porté à 50 dans le style, fait dire au "
+    "verdict « Même palette : fer, tirée du style Rome antique stylisée ».",
+    statut="validated",
+)
+def test_un_ecart_tolere_de_50_garde_le_bleu_dans_la_palette(atelier):
+    _regler_style(atelier, palette_delta_e=50)
+    lot_id, objet = _peint(atelier, BLEU)
+    style = atelier.projet(lot_id).get("style") or {}
+    tolerances = atelier.lire(f"/styles/{style.get('id')}").get("tolerances") or {}
+    attendu(
+        style.get("nom") == STYLE and tolerances.get("palette_delta_e") == 50,
+        f"le projet {lot_id} devrait suivre le style « {STYLE} », l'écart de couleur toléré porté à "
+        f"50 : style « {style.get('nom')} », palette_delta_e {tolerances.get('palette_delta_e')!r}",
+    )
+
+    verdict = _essai(atelier, lot_id)["verdict"] or {}
+    palette = f"Même palette : fer, tirée du style {STYLE}"
+    attendu(
+        _dit(verdict, palette, ok=True),
+        f"le verdict de l'Essai devrait dire « {palette} » (ok), le bleu ({BLEU}) de "
+        f"« {objet['nom']} » étant à 43,7 du fer, sous l'écart toléré de 50 : {_textes(verdict)}",
+    )
+    attendu(
+        not any(
+            not r["ok"] and "sort de la palette" in r["texte"] for r in verdict.get("raisons") or []
+        ),
+        f"le verdict ne devrait pas dire que « {objet['nom']} » sort de la palette, l'écart toléré "
+        f"étant de 50 : {_textes(verdict)}",
+    )

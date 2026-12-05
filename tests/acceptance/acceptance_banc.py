@@ -227,7 +227,8 @@ class Atelier:
 
     def programmer(self, outil: str, commande: str, **reponse) -> None:
         """La prochaine fois que l'app lance `commande`, la doublure répond ceci (erreur=…, plante=True, erreurs=[…] ;
-        pied=0.03 pour « finir » : l'objet fini flotte à 3 cm du sol)."""
+        pour « finir », pied=0.03 : l'objet fini flotte à 3 cm du sol ; couleur="#3C78C4" : il est peint de cette
+        couleur, tous ses niveaux de détail)."""
         # Le dossier des doublures n'existe qu'après leur premier appel : un scénario programme souvent avant.
         self.doublures.mkdir(parents=True, exist_ok=True)
         fichier = self.doublures / f"file_{outil}.json"
