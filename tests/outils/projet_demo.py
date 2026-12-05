@@ -112,8 +112,10 @@ def semer_validation(
     )
     lid = lot["id"]
     net = [validate.Controle(n, None, None, True, True) for n in validate.NOMS_CONTROLES[:8]]
+    # Comme la vraie chaîne, le rapport a toujours « Dimensions » et « Polycount » : l'Essai ne cite que ce qui est contrôlé.
     a_regarder = [
         validate.Controle("Maillage fermé", None, None, True, True),
+        validate.Controle("Dimensions", None, None, True, True),
         validate.Controle("Normales", None, None, False, False, "12 faces inversées"),
         validate.Controle("Polycount", None, None, True, True),
         validate.Controle("Densité de texels", None, None, False, False, "netteté inégale"),
