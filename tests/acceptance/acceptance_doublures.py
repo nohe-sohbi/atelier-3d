@@ -61,6 +61,17 @@ def noter(outil: str, appel: dict) -> None:
         f.write(json.dumps({"outil": outil, **appel}, ensure_ascii=False) + "\n")
 
 
+def empreinte(chemin: str | Path) -> str | None:
+    """L'empreinte SHA-256 du contenu d'un fichier, ou None s'il ne se lit pas : deux passages qui notent la même
+    empreinte ont lu le même contenu, quel que soit le chemin."""
+    import hashlib
+
+    try:
+        return hashlib.sha256(Path(chemin).read_bytes()).hexdigest()
+    except OSError:
+        return None
+
+
 def reponse_programmee(outil: str, commande: str) -> dict | None:
     fichier = _dossier() / f"file_{outil}.json"
     with _verrou():
@@ -399,7 +410,13 @@ def blender(args: list[str]) -> int:
     chemin_entree, chemin_sortie = apres[:2]
     entree = json.loads(Path(chemin_entree).read_text(encoding="utf-8"))
     commande = str(entree.get("commande"))
-    noter("blender", {"commande": commande, "id": entree.get("id")})
+    appel = {"commande": commande, "id": entree.get("id")}
+    if commande == "importer":
+        # Le GLB importé et l'empreinte de son contenu : un scénario peut prouver que Blender reprend l'objet déjà
+        # reçu de Meshy (même contenu) ou en importe un nouveau.
+        glb = str(entree.get("glb") or "")
+        appel.update({"glb": os.path.abspath(glb) if glb else "", "empreinte": empreinte(glb)})
+    noter("blender", appel)
     programmee = reponse_programmee("blender", commande)
     if programmee is not None:
         if programmee.get("plante"):
@@ -430,16 +447,6 @@ def blender(args: list[str]) -> int:
 # --- glTF-Validator ----------------------------------------------------------------------------------------
 
 
-def _empreinte(chemin: str | Path) -> str | None:
-    """L'empreinte SHA-256 du contenu d'un fichier, ou None s'il ne se lit pas."""
-    import hashlib
-
-    try:
-        return hashlib.sha256(Path(chemin).read_bytes()).hexdigest()
-    except OSError:
-        return None
-
-
 def gltf_validator(args: list[str]) -> int:
     if "--version" in args:
         noter("gltf_validator", {"commande": "--version"})
@@ -454,7 +461,7 @@ def gltf_validator(args: list[str]) -> int:
             "commande": "valider",
             "fichier": Path(glb).name,
             "chemin": os.path.abspath(glb) if glb else "",
-            "empreinte": _empreinte(glb),
+            "empreinte": empreinte(glb),
         },
     )
     programmee = reponse_programmee("gltf_validator", "valider")

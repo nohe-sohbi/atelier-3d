@@ -113,13 +113,19 @@ def test_lancer_envoie_l_image_choisie_a_meshy_avec_le_budget_du_style(client, c
         "Objet 3D par IA (Meshy)",
         "Finition d'un objet IA (Blender)",
     }
-    # Refaire : un nouvel essai, une nouvelle génération Meshy.
+    # Refaire après une panne de la machine : un nouvel essai qui reprend l'objet déjà reçu, sans Meshy ni crédit
+    # (décision de Nohé du 4 déc. 2026).
     r = client.post(f"/api/lots/{lid}/fabriquer", json={"objet_id": oid})
     assert (
         r.status_code == 202
-        and taches.lire_tache(conn, r.json()["taches"][0])["type"] == "generer_ia"
+        and taches.lire_tache(conn, r.json()["taches"][0])["type"] == "finir_ia"
     )
     assert db.une(conn, "SELECT COUNT(*) AS n FROM essais WHERE objet_id = ?", (oid,))["n"] == 2
+    second = db.une(conn, "SELECT * FROM essais WHERE objet_id = ? AND numero = 2", (oid,))
+    repris = json.loads(second["source_json"])
+    assert repris["repris_de"] == essai["id"] and second["cout_credits"] == 0
+    assert (fabrication.dossier_essai(second) / repris["glb"]).is_file()
+    assert db.une(conn, "SELECT COUNT(*) AS n FROM couts WHERE type = 'generation_3d'")["n"] == 1
 
 
 def _prendre(conn, tid):

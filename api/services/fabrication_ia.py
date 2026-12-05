@@ -9,18 +9,21 @@ Deux tâches par essai, chacune dans sa file :
    (échelle, débris, fissures, textures à la taille du style, LOD, collision, export), contrôles, rendus, revue.
 
 Un contrôle bloquant en échec relance un nouvel essai, 3 fois au plus (Réglages : relances automatiques).
+« Refaire » après une panne de la machine (l'objet reçu n'a pas été jugé par les contrôles) reprend l'objet déjà reçu
+de Meshy pour la même image : rien n'est payé deux fois.
 """
 
 from __future__ import annotations
 
 import json
+import shutil
 import sqlite3
 import time
 from pathlib import Path
 from typing import Any
 
+from api import chemins, db
 from api import config as cfgmod
-from api import db
 from api.adapters.meshy.base import RefusMeshy
 from api.services import couts, evenements, fabrication, taches
 from api.services import lots as lots_svc
@@ -65,18 +68,21 @@ def _reference(conn: sqlite3.Connection, o: dict) -> dict | None:
     }
 
 
-def _tache_active(conn: sqlite3.Connection, objet_id: int) -> bool:
+def _tache_active(conn: sqlite3.Connection, objet_id: int, sauf_essai: int | None = None) -> bool:
+    """Une tâche Meshy ou Blender en file ou en cours pour cet objet ; celles de l'essai `sauf_essai` ne comptent pas
+    (la relance automatique part de la tâche de cet essai, encore en cours)."""
     return (
         db.une(
             conn,
-            "SELECT 1 FROM taches WHERE objet_id = ? AND type IN (?, ?) AND etat IN ('en_attente', 'en_cours')",
-            (objet_id, TYPE_GENERATION, TYPE_FINITION),
+            "SELECT 1 FROM taches WHERE objet_id = ? AND type IN (?, ?) AND etat IN ('en_attente', 'en_cours') "
+            "AND (? IS NULL OR essai_id IS NULL OR essai_id != ?)",
+            (objet_id, TYPE_GENERATION, TYPE_FINITION, sauf_essai, sauf_essai),
         )
         is not None
     )
 
 
-def motif_refus(conn: sqlite3.Connection, o: dict) -> str | None:
+def motif_refus(conn: sqlite3.Connection, o: dict, sauf_essai: int | None = None) -> str | None:
     """Pourquoi cet objet IA ne peut pas être fabriqué maintenant, ou None s'il le peut."""
     if o["voie"] != "ia":
         return "pas un objet fait par IA"
@@ -84,7 +90,7 @@ def motif_refus(conn: sqlite3.Connection, o: dict) -> str | None:
         return "valide d'abord le brief"
     if o["etape"] not in ("references", *ETAPES_RELANCABLES):
         return "déjà fabriqué : il attend la revue"
-    if _tache_active(conn, o["id"]):
+    if _tache_active(conn, o["id"], sauf_essai):
         return "déjà en cours de fabrication"
     if _reference(conn, o) is None:
         return "choisis d'abord sa référence (écran Références)"
@@ -99,9 +105,11 @@ def lancer(
     o = next((x for x in lots_svc.objets_du_lot(conn, lot_id) if x["id"] == objet_id), None)
     if o is None:
         raise lots_svc.LotIntrouvable(f"objet {objet_id} introuvable dans le lot {lot_id}")
-    motif = motif_refus(conn, o)
+    motif = motif_refus(conn, o, sauf_essai=relance_de)
     if motif:
         raise fabrication.FabricationImpossible(motif)
+    reference = _reference(conn, o)
+    repris = None if relance_de is not None else _objet_a_reprendre(conn, objet_id, reference)
     style = styles_svc.charger_style(
         db.une(conn, "SELECT code FROM styles WHERE id = ?", (lot["style_id"],))["code"]
     )
@@ -110,7 +118,22 @@ def lancer(
             conn, "SELECT COALESCE(MAX(numero), 0) AS n FROM essais WHERE objet_id = ?", (objet_id,)
         )["n"]
     )
-    source = {"reference": _reference(conn, o), "relance_de": relance_de}
+    source: dict[str, Any] = {"reference": reference, "relance_de": relance_de}
+    dossier = f"{lot_id}/{objet_id}/essai-{numero}"
+    if repris is not None:
+        # L'objet déjà reçu, recopié dans le dossier du nouvel essai : la finition repart de lui, sans Meshy.
+        ancien = fabrication.dossier_essai(repris["essai"]) / repris["source"]["glb"]
+        glb = Path("source") / ancien.name
+        (chemins.dossier_lots() / dossier / "source").mkdir(parents=True, exist_ok=True)
+        shutil.copy2(ancien, chemins.dossier_lots() / dossier / glb)
+        source.update(
+            {
+                "repris_de": repris["essai"]["id"],
+                "glb": glb.as_posix(),
+                "meshy_id": repris["source"].get("meshy_id"),
+                "simule": repris["source"].get("simule"),
+            }
+        )
     with db.transaction(conn):
         essai_id = db.inserer(
             conn,
@@ -124,15 +147,16 @@ def lancer(
                 ),
                 "source_json": json.dumps(source, ensure_ascii=False),
                 "etat": "en_attente",
-                "dossier": f"{lot_id}/{objet_id}/essai-{numero}",
+                "dossier": dossier,
+                **({"cout_credits": 0} if repris is not None else {}),
             },
         )
         conn.execute("UPDATE objets SET etape = 'generation' WHERE id = ?", (objet_id,))
         conn.execute("UPDATE pieces SET etape = 'generation' WHERE objet_id = ?", (objet_id,))
     tid = taches.creer_tache(
         conn,
-        TYPE_GENERATION,
-        "meshy",
+        TYPE_GENERATION if repris is None else TYPE_FINITION,
+        "meshy" if repris is None else "blender",
         {"essai_id": essai_id},
         lot_id=lot_id,
         objet_id=objet_id,
@@ -144,13 +168,44 @@ def lancer(
     return tid
 
 
+def _objet_a_reprendre(
+    conn: sqlite3.Connection, objet_id: int, reference: dict | None
+) -> dict | None:
+    """Le dernier essai de l'objet, s'il a reçu son objet de Meshy pour la même image sans que les contrôles l'aient
+    jugé : son objet peut être repris tel quel. On regarde ce que l'essai contient, pas son état : une panne que la
+    file a retentée puis abandonnée (délai dépassé) laisse l'essai à l'étape où il s'est arrêté. Un essai jugé par les
+    contrôles (rapport en échec) ou réussi ne se reprend pas : il faut un autre objet."""
+    dernier = db.une(
+        conn, "SELECT * FROM essais WHERE objet_id = ? ORDER BY numero DESC LIMIT 1", (objet_id,)
+    )
+    if dernier is None or dernier["etat"] == "pret" or dernier["rapport_tests_json"]:
+        return None
+    source = json.loads(dernier["source_json"] or "{}")
+    avant = (source.get("reference") or {}).get("proposition_id")
+    if not source.get("glb") or reference is None or avant != reference["proposition_id"]:
+        return None
+    if not (fabrication.dossier_essai(dernier) / source["glb"]).is_file():
+        return None
+    return {"essai": dernier, "source": source}
+
+
+def relances_faites(conn: sqlite3.Connection, essai: dict) -> int:
+    """Les relances automatiques qui ont mené à cet essai depuis le dernier lancement à la main (« Lancer »,
+    « Refaire », une autre image) : la chaîne de ses `relance_de`."""
+    n, courant = 0, essai
+    while courant is not None:
+        avant = json.loads(courant["source_json"] or "{}").get("relance_de")
+        if not avant:
+            break
+        n += 1
+        courant = db.une(conn, "SELECT * FROM essais WHERE id = ?", (avant,))
+    return n
+
+
 def relancer_auto(conn: sqlite3.Connection, cfg: dict, essai: dict, motif: str) -> int | None:
     """Un nouvel essai après un contrôle en échec, s'il reste des relances ; None sinon."""
     objet = db.une(conn, "SELECT * FROM objets WHERE id = ?", (essai["objet_id"],))
-    n = int(
-        db.une(conn, "SELECT COUNT(*) AS n FROM essais WHERE objet_id = ?", (objet["id"],))["n"]
-    )
-    if n >= 1 + cfgmod.relances_max(cfg):
+    if relances_faites(conn, essai) >= cfgmod.relances_max(cfg):
         return None
     evenements.ecrire(
         conn,
