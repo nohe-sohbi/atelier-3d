@@ -13,13 +13,18 @@ Jeu. Un contrôle absent du rapport d'un objet n'est pas une mesure : sa raison 
 
 from __future__ import annotations
 
+import logging
 import sqlite3
 from typing import Any
 
+import yaml
+
 from api import db
 from api.services import lots as lots_svc
-from api.services import palette, styles, validation
+from api.services import palette, style_yaml, styles, validation
 from api.services.routage import VOIES_SANS_FABRICATION
+
+log = logging.getLogger("api.essai")
 
 PERSONNAGE_M = 1.75  # l'étalon de la scène, le même que celui de la Validation
 
@@ -69,7 +74,9 @@ def _style(conn: sqlite3.Connection, lot: dict) -> Any | None:
         return None
     try:
         return styles.charger_style(r["code"])
-    except Exception:  # noqa: BLE001 : sans style lisible, les couleurs ne sont pas vérifiées
+    except (OSError, yaml.YAMLError, style_yaml.StyleInvalide) as e:
+        # Sans style lisible, les couleurs ne sont pas vérifiées et rien ne s'affiche à leur sujet.
+        log.warning("Essai : style %s illisible, couleurs non vérifiées : %s", r["code"], e)
         return None
 
 

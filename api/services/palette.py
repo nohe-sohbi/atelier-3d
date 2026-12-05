@@ -270,7 +270,8 @@ def _couleurs_des_faces(m) -> np.ndarray:
     visuel = m.visual
     n = len(m.faces)
     if isinstance(visuel, trimesh.visual.ColorVisuals):
-        return np.asarray(visuel.face_colors, dtype=np.float64)[:, :3]
+        # Couleurs par sommet (COLOR_0) : linéaires en glTF, comme le facteur ; trimesh les donne de 0 à 255.
+        return _vers_srgb(np.asarray(visuel.face_colors, dtype=np.float64)[:, :3] / 255.0)
     matiere = getattr(visuel, "material", None)
     if (
         matiere is not None

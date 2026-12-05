@@ -143,3 +143,12 @@ def test_un_fichier_illisible_n_a_pas_de_couleurs(tmp_path):
     faux.write_bytes(b"pas un glb")
     assert palette.couleurs_de_surface(faux) is None
     assert palette.couleurs_de_surface(tmp_path / "absent.glb") is None
+
+
+def test_les_couleurs_par_sommet_sont_lineaires(tmp_path):
+    import trimesh
+
+    m = trimesh.creation.box(extents=(1, 1, 1))
+    m.visual = trimesh.visual.ColorVisuals(m, vertex_colors=_lineaire("#A39F93"))
+    couleurs, _ = palette.couleurs_de_surface(_glb(tmp_path, {"Caisse_LOD0": m}))
+    assert _proche("#A39F93", couleurs[0])

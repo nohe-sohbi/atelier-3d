@@ -172,17 +172,29 @@ def test_un_style_d_apres_un_ancien_style_recoit_les_tolerances_de_couleur(clien
         ),
         encoding="utf-8",
     )
+    pilote_id = _pilote(client)["id"]
     r = client.post(
         "/api/styles",
         json={
             "nom": "Médiéval stylisé",
             "palette": PALETTE,
-            "budgets_depuis": _pilote(client)["id"],
+            "budgets_depuis": pilote_id,
         },
     )
     assert r.status_code == 201, r.text
     tol = r.json()["tolerances"]
     assert tol["dimensions_pct"] == 5 and tol["palette_delta_e"] == 25
+    # Des tolérances incomplètes restent refusées : seules celles des couleurs se complètent.
+    r = client.post(
+        "/api/styles",
+        json={
+            "nom": "Pirates",
+            "palette": PALETTE,
+            "budgets_depuis": pilote_id,
+            "tolerances": {"dimensions_pct": 3},
+        },
+    )
+    assert r.status_code >= 400 and "texel_pct manquant" in r.text
 
 
 def test_modifier_puis_refus_si_un_lot_utilise(client, conn):

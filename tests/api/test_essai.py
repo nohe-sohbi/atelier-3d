@@ -49,8 +49,10 @@ def test_un_controle_absent_n_est_pas_une_mesure(client, conn, atelier):
         r["texte"] for r in client.get(f"/api/lots/{lid}/essai").json()["verdict"]["raisons"]
     ]
 
-    assert not [r for r in raisons if r.startswith(("Proportions réalistes", "Assez léger"))]
-    assert "Rien ne flotte et rien ne se chevauche" in raisons
+    assert raisons == [
+        "Même palette : terre cuite, tirée du style Rome antique stylisée",
+        "Rien ne flotte et rien ne se chevauche",
+    ]
 
 
 def test_un_objet_recoche_apres_l_essai_fait_repasser_par_l_essai(client, conn, atelier):
