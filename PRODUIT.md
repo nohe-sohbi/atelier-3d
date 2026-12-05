@@ -39,7 +39,7 @@ Validée par Nohé le 4 déc. 2026.
 | Fabrication | Le passage d'un objet par Meshy (voie IA) ou par son générateur (voie script), puis par Blender : finition, contrôles, rendus | Un contrôle bloquant qui échoue arrête l'objet avant la Validation ; fait par IA, l'objet est recommandé à Meshy, 3 fois au plus | `fabrication`, `fabrication_ia` |
 | Contrôles | Les 12 vérifications automatiques de l'objet fini : taille, budget, pièces, fichier glTF… | Les seuils viennent du style, jamais du code (IN-04) | `pipeline/validate.py` |
 | Validation | La décision humaine sur chaque objet fabriqué : garder, jeter, refaire, corriger, ou annuler une décision | Corriger ne vaut que pour un objet fait par IA | `decider` |
-| Essai | L'étape où l'on regarde ses objets gardés ensemble, dans une scène, avant de les accepter | Le même mot désigne aujourd'hui une tentative de fabrication (`essais`, « essai n° 2 ») : à séparer avant de construire l'écran Essai | `essai_fait` |
+| Essai | L'étape où l'on regarde ses objets gardés ensemble, dans une scène, avant de les accepter | Le même mot désigne aujourd'hui une fabrication d'un objet (`essais`, « essai n° 2 ») ; avec l'écran Essai, elle se dira « fabrication n° 2 » (`fiches/essai.md`, R9) | `essai_fait` |
 | Jeu | L'étape où l'on récupère le pack pour son jeu | Un fichier maître par objet ; « Je ne sais pas encore » donne le fichier maître | `jeu_fait` |
 | Style | La direction artistique d'un projet : palette, matériaux, budgets, tolérances | La seule source de ces valeurs (IN-04) | `style.yaml`, `style_yaml` |
 | Crédits | La monnaie de Meshy | 3 par image, 30 par objet 3D ; rien pour un objet fait par script (IN-05) | `CREDITS_IMAGE`, `CREDITS_3D` |
@@ -72,6 +72,8 @@ Validée par Nohé le 4 déc. 2026.
 | Reprendre après un échec | Contrôles ratés : un nouvel objet chez Meshy (30 crédits), 3 fois au plus, puis l'objet reste en échec ; « Refaire » après une panne de Blender reprend l'objet déjà reçu, sans crédit, tant que l'image choisie n'a pas changé | F-03 à F-08 |
 | Garder ou jeter | Tous les objets décidés, le projet passe à l'Essai ; annuler une décision le ramène à la Validation | V-01 |
 | Corriger un objet fait par IA | Retour au Look avec 4 nouvelles images (12 crédits) dessinées d'après tes remarques ; le projet entier revient au Look | V-02, V-03 |
+| Essayer ses objets ensemble | Les objets gardés dans une scène, avec un personnage de 1,75 m, deux vues et trois lumières ; un verdict tiré des mesures, sans crédit | à prouver (`fiches/essai.md`) |
+| Accepter l'essai | « Récupérer pour mon jeu » fait passer le projet au Jeu ; revenir ensuite sur une décision le ramène à l'Essai | à prouver (`fiches/essai.md`) |
 
 ## Les règles
 
@@ -104,9 +106,9 @@ Validée par Nohé le 4 déc. 2026.
 
 **Suivant**, dans l'ordre :
 
-- Essai : l'objet gardé s'essaie dans la scène d'essai de la maquette (vue d'ensemble, vue du joueur, jour, soir,
-  intérieur), avec un verdict, des questions et « Récupérer pour mon jeu ». Séparer d'abord les deux sens du mot
-  « essai ».
+- Essai (`fiches/essai.md`) : les objets gardés s'essaient dans la scène de la maquette (vue d'ensemble, vue du
+  joueur, jour, soir, intérieur), avec un verdict, deux questions et « Récupérer pour mon jeu » ; « Essai » ne
+  désignera plus que l'étape.
 - Jeu : le contenu du pack, le choix du logiciel (fichier maître par objet ; exports dédiés par moteur ; « Je ne sais
   pas encore » donne le fichier maître), une vérification finale, puis le .zip fabriqué par le serveur et téléchargé.
 - Les messages de l'app disent encore « lot », « brief » et « revue » (par exemple « valide d'abord le brief ») : les
@@ -114,7 +116,12 @@ Validée par Nohé le 4 déc. 2026.
 - Après une panne de Blender par délai dépassé, abandonnée par la file, l'écran Fabrication affiche encore
   « Finition en cours » alors que la tâche a échoué : l'essai doit passer en échec.
 
-**À décider** : rien.
+**À décider** :
+
+- Le verdict de l'Essai et la palette : mesurer les couleurs des objets gardés contre la palette du style maintenant,
+  ou après le pack (`fiches/essai.md`, R11). Recommandé : après le pack.
+- Un budget de triangles pour toute la scène d'essai, dans le style (la maquette dit 50 000), ou seulement celui de
+  chaque objet, déjà contrôlé (`fiches/essai.md`, R12). Recommandé : celui de chaque objet.
 
 **Proposé** :
 
