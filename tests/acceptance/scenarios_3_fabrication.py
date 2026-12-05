@@ -192,7 +192,7 @@ def test_un_controle_bloquant_en_echec_recommande_un_objet_a_meshy(atelier):
     essai = _ligne(atelier, lot_id, objet)["essai"] or {}
     attendu(
         essai.get("numero") == 2 and essai.get("etat") == "pret",
-        f"l'essai n° 2 de « {objet['nom']} » devrait être prêt : {essai!r}",
+        f"la fabrication n° 2 de « {objet['nom']} » devrait être prête : {essai!r}",
     )
     _pret_a_garder(atelier, lot_id, objet)
     credits = _credits(atelier, lot_id)
@@ -206,7 +206,8 @@ def test_un_controle_bloquant_en_echec_recommande_un_objet_a_meshy(atelier):
 @phrase(
     "F-04",
     "Après une panne de Blender à la finition d'un objet fait par IA, « Refaire » reprend l'objet "
-    "déjà reçu de Meshy : l'essai n° 2 arrive à la Validation prêt à garder, sans crédit de plus.",
+    "déjà reçu de Meshy : il arrive à la Validation prêt à garder, en « fabrication n° 2 », sans "
+    "crédit de plus.",
     statut="validated",
 )
 def test_refaire_apres_une_panne_de_finition_reprend_l_objet_recu(atelier):
@@ -233,7 +234,7 @@ def test_refaire_apres_une_panne_de_finition_reprend_l_objet_recu(atelier):
     )
     avant = _credits(atelier, lot_id)
 
-    # « Refaire (essai 2) » de l'écran Fabrication.
+    # « Refaire (fabrication n° 2) » de l'écran Fabrication.
     atelier.appeler("POST", f"/lots/{lot_id}/fabriquer", 202, json={"objet_id": objet["id"]})
     atelier.travailler()
     commandes = atelier.appels("meshy", "image_vers_3d")
@@ -259,9 +260,16 @@ def test_refaire_apres_une_panne_de_finition_reprend_l_objet_recu(atelier):
     essai = _ligne(atelier, lot_id, objet)["essai"] or {}
     attendu(
         essai.get("numero") == 2 and essai.get("etat") == "pret",
-        f"l'essai n° 2 de « {objet['nom']} » devrait être prêt : {essai!r}",
+        f"la fabrication n° 2 de « {objet['nom']} » devrait être prête : {essai!r}",
     )
     _pret_a_garder(atelier, lot_id, objet)
+    valide = next(o for o in atelier.validation(lot_id)["objets"] if o["id"] == objet["id"])
+    source = valide["source"] or ""
+    attendu(
+        "fabrication n° 2" in source,
+        f"la Validation devrait présenter « {objet['nom']} » en « fabrication n° 2 », elle dit "
+        f"« {source} »",
+    )
 
 
 @phrase(
@@ -294,7 +302,7 @@ def test_apres_3_relances_automatiques_l_objet_reste_en_echec(atelier):
     essai = ligne["essai"] or {}
     attendu(
         essai.get("numero") == 4 and essai.get("etat") == "echec",
-        f"l'essai n° 4 de « {objet['nom']} » devrait être le dernier, en échec : {essai!r}",
+        f"la fabrication n° 4 de « {objet['nom']} » devrait être la dernière, en échec : {essai!r}",
     )
     attendu(
         motif in (essai.get("erreur") or ""),
@@ -450,7 +458,7 @@ def test_refaire_apres_des_delais_depasses_reprend_l_objet_recu(atelier):
     essai = _ligne(atelier, lot_id, objet)["essai"] or {}
     attendu(
         essai.get("numero") == 2 and essai.get("etat") == "pret",
-        f"l'essai n° 2 de « {objet['nom']} » devrait être prêt : {essai!r}",
+        f"la fabrication n° 2 de « {objet['nom']} » devrait être prête : {essai!r}",
     )
     _pret_a_garder(atelier, lot_id, objet)
 
@@ -464,7 +472,7 @@ def test_refaire_apres_des_delais_depasses_reprend_l_objet_recu(atelier):
 )
 def test_les_relances_automatiques_se_comptent_depuis_le_dernier_lancement(atelier):
     atelier.programmer("blender", "finir", erreur="panne de Blender programmée")
-    # L'essai 1 s'arrête à la finition, avant les contrôles ; l'essai repris et tous les suivants
+    # La fabrication n° 1 s'arrête à la finition, avant les contrôles ; la n° 2 et les suivantes
     # ratent les contrôles. Plus de réponses en erreur que de passages possibles : c'est l'app qui
     # s'arrête, pas la doublure.
     for _ in range(10):
@@ -496,7 +504,7 @@ def test_les_relances_automatiques_se_comptent_depuis_le_dernier_lancement(ateli
     essai = _ligne(atelier, lot_id, objet)["essai"] or {}
     attendu(
         essai.get("numero") == 5 and essai.get("etat") == "echec",
-        f"l'essai n° 5 de « {objet['nom']} » devrait être le dernier, en échec : {essai!r}",
+        f"la fabrication n° 5 de « {objet['nom']} » devrait être la dernière, en échec : {essai!r}",
     )
     attendu(
         motif in (essai.get("erreur") or ""),

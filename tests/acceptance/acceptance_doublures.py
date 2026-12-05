@@ -16,7 +16,9 @@ rapport. Seul ce qui se passe derrière est doublé.
 
 Chaque appel est noté dans <ATELIER_DOUBLURES>/appels.jsonl. Un scénario peut programmer la réponse d'un appel dans
 <ATELIER_DOUBLURES>/file_<outil>.json : une liste lue sous verrou, dont la première entrée qui correspond à la commande
-(ou à « * ») est consommée. Sans entrée programmée, la doublure fait ce que ferait le vrai programme.
+(ou à « * ») est consommée. Sans entrée programmée, la doublure fait ce que ferait le vrai programme. Une entrée
+programmée fait échouer l'appel (erreur, arrêt brutal), sauf `pied` pour « finir » : l'objet est fini comme d'habitude,
+puis soulevé de `pied` mètres au-dessus du sol (un objet qui flotte, pour un scénario qui le veut).
 """
 
 from __future__ import annotations
@@ -271,7 +273,7 @@ def _generer(entree: dict) -> dict:
     }
 
 
-def _finir(entree: dict) -> dict:
+def _finir(entree: dict, pied: float = 0.0) -> dict:
     style = _style(entree)
     infos = entree.get("infos") or {}
     voie = entree.get("voie", "code")
@@ -305,6 +307,11 @@ def _finir(entree: dict) -> dict:
     decoupes = [n0] + [max(1, round(n0 * math.sqrt(r))) for r in ratios[1:3]]
     lods = [_maillage(dims, n, pieces) for n in decoupes]
     collision = _maillage(dims, 1)
+    if pied:
+        # Réponse programmée : tout l'objet (ses niveaux de détail et sa collision) flotte à `pied` mètres du sol.
+        # Le haut est Z dans le repère de l'app, Y dans celui du glTF où sont déjà les maillages.
+        for m in (*lods, collision):
+            m.apply_translation((0.0, float(pied), 0.0))
     dossier = Path(entree["dossier"])
     dossier.mkdir(parents=True, exist_ok=True)
     glb, fbx, blend = (dossier / f"{id_asset}{ext}" for ext in (".glb", ".fbx", ".blend"))
@@ -418,6 +425,20 @@ def blender(args: list[str]) -> int:
         appel.update({"glb": os.path.abspath(glb) if glb else "", "empreinte": empreinte(glb)})
     noter("blender", appel)
     programmee = reponse_programmee("blender", commande)
+    reglages: dict = {}
+    if programmee is not None and "pied" in programmee:
+        # Pas un échec : « finir » rend un objet qui flotte (voir _finir) ; une autre commande ne sait pas le faire.
+        if commande != "finir":
+            _ecrire(
+                chemin_sortie,
+                {
+                    "ok": False,
+                    "erreur": f"« pied » ne se programme que pour « finir », pas « {commande} »",
+                },
+            )
+            return 1
+        reglages["pied"] = float(programmee["pied"])
+        programmee = None
     if programmee is not None:
         if programmee.get("plante"):
             print(
@@ -437,7 +458,7 @@ def blender(args: list[str]) -> int:
         )
         return 1
     try:
-        _ecrire(chemin_sortie, {"ok": True, **fn(entree)})
+        _ecrire(chemin_sortie, {"ok": True, **fn(entree, **reglages)})
     except Exception as e:  # noqa: BLE001 - comme bpy_principal : tout échec part dans le rapport
         _ecrire(chemin_sortie, {"ok": False, "erreur": f"{type(e).__name__}: {e}"})
         return 1
