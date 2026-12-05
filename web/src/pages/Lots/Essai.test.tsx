@@ -215,7 +215,9 @@ describe("Essai", () => {
     });
     rendreApp(`/lots/${LID}/essai`);
     expect(
-      await screen.findByText("Aucun objet gardé : rien à essayer"),
+      await screen.findByText(
+        "Aucun objet gardé : rien à essayer ni à récupérer",
+      ),
     ).toBeInTheDocument();
     expect(
       screen.getByText(

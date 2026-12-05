@@ -76,7 +76,7 @@ export function Essai({ lotId, onChangement }: Props) {
   if (donnees.objets.length === 0) {
     return (
       <EtatVide
-        titre="Aucun objet gardé : rien à essayer"
+        titre={donnees.refus ?? "Aucun objet gardé : rien à essayer"}
         texte="Garde au moins un objet à la validation pour l'essayer ici."
         enfants={
           <Link to={versValidation} className="bouton bouton--primaire">

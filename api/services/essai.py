@@ -6,8 +6,9 @@ face au personnage de 1,75 m et son contrôle « Dimensions », la pose au sol, 
 le contrôle « Polycount » (budgets du style). La palette et un budget de la scène ne sont pas mesurés : rien n'est
 affiché à leur sujet (questions ouvertes, fiches/essai.md, R11 et R12).
 
-L'essai accepté vaut pour les objets gardés à ce moment : revenir sur une décision à la Validation l'efface
-(`validation.decider`), et le projet repasse par l'Essai avant le Jeu.
+L'essai accepté vaut pour les objets gardés à ce moment : revenir sur une décision à la Validation, ou changer les
+objets du projet, l'efface (`lots.synchroniser_etat`, `lots.oublier_essai`), et le projet repasse par l'Essai avant le
+Jeu. Un contrôle absent du rapport d'un objet n'est pas une mesure : sa raison ne s'affiche pas.
 """
 
 from __future__ import annotations
@@ -67,7 +68,8 @@ def verdict(gardes: list[dict]) -> dict:
     for g in illisibles:
         pas_bien.append({"ok": False, "texte": f"Fichier 3D illisible : {g['nom']}"})
 
-    tailles_ok = True
+    # Une raison qui va bien ne s'affiche que si chaque objet a été contrôlé : un contrôle absent n'a rien mesuré.
+    tailles_ok = all(_controle(g["_controles"], "Dimensions") for g in lisibles)
     for g in lisibles:
         c = _controle(g["_controles"], "Dimensions")
         if c is not None and not c.get("ok"):
@@ -91,7 +93,7 @@ def verdict(gardes: list[dict]) -> dict:
                 }
             )
 
-    legers = True
+    legers = all(_controle(g["_controles"], "Polycount") for g in lisibles)
     for g in lisibles:
         c = _controle(g["_controles"], "Polycount")
         if c is not None and not c.get("ok"):

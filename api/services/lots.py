@@ -357,12 +357,21 @@ def _touch(conn: sqlite3.Connection, lot_id: int) -> None:
     conn.execute("UPDATE lots SET maj_le = ? WHERE id = ?", (db.maintenant(), lot_id))
 
 
+def oublier_essai(conn: sqlite3.Connection, lot_id: int) -> None:
+    """L'essai accepté (et le pack récupéré) ne valent plus : le projet repasse par l'Essai avant le Jeu."""
+    conn.execute("UPDATE lots SET essai_fait = 0, jeu_fait = 0 WHERE id = ?", (lot_id,))
+
+
 def synchroniser_etat(conn: sqlite3.Connection, lot_id: int) -> str:
     """etat (brouillon, en_cours, termine) déduit de l'étape calculée ; relu par le badge du menu."""
     lot = _ligne(conn, lot_id)
     if lot["etat"] == "archive":
         return "archive"
     etape = etape_du_lot(objets_du_lot(conn, lot_id), lot)
+    if etape < 5 and (lot.get("essai_fait") or lot.get("jeu_fait")):
+        # Un objet fabriqué n'est plus décidé (décision défaite, objet ajouté ou recoché) : l'essai accepté valait pour
+        # les objets gardés d'alors, il se refait avant le Jeu (fiches/essai.md, R7).
+        oublier_essai(conn, lot_id)
     etat = "brouillon" if etape == 1 else "termine" if etape == TERMINE else "en_cours"
     conn.execute("UPDATE lots SET etat = ? WHERE id = ?", (etat, lot_id))
     return etat
@@ -539,6 +548,9 @@ def retenir_objet(
         raise LotIntrouvable(f"objet {objet_id} introuvable dans le lot {lot_id}")
     if retenu is not None:
         conn.execute("UPDATE objets SET retire = ? WHERE id = ?", (0 if retenu else 1, objet_id))
+        if bool(o["retire"]) == retenu:
+            # Les objets du projet changent : l'essai accepté ne vaut plus pour eux (fiches/essai.md, R7).
+            oublier_essai(conn, lot_id)
     if voie is not None:
         if voie not in ("ia", "code", "a_creer"):
             raise ValueError("voie choisie à la main : ia, code ou a_creer")

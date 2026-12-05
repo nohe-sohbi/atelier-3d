@@ -30,15 +30,13 @@ vi.mock("../../components/afficheur3d/afficheur", () => ({
   creerAfficheur: () => {
     if (mocks.echec) throw new Error("WebGL indisponible");
     const a = {
-      charger: vi
-        .fn()
-        .mockResolvedValue({
-          largeur: 0.35,
-          hauteur: 0.9,
-          profondeur: 0.35,
-          pied: 0,
-          niveaux: 3,
-        }),
+      charger: vi.fn().mockResolvedValue({
+        largeur: 0.35,
+        hauteur: 0.9,
+        profondeur: 0.35,
+        pied: 0,
+        niveaux: 3,
+      }),
       niveau: vi.fn(),
       mode: vi.fn(),
       lumiere: vi.fn(),
@@ -130,6 +128,11 @@ describe("Validation", () => {
       verdict.getByText("Taille : 0,35 × 0,35 × 0,90 m"),
     ).toBeInTheDocument();
     expect(screen.getByText(NET.source!)).toBeInTheDocument();
+    // Un passage par la fabrication se compte « fabrication n° », jamais « essai » (fiches/essai.md, R9).
+    expect(NET.source).toMatch(/ · fabrication n° 1$/);
+    expect(
+      screen.getByText(/^\d+ crédits? · 1 fabrication$/),
+    ).toBeInTheDocument();
     // La file : les deux objets, le premier est en cours.
     const file = within(screen.getByRole("list", { name: "Objets à valider" }));
     expect(file.getAllByRole("button")).toHaveLength(2);

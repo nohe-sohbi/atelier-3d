@@ -405,9 +405,8 @@ def decider(
         _exiger(o, "garde", "rejete", action="Annuler")
         asset = _asset(conn, objet_id)
         with db.transaction(conn):
+            # L'objet n'est plus décidé : synchroniser_etat (en fin de décision) fait refaire l'essai avant le Jeu.
             conn.execute("UPDATE objets SET etape = 'revue' WHERE id = ?", (objet_id,))
-            # L'essai accepté valait pour les objets gardés d'alors : il se refait avant le Jeu.
-            conn.execute("UPDATE lots SET essai_fait = 0, jeu_fait = 0 WHERE id = ?", (lot_id,))
             if asset:
                 conn.execute(
                     "UPDATE assets SET statut = 'revue', maj_le = ? WHERE id = ?",

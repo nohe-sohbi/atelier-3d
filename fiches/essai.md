@@ -25,8 +25,8 @@ de jour, le soir ou à l'intérieur, et l'app lui dit si l'ensemble tient la rou
   questions et « Récupérer pour mon jeu » restent là.
 - Si le fichier d'un objet gardé ne se lit pas : les autres objets s'affichent, l'écran dit « Absent de la scène :
   Caisse (fichier 3D illisible) » et le verdict le nomme (« Fichier 3D illisible : Caisse »).
-- Si aucun objet n'est gardé (tous jetés) : pas de scène, « Aucun objet gardé : rien à essayer », « Garde au moins un
-  objet à la validation pour l'essayer ici. » et le chemin vers la Validation.
+- Si aucun objet n'est gardé (tous jetés) : pas de scène, « Aucun objet gardé : rien à essayer ni à récupérer »,
+  « Garde au moins un objet à la validation pour l'essayer ici. » et le chemin vers la Validation.
 
 ## Règles
 
@@ -35,12 +35,12 @@ de jour, le soir ou à l'intérieur, et l'app lui dit si l'ensemble tient la rou
 | R1 | La scène montre les objets gardés du projet, un exemplaire de chacun, et un personnage de 1,75 m ; jamais un objet jeté, retiré, réutilisé ou hors périmètre | E-01 | Claude : la maquette, réduite à ce que la Validation a gardé ; la disposition décorative de la maquette (4 amphores) est un exemple |
 | R2 | Chaque objet est montré à son niveau de détail le plus fin, jamais sa collision, et posé là où son fichier le met : un objet qui flotte flotte aussi dans la scène | `web/src/components/afficheur3d/sceneEssai.test.ts` | Claude : la scène montre ce que le jeu recevra |
 | R3 | Deux vues (ensemble ; joueur, les yeux à 1,65 m) et trois lumières (jour, soir, intérieur) ; changer de vue ou de lumière ne change rien au projet | `web/src/pages/Lots/Essai.test.tsx`, `web/e2e/essai.spec.ts` | 28 oct. 2026 · Nohé (maquette v4) |
-| R4 | Le verdict ne dit que ce que l'app mesure : la hauteur de chaque objet et le contrôle « Dimensions », la pose au sol à 3 mm près, les triangles du niveau le plus fin et le contrôle « Polycount » (budgets du style). Un objet hors de ces mesures fait passer le verdict à « À regarder avant de récupérer », en le nommant | E-02, E-03 | Claude : jamais de fausses données à l'écran (CLAUDE.md) |
+| R4 | Le verdict ne dit que ce que l'app mesure : la hauteur de chaque objet et le contrôle « Dimensions », la pose au sol à 3 mm près, les triangles du niveau le plus fin et le contrôle « Polycount » (budgets du style). Un objet hors de ces mesures fait passer le verdict à « À regarder avant de récupérer », en le nommant. Un contrôle absent du rapport d'un objet n'est pas une mesure : sa raison ne s'affiche pas | E-02, E-03, `tests/api/test_essai.py` | Claude : jamais de fausses données à l'écran (CLAUDE.md) |
 | R5 | Le verdict est calculé par le serveur, avec les mêmes mesures que celui de la Validation (`mesurer`, `verdict`) | E-02, E-03 | Claude : une seule façon de juger un fichier, prouvable par les scénarios |
 | R6 | « Récupérer pour mon jeu » fait passer le projet de l'Essai au Jeu, quel que soit le verdict ; refusé, avec sa raison, tant qu'un objet fabriqué n'est pas décidé ou quand aucun n'est gardé | E-04, E-06, E-07 | Claude : la maquette (« récupère-les quand même si ça te va ») |
-| R7 | L'essai accepté vaut pour les objets gardés à ce moment : revenir sur une décision ramène le projet à la Validation, puis à l'Essai, jamais directement au Jeu | E-05 | Claude : sinon le pack contiendrait des objets jamais vus ensemble |
+| R7 | L'essai accepté vaut pour les objets gardés à ce moment : revenir sur une décision ramène le projet à la Validation, puis à l'Essai, jamais directement au Jeu ; de même quand un objet est ajouté ou recoché à l'écran Objets | E-05, `tests/api/test_essai.py` | Claude : sinon le pack contiendrait des objets jamais vus ensemble |
 | R8 | Les réponses aux deux questions guident (une suggestion, un lien) ; elles ne bloquent rien et ne sont pas enregistrées | `web/src/pages/Lots/Essai.test.tsx` | Claude : la maquette ; l'acceptation est le seul geste qui compte |
-| R9 | Un mot, un sens : « Essai » ne désigne que l'étape. Un passage d'un objet par la fabrication se compte « fabrication n° 2 » (« Refaire (fabrication n° 2) », « 30 crédits · 2 fabrications ») ; une tâche relancée après une erreur fait une « nouvelle tentative » | F-04 | Claude : « Fabrication » est déjà le mot du passage par Meshy ou le générateur puis Blender ; « tentative » est déjà le mot d'une tâche relancée. Dans le code, la table `essais` garde son nom |
+| R9 | Un mot, un sens : « Essai » ne désigne que l'étape. Un passage d'un objet par la fabrication se compte « fabrication n° 2 » (« Refaire (fabrication n° 2) », « 30 crédits · 2 fabrications ») ; une tâche relancée après une erreur fait une « nouvelle tentative » | F-04, `web/src/pages/Lots/Generation.test.tsx`, `web/src/pages/Lots/Validation.test.tsx`, `tests/api/test_file_couts.py` | Claude : « Fabrication » est déjà le mot du passage par Meshy ou le générateur puis Blender ; « tentative » est déjà le mot d'une tâche relancée. Dans le code, la table `essais` garde son nom |
 | R10 | L'écran Essai ne coûte rien : aucun crédit, aucun appel à un service extérieur | `tests/api/test_essai.py` | Claude : il ne lit que des fichiers déjà fabriqués |
 | R11 | La raison « Même palette » de la maquette : l'app mesure les couleurs de chaque objet gardé et les compare à la palette du style | à prouver | à demander : maintenant, ou après le pack (recommandé : après, l'objectif arrive plus vite ; aucune mesure des couleurs n'existe, ni sa tolérance dans le style) |
 | R12 | La raison « Assez léger » compare le total des triangles à un budget de la scène | à prouver | à demander : un budget de scène dans le style (la maquette dit 50 000), ou chaque objet dans son propre budget, déjà contrôlé (recommandé) |
@@ -92,7 +92,8 @@ Le projet, du point de vue de l'Essai (`etape_du_lot`, colonne `essai_fait`) :
   objets d'après leur boîte réelle dans la scène, pas d'après leurs dimensions prévues.
 - `etape_du_lot` compte un objet jeté comme décidé : un projet dont tout est jeté arrive à l'Essai sans rien à montrer.
 - `essai_fait` n'était jamais remis à zéro : « Revenir dessus » après l'acceptation faisait sauter le projet au Jeu.
-  `validation.decider` le remet à zéro (avec `jeu_fait`) dès qu'une décision est défaite (R7, E-05).
+  `lots.synchroniser_etat` le remet à zéro (avec `jeu_fait`) dès qu'un objet fabriqué n'est plus décidé, et
+  `lots.retenir_objet` quand un objet est recoché ou retiré (R7, E-05).
 - La maquette propose « Changer les looks » (vers le Look) quand l'ambiance déplaît ; un objet gardé ne change de look
   qu'après « Revenir dessus » à la Validation. Le bouton garde son texte et mène à la Validation.
 - Nohé a dit le 28 oct. 2026 « zéro compromis » : rien n'est retiré de la maquette sans son accord (`A-TRANCHER.md`).

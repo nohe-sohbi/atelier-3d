@@ -99,11 +99,11 @@ Validée par Nohé le 4 déc. 2026.
 | 28 oct. 2026 | Licence de publication : CC0 par défaut | vigilance humaine |
 | 3 déc. 2026 | L'objectif passe avant la connexion : le pack se télécharge depuis l'app ; seul le lien de partage attend la connexion et la mise en ligne | vigilance humaine |
 | 3 déc. 2026 | La mémoire du projet vit à la racine (PRODUIT.md, ARCHITECTURE.md) ; docs/ reste en lecture seule | `scripts/memoire.py` |
+| 4 déc. 2026 | « Refaire » après une panne de Blender réutilise l'objet déjà reçu de Meshy : aucun crédit dépensé (Nohé) | F-04, F-06, F-07 |
+| 4 déc. 2026 | Les 3 relances automatiques se comptent depuis le dernier lancement à la main (« Lancer », « Refaire », une autre image) : décidé pour Nohé, confirmé par sa fusion | F-08 |
 | 5 déc. 2026 | « Récupérer pour mon jeu » accepte l'essai même quand le verdict invite à regarder : la décision est à l'utilisateur (décidé pour Nohé, confirmé par sa fusion) | E-04 |
 | 5 déc. 2026 | L'essai accepté vaut pour les objets gardés à ce moment : revenir sur une décision le fait refaire avant le Jeu (décidé pour Nohé, confirmé par sa fusion) | E-05 |
 | 5 déc. 2026 | « Essai » ne désigne que l'étape ; une fabrication d'un objet se compte « fabrication n° 2 » (décidé pour Nohé, confirmé par sa fusion) | F-04 |
-| 4 déc. 2026 | « Refaire » après une panne de Blender réutilise l'objet déjà reçu de Meshy : aucun crédit dépensé (Nohé) | F-04, F-06, F-07 |
-| 4 déc. 2026 | Les 3 relances automatiques se comptent depuis le dernier lancement à la main (« Lancer », « Refaire », une autre image) : décidé pour Nohé, confirmé par sa fusion | F-08 |
 
 ## Les chantiers
 
