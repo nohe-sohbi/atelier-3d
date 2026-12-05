@@ -111,6 +111,9 @@ Validée par Nohé le 4 déc. 2026.
 
 **Suivant**, dans l'ordre :
 
+- Essai : l'objet gardé s'essaie dans la scène d'essai de la maquette (vue d'ensemble, vue du joueur, jour, soir,
+  intérieur), avec un verdict, des questions et « Récupérer pour mon jeu ». Séparer d'abord les deux sens du mot
+  « essai ».
 - Jeu : le contenu du pack, le choix du logiciel (fichier maître par objet ; exports dédiés par moteur ; « Je ne sais
   pas encore » donne le fichier maître), une vérification finale, puis le .zip fabriqué par le serveur et téléchargé.
 - Les messages de l'app disent encore « lot », « brief » et « revue » (par exemple « valide d'abord le brief ») : les
