@@ -32,15 +32,15 @@ de jour, le soir ou à l'intérieur, et l'app lui dit si l'ensemble tient la rou
 
 | ID | Ce qui doit rester vrai | Prouvée par | Décidée par |
 |---|---|---|---|
-| R1 | La scène montre les objets gardés du projet, un exemplaire de chacun, et un personnage de 1,75 m ; jamais un objet jeté, retiré, réutilisé ou hors périmètre | à prouver | Claude : la maquette, réduite à ce que la Validation a gardé ; la disposition décorative de la maquette (4 amphores) est un exemple |
+| R1 | La scène montre les objets gardés du projet, un exemplaire de chacun, et un personnage de 1,75 m ; jamais un objet jeté, retiré, réutilisé ou hors périmètre | E-01 | Claude : la maquette, réduite à ce que la Validation a gardé ; la disposition décorative de la maquette (4 amphores) est un exemple |
 | R2 | Chaque objet est montré à son niveau de détail le plus fin, jamais sa collision, et posé là où son fichier le met : un objet qui flotte flotte aussi dans la scène | à prouver | Claude : la scène montre ce que le jeu recevra |
 | R3 | Deux vues (ensemble ; joueur, les yeux à 1,65 m) et trois lumières (jour, soir, intérieur) ; changer de vue ou de lumière ne change rien au projet | à prouver | 28 oct. 2026 · Nohé (maquette v4) |
-| R4 | Le verdict ne dit que ce que l'app mesure : la hauteur de chaque objet et le contrôle « Dimensions », la pose au sol à 3 mm près, les triangles du niveau le plus fin et le contrôle « Polycount » (budgets du style). Un objet hors de ces mesures fait passer le verdict à « À regarder avant de récupérer », en le nommant | à prouver | Claude : jamais de fausses données à l'écran (CLAUDE.md) |
-| R5 | Le verdict est calculé par le serveur, avec les mêmes mesures que celui de la Validation (`mesurer`, `verdict`) | à prouver | Claude : une seule façon de juger un fichier, prouvable par les scénarios |
-| R6 | « Récupérer pour mon jeu » fait passer le projet de l'Essai au Jeu, quel que soit le verdict ; refusé, avec sa raison, tant qu'un objet fabriqué n'est pas décidé ou quand aucun n'est gardé | à prouver | Claude : la maquette (« récupère-les quand même si ça te va ») |
-| R7 | L'essai accepté vaut pour les objets gardés à ce moment : revenir sur une décision ramène le projet à la Validation, puis à l'Essai, jamais directement au Jeu | à prouver | Claude : sinon le pack contiendrait des objets jamais vus ensemble |
+| R4 | Le verdict ne dit que ce que l'app mesure : la hauteur de chaque objet et le contrôle « Dimensions », la pose au sol à 3 mm près, les triangles du niveau le plus fin et le contrôle « Polycount » (budgets du style). Un objet hors de ces mesures fait passer le verdict à « À regarder avant de récupérer », en le nommant | E-02, E-03 | Claude : jamais de fausses données à l'écran (CLAUDE.md) |
+| R5 | Le verdict est calculé par le serveur, avec les mêmes mesures que celui de la Validation (`mesurer`, `verdict`) | E-02, E-03 | Claude : une seule façon de juger un fichier, prouvable par les scénarios |
+| R6 | « Récupérer pour mon jeu » fait passer le projet de l'Essai au Jeu, quel que soit le verdict ; refusé, avec sa raison, tant qu'un objet fabriqué n'est pas décidé ou quand aucun n'est gardé | E-04, E-06, E-07 | Claude : la maquette (« récupère-les quand même si ça te va ») |
+| R7 | L'essai accepté vaut pour les objets gardés à ce moment : revenir sur une décision ramène le projet à la Validation, puis à l'Essai, jamais directement au Jeu | E-05 | Claude : sinon le pack contiendrait des objets jamais vus ensemble |
 | R8 | Les réponses aux deux questions guident (une suggestion, un lien) ; elles ne bloquent rien et ne sont pas enregistrées | à prouver | Claude : la maquette ; l'acceptation est le seul geste qui compte |
-| R9 | Un mot, un sens : « Essai » ne désigne que l'étape. Un passage d'un objet par la fabrication se compte « fabrication n° 2 » (« Refaire (fabrication n° 2) », « 30 crédits · 2 fabrications ») ; une tâche relancée après une erreur fait une « nouvelle tentative » | à prouver | Claude : « Fabrication » est déjà le mot du passage par Meshy ou le générateur puis Blender ; « tentative » est déjà le mot d'une tâche relancée. Dans le code, la table `essais` garde son nom |
+| R9 | Un mot, un sens : « Essai » ne désigne que l'étape. Un passage d'un objet par la fabrication se compte « fabrication n° 2 » (« Refaire (fabrication n° 2) », « 30 crédits · 2 fabrications ») ; une tâche relancée après une erreur fait une « nouvelle tentative » | F-04 | Claude : « Fabrication » est déjà le mot du passage par Meshy ou le générateur puis Blender ; « tentative » est déjà le mot d'une tâche relancée. Dans le code, la table `essais` garde son nom |
 | R10 | L'écran Essai ne coûte rien : aucun crédit, aucun appel à un service extérieur | à prouver | Claude : il ne lit que des fichiers déjà fabriqués |
 | R11 | La raison « Même palette » de la maquette : l'app mesure les couleurs de chaque objet gardé et les compare à la palette du style | à prouver | à demander : maintenant, ou après le pack (recommandé : après, l'objectif arrive plus vite ; aucune mesure des couleurs n'existe, ni sa tolérance dans le style) |
 | R12 | La raison « Assez léger » compare le total des triangles à un budget de la scène | à prouver | à demander : un budget de scène dans le style (la maquette dit 50 000), ou chaque objet dans son propre budget, déjà contrôlé (recommandé) |
@@ -60,16 +60,16 @@ Le projet, du point de vue de l'Essai (`etape_du_lot`, colonne `essai_fait`) :
 - Normal : projet « Camp romain », un objet gardé, « Caisse » (0,60 × 0,40 × 0,40 m, posée au sol, dans son budget).
   La scène montre la caisse et le personnage ; verdict « Ça tient bien ensemble », raisons « Proportions réalistes :
   caisse 0,40 m, personnage 1,75 m », « Rien ne flotte et rien ne se chevauche », « Assez léger : 1 820 triangles pour
-  1 objet, chacun dans son budget ». « Récupérer pour mon jeu » : le projet passe à l'étape Jeu. (à prouver)
-- Variante : deux objets gardés et un jeté : la scène en montre deux, le jeté n'y est pas. (à prouver)
+  1 objet, chacun dans son budget ». « Récupérer pour mon jeu » : le projet passe à l'étape Jeu. (E-01, E-02)
+- Variante : deux objets gardés et un jeté : la scène en montre deux, le jeté n'y est pas. (E-01)
 - Variante : un objet gardé flotte à 3 cm : verdict « À regarder avant de récupérer », raison « Caisse flotte à 3,0
-  cm au-dessus du sol » ; « Récupérer pour mon jeu » marche quand même. (à prouver)
+  cm au-dessus du sol » ; « Récupérer pour mon jeu » marche quand même. (E-03, E-04)
 - Variante : essai accepté, puis « Revenir dessus » sur un objet à la Validation, puis le garder de nouveau : le
-  projet est à l'Essai, pas au Jeu. (à prouver)
+  projet est à l'Essai, pas au Jeu. (E-05)
 - Erreur : tous les objets jetés : aucune scène, « Récupérer pour mon jeu » refusé, « Aucun objet gardé : rien à
-  essayer ni à récupérer ». (à prouver)
+  essayer ni à récupérer ». (E-06)
 - Erreur : un objet encore à valider : accepter l'essai est refusé, « Décide d'abord chaque objet à la Validation ».
-  (à prouver)
+  (E-07)
 - Erreur : le fichier 3D d'un objet gardé a disparu : il manque à la scène, le verdict le nomme. (à prouver)
 
 ## Dehors
