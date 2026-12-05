@@ -16,7 +16,16 @@ rapport. Seul ce qui se passe derrière est doublé.
 
 Chaque appel est noté dans <ATELIER_DOUBLURES>/appels.jsonl. Un scénario peut programmer la réponse d'un appel dans
 <ATELIER_DOUBLURES>/file_<outil>.json : une liste lue sous verrou, dont la première entrée qui correspond à la commande
-(ou à « * ») est consommée. Sans entrée programmée, la doublure fait ce que ferait le vrai programme.
+(ou à « * ») est consommée. Sans entrée programmée, la doublure fait ce que ferait le vrai programme. Une entrée
+programmée fait échouer l'appel (erreur, arrêt brutal), sauf ses réglages de « finir », qui peuvent aller ensemble :
+l'objet est fini comme d'habitude, puis
+- `pied` : soulevé de `pied` mètres au-dessus du sol (un objet qui flotte, pour un scénario qui le veut) ;
+- `couleur` : peint de cette couleur (« #RRGGBB », sRGB comme la palette du style), tous ses niveaux de détail, au
+  lieu de la couleur par défaut (un objet loin ou près de la palette, pour un scénario qui le veut).
+
+Couleurs : la doublure écrit, comme le vrai Blender, un facteur de couleur de base glTF en valeurs linéaires (la
+spécification glTF ; une texture, elle, serait en sRGB). Un objet peint « #3C78C4 » porte donc le facteur linéaire de
+cette couleur, et se voit #3C78C4. La couleur par défaut, (180, 160, 130) sur 255 en facteur, se voit environ #DBD0BD.
 """
 
 from __future__ import annotations
@@ -25,6 +34,7 @@ import fcntl
 import json
 import math
 import os
+import re
 import sys
 from contextlib import contextmanager
 from pathlib import Path
@@ -35,6 +45,21 @@ APP_VERS_GLTF = ((1.0, 0.0, 0.0), (0.0, 0.0, -1.0), (0.0, 1.0, 0.0))
 GLTF_VERS_APP = ((1.0, 0.0, 0.0), (0.0, 0.0, 1.0), (0.0, -1.0, 0.0))
 CASES_UV = 3  # 6 faces dans une grille UV de 3 × 3 cases, sans chevauchement
 DECOUPE_MAX = 10  # 12 × 10² = 1 200 triangles au plus pour le niveau de détail 0
+# La couleur de base par défaut, en facteur glTF (linéaire) sur 255 : elle se voit #DBD0BD.
+COULEUR_DEFAUT = (180, 160, 130, 255)
+# Les réponses programmées de « finir » qui ne sont pas des échecs.
+REGLAGES_FINIR = ("pied", "couleur")
+
+
+def facteur_lineaire(hexa: str) -> tuple[float, float, float, float]:
+    """Le facteur de couleur de base glTF (RGBA linéaire, 0-1) d'une couleur « #RRGGBB » en sRGB : ce que le vrai
+    Blender écrit pour un matériau de cette couleur. Courbe sRGB standard ; ValueError si `hexa` n'est pas une
+    couleur."""
+    if not isinstance(hexa, str) or not re.fullmatch(r"#[0-9A-Fa-f]{6}", hexa):
+        raise ValueError(f"couleur attendue sous la forme « #RRGGBB », reçu {hexa!r}")
+    srgb = [int(hexa[i : i + 2], 16) / 255 for i in (1, 3, 5)]
+    r, g, b = (c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4 for c in srgb)
+    return (r, g, b, 1.0)
 
 
 # --- journal et réponses programmées ------------------------------------------------------------------------
@@ -132,9 +157,10 @@ def _boite(dims, n: int):
     return np.array(sommets), np.array(faces), np.array(uv)
 
 
-def _maillage(dims, n: int, pieces: int = 1):
+def _maillage(dims, n: int, pieces: int = 1, facteur=COULEUR_DEFAUT):
     """`pieces` boîtes côte à côte le long de X (séparées d'un écart), qui remplissent ensemble `dims` ; chaque
-    pièce a sa bande de la grille UV."""
+    pièce a sa bande de la grille UV. `facteur` : la couleur de base du matériau, en facteur glTF (linéaire), sur 255
+    ou entre 0 et 1."""
     import numpy as np
     import trimesh
 
@@ -154,7 +180,7 @@ def _maillage(dims, n: int, pieces: int = 1):
     m.visual = trimesh.visual.TextureVisuals(
         uv=np.vstack(uvs),
         material=trimesh.visual.material.PBRMaterial(
-            baseColorFactor=(180, 160, 130, 255), metallicFactor=0.0, roughnessFactor=0.8
+            baseColorFactor=facteur, metallicFactor=0.0, roughnessFactor=0.8
         ),
     )
     return m
@@ -271,7 +297,7 @@ def _generer(entree: dict) -> dict:
     }
 
 
-def _finir(entree: dict) -> dict:
+def _finir(entree: dict, pied: float = 0.0, couleur: str | None = None) -> dict:
     style = _style(entree)
     infos = entree.get("infos") or {}
     voie = entree.get("voie", "code")
@@ -303,8 +329,16 @@ def _finir(entree: dict) -> dict:
     ratios = list(style.get("lod_ratios") or [1.0, 0.5, 0.25])
     n0 = max(2, min(DECOUPE_MAX, int(math.sqrt(budget / (12 * pieces)))))
     decoupes = [n0] + [max(1, round(n0 * math.sqrt(r))) for r in ratios[1:3]]
-    lods = [_maillage(dims, n, pieces) for n in decoupes]
+    # Réponse programmée `couleur` : tous les niveaux de détail sont peints de cette couleur (la collision, jamais
+    # montrée, garde la couleur par défaut).
+    facteur = facteur_lineaire(couleur) if couleur else COULEUR_DEFAUT
+    lods = [_maillage(dims, n, pieces, facteur) for n in decoupes]
     collision = _maillage(dims, 1)
+    if pied:
+        # Réponse programmée : tout l'objet (ses niveaux de détail et sa collision) flotte à `pied` mètres du sol.
+        # Le haut est Z dans le repère de l'app, Y dans celui du glTF où sont déjà les maillages.
+        for m in (*lods, collision):
+            m.apply_translation((0.0, float(pied), 0.0))
     dossier = Path(entree["dossier"])
     dossier.mkdir(parents=True, exist_ok=True)
     glb, fbx, blend = (dossier / f"{id_asset}{ext}" for ext in (".glb", ".fbx", ".blend"))
@@ -418,6 +452,31 @@ def blender(args: list[str]) -> int:
         appel.update({"glb": os.path.abspath(glb) if glb else "", "empreinte": empreinte(glb)})
     noter("blender", appel)
     programmee = reponse_programmee("blender", commande)
+    reglages: dict = {}
+    if programmee is not None and any(k in programmee for k in REGLAGES_FINIR):
+        # Pas un échec : « finir » rend un objet qui flotte ou d'une autre couleur (voir _finir) ; une autre commande
+        # ne sait pas le faire.
+        demandes = [k for k in REGLAGES_FINIR if k in programmee]
+        if commande != "finir":
+            _ecrire(
+                chemin_sortie,
+                {
+                    "ok": False,
+                    "erreur": f"« {' », « '.join(demandes)} » ne se programme que pour « finir », "
+                    f"pas « {commande} »",
+                },
+            )
+            return 1
+        if "pied" in programmee:
+            reglages["pied"] = float(programmee["pied"])
+        if "couleur" in programmee:
+            try:
+                facteur_lineaire(programmee["couleur"])
+            except ValueError as e:
+                _ecrire(chemin_sortie, {"ok": False, "erreur": f"« couleur » programmée : {e}"})
+                return 1
+            reglages["couleur"] = programmee["couleur"]
+        programmee = None
     if programmee is not None:
         if programmee.get("plante"):
             print(
@@ -437,7 +496,7 @@ def blender(args: list[str]) -> int:
         )
         return 1
     try:
-        _ecrire(chemin_sortie, {"ok": True, **fn(entree)})
+        _ecrire(chemin_sortie, {"ok": True, **fn(entree, **reglages)})
     except Exception as e:  # noqa: BLE001 - comme bpy_principal : tout échec part dans le rapport
         _ecrire(chemin_sortie, {"ok": False, "erreur": f"{type(e).__name__}: {e}"})
         return 1

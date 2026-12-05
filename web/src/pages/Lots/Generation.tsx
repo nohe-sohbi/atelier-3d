@@ -76,7 +76,7 @@ export function Generation({ lotId, onChangement }: Props) {
     }
   };
 
-  /** « Refaire » : un nouvel essai du même objet, avec la même référence (utile si l'échec venait de la machine). */
+  /** « Refaire » : une nouvelle fabrication du même objet, avec le même look (utile si l'échec venait de la machine). */
   const refaire = (objetId: number) =>
     agir(async () => {
       await api(`/lots/${lotId}/fabriquer`, {
@@ -271,7 +271,7 @@ export function Generation({ lotId, onChangement }: Props) {
                           onClick={() => refaire(o.id)}
                           disabled={occupe}
                         >
-                          Refaire (essai {o.essai.numero + 1})
+                          Refaire (fabrication n° {o.essai.numero + 1})
                         </button>
                       ) : null}
                     </div>

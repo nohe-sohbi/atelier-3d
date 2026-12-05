@@ -1,0 +1,102 @@
+/* ---- Essai : la scène d'ensemble (maquette v4, écran Essai) ---- */
+.essai__scene {
+  position: relative;
+}
+.essai3d {
+  position: relative;
+  height: min(60vh, 520px);
+  min-height: 380px;
+  overflow: hidden;
+  border-radius: 12px;
+  background: linear-gradient(var(--essai-ciel-jour), var(--essai-sol-jour) 70%);
+}
+.essai3d[data-lumiere="soir"] {
+  background: linear-gradient(var(--essai-ciel-soir), var(--essai-sol-soir) 80%);
+}
+.essai3d[data-lumiere="interieur"] {
+  background: radial-gradient(circle at 50% 40%, var(--essai-lampe), var(--essai-nuit));
+}
+.essai3d__vue {
+  position: absolute;
+  inset: 54px 0 0 0;
+}
+.essai3d__toile {
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+}
+.essai3d__calque {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.essai3d__etiquette {
+  position: absolute;
+  top: 0;
+  left: 0;
+  margin: -11px 0 0 -24px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--blanc);
+  color: var(--accent);
+  box-shadow: 0 1px 4px var(--ombre-fenetre);
+  font-size: 11.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.essai3d__barre {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  left: 12px;
+  z-index: 3;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px;
+}
+.essai__selection {
+  position: absolute;
+  bottom: 12px;
+  left: 12px;
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 8px 8px 14px;
+  border-radius: 12px;
+  background: var(--blanc);
+  box-shadow: 0 2px 10px var(--ombre);
+}
+.essai__manquants,
+.essai__refus {
+  margin: 10px 0 0;
+  color: var(--texte-secondaire);
+  font-size: 13px;
+}
+.essai__refus {
+  margin: 0;
+  color: var(--erreur);
+}
+.essai__actions {
+  display: grid;
+  gap: 10px;
+  justify-items: center;
+}
+.essai__recuperer {
+  justify-content: center;
+  width: 100%;
+  min-height: 48px;
+  font-size: 15px;
+}
+.essai__recuperer.est-conseille {
+  box-shadow: 0 0 0 4px var(--accent-trait);
+}
+
+/* téléphone : les deux rangées de boutons au-dessus de la scène */
+@media (max-width: 720px) {
+  .essai3d__vue {
+    top: 100px;
+  }
+}

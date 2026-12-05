@@ -792,3 +792,27 @@ export interface ValidationVue {
   termine: boolean;
   collection: string;
 }
+
+/** GET /api/lots/{id}/essai : les objets gardés ensemble, le verdict de l'app sur l'ensemble, l'acceptation. */
+export interface ObjetEssai {
+  id: number;
+  nom: string;
+  /** Adresse du fichier .glb (niveaux de détail et collision) ; null si le fichier manque. */
+  modele: string | null;
+  hauteur_m: number | null;
+  triangles: number | null;
+}
+export interface VerdictEssai {
+  etat: "ok" | "attention" | "vide";
+  titre: string;
+  raisons: RaisonVerdict[];
+}
+export interface EssaiVue {
+  lot_id: number;
+  objets: ObjetEssai[];
+  verdict: VerdictEssai;
+  personnage_m: number;
+  accepte: boolean;
+  peut_accepter: boolean;
+  refus: string | null;
+}

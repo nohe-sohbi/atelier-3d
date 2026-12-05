@@ -241,7 +241,7 @@ def executer_generation(
     """Corps de la tâche `generer_ia` (file Meshy) : image → objet 3D, GLB téléchargé, finition mise en file."""
     essai = db.une(conn, "SELECT * FROM essais WHERE id = ?", (int(params["essai_id"]),))
     if essai is None:
-        raise TacheDefinitive(f"essai {params['essai_id']} introuvable")
+        raise TacheDefinitive(f"fabrication {params['essai_id']} introuvable")
     objet = db.une(conn, "SELECT * FROM objets WHERE id = ?", (essai["objet_id"],))
     source = json.loads(essai["source_json"] or "{}")
     reference = source.get("reference") or {}

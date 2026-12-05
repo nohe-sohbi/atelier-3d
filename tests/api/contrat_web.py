@@ -413,6 +413,9 @@ def _validation(client, contrat: dict, racine: Path) -> None:
         conn.close()
     contrat["GET /api/lots/{id}/validation"] = client.get(f"/api/lots/{lid}/validation").json()
     nette, a_regarder = (o["id"] for o in contrat["GET /api/lots/{id}/validation"]["objets"])
+    contrat["POST /api/lots/{id}/essai/accepter#409"] = client.post(
+        f"/api/lots/{lid}/essai/accepter"
+    ).json()
     contrat["POST /api/lots/{id}/objets/{oid}/decision#garder"] = client.post(
         f"/api/lots/{lid}/objets/{nette}/decision", json={"decision": "garder"}
     ).json()
@@ -428,6 +431,14 @@ def _validation(client, contrat: dict, racine: Path) -> None:
     ).json()
     contrat["GET /api/lots/{id}#validation"] = client.get(
         f"/api/lots/{lid}", params={"etape": "revue"}
+    ).json()
+    # L'Essai : l'amphore gardée, la caisse jetée ; puis « Récupérer pour mon jeu ».
+    contrat["GET /api/lots/{id}/essai"] = client.get(f"/api/lots/{lid}/essai").json()
+    contrat["GET /api/lots/{id}#essai"] = client.get(
+        f"/api/lots/{lid}", params={"etape": "essai"}
+    ).json()
+    contrat["POST /api/lots/{id}/essai/accepter"] = client.post(
+        f"/api/lots/{lid}/essai/accepter"
     ).json()
 
 

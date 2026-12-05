@@ -1,4 +1,5 @@
-"""Palette tirée des images d'inspiration (Nouveau style) : les couleurs dominantes, nommées, à retoucher ensuite.
+"""Palette tirée des images d'inspiration (Nouveau style) : les couleurs dominantes, nommées, à retoucher ensuite. Et
+les couleurs de la surface d'un objet fini, comparées à la palette de son style (le verdict de l'Essai).
 
 Calcul local avec Pillow, gratuit et instantané : chaque image est réduite, son fond uni (la couleur de ses bords,
 quand ils sont unis) est écarté, puis l'ensemble est réduit à ses couleurs dominantes. Les couleurs proches sont
@@ -8,7 +9,10 @@ fusionnées ; chacune reçoit le nom de la couleur la plus proche d'une liste de
 
 from __future__ import annotations
 
+import functools
 import io
+import re
+from pathlib import Path
 
 import numpy as np
 from PIL import Image, UnidentifiedImageError
@@ -201,3 +205,130 @@ def depuis_images(contenus: list[bytes]) -> list[dict]:
     return [
         {"nom": nom, "hex": _hex(c)} for nom, c in zip(_nommer(couleurs), couleurs, strict=True)
     ]
+
+
+# --- Les couleurs d'un objet fini face à la palette du style --------------------------------------------------------
+
+_NIVEAU = re.compile(r"_(LOD[0-2]|COL)$")
+
+
+def couleurs_de_surface(glb: Path) -> tuple[np.ndarray, np.ndarray] | None:
+    """Les couleurs de la surface du niveau le plus fin (`_LOD0`) d'un .glb : une couleur sRGB (0-255) par face, et
+    l'aire de chaque face. La couleur de base du matériau, multipliée par sa texture au centre de la face quand il en a
+    une (comme le moteur l'affiche, sans lumière). Un fichier sans niveaux de détail compte entier, sans sa collision.
+    None si le fichier ne se lit pas."""
+    try:
+        etat = Path(glb).stat()
+    except OSError:
+        return None
+    return _couleurs_de_surface(str(glb), etat.st_mtime_ns, etat.st_size)
+
+
+@functools.lru_cache(maxsize=64)
+def _couleurs_de_surface(chemin: str, _mtime: int, _taille: int):
+    import trimesh
+
+    try:
+        scene = trimesh.load(chemin, force="scene", process=False)
+    except Exception:  # noqa: BLE001 : un fichier illisible ne doit pas casser l'écran
+        return None
+    parents = scene.graph.transforms.parents
+    geometries = set(scene.graph.nodes_geometry)
+    morceaux: list[tuple[str, trimesh.Trimesh]] = []
+    for noeud in scene.graph.nodes_geometry:
+        transform, nom_geom = scene.graph[noeud]
+        geom = scene.geometry.get(nom_geom)
+        if not isinstance(geom, trimesh.Trimesh) or not len(geom.faces):
+            continue
+        # trimesh découpe un objet en un morceau par matériau, rangés sous le nœud de l'objet.
+        parent = parents.get(noeud)
+        nom = (
+            str(parent)
+            if parent and parent != scene.graph.base_frame and parent not in geometries
+            else str(noeud)
+        )
+        m = geom.copy()
+        m.apply_transform(transform)
+        morceaux.append((nom, m))
+    niveaux = [(nom, m) for nom, m in morceaux if _NIVEAU.search(nom)]
+    if niveaux:
+        morceaux = [(nom, m) for nom, m in niveaux if nom.endswith("_LOD0")]
+    else:
+        morceaux = [(nom, m) for nom, m in morceaux if not nom.endswith("_COL")]
+    if not morceaux:
+        return None
+    couleurs, aires = [], []
+    for _, m in morceaux:
+        couleurs.append(_couleurs_des_faces(m))
+        aires.append(m.area_faces)
+    return np.vstack(couleurs), np.concatenate(aires)
+
+
+def _couleurs_des_faces(m) -> np.ndarray:
+    import trimesh
+
+    visuel = m.visual
+    n = len(m.faces)
+    if isinstance(visuel, trimesh.visual.ColorVisuals):
+        # Couleurs par sommet (COLOR_0) : linéaires en glTF, comme le facteur ; trimesh les donne de 0 à 255.
+        return _vers_srgb(np.asarray(visuel.face_colors, dtype=np.float64)[:, :3] / 255.0)
+    matiere = getattr(visuel, "material", None)
+    if (
+        matiere is not None
+        and not hasattr(matiere, "baseColorFactor")
+        and hasattr(matiere, "to_pbr")
+    ):
+        matiere = matiere.to_pbr()
+    facteur = getattr(matiere, "baseColorFactor", None)
+    # glTF : le facteur est en valeurs linéaires (trimesh le donne de 0 à 255) ; sans facteur, la base est le blanc.
+    facteur = (
+        np.asarray(facteur, dtype=np.float64)[:3] / 255.0 if facteur is not None else np.ones(3)
+    )
+    texture = getattr(matiere, "baseColorTexture", None)
+    uv = getattr(visuel, "uv", None)
+    if texture is None or uv is None or len(uv) != len(m.vertices):
+        return np.tile(_vers_srgb(facteur), (n, 1))
+    # La texture est en sRGB : le moteur la passe en linéaire, la multiplie par le facteur, et l'écran la revoit en sRGB.
+    centres = np.asarray(uv, dtype=np.float64)[m.faces].mean(axis=1)
+    texels = trimesh.visual.color.uv_to_color(centres, texture)[:, :3].astype(np.float64) / 255.0
+    return _vers_srgb(_vers_lineaire(texels) * facteur)
+
+
+def _vers_lineaire(c: np.ndarray) -> np.ndarray:
+    """sRGB (0-1) vers linéaire (0-1)."""
+    return np.where(c > 0.04045, ((c + 0.055) / 1.055) ** 2.4, c / 12.92)
+
+
+def _vers_srgb(c: np.ndarray) -> np.ndarray:
+    """Linéaire (0-1) vers sRGB (0-255)."""
+    c = np.clip(c, 0.0, 1.0)
+    return 255.0 * np.where(c > 0.0031308, 1.055 * c ** (1 / 2.4) - 0.055, 12.92 * c)
+
+
+def comparer_a_la_palette(
+    couleurs: np.ndarray, aires: np.ndarray, palette: dict[str, str], ecart_max: float
+) -> dict:
+    """Les couleurs d'une surface face à une palette nommée : la part de la surface proche de chaque couleur de la
+    palette (à `ecart_max` près, en écart perceptuel CIELAB), la part hors palette, et le nom courant de la couleur hors
+    palette la plus étendue."""
+    noms = list(palette)
+    pal = lab(np.array([_rgb(h) for h in palette.values()]))
+    cl = lab(couleurs)
+    ecarts = np.linalg.norm(cl[:, None, :] - pal[None, :, :], axis=-1)
+    proche = ecarts.argmin(axis=1)
+    dedans = ecarts.min(axis=1) <= ecart_max
+    total = float(aires.sum()) or 1.0
+    parts = {
+        noms[i]: float(aires[dedans & (proche == i)].sum()) / total
+        for i in range(len(noms))
+        if (dedans & (proche == i)).any()
+    }
+    hors = float(aires[~dedans].sum()) / total
+    hors_nom = None
+    if (~dedans).any():
+        courants = list(_NOMS_LAB)
+        ref = np.array([_NOMS_LAB[x] for x in courants])
+        nommes = np.linalg.norm(cl[~dedans][:, None, :] - ref[None, :, :], axis=-1).argmin(axis=1)
+        par_nom = np.bincount(nommes, weights=aires[~dedans], minlength=len(courants))
+        hors_nom = courants[int(par_nom.argmax())]
+    return {"parts": parts, "hors": hors, "hors_nom": hors_nom}

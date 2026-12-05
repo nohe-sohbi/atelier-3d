@@ -334,7 +334,7 @@ describe("Génération · fabrication par code", () => {
       screen.queryByRole("button", { name: /Fabriquer les objets code/ }),
     ).not.toBeInTheDocument(); // on lance depuis les Références
     await utilisateur.click(
-      screen.getByRole("button", { name: "Refaire (essai 2)" }),
+      screen.getByRole("button", { name: "Refaire (fabrication n° 2)" }),
     );
     await waitFor(() =>
       expect(

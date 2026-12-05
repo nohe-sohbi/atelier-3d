@@ -50,7 +50,7 @@ export interface Afficheur {
 const chargeur = new GLTFLoader();
 const cache = new Map<string, Promise<{ scene: THREE.Group }>>();
 
-function chargerGlb(url: string): Promise<{ scene: THREE.Group }> {
+export function chargerGlb(url: string): Promise<{ scene: THREE.Group }> {
   let p = cache.get(url);
   if (!p) {
     p = chargeur.loadAsync(url);
@@ -60,8 +60,8 @@ function chargerGlb(url: string): Promise<{ scene: THREE.Group }> {
   return p;
 }
 
-const RE_LOD = /_LOD([0-2])$/;
-const RE_COL = /_COL$/;
+export const RE_LOD = /_LOD([0-2])$/;
+export const RE_COL = /_COL$/;
 
 function damier(): THREE.CanvasTexture {
   const c = document.createElement("canvas");
@@ -93,7 +93,7 @@ function tacheOmbre(): THREE.CanvasTexture {
 }
 
 /** Mannequin de 1,75 m, volontairement neutre : il sert d'étalon, pas de décor. */
-function construirePersonnage(): THREE.Group {
+export function construirePersonnage(): THREE.Group {
   const g = new THREE.Group();
   const mat = new THREE.MeshStandardMaterial({
     color: 0xa8a49b,

@@ -39,7 +39,7 @@ Validée par Nohé le 4 déc. 2026.
 | Fabrication | Le passage d'un objet par Meshy (voie IA) ou par son générateur (voie script), puis par Blender : finition, contrôles, rendus | Un contrôle bloquant qui échoue arrête l'objet avant la Validation ; fait par IA, l'objet est recommandé à Meshy, 3 fois au plus | `fabrication`, `fabrication_ia` |
 | Contrôles | Les 12 vérifications automatiques de l'objet fini : taille, budget, pièces, fichier glTF… | Les seuils viennent du style, jamais du code (IN-04) | `pipeline/validate.py` |
 | Validation | La décision humaine sur chaque objet fabriqué : garder, jeter, refaire, corriger, ou annuler une décision | Corriger ne vaut que pour un objet fait par IA | `decider` |
-| Essai | L'étape où l'on regarde ses objets gardés ensemble, dans une scène, avant de les accepter | Le même mot désigne aujourd'hui une tentative de fabrication (`essais`, « essai n° 2 ») : à séparer avant de construire l'écran Essai | `essai_fait` |
+| Essai | L'étape où l'on regarde ses objets gardés ensemble, dans une scène, avant de les accepter | Le mot ne désigne que l'étape : un passage d'un objet par la fabrication se compte « fabrication n° 2 » (table `essais` dans le code), une tâche relancée fait une « nouvelle tentative » (F-04) | `essai_fait` |
 | Jeu | L'étape où l'on récupère le pack pour son jeu | Un fichier maître par objet ; « Je ne sais pas encore » donne le fichier maître | `jeu_fait` |
 | Style | La direction artistique d'un projet : palette, matériaux, budgets, tolérances | La seule source de ces valeurs (IN-04) | `style.yaml`, `style_yaml` |
 | Crédits | La monnaie de Meshy | 3 par image, 30 par objet 3D ; rien pour un objet fait par script (IN-05) | `CREDITS_IMAGE`, `CREDITS_3D` |
@@ -72,12 +72,14 @@ Validée par Nohé le 4 déc. 2026.
 | Reprendre après un échec | Contrôles ratés : un nouvel objet chez Meshy (30 crédits), 3 fois au plus, puis l'objet reste en échec ; « Refaire » après une panne de Blender reprend l'objet déjà reçu, sans crédit, tant que l'image choisie n'a pas changé | F-03 à F-08 |
 | Garder ou jeter | Tous les objets décidés, le projet passe à l'Essai ; annuler une décision le ramène à la Validation | V-01 |
 | Corriger un objet fait par IA | Retour au Look avec 4 nouvelles images (12 crédits) dessinées d'après tes remarques ; le projet entier revient au Look | V-02, V-03 |
+| Essayer ses objets ensemble | Les objets gardés dans une scène, avec un personnage de 1,75 m, deux vues et trois lumières ; un verdict tiré des mesures : taille, pose au sol, triangles, couleurs face à la palette du style (`fiches/essai.md`) | E-01, E-02, E-03, E-08, E-09, E-10 |
+| Accepter l'essai | « Récupérer pour mon jeu » fait passer le projet au Jeu, quel que soit le verdict ; refusé tant qu'un objet reste à valider ou quand aucun n'est gardé ; revenir ensuite sur une décision ramène le projet à l'Essai | E-04 à E-07 |
 
 ## Les règles
 
 | ID | Règle | Prouvée par | Décision |
 |---|---|---|---|
-| IN-01 | Un projet est à l'étape de son objet fabriqué le moins avancé ; les objets retirés, réutilisés ou hors périmètre ne comptent pas. Tous décidés : Essai, puis Jeu, puis terminé | V-01, V-03 | Cahier des charges, correction 6 |
+| IN-01 | Un projet est à l'étape de son objet fabriqué le moins avancé ; les objets retirés, réutilisés ou hors périmètre ne comptent pas. Tous décidés : Essai, puis Jeu, puis terminé | V-01, V-03, E-04, E-05 | Cahier des charges, correction 6 |
 | IN-02 | Une liste d'objets ne se valide pas tant qu'un objet coché n'a aucun moyen d'être fabriqué | O-02 | |
 | IN-03 | Rien n'est fabriqué sans look choisi | L-03, L-04 | |
 | IN-04 | Couleurs, matériaux, budgets et tolérances viennent du style du projet, jamais du code | | CLAUDE.md |
@@ -99,6 +101,11 @@ Validée par Nohé le 4 déc. 2026.
 | 3 déc. 2026 | La mémoire du projet vit à la racine (PRODUIT.md, ARCHITECTURE.md) ; docs/ reste en lecture seule | `scripts/memoire.py` |
 | 4 déc. 2026 | « Refaire » après une panne de Blender réutilise l'objet déjà reçu de Meshy : aucun crédit dépensé (Nohé) | F-04, F-06, F-07 |
 | 4 déc. 2026 | Les 3 relances automatiques se comptent depuis le dernier lancement à la main (« Lancer », « Refaire », une autre image) : décidé pour Nohé, confirmé par sa fusion | F-08 |
+| 5 déc. 2026 | « Récupérer pour mon jeu » accepte l'essai même quand le verdict invite à regarder : la décision est à l'utilisateur (décidé pour Nohé, confirmé par sa fusion) | E-04 |
+| 5 déc. 2026 | L'essai accepté vaut pour les objets gardés à ce moment : revenir sur une décision le fait refaire avant le Jeu (décidé pour Nohé, confirmé par sa fusion) | E-05 |
+| 5 déc. 2026 | « Essai » ne désigne que l'étape ; une fabrication d'un objet se compte « fabrication n° 2 » (décidé pour Nohé, confirmé par sa fusion) | F-04 |
+| 5 déc. 2026 | « Assez léger » vérifie chaque objet dans son propre budget de triangles ; pas de budget pour toute la scène d'essai (Nohé) | E-02 |
+| 5 déc. 2026 | Le verdict de l'Essai vérifie les couleurs des objets gardés contre la palette du style, avant le pack (Nohé) ; l'écart et la part tolérés viennent du style (décidé pour Nohé, confirmé par sa fusion) | E-08, E-09, E-10 |
 
 ## Les chantiers
 
@@ -112,9 +119,9 @@ Validée par Nohé le 4 déc. 2026.
 - Les messages de l'app disent encore « lot », « brief » et « revue » (par exemple « valide d'abord le brief ») : les
   dire avec les mots du jour.
 - Après une panne de Blender par délai dépassé, abandonnée par la file, l'écran Fabrication affiche encore
-  « Finition en cours » alors que la tâche a échoué : l'essai doit passer en échec.
+  « Finition en cours » alors que la tâche a échoué : la fabrication doit passer en échec.
 
-**À décider** : rien.
+**À décider** : rien pour l'instant.
 
 **Proposé** :
 

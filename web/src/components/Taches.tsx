@@ -145,7 +145,7 @@ function LigneTache({
             file {t.libelle_file} · tentative {t.tentatives} sur{" "}
             {t.max_tentatives}
             {t.reprise_le && t.etat === "en_attente"
-              ? ` · nouvel essai à ${heure(t.reprise_le)}`
+              ? ` · nouvelle tentative à ${heure(t.reprise_le)}`
               : ""}
           </span>
         </div>

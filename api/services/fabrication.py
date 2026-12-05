@@ -326,7 +326,7 @@ def executer(
 
     essai = db.une(conn, "SELECT * FROM essais WHERE id = ?", (int(params["essai_id"]),))
     if essai is None:
-        raise TacheDefinitive(f"essai {params['essai_id']} introuvable")
+        raise TacheDefinitive(f"fabrication {params['essai_id']} introuvable")
     objet = db.une(conn, "SELECT * FROM objets WHERE id = ?", (essai["objet_id"],))
     lot = lots_svc._ligne(conn, objet["lot_id"])
     style_row = db.une(conn, "SELECT code FROM styles WHERE id = ?", (lot["style_id"],))

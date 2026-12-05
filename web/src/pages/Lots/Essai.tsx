@@ -1,0 +1,262 @@
+import { lazy, Suspense, useCallback, useEffect, useState } from "react";
+import { Link, useNavigate } from "react-router-dom";
+import { api, messageErreur } from "../../api/client";
+import { signalerChangement } from "../../api/rafraichissement";
+import type { EssaiVue } from "../../api/types";
+import type {
+  LumiereEssai,
+  VueEssai,
+} from "../../components/afficheur3d/sceneEssai";
+import { Chargement, Erreur, EtatVide } from "../../components/Etats";
+import "./Validation.css";
+import "./Essai.css";
+
+// three.js ne se charge qu'à l'ouverture de la scène.
+const ScenesEssai3D = lazy(() =>
+  import("./ScenesEssai3D").then((m) => ({ default: m.ScenesEssai3D })),
+);
+
+interface Props {
+  lotId: number;
+  onChangement: () => void;
+}
+
+type Question = "tailles" | "ambiance";
+type Reponse = "oui" | "non";
+
+/** Essai : les objets gardés ensemble dans une scène, le verdict de l'app, deux questions, puis « Récupérer pour mon jeu ». */
+export function Essai({ lotId, onChangement }: Props) {
+  const naviguer = useNavigate();
+  const [donnees, setDonnees] = useState<EssaiVue | null>(null);
+  const [erreur, setErreur] = useState<string | null>(null);
+  const [vue, setVue] = useState<VueEssai>("ensemble");
+  const [lumiere, setLumiere] = useState<LumiereEssai>("jour");
+  const [selection, setSelection] = useState<{
+    id: number;
+    nom: string;
+  } | null>(null);
+  const [manquants, setManquants] = useState<number[]>([]);
+  const [reponses, setReponses] = useState<Partial<Record<Question, Reponse>>>(
+    {},
+  );
+  const [occupe, setOccupe] = useState(false);
+  const [refus, setRefus] = useState<string | null>(null);
+
+  const charger = useCallback(async () => {
+    try {
+      setDonnees(await api<EssaiVue>(`/lots/${lotId}/essai`));
+      setErreur(null);
+    } catch (e) {
+      setErreur(messageErreur(e));
+    }
+  }, [lotId]);
+
+  useEffect(() => {
+    charger();
+  }, [charger]);
+
+  const recuperer = async () => {
+    setOccupe(true);
+    setRefus(null);
+    try {
+      await api<EssaiVue>(`/lots/${lotId}/essai/accepter`, { method: "POST" });
+      signalerChangement();
+      onChangement();
+      naviguer(`/lots/${lotId}/jeu`);
+    } catch (e) {
+      setRefus(messageErreur(e));
+      setOccupe(false);
+    }
+  };
+
+  if (erreur) return <Erreur message={erreur} onReessayer={charger} />;
+  if (!donnees) return <Chargement texte="Chargement de l'essai…" />;
+
+  const versValidation = `/lots/${lotId}/revue`;
+  if (donnees.objets.length === 0) {
+    return (
+      <EtatVide
+        titre={donnees.refus ?? "Aucun objet gardé : rien à essayer"}
+        texte="Garde au moins un objet à la validation pour l'essayer ici."
+        enfants={
+          <Link to={versValidation} className="bouton bouton--primaire">
+            ← Revenir à la validation
+          </Link>
+        }
+      />
+    );
+  }
+
+  const verdict = donnees.verdict;
+  const repondu = Object.keys(reponses).length === 2;
+  const tousOui = repondu && Object.values(reponses).every((r) => r === "oui");
+  const nomsManquants = donnees.objets
+    // Sans fichier sur le disque, ou un fichier que le navigateur n'a pas su lire.
+    .filter((o) => !o.modele || manquants.includes(o.id))
+    .map((o) => o.nom);
+  const repondre = (q: Question, r: Reponse) =>
+    setReponses((avant) => ({ ...avant, [q]: r }));
+
+  return (
+    <div className="essai">
+      <div className="validation__fiche">
+        <div className="validation__visionneuse">
+          <div className="essai__scene">
+            <Suspense
+              fallback={
+                <p className="scene3d__etat">Chargement de la scène…</p>
+              }
+            >
+              <ScenesEssai3D
+                objets={donnees.objets
+                  .filter((o) => o.modele)
+                  .map((o) => ({ id: o.id, nom: o.nom, url: o.modele! }))}
+                vue={vue}
+                onVue={setVue}
+                lumiere={lumiere}
+                onLumiere={setLumiere}
+                onSelection={setSelection}
+                onManquants={setManquants}
+              />
+            </Suspense>
+            {selection ? (
+              <div className="essai__selection" role="status">
+                <b>{selection.nom} sélectionné</b>
+                <Link to={versValidation} className="bouton bouton--petit">
+                  Revoir cet objet
+                </Link>
+              </div>
+            ) : null}
+          </div>
+          {nomsManquants.length ? (
+            <p className="essai__manquants" role="status">
+              Absent de la scène : {nomsManquants.join(", ")} (fichier 3D
+              illisible).
+            </p>
+          ) : null}
+        </div>
+
+        <section aria-labelledby="essai-titre" className="validation__decision">
+          <div>
+            <h2 id="essai-titre" className="brief__titre">
+              Tes objets ensemble
+            </h2>
+            <p className="secondaire">
+              Une disposition d'essai, avec un personnage de 1,75 m pour
+              l'échelle.
+            </p>
+          </div>
+
+          <div className={`verdict verdict--${verdict.etat}`}>
+            <p className="verdict__titre">
+              <i aria-hidden="true">{verdict.etat === "ok" ? "✓" : "!"}</i>
+              {verdict.titre}
+            </p>
+            <ul role="list" className="verdict__raisons">
+              {verdict.raisons.map((r) => (
+                <li key={r.texte} className={r.ok ? "" : "est-ko"}>
+                  {r.texte}
+                </li>
+              ))}
+            </ul>
+          </div>
+
+          <div
+            className="guide"
+            role="group"
+            aria-label="Regarde-les en 2 questions"
+          >
+            <p className="guide__titre">Regarde-les en 2 questions</p>
+            {(
+              [
+                [
+                  "tailles",
+                  "Les tailles se tiennent bien entre elles ?",
+                  "Passer en vue du joueur",
+                  () => setVue("joueur"),
+                  "Corrige la taille de l'objet concerné depuis la validation.",
+                  "Revoir un objet",
+                ],
+                [
+                  "ambiance",
+                  "L'ambiance te plaît ?",
+                  "Voir la scène le soir",
+                  () => setLumiere("soir"),
+                  "Essaie un autre éclairage, ou change le look des objets : reviens sur l'objet à la validation, puis refais-le.",
+                  "Changer les looks",
+                ],
+              ] as Array<[Question, string, string, () => void, string, string]>
+            ).map(([q, intitule, lienAide, aide, texteSuite, boutonSuite]) => (
+              <div key={q} className="guide__question">
+                <div className="guide__ligne">
+                  <span id={`q-${q}`}>{intitule}</span>
+                  <div
+                    role="group"
+                    aria-labelledby={`q-${q}`}
+                    className="guide__reponses"
+                  >
+                    <button
+                      type="button"
+                      aria-pressed={reponses[q] === "oui"}
+                      className={reponses[q] === "oui" ? "est-oui" : ""}
+                      onClick={() => repondre(q, "oui")}
+                    >
+                      Oui
+                    </button>
+                    <button
+                      type="button"
+                      aria-pressed={reponses[q] === "non"}
+                      className={reponses[q] === "non" ? "est-non" : ""}
+                      onClick={() => repondre(q, "non")}
+                    >
+                      Non
+                    </button>
+                  </div>
+                </div>
+                <button type="button" className="lien-bouton" onClick={aide}>
+                  {lienAide}
+                </button>
+                {reponses[q] === "non" ? (
+                  <div className="guide__suite">
+                    <p>{texteSuite}</p>
+                    <Link to={versValidation} className="bouton bouton--petit">
+                      {boutonSuite}
+                    </Link>
+                  </div>
+                ) : null}
+              </div>
+            ))}
+            {repondu ? (
+              <p
+                className={`guide__bilan ${tousOui ? "est-bon" : "est-doute"}`}
+              >
+                {tousOui
+                  ? "✓ Tout te plaît : tu peux récupérer les objets pour ton jeu."
+                  : "Suis la suggestion en orange, ou récupère-les quand même si ça te va."}
+              </p>
+            ) : null}
+          </div>
+
+          {refus || (!donnees.peut_accepter && donnees.refus) ? (
+            <p className="essai__refus" role="alert">
+              {refus ?? donnees.refus}
+            </p>
+          ) : null}
+          <div className="essai__actions">
+            <button
+              type="button"
+              className={`bouton bouton--primaire essai__recuperer${tousOui ? " est-conseille" : ""}`}
+              disabled={occupe || !donnees.peut_accepter}
+              onClick={recuperer}
+            >
+              Récupérer pour mon jeu →
+            </button>
+            <Link to={versValidation} className="lien-bouton essai__retour">
+              ← Revenir à la validation
+            </Link>
+          </div>
+        </section>
+      </div>
+    </div>
+  );
+}

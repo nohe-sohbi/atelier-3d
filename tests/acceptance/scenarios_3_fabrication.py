@@ -262,6 +262,13 @@ def test_refaire_apres_une_panne_de_finition_reprend_l_objet_recu(atelier):
         f"l'essai n° 2 de « {objet['nom']} » devrait être prêt : {essai!r}",
     )
     _pret_a_garder(atelier, lot_id, objet)
+    valide = next(o for o in atelier.validation(lot_id)["objets"] if o["id"] == objet["id"])
+    source = valide["source"] or ""
+    attendu(
+        "fabrication n° 2" in source,
+        f"la Validation devrait présenter « {objet['nom']} » en « fabrication n° 2 », elle dit "
+        f"« {source} »",
+    )
 
 
 @phrase(

@@ -8,7 +8,7 @@ from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel, ConfigDict, Field
 
 from api.dependances import Config, Db
-from api.services import brief, demandes, fabrication, fabrication_ia, references, validation
+from api.services import brief, demandes, essai, fabrication, fabrication_ia, references, validation
 from api.services import generation as generation_svc
 from api.services import lots as lots_svc
 
@@ -60,6 +60,7 @@ def _erreurs(fn, *args, **kwargs):
         lots_svc.BriefIncomplet,
         validation.DecisionImpossible,
         references.ReferenceImpossible,
+        essai.EssaiImpossible,
     ) as e:
         raise HTTPException(409, str(e)) from e
     except ValueError as e:
@@ -188,6 +189,18 @@ def appliquer_style(lot_id: int, conn: Db, style_id: int = Query(...)) -> dict:
 def valider(lot_id: int, conn: Db) -> dict:
     """Validation : les objets fabriqués, leur verdict, leurs fichiers, et ce qui reste à décider."""
     return _erreurs(validation.vue, conn, lot_id)
+
+
+@router.get("/{lot_id}/essai")
+def voir_essai(lot_id: int, conn: Db) -> dict:
+    """Essai : les objets gardés ensemble, le verdict de l'app sur l'ensemble, et si l'essai peut être accepté."""
+    return _erreurs(essai.vue, conn, lot_id)
+
+
+@router.post("/{lot_id}/essai/accepter")
+def accepter_essai(lot_id: int, conn: Db) -> dict:
+    """« Récupérer pour mon jeu » : l'essai est accepté, le projet passe à l'étape Jeu (409 avec la raison sinon)."""
+    return _erreurs(essai.accepter, conn, lot_id)
 
 
 @router.post("/{lot_id}/objets/{objet_id}/decision")

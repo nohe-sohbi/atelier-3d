@@ -309,3 +309,15 @@ def test_alerte_credits_meshy_une_fois_par_mois(client, conn, cfg, atelier):
         client.get("/api/menu")
     n = client.get("/api/notifications").json()
     assert n["non_lues"] == 1 and n["notifications"][0]["titre"] == "Crédits Meshy à 90 % (simulé)"
+
+
+def test_une_tache_relancee_annonce_une_nouvelle_tentative(conn):
+    """Une tâche relancée après une erreur fait une « nouvelle tentative » (fiches/essai.md, R9) : « essai » ne désigne
+    que l'étape Essai d'un projet."""
+    tid = taches.creer_tache(conn, "test_echec", taches.FILES[0], max_tentatives=2)
+    assert taches.prendre_tache(conn, taches.FILES[0], "test", 1)["id"] == tid
+    assert taches.echouer_tache(conn, tid, "panne", backoff_base_s=5) == "en_attente"
+    ev = conn.execute(
+        "SELECT texte FROM evenements WHERE type = 'tache_relancee' AND tache_id = ?", (tid,)
+    ).fetchone()
+    assert ev["texte"] == "Tentative 1 échouée : panne. Nouvelle tentative dans 5 s."

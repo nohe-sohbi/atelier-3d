@@ -32,8 +32,8 @@ TYPES_TACHES = {
     "references_variantes": "Variantes de référence (Blender)",
     "generer_ia": "Objet 3D par IA (Meshy)",
     "finir_ia": "Finition d'un objet IA (Blender)",
-    "echec": "Tâche d'essai (échoue exprès)",
-    "attendre": "Tâche d'essai (attend)",
+    "echec": "Tâche de test (échoue exprès)",
+    "attendre": "Tâche de test (attend)",
 }
 FILES = {"gpu": "carte graphique", "meshy": "Meshy", "blender": "Blender", "api": "API Claude"}
 FABRICATION_IA = (

@@ -56,7 +56,8 @@ describe("Styles", () => {
     const carte = await screen.findByRole("button", {
       name: /Rome antique stylisée/,
     });
-    expect(carte).toHaveAttribute("aria-pressed", "true");
+    // Le premier style s'ouvre juste après le chargement de la liste.
+    await waitFor(() => expect(carte).toHaveAttribute("aria-pressed", "true"));
     expect(within(carte).getByText("Actif")).toBeInTheDocument();
     expect(within(carte).getByText("rome-stylise-v0")).toBeInTheDocument();
     expect(within(carte).getByText("Aucun asset")).toBeInTheDocument();
