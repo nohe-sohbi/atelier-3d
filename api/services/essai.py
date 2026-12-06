@@ -86,7 +86,8 @@ def _liste(noms: list[str]) -> str:
 
 def _palette(gardes: list[dict], style: Any | None) -> tuple[list[dict], dict | None]:
     """Les couleurs face à la palette du style : un défaut par objet qui en sort, et la raison « Même palette » quand
-    chaque objet a été mesuré et qu'aucun n'en sort. Rien sans les tolérances de couleur dans le style."""
+    chaque objet a été mesuré et qu'aucun n'en sort. Rien sans les tolérances de couleur dans le style.
+    """
     tol = style.tolerances if style is not None else {}
     if (
         not gardes

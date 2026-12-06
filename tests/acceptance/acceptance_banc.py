@@ -212,7 +212,8 @@ class Atelier:
     # --- les doublures -------------------------------------------------------------------------------
     def appels(self, outil: str, commande: str | None = None) -> list[dict]:
         """Ce que l'app a demandé à une doublure (blender, gltf_validator), ou à Meshy simulé sous l'œil du banc
-        (meshy : image_vers_3d avec l'image envoyée, telecharger avec l'objet 3D livré, chacun avec son empreinte)."""
+        (meshy : image_vers_3d avec l'image envoyée, telecharger avec l'objet 3D livré, chacun avec son empreinte).
+        """
         journal = self.doublures / "appels.jsonl"
         if not journal.is_file():
             return []
@@ -359,7 +360,8 @@ class Atelier:
 def _espionner_meshy(monkeypatch) -> None:
     """Note, sans rien changer à ses réponses, ce que Meshy simulé reçoit et livre pour un objet 3D : l'image
     envoyée et l'objet téléchargé, avec l'empreinte de leur contenu (journal des doublures, outil « meshy »).
-    L'app et le worker tournent dans ce processus : l'adaptateur simulé qu'ils créent est celui-ci."""
+    L'app et le worker tournent dans ce processus : l'adaptateur simulé qu'ils créent est celui-ci.
+    """
     from api.adapters.meshy.simule import MeshySimule
     from tests.acceptance.acceptance_doublures import empreinte, noter
 

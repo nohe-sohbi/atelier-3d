@@ -104,7 +104,8 @@ def semer_validation(
     conn, nom: str = "Port de pêche (démo validation)", en_fabrication: bool = True
 ) -> dict:
     """Un projet avec deux objets prêts à valider (une amphore nette, une caisse « à regarder ») et, sauf
-    `en_fabrication=False`, une lanterne en fabrication (sans elle, les deux décidés, le projet passe à l'Essai)."""
+    `en_fabrication=False`, une lanterne en fabrication (sans elle, les deux décidés, le projet passe à l'Essai).
+    """
     lot = lots_svc.creer(
         conn,
         nom=nom,
