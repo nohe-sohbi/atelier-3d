@@ -134,7 +134,8 @@ def _regler_style(atelier, **tolerances) -> None:
 
 def _peint(atelier, couleur: str) -> tuple[int, dict]:
     """Un projet d'un objet fait par IA, peint de `couleur` par Blender à la finition (tous ses niveaux de détail),
-    arrivé à la Validation puis gardé : le projet est à l'Essai, et sa scène montre l'objet de cette couleur."""
+    arrivé à la Validation puis gardé : le projet est à l'Essai, et sa scène montre l'objet de cette couleur.
+    """
     atelier.programmer("blender", "finir", couleur=couleur)
     lot_id, objets = atelier.projet_a_valider(BESOIN, 1)
     objet = objets[0]
