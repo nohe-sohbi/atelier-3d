@@ -304,3 +304,7 @@
 {"e": "ranger", "jalon": 5, "le": "2026-12-07T17:19:16+00:00", "points": [171, 173, 176, 177], "s": "ae68ba0007fe7f5e"}
 {"e": "ranger", "jalon": 6, "le": "2026-12-07T17:19:18+00:00", "points": [169], "s": "fea7edebaa25d699"}
 {"e": "ranger", "jalon": 7, "le": "2026-12-07T17:19:19+00:00", "points": [172, 175], "s": "e2dffe8905e5623b"}
+{"e": "repondre", "le": "2026-12-07T17:19:51+00:00", "par": "Claude", "question": "q1", "reponse": "Oui, avec une copie avant : rien ne s'efface, et l'on peut revenir en arrière.", "s": "01f91398e0cf81a9"}
+{"e": "repondre", "le": "2026-12-07T17:19:53+00:00", "par": "Claude", "question": "q2", "reponse": "Oui, dans son style : ton essai de chaque PR vaut validation, et rien n'attend.", "s": "4347e5037ef4d9d1"}
+{"e": "repondre", "le": "2026-12-07T17:19:55+00:00", "par": "Claude", "question": "q3", "reponse": "Non, mon temps seulement : tout reste simulé, rien n'est dépensé.", "s": "9c24571b866e1dcc"}
+{"e": "geler", "empreinte": "e0ed0f44fad5", "le": "2026-12-07T17:20:01+00:00", "s": "af86deba3ce17ac4"}
