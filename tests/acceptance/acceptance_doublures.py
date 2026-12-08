@@ -4,21 +4,23 @@ Le banc d'essai met en tête du PATH deux commandes, `blender` et `gltf_validato
 appelle exactement comme les vrais : même ligne de commande, mêmes fichiers d'entrée et de sortie, même lecture du
 rapport. Seul ce qui se passe derrière est doublé.
 
-- Blender : les commandes de pipeline/bpy_principal.py (version, importer, generer, finir, rendre, apercus). La
-  doublure ne sait pas modeler : l'objet qu'elle rend est toujours une boîte (pour un objet fait par script, autant de
-  boîtes séparées que de pièces déclarées par son MANIFESTE), à la taille que la vraie finition viserait (la taille
-  du type dans le style ; les proportions de l'objet reçu pour un objet fait par IA), découpée pour tenir le budget
-  de triangles et les ratios des niveaux de détail du style, posée au sol, centrée, avec une collision. Ses aperçus
-  et ses rendus dépendent d'une graine (réglages et seed d'une variante ; objet et vue d'un rendu) : deux variantes
-  différentes donnent deux images bien distinctes, comme le vrai Blender. Ses « .blend » sont des GLB : seule la
-  doublure les relit.
+- Blender : les commandes de pipeline/bpy_principal.py (version, importer, generer, finir, rendre, apercus,
+  exporter). La doublure ne sait pas modeler : l'objet qu'elle rend est toujours une boîte (pour un objet fait par
+  script, autant de boîtes séparées que de pièces déclarées par son MANIFESTE), à la taille que la vraie finition
+  viserait (la taille du type dans le style ; les proportions de l'objet reçu pour un objet fait par IA), découpée pour
+  tenir le budget de triangles et les ratios des niveaux de détail du style, posée au sol, centrée, avec une collision.
+  Ses aperçus et ses rendus dépendent d'une graine (réglages et seed d'une variante ; objet et vue d'un rendu) : deux
+  variantes différentes donnent deux images bien distinctes, comme le vrai Blender. Ses « .blend » sont des GLB : seule
+  la doublure les relit. Pour « exporter » (le .fbx d'un objet pour Unity ou Unreal), elle n'écrit pas un vrai FBX :
+  l'en-tête d'un FBX binaire, les noms que l'app a demandés (groupe, niveaux de détail, collision, et « LodGroup » pour
+  Unreal), puis « doublure du banc d'essai » ; elle rend les mesures du niveau le plus fin du « .blend ».
 - glTF-Validator : relit le GLB ; aucune erreur s'il se lit, une erreur sinon.
 
-Chaque appel est noté dans <ATELIER_DOUBLURES>/appels.jsonl. Un scénario peut programmer la réponse d'un appel dans
-<ATELIER_DOUBLURES>/file_<outil>.json : une liste lue sous verrou, dont la première entrée qui correspond à la commande
-(ou à « * ») est consommée. Sans entrée programmée, la doublure fait ce que ferait le vrai programme. Une entrée
-programmée fait échouer l'appel (erreur, arrêt brutal), sauf ses réglages de « finir », qui peuvent aller ensemble :
-l'objet est fini comme d'habitude, puis
+Chaque appel est noté dans <ATELIER_DOUBLURES>/appels.jsonl (« exporter » avec le moteur demandé). Un scénario peut
+programmer la réponse d'un appel dans <ATELIER_DOUBLURES>/file_<outil>.json : une liste lue sous verrou, dont la
+première entrée qui correspond à la commande (ou à « * ») est consommée. Sans entrée programmée, la doublure fait ce que
+ferait le vrai programme. Une entrée programmée fait échouer l'appel (erreur, arrêt brutal), sauf ses réglages de
+« finir », qui peuvent aller ensemble : l'objet est fini comme d'habitude, puis
 - `pied` : soulevé de `pied` mètres au-dessus du sol (un objet qui flotte, pour un scénario qui le veut) ;
 - `couleur` : peint de cette couleur (« #RRGGBB », sRGB comme la palette du style), tous ses niveaux de détail, au
   lieu de la couleur par défaut (un objet loin ou près de la palette, pour un scénario qui le veut).
@@ -49,6 +51,8 @@ DECOUPE_MAX = 10  # 12 × 10² = 1 200 triangles au plus pour le niveau de déta
 COULEUR_DEFAUT = (180, 160, 130, 255)
 # Les réponses programmées de « finir » qui ne sont pas des échecs.
 REGLAGES_FINIR = ("pied", "couleur")
+# Les moteurs de jeu pour lesquels « exporter » écrit un .fbx.
+MOTEURS_FBX = ("unity", "unreal")
 
 
 def facteur_lineaire(hexa: str) -> tuple[float, float, float, float]:
@@ -211,6 +215,22 @@ def _lire(chemin: str | Path):
             g.vertices = _produit(g.vertices, GLTF_VERS_APP)
             morceaux.append(g)
     return morceaux
+
+
+def _niveau_le_plus_fin(chemin: str | Path):
+    """Le niveau de détail le plus fin (le nœud « …_LOD0 ») d'un « .blend » de la doublure, dans le repère de l'app ;
+    ValueError s'il n'en a pas."""
+    import trimesh
+
+    scene = trimesh.load(str(chemin), file_type="glb", force="scene", process=False)
+    for noeud in scene.graph.nodes_geometry:
+        if str(noeud).endswith("_LOD0"):
+            transform, nom_geom = scene.graph[noeud]
+            g = scene.geometry[nom_geom].copy()
+            g.apply_transform(transform)
+            g.vertices = _produit(g.vertices, GLTF_VERS_APP)
+            return g
+    raise ValueError(f"aucun niveau de détail « _LOD0 » dans {chemin}")
 
 
 def _composantes(morceaux):
@@ -418,6 +438,44 @@ def _apercus(entree: dict) -> dict:
     return {"variantes": resultats, "moteur": entree.get("moteur", "eevee")}
 
 
+def _exporter(entree: dict) -> dict:
+    """Le .fbx d'un objet pour Unity ou Unreal. entree : blend (le « .blend » de l'objet fini), sortie (le .fbx à
+    écrire), moteur (unity | unreal), id, noms {lods : 3 noms, collision, groupe}, que l'app décide.
+
+    Pas un vrai FBX : l'en-tête d'un FBX binaire (le même que le .fbx de « finir »), puis les noms reçus (groupe,
+    niveaux de détail, collision), et « LodGroup » pour Unreal, séparés par un octet nul, puis « doublure du banc
+    d'essai ». Le vrai Blender rouvre le .fbx écrit pour le mesurer ; la doublure mesure le niveau le plus fin du
+    « .blend » : le même objet, dans le repère de l'app (Z en haut, mètres)."""
+    moteur = entree.get("moteur")
+    if moteur not in MOTEURS_FBX:
+        raise ValueError(f"moteur {moteur!r} inconnu (attendu : {', '.join(MOTEURS_FBX)})")
+    noms = entree["noms"]
+    lods = [str(n) for n in noms["lods"]]
+    if len(lods) != 3:
+        raise ValueError(f"3 noms de niveaux de détail attendus, reçu {lods!r}")
+    ecrits = [str(noms["groupe"]), *lods, str(noms["collision"])]
+    if moteur == "unreal":
+        ecrits.append("LodGroup")
+    lod0 = _niveau_le_plus_fin(entree["blend"])
+    sortie = Path(entree["sortie"])
+    sortie.parent.mkdir(parents=True, exist_ok=True)
+    sortie.write_bytes(
+        b"Kaydara FBX Binary  \x00\x1a\x00"
+        + b"\x00".join(n.encode("utf-8") for n in ecrits)
+        + b"\x00doublure du banc d'essai"
+    )
+    mini, maxi = lod0.bounds
+    return {
+        "fichier": sortie.name,
+        "mesures": {
+            "dimensions_m": [round(float(x), 4) for x in (maxi - mini)],
+            "bas_m": round(float(mini[2]), 4),
+            "centre_m": [round(float(mini[i] + maxi[i]) / 2, 4) for i in (0, 1)],
+            "tris_lod0": len(lod0.faces),
+        },
+    }
+
+
 COMMANDES = {
     "version": _version,
     "importer": _importer,
@@ -425,6 +483,7 @@ COMMANDES = {
     "finir": _finir,
     "rendre": _rendre,
     "apercus": _apercus,
+    "exporter": _exporter,
 }
 
 
@@ -450,6 +509,9 @@ def blender(args: list[str]) -> int:
         # reçu de Meshy (même contenu) ou en importe un nouveau.
         glb = str(entree.get("glb") or "")
         appel.update({"glb": os.path.abspath(glb) if glb else "", "empreinte": empreinte(glb)})
+    elif commande == "exporter":
+        # Le moteur demandé : un scénario peut prouver que l'app exporte chaque objet pour Unity ou pour Unreal.
+        appel["moteur"] = entree.get("moteur")
     noter("blender", appel)
     programmee = reponse_programmee("blender", commande)
     reglages: dict = {}
