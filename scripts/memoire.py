@@ -117,7 +117,9 @@ class Rapport:
 @dataclass
 class Tableau:
     entete: list[str]
-    lignes: list[tuple[list[str], int]]  # les cellules, et le numéro de la ligne dans le texte lu
+    lignes: list[
+        tuple[list[str], int]
+    ]  # les cellules, et le numéro de la ligne dans le texte lu
 
 
 def lister(racine: Path) -> list[str]:
@@ -162,7 +164,10 @@ class Depot:
         self.racine = racine
         self.fichiers = lister(racine)
         self.dossiers = {
-            str(p) for f in self.fichiers for p in PurePosixPath(f).parents if str(p) != "."
+            str(p)
+            for f in self.fichiers
+            for p in PurePosixPath(f).parents
+            if str(p) != "."
         }
         self.noms = {PurePosixPath(c).name for c in [*self.fichiers, *self.dossiers]}
         self.extensions = {
@@ -188,7 +193,9 @@ class Depot:
                 brut = chemin.read_bytes() if chemin.stat().st_size <= LIMITE else b""
             except OSError:
                 brut = b""
-            self._textes[rel] = "" if b"\0" in brut[:8192] else brut.decode("utf-8", "replace")
+            self._textes[rel] = (
+                "" if b"\0" in brut[:8192] else brut.decode("utf-8", "replace")
+            )
         return self._textes[rel]
 
     def mots(self) -> dict[str, set[str]]:
@@ -200,14 +207,18 @@ class Depot:
     def dans(self, rel: str, mot: str) -> bool:
         if re.fullmatch(r"\w+", mot):
             return mot in self.mots()[rel]
-        return re.search(rf"(?<![\w-]){re.escape(mot)}(?![\w-])", self.texte(rel)) is not None
+        return (
+            re.search(rf"(?<![\w-]){re.escape(mot)}(?![\w-])", self.texte(rel))
+            is not None
+        )
 
     def existe(self, chemin: str) -> bool:
         """Un fichier ou un dossier du dépôt, par son chemin entier ou par sa fin : ce que git ne suit pas n'existe
         pas, pour que le contrôle dise la même chose ici et dans une CI qui vient de cloner.
         """
         return any(
-            c == chemin or c.endswith("/" + chemin) for c in [*self.fichiers, *self.dossiers]
+            c == chemin or c.endswith("/" + chemin)
+            for c in [*self.fichiers, *self.dossiers]
         )
 
     def fixe(self, nom: str, version: str) -> bool:
@@ -220,7 +231,9 @@ class Depot:
             r"""(?![\w.])"""
         )
         return any(
-            motif.search(ligne) and not MARQUEUR.search(ligne) and not COMMENTAIRE.match(ligne)
+            motif.search(ligne)
+            and not MARQUEUR.search(ligne)
+            and not COMMENTAIRE.match(ligne)
             for rel in self.code
             for ligne in self.texte(rel).splitlines()
         )
@@ -247,7 +260,10 @@ def section(texte: str, titre: str) -> tuple[str, int]:
 
 
 def titres(texte: str) -> set[str]:
-    return {m.group(1).strip() for m in re.finditer(r"^#+\s+(.*)$", texte, flags=re.MULTILINE)}
+    return {
+        m.group(1).strip()
+        for m in re.finditer(r"^#+\s+(.*)$", texte, flags=re.MULTILINE)
+    }
 
 
 def tableaux(texte: str, debut: int = 1) -> list[Tableau]:
@@ -268,7 +284,9 @@ def tableaux(texte: str, debut: int = 1) -> list[Tableau]:
     return trouves
 
 
-def colonne(texte: str, debut: int, titre: str, derniere: bool = False) -> list[tuple[str, int]]:
+def colonne(
+    texte: str, debut: int, titre: str, derniere: bool = False
+) -> list[tuple[str, int]]:
     """Les cellules d'une colonne, par son titre (ou la dernière colonne), dans tous les tableaux du texte."""
     cellules = []
     for t in tableaux(texte, debut):
@@ -313,7 +331,9 @@ def citations(
 
 @dataclass
 class Phrases:
-    textes: dict[tuple[str, int], str] = field(default_factory=dict)  # (préfixe, numéro) : le texte
+    textes: dict[tuple[str, int], str] = field(
+        default_factory=dict
+    )  # (préfixe, numéro) : le texte
     noms: dict[tuple[str, int], str] = field(
         default_factory=dict
     )  # (préfixe, numéro) : l'identifiant écrit
@@ -322,7 +342,9 @@ class Phrases:
     def nom(self, prefixe: str, n: int) -> str:
         if (prefixe, n) in self.noms:
             return self.noms[(prefixe, n)]
-        largeur = next((len(i.split("-")[1]) for (p, _), i in self.noms.items() if p == prefixe), 2)
+        largeur = next(
+            (len(i.split("-")[1]) for (p, _), i in self.noms.items() if p == prefixe), 2
+        )
         return f"{prefixe}-{n:0{largeur}d}"
 
 
@@ -353,7 +375,11 @@ def lire_phrases(depot: Depot) -> Phrases:
     controle = phrases.controle
     for rel in depot.fichiers:
         nom = PurePosixPath(rel).name
-        if nom.startswith("scenarios_") and not nom.endswith(".md") and not sous(rel, SCENARIOS):
+        if (
+            nom.startswith("scenarios_")
+            and not nom.endswith(".md")
+            and not sous(rel, SCENARIOS)
+        ):
             controle.erreurs.append(
                 f"{rel} est un fichier de scénarios hors de SCENARIOS : ajoute son dossier à "
                 f"SCENARIOS dans {CONTROLE}."
@@ -416,12 +442,16 @@ def juger_adresse(depot: Depot, jeton: str) -> str | None:
     """Une adresse (/listes, /listes/:id/partages) : chacun de ses morceaux fixes est écrit dans le code, ou est le
     bout d'un chemin du dépôt (une page rangée dans le dossier de son adresse)."""
     chemin = jeton.split("?")[0].split("#")[0]
-    morceaux = [m.rstrip("/") for m in re.split(r"/[:{<\[][^/]*", chemin) if m.strip("/")]
+    morceaux = [
+        m.rstrip("/") for m in re.split(r"/[:{<\[][^/]*", chemin) if m.strip("/")
+    ]
     if not morceaux:
         return None
     for i, morceau in enumerate(morceaux):
         # Le premier morceau ne compte pas au milieu d'une autre adresse : /listes n'est pas /api/listes.
-        motif = re.compile(("(?<![\\w/])" if i == 0 else "") + rf"{re.escape(morceau)}(?![\w-])")
+        motif = re.compile(
+            ("(?<![\\w/])" if i == 0 else "") + rf"{re.escape(morceau)}(?![\w-])"
+        )
         if not (
             any(motif.search(depot.texte(rel)) for rel in depot.code)
             or depot.existe(morceau.strip("/"))
@@ -443,7 +473,9 @@ def juger_nom(depot: Depot, jeton: str) -> str | None:
     propre = jeton.rstrip("/")
     if propre in depot.noms or depot.existe(propre):
         return ""
-    if not appel and ("/" in propre or PurePosixPath(propre).suffix in depot.extensions):
+    if not appel and (
+        "/" in propre or PurePosixPath(propre).suffix in depot.extensions
+    ):
         return "aucun fichier ni dossier à ce chemin"
     parties = [p for p in re.split(r"::|->|[.#/]", propre) if p]
     if not parties or not all(re.fullmatch(r"[\w-]+", p) for p in parties):
@@ -452,7 +484,9 @@ def juger_nom(depot: Depot, jeton: str) -> str | None:
         return ""
     if len(parties) == 1:
         return "introuvable dans le code"
-    return "aucun fichier du code ne contient à la fois " + " et ".join(f"`{p}`" for p in parties)
+    return "aucun fichier du code ne contient à la fois " + " et ".join(
+        f"`{p}`" for p in parties
+    )
 
 
 def verifier_noms(depot: Depot, docs: dict[str, str]) -> Controle:
@@ -483,7 +517,9 @@ def cellules_de_preuve(docs: dict[str, str]) -> list[tuple[str, str, int]]:
         ("Les décisions en vigueur", "", True),
     ):
         texte, debut = section(produit, titre)
-        cellules += [(PRODUIT, c, no) for c, no in colonne(texte, debut, nom_col, derniere)]
+        cellules += [
+            (PRODUIT, c, no) for c, no in colonne(texte, debut, nom_col, derniere)
+        ]
     for nom_doc, texte in docs.items():
         if nom_doc not in (PRODUIT, ARCHITECTURE):
             cellules += [(nom_doc, c, no) for c, no in colonne(texte, 1, "Prouvée par")]
@@ -566,7 +602,9 @@ def verifier_parcours(produit: str, phrases: Phrases) -> Controle:
 # --- 5. Les règles et les décisions ------------------------------------------------------------------------------
 
 
-def verifier_regles(depot: Depot, produit: str, docs: dict[str, str], phrases: Phrases) -> Controle:
+def verifier_regles(
+    depot: Depot, produit: str, docs: dict[str, str], phrases: Phrases
+) -> Controle:
     controle = Controle("Règles et décisions")
     regles, debut = section(produit, "Les règles")
     definies = {
@@ -688,7 +726,9 @@ def verifier(racine: Path, soi: str | None = None) -> Rapport:
         ]
     dossier = FICHES.rstrip("/") + "/"
     fiches = {
-        f: depot.texte(f) for f in depot.fichiers if f.startswith(dossier) and f.endswith(".md")
+        f: depot.texte(f)
+        for f in depot.fichiers
+        if f.startswith(dossier) and f.endswith(".md")
     }
     docs = {PRODUIT: produit, ARCHITECTURE: architecture, **fiches}
     phrases = lire_phrases(depot)

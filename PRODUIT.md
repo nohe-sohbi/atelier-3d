@@ -59,6 +59,8 @@ Validée par Nohé le 4 déc. 2026.
 ### P1 · Fabriquer un objet pour son jeu
 
 - But : partir d'un besoin et finir avec un objet gardé, prêt à essayer puis à récupérer pour son jeu.
+- Touche : `api/routes`, `api/services`, `api/adapters`, `worker`, `pipeline`, `generators`, `web`
+- Dehors : Meshy, l'API Claude ; sur la machine, Blender et glTF-Validator
 
 | Cas d'usage | Ce qui doit rester vrai | Phrases |
 |---|---|---|
@@ -75,14 +77,14 @@ Validée par Nohé le 4 déc. 2026.
 | Corriger un objet fait par IA | Retour au Look avec 4 nouvelles images (12 crédits) dessinées d'après tes remarques ; le projet entier revient au Look | V-02, V-03 |
 | Essayer ses objets ensemble | Les objets gardés dans une scène, avec un personnage de 1,75 m, deux vues et trois lumières ; un verdict tiré des mesures : taille, pose au sol, triangles, couleurs face à la palette du style (`fiches/essai.md`) | E-01, E-02, E-03, E-08, E-09, E-10 |
 | Accepter l'essai | « Récupérer pour mon jeu » fait passer le projet au Jeu, quel que soit le verdict ; refusé tant qu'un objet reste à valider ou quand aucun n'est gardé ; revenir ensuite sur une décision ramène le projet à l'Essai | E-04 à E-07 |
-| Récupérer son pack | « Pour quel logiciel ? » : « Je ne sais pas encore » donne le fichier maître (3 niveaux de détail et la collision), Godot, Unity et Unreal leurs fichiers ; la vérification finale ne coche que ce qu'elle a mesuré ; le .zip contient ce que l'écran annonce | à prouver (`fiches/refonte-maturite.md`, jalon 1) |
-| Finir son projet | « Terminé » quand le pack est téléchargé ; revenir ensuite sur un objet se confirme et refait passer par l'Essai et le Jeu | à prouver (`fiches/refonte-maturite.md`, jalon 1) |
+| Récupérer son pack | « Pour quel logiciel ? » : « Je ne sais pas encore » donne le fichier maître (3 niveaux de détail et la collision), Godot, Unity et Unreal leurs fichiers ; la vérification finale ne coche que ce qu'elle a mesuré ; le .zip contient ce que l'écran annonce | J-01 à J-08, J-11 |
+| Finir son projet | « Terminé » quand le pack est téléchargé ; revenir ensuite sur un objet se confirme et refait passer par l'Essai et le Jeu | J-09, J-10 |
 | Lire l'avis de l'IA | D'après les 5 vues : ce qui va, ce qui cloche, s'il vaut mieux garder ; « simulé » et gratuit en simulé ; en réel, dans le plafond Claude, prix affiché avant | à prouver (`fiches/refonte-maturite.md`, jalon 1) |
 | Retirer un objet en échec | « Retirer du projet », gratuit et confirmé : le projet avance sans lui | à prouver (`fiches/refonte-maturite.md`, jalon 2) |
 | Changer de façon après un échec | Un objet en échec ou jeté repart « Par script » quand un script existe (gratuit), ou « Par IA » (avec son prix) : il repasse par le Look et la Fabrication | à prouver (`fiches/refonte-maturite.md`, jalon 2) |
 | Ajouter ou retirer un objet après le lancement | Un objet ajouté suit seul le Look et la Fabrication ; retirer un objet lancé dit d'abord ce qui est perdu ; rien n'est défait en silence | à prouver (`fiches/refonte-maturite.md`, jalon 4) |
 | Changer un objet avant son lancement | Sa taille et sa façon d'être fabriqué se changent sur sa ligne, et son look suit | à prouver (`fiches/refonte-maturite.md`, jalon 4) |
-| Reprendre un objet de sa bibliothèque | Il n'est pas refabriqué ; il compte dans l'Essai, le pack et le « Terminé » du projet qui le reprend | à prouver (`fiches/refonte-maturite.md`, jalons 1 et 5) |
+| Reprendre un objet de sa bibliothèque | Il n'est pas refabriqué ; il compte dans l'Essai, le pack et le « Terminé » du projet qui le reprend | J-12, J-13 ; le reste à prouver (`fiches/refonte-maturite.md`, jalon 5) |
 
 ## Les règles
 
@@ -102,7 +104,7 @@ Validée par Nohé le 4 déc. 2026.
 |---|---|---|
 | 9 oct. 2026 | Relance automatique après des contrôles ratés sur un objet fait par IA : un nouvel objet chez Meshy, 3 au plus (cahier des charges) | F-03, F-05 |
 | 28 oct. 2026 | Le parcours d'un projet a 6 étapes : Objets, Look, Fabrication, Validation, Essai, Jeu | O-01, V-01 |
-| 28 oct. 2026 | Pack : un fichier maître par objet (3 niveaux de détail et la collision) ; exports dédiés par moteur ; « Je ne sais pas encore », le choix par défaut, donne le fichier maître | vigilance humaine, jusqu'à l'écran Jeu |
+| 28 oct. 2026 | Pack : un fichier maître par objet (3 niveaux de détail et la collision) ; exports dédiés par moteur ; « Je ne sais pas encore », le choix par défaut, donne le fichier maître | J-03 à J-06 |
 | 28 oct. 2026 | Plafond Claude atteint : l'action est refusée avec sa raison, jamais de bascule silencieuse en simulé | `tests/api/test_file_couts.py` |
 | 28 oct. 2026 | L'app sera en ligne avec connexion ; les liens de partage sont publics, impossibles à deviner et expirants | vigilance humaine |
 | 28 oct. 2026 | Licence de publication : CC0 par défaut | vigilance humaine |
@@ -115,9 +117,9 @@ Validée par Nohé le 4 déc. 2026.
 | 5 déc. 2026 | « Essai » ne désigne que l'étape ; une fabrication d'un objet se compte « fabrication n° 2 » (décidé pour Nohé, confirmé par sa fusion) | F-04 |
 | 5 déc. 2026 | « Assez léger » vérifie chaque objet dans son propre budget de triangles ; pas de budget pour toute la scène d'essai (Nohé) | E-02 |
 | 5 déc. 2026 | Le verdict de l'Essai vérifie les couleurs des objets gardés contre la palette du style, avant le pack (Nohé) ; l'écart et la part tolérés viennent du style (décidé pour Nohé, confirmé par sa fusion) | E-08, E-09, E-10 |
-| 7 déc. 2026 | Pack selon le logiciel : « Je ne sais pas encore » donne le fichier maître (.glb, 3 niveaux de détail et la collision) ; Godot, un .glb avec le niveau le plus fin et une collision « -colonly » ; Unity, un .fbx par objet avec ses 3 niveaux et un script d'import qui pose la collision ; Unreal, un .fbx avec un groupe de niveaux et une collision « UCX_ » (décidé pour Nohé, `fiches/refonte-maturite.md`) | vigilance humaine, jusqu'au jalon 1 |
-| 7 déc. 2026 | Un projet est « Terminé » quand son pack a été téléchargé ; revenir ensuite sur un objet le fait repasser par l'Essai et le Jeu (décidé pour Nohé) | vigilance humaine, jusqu'au jalon 1 |
-| 7 déc. 2026 | Un objet repris de la Bibliothèque compte dans l'Essai, le pack et le « Terminé » du projet qui le reprend ; l'étape du projet ne l'attend pas (décidé pour Nohé) | vigilance humaine, jusqu'aux jalons 1 et 5 |
+| 7 déc. 2026 | Pack selon le logiciel : « Je ne sais pas encore » donne le fichier maître (.glb, 3 niveaux de détail et la collision) ; Godot, un .glb avec le niveau le plus fin et une collision « -colonly » ; Unity, un .fbx par objet avec ses 3 niveaux et un script d'import qui pose la collision ; Unreal, un .fbx avec un groupe de niveaux et une collision « UCX_ » (décidé pour Nohé, `fiches/refonte-maturite.md`) | J-03 à J-06 |
+| 7 déc. 2026 | Un projet est « Terminé » quand son pack a été téléchargé ; revenir ensuite sur un objet le fait repasser par l'Essai et le Jeu (décidé pour Nohé) | J-09, J-10 |
+| 7 déc. 2026 | Un objet repris de la Bibliothèque compte dans l'Essai, le pack et le « Terminé » du projet qui le reprend ; l'étape du projet ne l'attend pas (décidé pour Nohé) | J-12, J-13 ; vigilance humaine, jusqu'au jalon 5 |
 | 7 déc. 2026 | L'écran Jeu ne montre ni le lien de partage ni « Publier sur itch.io » tant qu'ils ne marchent pas (décidé pour Nohé) | vigilance humaine, jusqu'au jalon 1 |
 | 7 déc. 2026 | Les adresses passent de /lots/… à /projets/… ; les anciennes mènent à la même page (décidé pour Nohé) | vigilance humaine, jusqu'au jalon 3 |
 | 7 déc. 2026 | Après le lancement, on peut encore ajouter un objet, ou en retirer un en confirmant ce qui est perdu ; « Reproposer la liste » n'existe qu'avant (décidé pour Nohé) | vigilance humaine, jusqu'au jalon 4 |

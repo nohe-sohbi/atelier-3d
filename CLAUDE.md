@@ -71,6 +71,7 @@ des dossiers neufs par scénario. Ils sont la définition de « fini ».
 - Services extérieurs : Meshy, l'API Claude, ComfyUI et itch.io restent en mode simulé, le défaut de l'app
   (`config.local.yaml`) ; leurs adaptateurs réels ne sont pas joués. Blender et glTF-Validator sont doublés en tête du
   PATH (`tests/acceptance/acceptance_doublures.py`) : l'objet fini est une boîte à la taille visée (une boîte par
-  pièce déclarée pour un objet fait par script). Aucun réseau pendant un scénario. Chez Nohé, l'app lance le vrai
+  pièce déclarée pour un objet fait par script), et l'export pour Unity ou Unreal (« exporter ») écrit un faux .fbx qui porte
+  les noms demandés. Aucun réseau pendant un scénario. Chez Nohé, l'app lance le vrai
   Blender 5.2 indiqué dans Réglages.
 - Le banc tourne sous Linux et macOS (doublures en scripts shell) ; pas sous Windows.

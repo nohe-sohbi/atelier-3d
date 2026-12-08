@@ -43,3 +43,7 @@ target-version = "py312"
 [tool.ruff.format]
 # Copie à l'identique du contrôle de la méthode : la reformater la ferait diverger de l'original.
 exclude = ["scripts/memoire.py"]
+
+[tool.black]
+# Même raison : un passage de black l'a déjà reformatée une fois.
+force-exclude = "scripts/memoire\\.py"
