@@ -20,7 +20,7 @@ dependencies = [
   "pillow>=10",
   "certifi>=2026.10.23",
   # Contournement C-01, voir ARCHITECTURE.md.
-  "opentelemetry-api==1.45.3",
+  "opentelemetry-api==1.46.1",
 ]
 
 [project.optional-dependencies]
