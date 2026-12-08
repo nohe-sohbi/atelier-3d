@@ -121,6 +121,11 @@ def mesurer(glb: Path) -> dict[str, Any] | None:
     }
 
 
+def tolerance_ancrage(largeur: float, profondeur: float) -> float:
+    """L'écart toléré entre le point d'ancrage et le centre du pied d'un objet, en mètres."""
+    return max(0.004, max(largeur, profondeur) * 0.03)
+
+
 def cm(v: float) -> str:
     return f"{abs(v) * 100:.1f}".replace(".", ",") + " cm"
 
@@ -167,8 +172,7 @@ def verdict(controles: list[dict], mesure: dict | None) -> dict:
                     ),
                 }
             )
-        tolerance = max(0.004, max(mesure["largeur"], mesure["profondeur"]) * 0.03)
-        if mesure["decalage"] <= tolerance:
+        if mesure["decalage"] <= tolerance_ancrage(mesure["largeur"], mesure["profondeur"]):
             mesures_ok.append({"ok": True, "texte": "Bien centré sur son point d'ancrage"})
         else:
             pas_bien.append(

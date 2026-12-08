@@ -6,7 +6,8 @@ périmètre ne comptent pas. Rien n'est inventé : un lot sans objet est à la p
 Six étapes pour l'utilisateur (maquette v4) : Objets, Look, Fabrication, Validation, Essai, Jeu. Les clés techniques
 (brief, references, generation, revue) ne changent pas : seuls les libellés ont changé. Quand tous les objets sont
 décidés, le projet passe à l'Essai (5), puis au Jeu (6) une fois l'essai accepté, puis il est Terminé (7) une fois
-le pack récupéré.
+le pack téléchargé. Un objet repris de la Bibliothèque ne fait pas attendre l'étape : un projet qui n'a que des objets
+repris passe à l'Essai dès sa liste validée.
 """
 
 from __future__ import annotations
@@ -42,6 +43,7 @@ LIBELLES_ETAPES = {
     "jeu": "Jeu",
 }
 TERMINE = len(ETAPES) + 1  # 7
+DEJA_BIBLIOTHEQUE = "Déjà dans ta bibliothèque"  # la marque d'un objet repris, à l'Essai et au Jeu
 GROUPES = ("tous", "en_cours", "termines", "brouillons")
 CREDITS_PAR_OBJET_IA = CREDITS_3D + CREDITS_IMAGE * IMAGES_REFERENCE_PAR_OBJET  # 30 + 4 × 3 = 42
 
@@ -87,18 +89,74 @@ def _fabriques(objets: list[dict]) -> list[dict]:
     return [o for o in objets if not o["retire"] and o["voie"] not in VOIES_SANS_FABRICATION]
 
 
+def _repris(objets: list[dict]) -> list[dict]:
+    """Les objets repris de la Bibliothèque une fois la liste validée (étape « garde »), retenus."""
+    return [
+        o for o in objets if not o["retire"] and o["voie"] == "reutilise" and o["etape"] == "garde"
+    ]
+
+
 def etape_du_lot(objets: list[dict], lot: dict | None = None) -> int:
     """1 Objets, 2 Look, 3 Fabrication, 4 Validation : celle de l'objet le moins avancé. Tous décidés : 5 Essai,
-    puis 6 Jeu quand l'essai est accepté, puis 7 Terminé quand le pack est récupéré."""
+    puis 6 Jeu quand l'essai est accepté, puis 7 Terminé quand le pack est téléchargé. Un objet repris de la
+    Bibliothèque ne fait pas attendre l'étape : une liste validée faite seulement d'objets repris est à l'Essai."""
     fab = _fabriques(objets)
-    if not fab:
+    if not fab and not _repris(objets):
         return 1
-    rangs = [RANG.get(o["etape"], 1) for o in fab]
+    rangs = [RANG.get(o["etape"], 1) for o in fab] or [5]
     if not all(r == 5 for r in rangs):
         return min(rangs)
     if lot is None or not lot.get("essai_fait"):
         return 5
     return 6 if not lot.get("jeu_fait") else TERMINE
+
+
+def objets_gardes(
+    conn: sqlite3.Connection, lot_id: int, objets: list[dict] | None = None
+) -> list[dict]:
+    """Les objets que le projet garde : ceux de l'Essai et du pack (une seule règle pour les deux). Ce sont les objets
+    retenus gardés à la Validation, et les objets repris de la Bibliothèque une fois la liste validée, dont l'objet de
+    la Bibliothèque est gardé ; jamais un jeté ni un retiré.
+
+    Chacun : {"objet", "essai" (la fabrication qui porte ses fichiers, None si elle manque), "asset_id", "repris"}.
+    Les fichiers d'un objet repris sont ceux de la version active de son objet de la Bibliothèque."""
+    objets = objets if objets is not None else objets_du_lot(conn, lot_id)
+    gardes = []
+    for o in objets:
+        if o["retire"] or o["etape"] != "garde" or o["voie"] == "hors_perimetre":
+            continue
+        if o["voie"] == "reutilise":
+            asset = db.une(
+                conn,
+                "SELECT a.id, a.lot_id, a.objet_id, v.essai_id FROM assets a "
+                "LEFT JOIN versions v ON v.id = a.version_active_id "
+                "WHERE a.id = ? AND a.statut = 'garde'",
+                (o["reutilise_asset_id"],),
+            )
+            if asset is None:
+                continue
+            essai = (
+                db.une(conn, "SELECT * FROM essais WHERE id = ?", (asset["essai_id"],))
+                if asset["essai_id"]
+                else None
+            )
+            gardes.append({"objet": o, "essai": essai, "asset_id": asset["id"], "repris": True})
+        else:
+            essai = db.une(
+                conn,
+                "SELECT * FROM essais WHERE objet_id = ? AND etat = 'pret' ORDER BY numero DESC LIMIT 1",
+                (o["id"],),
+            )
+            asset = db.une(conn, "SELECT id FROM assets WHERE objet_id = ?", (o["id"],))
+            gardes.append(
+                {
+                    "objet": o,
+                    "essai": essai,
+                    "asset_id": asset["id"] if asset else None,
+                    "repris": False,
+                }
+            )
+    return gardes
 
 
 def _compter(objets: list[dict]) -> dict:
@@ -141,8 +199,11 @@ def _pluriel(n: int, un: str, plusieurs: str) -> str:
     return f"{n} {plusieurs if n > 1 else un}"
 
 
-def situation(lot: dict, objets: list[dict]) -> dict:
-    """Étape, statut, ton, détail, lien et libellé d'action pour la liste des lots et l'en-tête."""
+def situation(lot: dict, objets: list[dict], telechargement: dict | None = None) -> dict:
+    """Étape, statut, ton, détail, lien et libellé d'action pour la liste des lots et l'en-tête.
+
+    `telechargement` : le dernier téléchargement du pack d'un projet Terminé ({date, url}, `url` None quand ce .zip
+    n'est plus servi), lu par `resume` et `en_tete`."""
     etape = etape_du_lot(objets, lot)
     c = _compter(objets)
     lid = lot["id"]
@@ -182,15 +243,22 @@ def situation(lot: dict, objets: list[dict]) -> dict:
         )
     elif etape == 6:
         s = ("Jeu", "accent", "récupère le pack pour ton jeu", f"/lots/{lid}/jeu", "Récupérer")
-    else:
-        rejets = "aucun jeté" if c["rejetes"] == 0 else _pluriel(c["rejetes"], "jeté", "jetés")
+    elif telechargement and telechargement.get("url"):
+        # « Télécharger à nouveau » donne le même .zip que le dernier téléchargement.
         s = (
             "Terminé",
             "good",
-            f"{_pluriel(c['gardes'], 'gardé', 'gardés')}, {rejets}",
-            f"/bibliotheque?lot={lid}",
-            "Voir les objets",
+            f"pack téléchargé le {_date_courte(telechargement['date'])}",
+            telechargement["url"],
+            "Télécharger à nouveau",
         )
+    else:
+        detail = (
+            f"pack téléchargé le {_date_courte(telechargement['date'])}"
+            if telechargement
+            else "pack téléchargé"
+        )
+        s = ("Terminé", "good", detail, f"/lots/{lid}/jeu", "Voir le pack")
     statut, ton, detail, lien, action = s
     return {
         "etape": etape,
@@ -243,10 +311,13 @@ MOIS = [
 
 
 def _date_courte(iso: str) -> str:
+    """« 7 déc. », « 1er janv. » : le jour de la machine (la base garde des dates UTC)."""
     try:
         d = datetime.fromisoformat(iso)
     except ValueError:
         return iso
+    if d.tzinfo is not None:
+        d = d.astimezone()
     return f"{d.day}{'er' if d.day == 1 else ''} {MOIS[d.month - 1]}"
 
 
@@ -259,9 +330,19 @@ def _style(conn: sqlite3.Connection, style_id: int | None) -> dict | None:
     return dict(r) if r else None
 
 
+def _telechargement(conn: sqlite3.Connection, lot: dict, objets: list[dict]) -> dict | None:
+    """Le dernier téléchargement du pack d'un projet Terminé, sinon None."""
+    if etape_du_lot(objets, lot) != TERMINE:
+        return None
+    # Import local : le pack lit les projets (ce module), pas l'inverse.
+    from api.services import pack
+
+    return pack.dernier_telechargement(conn, lot["id"])
+
+
 def resume(conn: sqlite3.Connection, lot: dict) -> dict:
     objets = objets_du_lot(conn, lot["id"])
-    sit = situation(lot, objets)
+    sit = situation(lot, objets, _telechargement(conn, lot, objets))
     style = _style(conn, lot["style_id"])
     return {
         "id": lot["id"],
@@ -301,7 +382,7 @@ def lister(conn: sqlite3.Connection, groupe: str = "tous") -> dict:
 def en_tete(conn: sqlite3.Connection, lot_id: int, etape_courante: str = "brief") -> dict:
     lot = _ligne(conn, lot_id)
     objets = objets_du_lot(conn, lot_id)
-    sit = situation(lot, objets)
+    sit = situation(lot, objets, _telechargement(conn, lot, objets))
     style = _style(conn, lot["style_id"])
     version_plus_recente = None
     if style:

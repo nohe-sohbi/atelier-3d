@@ -22,6 +22,8 @@ import unicodedata
 from pathlib import Path
 from typing import Any
 
+import yaml
+
 from api import chemins, db
 from api.services import couts, images_meshy, style_yaml, taches
 
@@ -110,6 +112,23 @@ def chemin_yaml(code: str) -> Path:
 
 def charger_style(code: str) -> style_yaml.Style:
     return style_yaml.charger(chemin_yaml(code))
+
+
+def style_du_lot(conn: sqlite3.Connection, lot: dict) -> style_yaml.Style | None:
+    """Le style d'un projet (nom, palette, budgets, tolérances), ou None s'il n'en a pas ou qu'il ne se lit pas : ce
+    qui en dépend n'est alors pas vérifié."""
+    r = (
+        db.une(conn, "SELECT code FROM styles WHERE id = ?", (lot["style_id"],))
+        if lot.get("style_id")
+        else None
+    )
+    if r is None:
+        return None
+    try:
+        return charger_style(r["code"])
+    except (OSError, yaml.YAMLError, style_yaml.StyleInvalide) as e:
+        log.warning("style %s illisible, rien n'est vérifié à son sujet : %s", r["code"], e)
+        return None
 
 
 # --- table ------------------------------------------------------------------

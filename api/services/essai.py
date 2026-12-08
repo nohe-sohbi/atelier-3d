@@ -6,25 +6,24 @@ face au personnage de 1,75 m et son contrôle « Dimensions », la pose au sol, 
 le contrôle « Polycount » (chaque objet dans son propre budget : pas de budget pour toute la scène, R12), et les
 couleurs de la surface de chaque objet face à la palette du style, aux tolérances du style (R11).
 
+Les objets de l'Essai sont ceux du pack (`lots.objets_gardes`, une seule règle) : les objets gardés à la Validation et
+les objets repris de la Bibliothèque, marqués « Déjà dans ta bibliothèque ».
+
 L'essai accepté vaut pour les objets gardés à ce moment : revenir sur une décision à la Validation, ou changer les
 objets du projet, l'efface (`lots.synchroniser_etat`, `lots.oublier_essai`), et le projet repasse par l'Essai avant le
-Jeu. Un contrôle absent du rapport d'un objet n'est pas une mesure : sa raison ne s'affiche pas.
+Jeu. Un contrôle absent du rapport d'un objet n'est pas une mesure : sa raison ne s'affiche pas. Accepter l'essai lance
+la préparation du pack (`pack.preparer`).
 """
 
 from __future__ import annotations
 
-import logging
 import sqlite3
 from typing import Any
 
-import yaml
-
 from api import db
 from api.services import lots as lots_svc
-from api.services import palette, style_yaml, styles, validation
+from api.services import pack, palette, styles, validation
 from api.services.routage import VOIES_SANS_FABRICATION
-
-log = logging.getLogger("api.essai")
 
 PERSONNAGE_M = 1.75  # l'étalon de la scène, le même que celui de la Validation
 
@@ -41,13 +40,10 @@ def _controle(controles: list[dict], nom: str) -> dict | None:
     return next((c for c in controles if c.get("nom") == nom), None)
 
 
-def _garde(conn: sqlite3.Connection, o: dict) -> dict[str, Any]:
-    """Un objet gardé : son fichier 3D, ses mesures et les contrôles qui servent au verdict d'ensemble."""
-    essai = db.une(
-        conn,
-        "SELECT * FROM essais WHERE objet_id = ? AND etat = 'pret' ORDER BY numero DESC LIMIT 1",
-        (o["id"],),
-    )
+def _garde(g: dict) -> dict[str, Any]:
+    """Un objet gardé (`lots.objets_gardes`) : son fichier 3D, ses mesures et les contrôles qui servent au verdict
+    d'ensemble ; un objet repris de la Bibliothèque porte sa marque."""
+    o, essai = g["objet"], g["essai"]
     glb = validation.glb_essai(essai) if essai else None
     mesure = validation.mesurer(glb) if glb else None
     rapport = validation.rapport_essai(essai) if essai else {}
@@ -57,27 +53,11 @@ def _garde(conn: sqlite3.Connection, o: dict) -> dict[str, Any]:
         "modele": f"/api/fichiers/essais/{essai['id']}/modele.glb" if glb else None,
         "hauteur_m": round(mesure["hauteur"], 4) if mesure else None,
         "triangles": mesure["triangles"] if mesure else None,
+        "marque": lots_svc.DEJA_BIBLIOTHEQUE if g["repris"] else None,
         "_mesure": mesure,
         "_couleurs": palette.couleurs_de_surface(glb) if mesure else None,
         "_controles": [c for c in rapport.get("controles", []) if isinstance(c, dict)],
     }
-
-
-def _style(conn: sqlite3.Connection, lot: dict) -> Any | None:
-    """Le style du projet (nom, palette, tolérances), ou None s'il n'en a pas ou qu'il ne se lit pas."""
-    r = (
-        db.une(conn, "SELECT code FROM styles WHERE id = ?", (lot["style_id"],))
-        if lot.get("style_id")
-        else None
-    )
-    if r is None:
-        return None
-    try:
-        return styles.charger_style(r["code"])
-    except (OSError, yaml.YAMLError, style_yaml.StyleInvalide) as e:
-        # Sans style lisible, les couleurs ne sont pas vérifiées et rien ne s'affiche à leur sujet.
-        log.warning("Essai : style %s illisible, couleurs non vérifiées : %s", r["code"], e)
-        return None
 
 
 def _liste(noms: list[str]) -> str:
@@ -228,16 +208,13 @@ def _refus(objets: list[dict], gardes: list[dict]) -> str | None:
 def vue(conn: sqlite3.Connection, lot_id: int) -> dict:
     lot = lots_svc._ligne(conn, lot_id)
     objets = lots_svc.objets_du_lot(conn, lot_id)
-    gardes = [
-        _garde(conn, o)
-        for o in objets
-        if not o["retire"] and o["voie"] not in VOIES_SANS_FABRICATION and o["etape"] == "garde"
-    ]
+    gardes = [_garde(g) for g in lots_svc.objets_gardes(conn, lot_id, objets)]
     refus = _refus(objets, gardes)
     return {
         "lot_id": lot_id,
         "objets": [{k: v for k, v in g.items() if not k.startswith("_")} for g in gardes],
-        "verdict": verdict(gardes, _style(conn, lot)),
+        # Sans style lisible, les couleurs ne sont pas vérifiées et rien ne s'affiche à leur sujet.
+        "verdict": verdict(gardes, styles.style_du_lot(conn, lot)),
         "personnage_m": PERSONNAGE_M,
         "accepte": bool(lot.get("essai_fait")),
         "peut_accepter": refus is None,
@@ -245,13 +222,14 @@ def vue(conn: sqlite3.Connection, lot_id: int) -> dict:
     }
 
 
-def accepter(conn: sqlite3.Connection, lot_id: int) -> dict:
-    """« Récupérer pour mon jeu » : l'essai est accepté, le projet passe à l'étape Jeu. Quel que soit le verdict : la
-    décision est à l'utilisateur."""
+def accepter(conn: sqlite3.Connection, cfg: dict, lot_id: int) -> dict:
+    """« Récupérer pour mon jeu » : l'essai est accepté, le projet passe à l'étape Jeu, et le pack du logiciel choisi se
+    prépare (une tâche, gratuite). Quel que soit le verdict : la décision est à l'utilisateur."""
     v = vue(conn, lot_id)
     if v["refus"]:
         raise EssaiImpossible(v["refus"])
     if not v["accepte"]:
         with db.transaction(conn):
             conn.execute("UPDATE lots SET essai_fait = 1 WHERE id = ?", (lot_id,))
+    pack.preparer_si_besoin(conn, cfg, lot_id)
     return vue(conn, lot_id)

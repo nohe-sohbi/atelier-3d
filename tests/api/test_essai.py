@@ -18,7 +18,14 @@ def test_un_fichier_3d_disparu_est_nomme_par_le_verdict(client, conn, atelier):
     vue = client.get(f"/api/lots/{lid}/essai").json()
 
     assert vue["objets"] == [
-        {"id": oid, "nom": "Amphore", "modele": None, "hauteur_m": None, "triangles": None}
+        {
+            "id": oid,
+            "nom": "Amphore",
+            "modele": None,
+            "hauteur_m": None,
+            "triangles": None,
+            "marque": None,
+        }
     ]
     assert vue["verdict"]["etat"] == "attention"
     assert vue["verdict"]["titre"] == "À regarder avant de récupérer"
@@ -28,14 +35,18 @@ def test_un_fichier_3d_disparu_est_nomme_par_le_verdict(client, conn, atelier):
 
 
 def test_voir_et_accepter_l_essai_ne_coute_rien(client, conn, atelier):
+    """Accepter l'essai ne coûte rien : la seule tâche lancée prépare le pack (gratuite), une fois."""
     lid, oid, _ = _projet(client, conn, atelier)
     assert _decider(client, lid, oid, "garder").status_code == 200
-    avant = {t: _compte(conn, t) for t in ("couts", "taches")}
+    couts = _compte(conn, "couts")
 
     assert client.get(f"/api/lots/{lid}/essai").status_code == 200
     assert client.post(f"/api/lots/{lid}/essai/accepter").status_code == 200
+    assert client.post(f"/api/lots/{lid}/essai/accepter").status_code == 200
 
-    assert {t: _compte(conn, t) for t in ("couts", "taches")} == avant
+    assert _compte(conn, "couts") == couts
+    taches = conn.execute("SELECT type, file FROM taches").fetchall()
+    assert taches == [{"type": "preparer_pack", "file": "api"}]
     assert client.get(f"/api/lots/{lid}").json()["libelle_etape"] == "Étape 6 sur 6 · Jeu"
 
 

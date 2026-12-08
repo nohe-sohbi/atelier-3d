@@ -5471,7 +5471,8 @@
         "nom": "Amphore nette",
         "modele": "/api/fichiers/essais/3/modele.glb",
         "hauteur_m": 0.9,
-        "triangles": 3816
+        "triangles": 3816,
+        "marque": null
       }
     ],
     "verdict": {
@@ -5608,7 +5609,8 @@
         "nom": "Amphore nette",
         "modele": "/api/fichiers/essais/3/modele.glb",
         "hauteur_m": 0.9,
-        "triangles": 3816
+        "triangles": 3816,
+        "marque": null
       }
     ],
     "verdict": {
@@ -5637,5 +5639,988 @@
     "accepte": true,
     "peut_accepter": true,
     "refus": null
+  },
+  "GET /api/lots/{id}/jeu#preparation": {
+    "lot_id": 7,
+    "logiciel": "aucun",
+    "logiciels": [
+      {
+        "code": "aucun",
+        "libelle": "Je ne sais pas encore",
+        "detail": "Un fichier maître .glb par objet : il s'ouvre partout",
+        "choisi": true
+      },
+      {
+        "code": "godot",
+        "libelle": "Godot",
+        "detail": "Un .glb par objet, avec sa collision",
+        "choisi": false
+      },
+      {
+        "code": "unity",
+        "libelle": "Unity",
+        "detail": "Un .fbx par objet, et le script qui pose sa collision",
+        "choisi": false
+      },
+      {
+        "code": "unreal",
+        "libelle": "Unreal",
+        "detail": "Un .fbx par objet, niveaux de détail et collision",
+        "choisi": false
+      }
+    ],
+    "objets": 1,
+    "pack": {
+      "id": 1,
+      "etat": "preparation",
+      "progression": "Préparation du pack · 0 objet sur 1",
+      "tache_id": 10,
+      "contenu": [],
+      "nom_zip": null,
+      "nb_fichiers": 0,
+      "nb_objets": 0,
+      "poids_octets": 0,
+      "poids": null,
+      "telecharger": null,
+      "verification": [],
+      "erreur": null
+    },
+    "autres_packs": [],
+    "emploi": {
+      "logiciel": "ton logiciel",
+      "etapes": [
+        "Dézippe le pack.",
+        "Ouvre ou importe un fichier .glb dans ton logiciel : c'est le format standard de la 3D, que les moteurs de jeu récents savent lire.",
+        "Pour des fichiers prêts pour Godot, Unity ou Unreal, choisis ton logiciel à l'étape Jeu de l'app : le pack se prépare pour lui."
+      ]
+    },
+    "termine": null
+  },
+  "GET /api/lots/{id}/jeu": {
+    "lot_id": 7,
+    "logiciel": "aucun",
+    "logiciels": [
+      {
+        "code": "aucun",
+        "libelle": "Je ne sais pas encore",
+        "detail": "Un fichier maître .glb par objet : il s'ouvre partout",
+        "choisi": true
+      },
+      {
+        "code": "godot",
+        "libelle": "Godot",
+        "detail": "Un .glb par objet, avec sa collision",
+        "choisi": false
+      },
+      {
+        "code": "unity",
+        "libelle": "Unity",
+        "detail": "Un .fbx par objet, et le script qui pose sa collision",
+        "choisi": false
+      },
+      {
+        "code": "unreal",
+        "libelle": "Unreal",
+        "detail": "Un .fbx par objet, niveaux de détail et collision",
+        "choisi": false
+      }
+    ],
+    "objets": 1,
+    "pack": {
+      "id": 1,
+      "etat": "pret",
+      "progression": null,
+      "tache_id": 10,
+      "contenu": [
+        {
+          "fichier": "ASSET_11.glb",
+          "role": "objet",
+          "objet": "Amphore nette",
+          "objet_id": 11,
+          "image": null,
+          "poids_octets": 128452,
+          "poids": "125 Ko",
+          "deja_bibliotheque": false,
+          "marque": null
+        },
+        {
+          "fichier": "LISEZ-MOI.txt",
+          "role": "lisez_moi",
+          "objet": null,
+          "objet_id": null,
+          "image": null,
+          "poids_octets": 924,
+          "poids": "1 Ko",
+          "deja_bibliotheque": false,
+          "marque": null
+        }
+      ],
+      "nom_zip": "projet-valide.zip",
+      "nb_fichiers": 2,
+      "nb_objets": 1,
+      "poids_octets": 54000,
+      "poids": "53 Ko",
+      "telecharger": {
+        "libelle": "Télécharger le pack (.zip)",
+        "url": "/api/fichiers/packs/1/projet-valide.zip"
+      },
+      "verification": [
+        {
+          "code": "noms",
+          "libelle": "Noms conformes à la règle du projet",
+          "ok": false,
+          "detail": "ASSET_11.glb ne suit pas la règle <THEME>_<CATEGORIE>_<Nom>_<Variante>",
+          "objet": 11,
+          "action": {
+            "libelle": "Revoir cet objet",
+            "lien": "/lots/7/revue?objet=11"
+          }
+        },
+        {
+          "code": "unite",
+          "libelle": "1 unité = 1 mètre",
+          "ok": true,
+          "detail": "la taille de chaque objet, lue dans son fichier",
+          "objet": null,
+          "action": null
+        },
+        {
+          "code": "sol",
+          "libelle": "Tous posés au sol, point d'ancrage au pied",
+          "ok": true,
+          "detail": null,
+          "objet": null,
+          "action": null
+        },
+        {
+          "code": "triangles",
+          "libelle": "3 816 triangles au total",
+          "ok": false,
+          "detail": "ASSET_11.glb : son budget de triangles est inconnu",
+          "objet": 11,
+          "action": {
+            "libelle": "Revoir cet objet",
+            "lien": "/lots/7/revue?objet=11"
+          }
+        },
+        {
+          "code": "fichiers",
+          "libelle": "Fichiers valides",
+          "ok": false,
+          "detail": "glTF-Validator introuvable : renseigne son chemin dans Réglages (Outils sur ta machine)",
+          "objet": null,
+          "action": {
+            "libelle": "Ouvrir les Réglages",
+            "lien": "/reglages"
+          }
+        }
+      ],
+      "erreur": null
+    },
+    "autres_packs": [],
+    "emploi": {
+      "logiciel": "ton logiciel",
+      "etapes": [
+        "Dézippe le pack.",
+        "Ouvre ou importe un fichier .glb dans ton logiciel : c'est le format standard de la 3D, que les moteurs de jeu récents savent lire.",
+        "Pour des fichiers prêts pour Godot, Unity ou Unreal, choisis ton logiciel à l'étape Jeu de l'app : le pack se prépare pour lui."
+      ]
+    },
+    "termine": null
+  },
+  "GET /api/lots/{id}#jeu": {
+    "id": 7,
+    "nom": "Projet validé",
+    "theme": "",
+    "besoin": "Des amphores.",
+    "style": {
+      "id": 1,
+      "code": "rome-stylise-v0",
+      "nom": "Rome antique stylisée",
+      "version": 0,
+      "racine_id": 1
+    },
+    "style_plus_recent": {
+      "id": 3,
+      "code": "rome-stylise-v1",
+      "version": 1
+    },
+    "etat": "en_cours",
+    "cree_le": "2026-10-18T08:00:00Z",
+    "maj_le": "2026-10-18T08:00:00Z",
+    "duplique_de_id": null,
+    "credits_prevus": 0,
+    "proposition_tache_id": null,
+    "nom_propose": "",
+    "etape_courante": 6,
+    "etapes": [
+      {
+        "cle": "brief",
+        "libelle": "Objets",
+        "numero": 1,
+        "lien": "/lots/7/brief",
+        "atteinte": true,
+        "faite": true
+      },
+      {
+        "cle": "references",
+        "libelle": "Look",
+        "numero": 2,
+        "lien": "/lots/7/references",
+        "atteinte": true,
+        "faite": true
+      },
+      {
+        "cle": "generation",
+        "libelle": "Fabrication",
+        "numero": 3,
+        "lien": "/lots/7/generation",
+        "atteinte": true,
+        "faite": true
+      },
+      {
+        "cle": "revue",
+        "libelle": "Validation",
+        "numero": 4,
+        "lien": "/lots/7/revue",
+        "atteinte": true,
+        "faite": true
+      },
+      {
+        "cle": "essai",
+        "libelle": "Essai",
+        "numero": 5,
+        "lien": "/lots/7/essai",
+        "atteinte": true,
+        "faite": true
+      },
+      {
+        "cle": "jeu",
+        "libelle": "Jeu",
+        "numero": 6,
+        "lien": "/lots/7/jeu",
+        "atteinte": true,
+        "faite": false
+      }
+    ],
+    "ligne_etat": "2 objets · 1 gardé · 1 jeté",
+    "etape": 6,
+    "libelle_etape": "Étape 6 sur 6 · Jeu",
+    "statut": "Jeu",
+    "ton": "accent",
+    "detail": "récupère le pack pour ton jeu",
+    "lien": "/lots/7/jeu",
+    "action": "Récupérer",
+    "compteurs": {
+      "total": 2,
+      "fabriques": 2,
+      "reutilises": 0,
+      "hors_perimetre": 0,
+      "a_creer": 0,
+      "references_a_choisir": 0,
+      "references_choisies": 2,
+      "cc0": 0,
+      "en_generation": 0,
+      "prets_revue": 0,
+      "gardes": 1,
+      "rejetes": 1,
+      "finis": 2
+    }
+  },
+  "POST /api/lots/{id}/jeu/logiciel": {
+    "tache_id": 12
+  },
+  "GET /api/lots/{id}/jeu#echec": {
+    "lot_id": 7,
+    "logiciel": "unity",
+    "logiciels": [
+      {
+        "code": "aucun",
+        "libelle": "Je ne sais pas encore",
+        "detail": "Un fichier maître .glb par objet : il s'ouvre partout",
+        "choisi": false
+      },
+      {
+        "code": "godot",
+        "libelle": "Godot",
+        "detail": "Un .glb par objet, avec sa collision",
+        "choisi": false
+      },
+      {
+        "code": "unity",
+        "libelle": "Unity",
+        "detail": "Un .fbx par objet, et le script qui pose sa collision",
+        "choisi": true
+      },
+      {
+        "code": "unreal",
+        "libelle": "Unreal",
+        "detail": "Un .fbx par objet, niveaux de détail et collision",
+        "choisi": false
+      }
+    ],
+    "objets": 1,
+    "pack": {
+      "id": 2,
+      "etat": "echec",
+      "progression": null,
+      "tache_id": 12,
+      "contenu": [],
+      "nom_zip": null,
+      "nb_fichiers": 0,
+      "nb_objets": 0,
+      "poids_octets": 0,
+      "poids": null,
+      "telecharger": null,
+      "verification": [],
+      "erreur": {
+        "objet": "Amphore nette",
+        "objet_id": 11,
+        "fichier": "ASSET_11.fbx",
+        "message": "Blender est introuvable : règle-le dans Réglages",
+        "action": {
+          "libelle": "Réessayer"
+        }
+      }
+    },
+    "autres_packs": [
+      {
+        "logiciel": "aucun",
+        "libelle": "Je ne sais pas encore",
+        "nom_zip": "projet-valide.zip",
+        "poids": "53 Ko",
+        "url": "/api/fichiers/packs/1/projet-valide.zip"
+      }
+    ],
+    "emploi": {
+      "logiciel": "Unity",
+      "etapes": [
+        "Dézippe le pack dans le dossier « Assets » de ton projet Unity, avec son dossier « Editor ».",
+        "Unity importe chaque .fbx : ses niveaux de détail forment un LOD Group, et le script « AtelierCollisions » pose sa collision.",
+        "Glisse un objet dans ta scène."
+      ]
+    },
+    "termine": null
+  },
+  "POST /api/lots/{id}/jeu/preparer": {
+    "tache_id": 14
+  },
+  "POST /api/lots/{id}/jeu/logiciel#pret": {
+    "lot_id": 7,
+    "logiciel": "aucun",
+    "logiciels": [
+      {
+        "code": "aucun",
+        "libelle": "Je ne sais pas encore",
+        "detail": "Un fichier maître .glb par objet : il s'ouvre partout",
+        "choisi": true
+      },
+      {
+        "code": "godot",
+        "libelle": "Godot",
+        "detail": "Un .glb par objet, avec sa collision",
+        "choisi": false
+      },
+      {
+        "code": "unity",
+        "libelle": "Unity",
+        "detail": "Un .fbx par objet, et le script qui pose sa collision",
+        "choisi": false
+      },
+      {
+        "code": "unreal",
+        "libelle": "Unreal",
+        "detail": "Un .fbx par objet, niveaux de détail et collision",
+        "choisi": false
+      }
+    ],
+    "objets": 1,
+    "pack": {
+      "id": 1,
+      "etat": "pret",
+      "progression": null,
+      "tache_id": 10,
+      "contenu": [
+        {
+          "fichier": "ASSET_11.glb",
+          "role": "objet",
+          "objet": "Amphore nette",
+          "objet_id": 11,
+          "image": null,
+          "poids_octets": 128452,
+          "poids": "125 Ko",
+          "deja_bibliotheque": false,
+          "marque": null
+        },
+        {
+          "fichier": "LISEZ-MOI.txt",
+          "role": "lisez_moi",
+          "objet": null,
+          "objet_id": null,
+          "image": null,
+          "poids_octets": 924,
+          "poids": "1 Ko",
+          "deja_bibliotheque": false,
+          "marque": null
+        }
+      ],
+      "nom_zip": "projet-valide.zip",
+      "nb_fichiers": 2,
+      "nb_objets": 1,
+      "poids_octets": 54000,
+      "poids": "53 Ko",
+      "telecharger": {
+        "libelle": "Télécharger le pack (.zip)",
+        "url": "/api/fichiers/packs/1/projet-valide.zip"
+      },
+      "verification": [
+        {
+          "code": "noms",
+          "libelle": "Noms conformes à la règle du projet",
+          "ok": false,
+          "detail": "ASSET_11.glb ne suit pas la règle <THEME>_<CATEGORIE>_<Nom>_<Variante>",
+          "objet": 11,
+          "action": {
+            "libelle": "Revoir cet objet",
+            "lien": "/lots/7/revue?objet=11"
+          }
+        },
+        {
+          "code": "unite",
+          "libelle": "1 unité = 1 mètre",
+          "ok": true,
+          "detail": "la taille de chaque objet, lue dans son fichier",
+          "objet": null,
+          "action": null
+        },
+        {
+          "code": "sol",
+          "libelle": "Tous posés au sol, point d'ancrage au pied",
+          "ok": true,
+          "detail": null,
+          "objet": null,
+          "action": null
+        },
+        {
+          "code": "triangles",
+          "libelle": "3 816 triangles au total",
+          "ok": false,
+          "detail": "ASSET_11.glb : son budget de triangles est inconnu",
+          "objet": 11,
+          "action": {
+            "libelle": "Revoir cet objet",
+            "lien": "/lots/7/revue?objet=11"
+          }
+        },
+        {
+          "code": "fichiers",
+          "libelle": "Fichiers valides",
+          "ok": false,
+          "detail": "glTF-Validator introuvable : renseigne son chemin dans Réglages (Outils sur ta machine)",
+          "objet": null,
+          "action": {
+            "libelle": "Ouvrir les Réglages",
+            "lien": "/reglages"
+          }
+        }
+      ],
+      "erreur": null
+    },
+    "autres_packs": [],
+    "emploi": {
+      "logiciel": "ton logiciel",
+      "etapes": [
+        "Dézippe le pack.",
+        "Ouvre ou importe un fichier .glb dans ton logiciel : c'est le format standard de la 3D, que les moteurs de jeu récents savent lire.",
+        "Pour des fichiers prêts pour Godot, Unity ou Unreal, choisis ton logiciel à l'étape Jeu de l'app : le pack se prépare pour lui."
+      ]
+    },
+    "termine": null
+  },
+  "GET /api/lots/{id}/jeu#termine": {
+    "lot_id": 7,
+    "logiciel": "aucun",
+    "logiciels": [
+      {
+        "code": "aucun",
+        "libelle": "Je ne sais pas encore",
+        "detail": "Un fichier maître .glb par objet : il s'ouvre partout",
+        "choisi": true
+      },
+      {
+        "code": "godot",
+        "libelle": "Godot",
+        "detail": "Un .glb par objet, avec sa collision",
+        "choisi": false
+      },
+      {
+        "code": "unity",
+        "libelle": "Unity",
+        "detail": "Un .fbx par objet, et le script qui pose sa collision",
+        "choisi": false
+      },
+      {
+        "code": "unreal",
+        "libelle": "Unreal",
+        "detail": "Un .fbx par objet, niveaux de détail et collision",
+        "choisi": false
+      }
+    ],
+    "objets": 1,
+    "pack": {
+      "id": 1,
+      "etat": "pret",
+      "progression": null,
+      "tache_id": 10,
+      "contenu": [
+        {
+          "fichier": "ASSET_11.glb",
+          "role": "objet",
+          "objet": "Amphore nette",
+          "objet_id": 11,
+          "image": null,
+          "poids_octets": 128452,
+          "poids": "125 Ko",
+          "deja_bibliotheque": false,
+          "marque": null
+        },
+        {
+          "fichier": "LISEZ-MOI.txt",
+          "role": "lisez_moi",
+          "objet": null,
+          "objet_id": null,
+          "image": null,
+          "poids_octets": 924,
+          "poids": "1 Ko",
+          "deja_bibliotheque": false,
+          "marque": null
+        }
+      ],
+      "nom_zip": "projet-valide.zip",
+      "nb_fichiers": 2,
+      "nb_objets": 1,
+      "poids_octets": 54000,
+      "poids": "53 Ko",
+      "telecharger": {
+        "libelle": "Télécharger le pack (.zip)",
+        "url": "/api/fichiers/packs/1/projet-valide.zip"
+      },
+      "verification": [
+        {
+          "code": "noms",
+          "libelle": "Noms conformes à la règle du projet",
+          "ok": false,
+          "detail": "ASSET_11.glb ne suit pas la règle <THEME>_<CATEGORIE>_<Nom>_<Variante>",
+          "objet": 11,
+          "action": {
+            "libelle": "Revoir cet objet",
+            "lien": "/lots/7/revue?objet=11"
+          }
+        },
+        {
+          "code": "unite",
+          "libelle": "1 unité = 1 mètre",
+          "ok": true,
+          "detail": "la taille de chaque objet, lue dans son fichier",
+          "objet": null,
+          "action": null
+        },
+        {
+          "code": "sol",
+          "libelle": "Tous posés au sol, point d'ancrage au pied",
+          "ok": true,
+          "detail": null,
+          "objet": null,
+          "action": null
+        },
+        {
+          "code": "triangles",
+          "libelle": "3 816 triangles au total",
+          "ok": false,
+          "detail": "ASSET_11.glb : son budget de triangles est inconnu",
+          "objet": 11,
+          "action": {
+            "libelle": "Revoir cet objet",
+            "lien": "/lots/7/revue?objet=11"
+          }
+        },
+        {
+          "code": "fichiers",
+          "libelle": "Fichiers valides",
+          "ok": false,
+          "detail": "glTF-Validator introuvable : renseigne son chemin dans Réglages (Outils sur ta machine)",
+          "objet": null,
+          "action": {
+            "libelle": "Ouvrir les Réglages",
+            "lien": "/reglages"
+          }
+        }
+      ],
+      "erreur": null
+    },
+    "autres_packs": [],
+    "emploi": {
+      "logiciel": "ton logiciel",
+      "etapes": [
+        "Dézippe le pack.",
+        "Ouvre ou importe un fichier .glb dans ton logiciel : c'est le format standard de la 3D, que les moteurs de jeu récents savent lire.",
+        "Pour des fichiers prêts pour Godot, Unity ou Unreal, choisis ton logiciel à l'étape Jeu de l'app : le pack se prépare pour lui."
+      ]
+    },
+    "termine": {
+      "date": "2026-10-18T08:00:00Z",
+      "texte": "Terminé · pack téléchargé le 18 oct."
+    }
+  },
+  "GET /api/lots/{id}#termine": {
+    "id": 7,
+    "nom": "Projet validé",
+    "theme": "",
+    "besoin": "Des amphores.",
+    "style": {
+      "id": 1,
+      "code": "rome-stylise-v0",
+      "nom": "Rome antique stylisée",
+      "version": 0,
+      "racine_id": 1
+    },
+    "style_plus_recent": {
+      "id": 3,
+      "code": "rome-stylise-v1",
+      "version": 1
+    },
+    "etat": "termine",
+    "cree_le": "2026-10-18T08:00:00Z",
+    "maj_le": "2026-10-18T08:00:00Z",
+    "duplique_de_id": null,
+    "credits_prevus": 0,
+    "proposition_tache_id": null,
+    "nom_propose": "",
+    "etape_courante": 7,
+    "etapes": [
+      {
+        "cle": "brief",
+        "libelle": "Objets",
+        "numero": 1,
+        "lien": "/lots/7/brief",
+        "atteinte": true,
+        "faite": true
+      },
+      {
+        "cle": "references",
+        "libelle": "Look",
+        "numero": 2,
+        "lien": "/lots/7/references",
+        "atteinte": true,
+        "faite": true
+      },
+      {
+        "cle": "generation",
+        "libelle": "Fabrication",
+        "numero": 3,
+        "lien": "/lots/7/generation",
+        "atteinte": true,
+        "faite": true
+      },
+      {
+        "cle": "revue",
+        "libelle": "Validation",
+        "numero": 4,
+        "lien": "/lots/7/revue",
+        "atteinte": true,
+        "faite": true
+      },
+      {
+        "cle": "essai",
+        "libelle": "Essai",
+        "numero": 5,
+        "lien": "/lots/7/essai",
+        "atteinte": true,
+        "faite": true
+      },
+      {
+        "cle": "jeu",
+        "libelle": "Jeu",
+        "numero": 6,
+        "lien": "/lots/7/jeu",
+        "atteinte": true,
+        "faite": true
+      }
+    ],
+    "ligne_etat": "2 objets · 1 gardé · 1 jeté",
+    "etape": 7,
+    "libelle_etape": "Terminé",
+    "statut": "Terminé",
+    "ton": "good",
+    "detail": "pack téléchargé le 18 oct.",
+    "lien": "/api/fichiers/packs/1/projet-valide.zip",
+    "action": "Télécharger à nouveau",
+    "compteurs": {
+      "total": 2,
+      "fabriques": 2,
+      "reutilises": 0,
+      "hors_perimetre": 0,
+      "a_creer": 0,
+      "references_a_choisir": 0,
+      "references_choisies": 2,
+      "cc0": 0,
+      "en_generation": 0,
+      "prets_revue": 0,
+      "gardes": 1,
+      "rejetes": 1,
+      "finis": 2
+    }
+  },
+  "GET /api/lots#termine": {
+    "compteurs": {
+      "tous": 7,
+      "en_cours": 4,
+      "termines": 2,
+      "brouillons": 1
+    },
+    "lots": [
+      {
+        "id": 7,
+        "nom": "Projet validé",
+        "theme": "",
+        "nb_objets": 2,
+        "style": {
+          "id": 1,
+          "code": "rome-stylise-v0",
+          "nom": "Rome antique stylisée",
+          "version": 0,
+          "racine_id": 1
+        },
+        "etat": "termine",
+        "cree_le": "2026-10-18T08:00:00Z",
+        "maj_le": "2026-10-18T08:00:00Z",
+        "etape": 7,
+        "libelle_etape": "Terminé",
+        "statut": "Terminé",
+        "ton": "good",
+        "detail": "pack téléchargé le 18 oct.",
+        "lien": "/api/fichiers/packs/1/projet-valide.zip",
+        "action": "Télécharger à nouveau",
+        "compteurs": {
+          "total": 2,
+          "fabriques": 2,
+          "reutilises": 0,
+          "hors_perimetre": 0,
+          "a_creer": 0,
+          "references_a_choisir": 0,
+          "references_choisies": 2,
+          "cc0": 0,
+          "en_generation": 0,
+          "prets_revue": 0,
+          "gardes": 1,
+          "rejetes": 1,
+          "finis": 2
+        }
+      },
+      {
+        "id": 6,
+        "nom": "Lot simulé e1a6 (copie)",
+        "theme": "Thème de test",
+        "nb_objets": 2,
+        "style": {
+          "id": 1,
+          "code": "rome-stylise-v0",
+          "nom": "Rome antique stylisée",
+          "version": 0,
+          "racine_id": 1
+        },
+        "etat": "brouillon",
+        "cree_le": "2026-10-18T08:00:00Z",
+        "maj_le": "2026-10-18T08:00:00Z",
+        "etape": 1,
+        "libelle_etape": "Étape 1 sur 6 · Objets",
+        "statut": "Brouillon",
+        "ton": "idle",
+        "detail": "liste à valider",
+        "lien": "/lots/6/brief",
+        "action": "Reprendre",
+        "compteurs": {
+          "total": 2,
+          "fabriques": 2,
+          "reutilises": 0,
+          "hors_perimetre": 0,
+          "a_creer": 0,
+          "references_a_choisir": 0,
+          "references_choisies": 0,
+          "cc0": 0,
+          "en_generation": 0,
+          "prets_revue": 0,
+          "gardes": 0,
+          "rejetes": 0,
+          "finis": 0
+        }
+      },
+      {
+        "id": 5,
+        "nom": "Lot simulé e1a6",
+        "theme": "Thème de test",
+        "nb_objets": 2,
+        "style": {
+          "id": 1,
+          "code": "rome-stylise-v0",
+          "nom": "Rome antique stylisée",
+          "version": 0,
+          "racine_id": 1
+        },
+        "etat": "en_cours",
+        "cree_le": "2026-10-18T08:00:00Z",
+        "maj_le": "2026-10-18T08:00:00Z",
+        "etape": 3,
+        "libelle_etape": "Étape 3 sur 6 · Fabrication",
+        "statut": "En fabrication",
+        "ton": "run",
+        "detail": "0 sur 2 fabriqués",
+        "lien": "/lots/5/generation",
+        "action": "Suivre",
+        "compteurs": {
+          "total": 2,
+          "fabriques": 2,
+          "reutilises": 0,
+          "hors_perimetre": 0,
+          "a_creer": 0,
+          "references_a_choisir": 0,
+          "references_choisies": 2,
+          "cc0": 0,
+          "en_generation": 2,
+          "prets_revue": 0,
+          "gardes": 0,
+          "rejetes": 0,
+          "finis": 0
+        }
+      },
+      {
+        "id": 4,
+        "nom": "Lot D",
+        "theme": "TST",
+        "nb_objets": 0,
+        "style": null,
+        "etat": "termine",
+        "cree_le": "2026-10-18T08:00:00Z",
+        "maj_le": "2026-10-18T08:00:00Z",
+        "etape": 1,
+        "libelle_etape": "Étape 1 sur 6 · Objets",
+        "statut": "Brouillon",
+        "ton": "idle",
+        "detail": "aucun objet pour l'instant",
+        "lien": "/lots/4/brief",
+        "action": "Reprendre",
+        "compteurs": {
+          "total": 0,
+          "fabriques": 0,
+          "reutilises": 0,
+          "hors_perimetre": 0,
+          "a_creer": 0,
+          "references_a_choisir": 0,
+          "references_choisies": 0,
+          "cc0": 0,
+          "en_generation": 0,
+          "prets_revue": 0,
+          "gardes": 0,
+          "rejetes": 0,
+          "finis": 0
+        }
+      },
+      {
+        "id": 3,
+        "nom": "Lot C",
+        "theme": "TST",
+        "nb_objets": 0,
+        "style": null,
+        "etat": "en_cours",
+        "cree_le": "2026-10-18T08:00:00Z",
+        "maj_le": "2026-10-18T08:00:00Z",
+        "etape": 1,
+        "libelle_etape": "Étape 1 sur 6 · Objets",
+        "statut": "Brouillon",
+        "ton": "idle",
+        "detail": "aucun objet pour l'instant",
+        "lien": "/lots/3/brief",
+        "action": "Reprendre",
+        "compteurs": {
+          "total": 0,
+          "fabriques": 0,
+          "reutilises": 0,
+          "hors_perimetre": 0,
+          "a_creer": 0,
+          "references_a_choisir": 0,
+          "references_choisies": 0,
+          "cc0": 0,
+          "en_generation": 0,
+          "prets_revue": 0,
+          "gardes": 0,
+          "rejetes": 0,
+          "finis": 0
+        }
+      },
+      {
+        "id": 2,
+        "nom": "Lot B",
+        "theme": "TST",
+        "nb_objets": 0,
+        "style": null,
+        "etat": "en_cours",
+        "cree_le": "2026-10-18T08:00:00Z",
+        "maj_le": "2026-10-18T08:00:00Z",
+        "etape": 1,
+        "libelle_etape": "Étape 1 sur 6 · Objets",
+        "statut": "Brouillon",
+        "ton": "idle",
+        "detail": "aucun objet pour l'instant",
+        "lien": "/lots/2/brief",
+        "action": "Reprendre",
+        "compteurs": {
+          "total": 0,
+          "fabriques": 0,
+          "reutilises": 0,
+          "hors_perimetre": 0,
+          "a_creer": 0,
+          "references_a_choisir": 0,
+          "references_choisies": 0,
+          "cc0": 0,
+          "en_generation": 0,
+          "prets_revue": 0,
+          "gardes": 0,
+          "rejetes": 0,
+          "finis": 0
+        }
+      },
+      {
+        "id": 1,
+        "nom": "Lot A",
+        "theme": "TST",
+        "nb_objets": 0,
+        "style": null,
+        "etat": "en_cours",
+        "cree_le": "2026-10-18T08:00:00Z",
+        "maj_le": "2026-10-18T08:00:00Z",
+        "etape": 1,
+        "libelle_etape": "Étape 1 sur 6 · Objets",
+        "statut": "Brouillon",
+        "ton": "idle",
+        "detail": "aucun objet pour l'instant",
+        "lien": "/lots/1/brief",
+        "action": "Reprendre",
+        "compteurs": {
+          "total": 0,
+          "fabriques": 0,
+          "reutilises": 0,
+          "hors_perimetre": 0,
+          "a_creer": 0,
+          "references_a_choisir": 0,
+          "references_choisies": 0,
+          "cc0": 0,
+          "en_generation": 0,
+          "prets_revue": 0,
+          "gardes": 0,
+          "rejetes": 0,
+          "finis": 0
+        }
+      }
+    ]
   }
 }

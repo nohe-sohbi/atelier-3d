@@ -825,7 +825,7 @@ def valider(
     )
 
     # 10. Conformité du fichier (glTF-Validator)
-    rapport.controles.append(_conformite_gltf(glb, config))
+    rapport.controles.append(conformite_gltf(glb, config))
 
     # 11. Rendus
     rendus = dossier / "rendus"
@@ -916,7 +916,8 @@ def verifier_licences(licence: Any, sources: list[Any]) -> dict[str, Any]:
     }
 
 
-def _conformite_gltf(glb: Path, config: dict[str, Any] | None) -> Controle:
+def conformite_gltf(glb: Path, config: dict[str, Any] | None) -> Controle:
+    """glTF-Validator sur un .glb (le chemin de l'outil vient de Réglages) ; « non exécuté » sans l'outil."""
     nom = "Conformité du fichier"
     chemin = ((config or {}).get("gltf_validator") or {}).get("chemin") or ""
     executable = shutil.which(chemin) if chemin else None

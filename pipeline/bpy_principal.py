@@ -179,6 +179,18 @@ def apercus(entree: dict, style) -> dict:
     return {"variantes": resultats, "moteur": entree.get("moteur", "eevee")}
 
 
+@commande("exporter")
+def exporter(entree: dict, style) -> dict:
+    """Le .fbx d'un objet fini pour un moteur de jeu (pack de l'écran Jeu) : entree = blend (de l'objet fini), sortie
+    (le .fbx à écrire), moteur (unity | unreal), id, noms {lods : 3 noms, collision, groupe}, décidés par l'app.
+    Rend {fichier, mesures : dimensions_m, bas_m, centre_m, tris_lod0}, mesurées sur le .fbx rouvert."""
+    from pipeline import export_moteur
+
+    return export_moteur.exporter(
+        entree["blend"], entree["sortie"], entree["moteur"], entree["id"], entree["noms"]
+    )
+
+
 def main() -> int:
     chemin_entree, chemin_sortie = args_apres_double_tiret()[:2]
     entree = lire_json(chemin_entree)

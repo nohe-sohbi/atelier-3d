@@ -20,6 +20,7 @@ from pipeline._cli import ecrire_json, lire_json, racine_projet
 
 SCRIPT = Path(__file__).resolve().parent / "bpy_principal.py"
 LIGNES_JOURNAL = 12
+MESSAGE_INTROUVABLE = "Blender est introuvable : règle-le dans Réglages"
 
 
 class BlenderIntrouvable(RuntimeError):
@@ -37,9 +38,7 @@ def executable(cfg: dict) -> str:
 
     exe = outils.chemin_blender(cfg)
     if exe is None:
-        raise BlenderIntrouvable(
-            "Blender introuvable : renseigne son chemin dans Réglages (Outils sur ta machine)"
-        )
+        raise BlenderIntrouvable(MESSAGE_INTROUVABLE)
     return exe
 
 

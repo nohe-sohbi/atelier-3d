@@ -4,11 +4,20 @@ from __future__ import annotations
 
 from typing import Literal
 
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, HTTPException, Query, Response
 from pydantic import BaseModel, ConfigDict, Field
 
 from api.dependances import Config, Db
-from api.services import brief, demandes, essai, fabrication, fabrication_ia, references, validation
+from api.services import (
+    brief,
+    demandes,
+    essai,
+    fabrication,
+    fabrication_ia,
+    pack,
+    references,
+    validation,
+)
 from api.services import generation as generation_svc
 from api.services import lots as lots_svc
 
@@ -51,6 +60,10 @@ class ObjetModif(_Modele):
     voie: Literal["ia", "code", "a_creer"] | None = None
 
 
+class LogicielIn(_Modele):
+    logiciel: Literal["aucun", "godot", "unity", "unreal"]
+
+
 def _erreurs(fn, *args, **kwargs):
     try:
         return fn(*args, **kwargs)
@@ -61,6 +74,7 @@ def _erreurs(fn, *args, **kwargs):
         validation.DecisionImpossible,
         references.ReferenceImpossible,
         essai.EssaiImpossible,
+        pack.PackImpossible,
     ) as e:
         raise HTTPException(409, str(e)) from e
     except ValueError as e:
@@ -198,9 +212,34 @@ def voir_essai(lot_id: int, conn: Db) -> dict:
 
 
 @router.post("/{lot_id}/essai/accepter")
-def accepter_essai(lot_id: int, conn: Db) -> dict:
-    """« Récupérer pour mon jeu » : l'essai est accepté, le projet passe à l'étape Jeu (409 avec la raison sinon)."""
-    return _erreurs(essai.accepter, conn, lot_id)
+def accepter_essai(lot_id: int, conn: Db, cfg: Config) -> dict:
+    """« Récupérer pour mon jeu » : l'essai est accepté, le projet passe à l'étape Jeu et son pack se prépare (409 avec
+    la raison sinon)."""
+    return _erreurs(essai.accepter, conn, cfg, lot_id)
+
+
+@router.get("/{lot_id}/jeu")
+def jeu(lot_id: int, conn: Db) -> dict:
+    """Jeu : le logiciel choisi, son pack (contenu, vérification finale, téléchargement), les autres packs prêts."""
+    return _erreurs(pack.vue, conn, lot_id)
+
+
+@router.post("/{lot_id}/jeu/logiciel")
+def choisir_logiciel(
+    lot_id: int, corps: LogicielIn, conn: Db, cfg: Config, response: Response
+) -> dict:
+    """« Pour quel logiciel ? » : 202 avec la tâche quand son pack se prépare, 200 avec l'écran sinon."""
+    tache_id = _erreurs(pack.choisir_logiciel, conn, cfg, lot_id, corps.logiciel)
+    if tache_id is None:
+        return _erreurs(pack.vue, conn, lot_id)
+    response.status_code = 202
+    return {"tache_id": tache_id}
+
+
+@router.post("/{lot_id}/jeu/preparer", status_code=202)
+def preparer_pack(lot_id: int, conn: Db, cfg: Config) -> dict:
+    """« Préparer le pack » ou « Réessayer » : la préparation du pack du logiciel choisi."""
+    return {"tache_id": _erreurs(pack.preparer, conn, cfg, lot_id)}
 
 
 @router.post("/{lot_id}/objets/{objet_id}/decision")

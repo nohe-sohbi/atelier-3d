@@ -25,6 +25,7 @@ RACINE = Path(__file__).resolve().parents[2]
 CHEMIN_CONTRAT = RACINE / "web" / "src" / "test" / "contrat.json"
 DATE_FIGEE = "2026-10-18T08:00:00Z"
 RENOUVELLEMENT_FIGE = "Renouvelés le 1er novembre"
+POIDS_ZIP_FIGE = 54_000
 SERVICES_TESTES = ("meshy", "claude", "comfyui", "itchio", "blender", "gltf_validator")
 
 
@@ -384,6 +385,8 @@ def _validation(client, contrat: dict, racine: Path) -> None:
             asset = racine / "lots" / dossier / "asset"
             (asset / "rendus").mkdir(parents=True)
             shutil.copy(amphore, asset / f"ASSET_{oid}.glb")
+            # L'objet fini, que Blender rouvre pour un pack Unity ou Unreal.
+            (asset / f"ASSET_{oid}.blend").write_bytes(b"BLENDER")
             for vue in ("face", "dos", "planche"):
                 (asset / "rendus" / f"{vue}.png").write_bytes(b"png")
             validate.Rapport(id=f"ASSET_{oid}", controles=controles, licence={"ok": True}).ecrire(
@@ -440,12 +443,51 @@ def _validation(client, contrat: dict, racine: Path) -> None:
     contrat["POST /api/lots/{id}/essai/accepter"] = client.post(
         f"/api/lots/{lid}/essai/accepter"
     ).json()
+    _jeu(client, contrat, lid)
+
+
+def _jeu(client, contrat: dict, lid: int) -> None:
+    """Le Jeu : le pack se prépare dès l'essai accepté, le worker le range ; « Unity » échoue (pas de Blender sur la
+    machine figée) ; revenu au pack prêt, son téléchargement rend le projet « Terminé »."""
+    contrat["GET /api/lots/{id}/jeu#preparation"] = client.get(f"/api/lots/{lid}/jeu").json()
+    _faire_tourner_le_worker()
+    contrat["GET /api/lots/{id}/jeu"] = client.get(f"/api/lots/{lid}/jeu").json()
+    contrat["GET /api/lots/{id}#jeu"] = client.get(
+        f"/api/lots/{lid}", params={"etape": "jeu"}
+    ).json()
+    contrat["POST /api/lots/{id}/jeu/logiciel"] = client.post(
+        f"/api/lots/{lid}/jeu/logiciel", json={"logiciel": "unity"}
+    ).json()
+    _faire_tourner_le_worker()
+    contrat["GET /api/lots/{id}/jeu#echec"] = client.get(f"/api/lots/{lid}/jeu").json()
+    contrat["POST /api/lots/{id}/jeu/preparer"] = client.post(
+        f"/api/lots/{lid}/jeu/preparer"
+    ).json()
+    _faire_tourner_le_worker()
+    contrat["POST /api/lots/{id}/jeu/logiciel#pret"] = client.post(
+        f"/api/lots/{lid}/jeu/logiciel", json={"logiciel": "aucun"}
+    ).json()
+    assert client.get(contrat["GET /api/lots/{id}/jeu"]["pack"]["telecharger"]["url"]).is_success
+    contrat["GET /api/lots/{id}/jeu#termine"] = client.get(f"/api/lots/{lid}/jeu").json()
+    contrat["GET /api/lots/{id}#termine"] = client.get(
+        f"/api/lots/{lid}", params={"etape": "jeu"}
+    ).json()
+    contrat["GET /api/lots#termine"] = client.get("/api/lots").json()
 
 
 def normaliser(contrat: dict) -> dict:
-    """Fige ce qui dépend du jour (texte de renouvellement de la jauge) et de la machine (durée d'une tâche)."""
+    """Fige ce qui dépend du jour (texte de renouvellement de la jauge) et de la machine (durée d'une tâche, poids
+    d'un .zip : sa compression dépend de la zlib de la machine)."""
+    from api.services import pack
+
     contrat = copy.deepcopy(contrat)
     for cle, valeur in contrat.items():
+        if isinstance(valeur, dict) and isinstance(valeur.get("pack"), dict):
+            if valeur["pack"].get("poids_octets"):
+                valeur["pack"]["poids_octets"] = POIDS_ZIP_FIGE
+                valeur["pack"]["poids"] = pack.poids(POIDS_ZIP_FIGE)
+            for autre in valeur.get("autres_packs") or []:
+                autre["poids"] = pack.poids(POIDS_ZIP_FIGE)
         if (
             cle.startswith("GET /api/taches/")
             and isinstance(valeur.get("resultat"), dict)

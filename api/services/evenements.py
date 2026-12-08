@@ -2,7 +2,7 @@
 
 Chaque changement d'état de la file, chaque alerte, écrit ici. `notification=1` marque les
 types qui remontent dans la cloche : références prêtes, revue prête, échec après N relances, banc terminé,
-crédits à 80 %.
+crédits à 80 %, pack prêt.
 """
 
 from __future__ import annotations
@@ -18,8 +18,9 @@ REFERENCES_PRETES = "references_pretes"
 TACHE_ECHEC_FINAL = "tache_echec_final"
 BANC_TERMINE = "banc_termine"
 CREDITS_ALERTE = "credits_alerte"
+PACK_PRET = "pack_pret"
 TYPES_NOTIFIES = frozenset(
-    {REFERENCES_PRETES, REVUE_PRETE, TACHE_ECHEC_FINAL, BANC_TERMINE, CREDITS_ALERTE}
+    {REFERENCES_PRETES, REVUE_PRETE, TACHE_ECHEC_FINAL, BANC_TERMINE, CREDITS_ALERTE, PACK_PRET}
 )
 
 NIVEAUX = ("debug", "info", "succes", "alerte", "erreur")

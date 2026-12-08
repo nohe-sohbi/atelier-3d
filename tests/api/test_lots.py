@@ -189,13 +189,14 @@ def test_etape_calculee_depuis_l_objet_le_moins_avance(client, conn):
     assert (
         e["etape_courante"] == 7
         and e["statut"] == "Terminé"
-        and e["detail"] == "1 gardé, 1 jeté"
+        and e["detail"] == "pack téléchargé"
         and e["etat"] == "termine"
     )
+    # Sans téléchargement noté (le pack se télécharge dans tests/api/test_pack.py), la ligne mène à l'écran Jeu.
     assert (
         e["libelle_etape"] == "Terminé"
-        and e["lien"] == f"/bibliotheque?lot={lid}"
-        and e["action"] == "Voir les objets"
+        and e["lien"] == f"/lots/{lid}/jeu"
+        and e["action"] == "Voir le pack"
     )
     assert all(x["atteinte"] and x["faite"] for x in e["etapes"])
     assert client.get("/api/lots?groupe=termines").json()["compteurs"] == {
