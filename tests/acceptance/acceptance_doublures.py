@@ -35,6 +35,11 @@ Pour « exporter », l'objet fini ne change pas : c'est le .fbx sorti qui change
 - `echelle` : mis à cette échelle depuis l'origine (`dimensions_m`, `bas_m` et `centre_m` multipliés par elle : un
   .fbx sorti à la mauvaise unité, pour un scénario qui le veut) ;
 - `pied` : puis soulevé de `pied` mètres (`bas_m` monte, le reste ne bouge pas : un .fbx sorti au-dessus du sol).
+Pour « importer », `tronque` : le fichier reçu est traité comme un .glb tronqué (un téléchargement coupé, pour un
+scénario qui le veut). L'import échoue comme dans le vrai Blender, avec le message que le vrai script rapporte
+(`GLB_TRONQUE`), et la doublure retient l'empreinte de ce contenu : tout import suivant du même contenu échoue de même,
+sans consommer de réponse programmée, comme le vrai Blender sur le même fichier abîmé. Un autre contenu (un nouvel
+objet reçu) s'importe comme d'habitude. Une autre commande refuse `tronque`, comme les réglages.
 
 Couleurs : la doublure écrit, comme le vrai Blender, un facteur de couleur de base glTF en valeurs linéaires (la
 spécification glTF ; une texture, elle, serait en sRGB). Un objet peint « #3C78C4 » porte donc le facteur linéaire de
@@ -64,6 +69,9 @@ COULEUR_DEFAUT = (180, 160, 130, 255)
 REGLAGES = {"finir": ("pied", "couleur", "proportions"), "exporter": ("echelle", "pied")}
 # Les moteurs de jeu pour lesquels « exporter » écrit un .fbx.
 MOTEURS_FBX = ("unity", "unreal")
+# Ce que le vrai script (pipeline/bpy_principal.py) rapporte quand on lui fait importer un .glb tronqué : l'importeur
+# glTF de Blender refuse le fichier (« Bad GLB: file size doesn't match ») et bpy.ops lève une RuntimeError.
+GLB_TRONQUE = "RuntimeError: Error: Bad GLB: file size doesn't match"
 
 
 def facteur_lineaire(hexa: str) -> tuple[float, float, float, float]:
@@ -124,6 +132,25 @@ def reponse_programmee(outil: str, commande: str) -> dict | None:
                 fichier.write_text(json.dumps(file, ensure_ascii=False), encoding="utf-8")
                 return r
     return None
+
+
+def _tronques() -> list[str]:
+    """Les empreintes des contenus déjà vus tronqués (« tronque » programmé à l'import)."""
+    fichier = _dossier() / "tronques.json"
+    with _verrou():
+        return json.loads(fichier.read_text(encoding="utf-8") or "[]") if fichier.is_file() else []
+
+
+def _retenir_tronque(empreinte_glb: str | None) -> None:
+    """Retient qu'un contenu est tronqué : il le reste pour tous les imports suivants."""
+    if not empreinte_glb:
+        return
+    fichier = _dossier() / "tronques.json"
+    with _verrou():
+        vus = json.loads(fichier.read_text(encoding="utf-8") or "[]") if fichier.is_file() else []
+        if empreinte_glb not in vus:
+            vus.append(empreinte_glb)
+            fichier.write_text(json.dumps(vus), encoding="utf-8")
 
 
 # --- géométrie ---------------------------------------------------------------------------------------------
@@ -545,7 +572,25 @@ def blender(args: list[str]) -> int:
         # Le moteur demandé : un scénario peut prouver que l'app exporte chaque objet pour Unity ou pour Unreal.
         appel["moteur"] = entree.get("moteur")
     noter("blender", appel)
+    if commande == "importer" and appel.get("empreinte") in _tronques():
+        # Un contenu déjà vu tronqué le reste : le vrai Blender échouerait de même sur le même fichier.
+        _ecrire(chemin_sortie, {"ok": False, "erreur": GLB_TRONQUE})
+        return 1
     programmee = reponse_programmee("blender", commande)
+    if programmee is not None and programmee.get("tronque"):
+        if commande != "importer":
+            _ecrire(
+                chemin_sortie,
+                {
+                    "ok": False,
+                    "erreur": f"« tronque » ne se programme que pour « importer », pas « {commande} »",
+                },
+            )
+            return 1
+        # Le fichier reçu est tronqué : l'import échoue comme dans le vrai Blender, et ce contenu le restera.
+        _retenir_tronque(appel.get("empreinte"))
+        _ecrire(chemin_sortie, {"ok": False, "erreur": GLB_TRONQUE})
+        return 1
     reglages: dict = {}
     connus = sorted({k for ks in REGLAGES.values() for k in ks})
     if programmee is not None and any(k in programmee for k in connus):
