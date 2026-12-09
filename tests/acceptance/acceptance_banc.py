@@ -43,18 +43,14 @@ ATTENTE_TOUR_S = 120
 # --- le registre des phrases ---------------------------------------------------------------------------------
 
 
-def phrase(
-    identifiant: str, texte: str, statut: str = "observed", note: str | None = None
-):
+def phrase(identifiant: str, texte: str, statut: str = "observed", note: str | None = None):
     """Déclare la phrase qu'un scénario prouve : son identifiant, son texte, son statut, la note de Nohé s'il a dit non."""
     if statut not in STATUTS:
         raise ValueError(
             f"statut inconnu pour {identifiant} : {statut!r} (attendu : {', '.join(STATUTS)})"
         )
     if statut == "rejected" and not note:
-        raise ValueError(
-            f"{identifiant} est refusée : la note de Nohé doit l'accompagner"
-        )
+        raise ValueError(f"{identifiant} est refusée : la note de Nohé doit l'accompagner")
 
     def marquer(fn):
         fn.__phrase__ = {
@@ -92,14 +88,7 @@ def _locale(adresse: Any) -> bool:
 
 @pytest.fixture(autouse=True)
 def _sans_reseau(monkeypatch):
-    for v in (
-        "HTTP_PROXY",
-        "HTTPS_PROXY",
-        "ALL_PROXY",
-        "http_proxy",
-        "https_proxy",
-        "all_proxy",
-    ):
+    for v in ("HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "http_proxy", "https_proxy", "all_proxy"):
         monkeypatch.delenv(v, raising=False)
     vrai_connect, vrai_connect_ex, vrai_sendto = (
         socket.socket.connect,
@@ -172,9 +161,7 @@ class Atelier:
     def appeler(
         self, methode: str, chemin: str, attendu_code: int | None = None, **kwargs
     ) -> Reponse:
-        r = Reponse(
-            methode, chemin, self.client.request(methode, "/api" + chemin, **kwargs)
-        )
+        r = Reponse(methode, chemin, self.client.request(methode, "/api" + chemin, **kwargs))
         if attendu_code is not None and r.code != attendu_code:
             ko(
                 f"{methode} {chemin} devait répondre {attendu_code}, l'app répond {r.code} : {r.corps!r}"[
@@ -231,15 +218,12 @@ class Atelier:
         if not journal.is_file():
             return []
         lignes = [
-            json.loads(x)
-            for x in journal.read_text(encoding="utf-8").splitlines()
-            if x.strip()
+            json.loads(x) for x in journal.read_text(encoding="utf-8").splitlines() if x.strip()
         ]
         return [
             x
             for x in lignes
-            if x["outil"] == outil
-            and (commande is None or x.get("commande") == commande)
+            if x["outil"] == outil and (commande is None or x.get("commande") == commande)
         ]
 
     def programmer(self, outil: str, commande: str, **reponse) -> None:
@@ -249,9 +233,7 @@ class Atelier:
         # Le dossier des doublures n'existe qu'après leur premier appel : un scénario programme souvent avant.
         self.doublures.mkdir(parents=True, exist_ok=True)
         fichier = self.doublures / f"file_{outil}.json"
-        file = (
-            json.loads(fichier.read_text(encoding="utf-8")) if fichier.is_file() else []
-        )
+        file = json.loads(fichier.read_text(encoding="utf-8")) if fichier.is_file() else []
         file.append({"commande": commande, **reponse})
         fichier.write_text(json.dumps(file, ensure_ascii=False), encoding="utf-8")
 
@@ -368,14 +350,10 @@ class Atelier:
         r = self.valider_objets(lot_id)
         attendu(r.code == 200, f"la liste du projet {lot_id} devait se valider : {r!r}")
         for o in self.look(lot_id)["objets"]:
-            attendu(
-                o["propositions"], f"« {o['nom']} » n'a aucune image proposée au Look"
-            )
+            attendu(o["propositions"], f"« {o['nom']} » n'a aucune image proposée au Look")
             self.choisir_look(lot_id, o["id"], o["propositions"][0]["id"])
         r = self.lancer_fabrication(lot_id)
-        attendu(
-            r.code == 202, f"la fabrication du projet {lot_id} devait se lancer : {r!r}"
-        )
+        attendu(r.code == 202, f"la fabrication du projet {lot_id} devait se lancer : {r!r}")
         return lot_id, self.validation(lot_id)["objets"]
 
 
@@ -387,10 +365,7 @@ def _espionner_meshy(monkeypatch) -> None:
     from api.adapters.meshy.simule import MeshySimule
     from tests.acceptance.acceptance_doublures import empreinte, noter
 
-    vrai_image_vers_3d, vrai_telecharger = (
-        MeshySimule.image_vers_3d,
-        MeshySimule.telecharger,
-    )
+    vrai_image_vers_3d, vrai_telecharger = MeshySimule.image_vers_3d, MeshySimule.telecharger
 
     def image_vers_3d(self, image, options=None):
         task_id = vrai_image_vers_3d(self, image, options)
@@ -427,8 +402,7 @@ def _commande(bin_: Path, nom: str) -> None:
     """Une commande `nom` en tête du PATH qui lance la doublure avec le Python du banc."""
     chemin = bin_ / nom
     chemin.write_text(
-        f'#!/bin/sh\nexec "{sys.executable}" "{DOUBLURES}" {nom} "$@"\n',
-        encoding="utf-8",
+        f'#!/bin/sh\nexec "{sys.executable}" "{DOUBLURES}" {nom} "$@"\n', encoding="utf-8"
     )
     chemin.chmod(chemin.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
 
@@ -437,17 +411,10 @@ def _commande(bin_: Path, nom: str) -> None:
 def atelier(tmp_path, monkeypatch):
     """Une app neuve : base, config, styles, générateurs et projets dans un dossier jetable ; doublures au PATH."""
     config = tmp_path / "config.local.yaml"
-    brut = (
-        yaml.safe_load(
-            (RACINE / "config.local.example.yaml").read_text(encoding="utf-8")
-        )
-        or {}
-    )
+    brut = yaml.safe_load((RACINE / "config.local.example.yaml").read_text(encoding="utf-8")) or {}
     brut.setdefault("blender", {})["chemin"] = "blender"
     brut.setdefault("gltf_validator", {})["chemin"] = "gltf_validator"
-    config.write_text(
-        yaml.safe_dump(brut, allow_unicode=True, sort_keys=False), encoding="utf-8"
-    )
+    config.write_text(yaml.safe_dump(brut, allow_unicode=True, sort_keys=False), encoding="utf-8")
     ignorer = shutil.ignore_patterns("__pycache__", "*.pyc")
     shutil.copytree(RACINE / "style", tmp_path / "style", ignore=ignorer)
     shutil.copytree(RACINE / "generators", tmp_path / "generators", ignore=ignorer)
@@ -484,14 +451,10 @@ def atelier(tmp_path, monkeypatch):
 def pytest_addoption(parser) -> None:
     groupe = parser.getgroup("scenarios", "scénarios d'Atelier 3D")
     groupe.addoption(
-        "--phrases",
-        default="",
-        help="identifiants des phrases à jouer, séparés par des virgules",
+        "--phrases", default="", help="identifiants des phrases à jouer, séparés par des virgules"
     )
     groupe.addoption(
-        "--rapport-json",
-        default="",
-        help="où écrire les résultats bruts, pour le lanceur",
+        "--rapport-json", default="", help="où écrire les résultats bruts, pour le lanceur"
     )
 
 
@@ -526,9 +489,7 @@ def pytest_collection_modifyitems(session, config, items) -> None:
         vus[p["id"]] = item.nodeid
         _REGISTRE.phrases[item.nodeid] = {**p, "theme": _theme(item)}
     _REGISTRE.total = len(_REGISTRE.phrases)
-    demandes = [
-        x.strip() for x in config.getoption("--phrases").split(",") if x.strip()
-    ]
+    demandes = [x.strip() for x in config.getoption("--phrases").split(",") if x.strip()]
     inconnues = [x for x in demandes if x not in vus]
     if inconnues:
         _REGISTRE.erreurs.append("phrase(s) inconnue(s) : " + ", ".join(inconnues))
@@ -538,11 +499,7 @@ def pytest_collection_modifyitems(session, config, items) -> None:
             "registre des phrases en erreur :\n- " + "\n- ".join(_REGISTRE.erreurs)
         )
     if demandes:
-        gardes = [
-            i
-            for i in items
-            if _REGISTRE.phrases.get(i.nodeid, {}).get("id") in demandes
-        ]
+        gardes = [i for i in items if _REGISTRE.phrases.get(i.nodeid, {}).get("id") in demandes]
         config.hook.pytest_deselected(items=[i for i in items if i not in gardes])
         items[:] = gardes
         _REGISTRE.phrases = {i.nodeid: _REGISTRE.phrases[i.nodeid] for i in gardes}

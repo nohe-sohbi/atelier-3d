@@ -22,9 +22,7 @@ def _au_look_avec(atelier, voie: str) -> tuple[int, dict]:
     lot_id = atelier.creer_projet(BESOIN)["id"]
     coches = [o for o in atelier.objets(lot_id)["objets"] if not o["retire"]]
     objet = next((o for o in coches if o["voie"] == voie), None)
-    attendu(
-        objet is not None, f"la liste proposée devrait avoir un objet en voie {voie!r}"
-    )
+    attendu(objet is not None, f"la liste proposée devrait avoir un objet en voie {voie!r}")
     for o in coches:
         if o["id"] != objet["id"]:
             atelier.modifier_objet(lot_id, o["id"], retenu=False)
@@ -34,13 +32,8 @@ def _au_look_avec(atelier, voie: str) -> tuple[int, dict]:
 
 
 def _choisir_la_premiere(atelier, lot_id: int, objet: dict) -> None:
-    vue = next(
-        (o for o in atelier.look(lot_id)["objets"] if o["id"] == objet["id"]), None
-    )
-    attendu(
-        vue and vue["propositions"],
-        f"« {objet['nom']} » devrait avoir des propositions",
-    )
+    vue = next((o for o in atelier.look(lot_id)["objets"] if o["id"] == objet["id"]), None)
+    attendu(vue and vue["propositions"], f"« {objet['nom']} » devrait avoir des propositions")
     atelier.choisir_look(lot_id, objet["id"], vue["propositions"][0]["id"])
 
 
@@ -62,17 +55,12 @@ def _resume(taches: list[dict]) -> str:
 
 def _ligne(atelier, lot_id: int, objet: dict) -> dict:
     """La ligne de l'objet à l'écran Fabrication."""
-    return next(
-        o for o in atelier.fabrication(lot_id)["objets"] if o["id"] == objet["id"]
-    )
+    return next(o for o in atelier.fabrication(lot_id)["objets"] if o["id"] == objet["id"])
 
 
 def _pret_a_garder(atelier, lot_id: int, objet: dict) -> None:
     """À la Validation : à valider, verdict « Prêt à garder », 5 vues, une planche et le modèle."""
-    o = next(
-        (x for x in atelier.validation(lot_id)["objets"] if x["id"] == objet["id"]),
-        None,
-    )
+    o = next((x for x in atelier.validation(lot_id)["objets"] if x["id"] == objet["id"]), None)
     attendu(o is not None, f"« {objet['nom']} » devrait être à la Validation")
     attendu(
         o["etat"] == "a_valider",
@@ -103,13 +91,9 @@ def test_un_objet_ia_lance_arrive_pret_a_garder(atelier):
     avant = _credits(atelier, lot_id)
 
     r = atelier.lancer_fabrication(lot_id)
-    attendu(
-        r.code == 202, f"la fabrication du projet {lot_id} devrait se lancer : {r!r}"
-    )
+    attendu(r.code == 202, f"la fabrication du projet {lot_id} devrait se lancer : {r!r}")
     meshy = [t for t in _taches(atelier, lot_id, "generer_ia") if t["file"] == "meshy"]
-    blender = [
-        t for t in _taches(atelier, lot_id, "finir_ia") if t["file"] == "blender"
-    ]
+    blender = [t for t in _taches(atelier, lot_id, "finir_ia") if t["file"] == "blender"]
     attendu(
         len(meshy) == 1 and meshy[0]["etat"] == "terminee",
         f"« {objet['nom']} » devrait passer une fois par Meshy, avec succès : {_resume(meshy)}",
@@ -149,12 +133,8 @@ def test_un_objet_par_script_lance_arrive_pret_a_garder(atelier):
     _choisir_la_premiere(atelier, lot_id, objet)
 
     r = atelier.lancer_fabrication(lot_id)
-    attendu(
-        r.code == 202, f"la fabrication du projet {lot_id} devrait se lancer : {r!r}"
-    )
-    blender = [
-        t for t in _taches(atelier, lot_id, "fabriquer_code") if t["file"] == "blender"
-    ]
+    attendu(r.code == 202, f"la fabrication du projet {lot_id} devrait se lancer : {r!r}")
+    blender = [t for t in _taches(atelier, lot_id, "fabriquer_code") if t["file"] == "blender"]
     attendu(
         len(blender) == 1 and blender[0]["etat"] == "terminee",
         f"« {objet['nom']} » devrait être fabriqué une fois par Blender, avec succès : "
@@ -172,9 +152,7 @@ def test_un_objet_par_script_lance_arrive_pret_a_garder(atelier):
     )
     _pret_a_garder(atelier, lot_id, objet)
     credits = _credits(atelier, lot_id)
-    attendu(
-        credits == 0, f"un objet fait par script ne coûte rien : {credits} crédit(s)"
-    )
+    attendu(credits == 0, f"un objet fait par script ne coûte rien : {credits} crédit(s)")
 
 
 @phrase(
@@ -186,9 +164,7 @@ def test_un_objet_par_script_lance_arrive_pret_a_garder(atelier):
 def test_un_controle_bloquant_en_echec_recommande_un_objet_a_meshy(atelier):
     # Une seule réponse en erreur : le 1er objet reçu échoue aux contrôles, le suivant les passe.
     atelier.programmer(
-        "gltf_validator",
-        "valider",
-        erreurs=["Accessor element out of range (erreur programmée)"],
+        "gltf_validator", "valider", erreurs=["Accessor element out of range (erreur programmée)"]
     )
     lot_id, objets = atelier.projet_a_valider(BESOIN, 1)
     objet = objets[0]
@@ -202,9 +178,7 @@ def test_un_controle_bloquant_en_echec_recommande_un_objet_a_meshy(atelier):
     generations = sorted(_taches(atelier, lot_id, "generer_ia"), key=lambda t: t["id"])
     finitions = sorted(_taches(atelier, lot_id, "finir_ia"), key=lambda t: t["id"])
     attendu(
-        len(generations) == 2
-        and len(finitions) == 2
-        and generations[1]["id"] > finitions[0]["id"],
+        len(generations) == 2 and len(finitions) == 2 and generations[1]["id"] > finitions[0]["id"],
         f"la 2e commande à Meshy devrait suivre la finition du 1er objet : "
         f"{_resume(generations + finitions)}",
     )
@@ -242,9 +216,7 @@ def test_refaire_apres_une_panne_de_finition_reprend_l_objet_recu(atelier):
 
     finition = _taches(atelier, lot_id, "finir_ia")
     attendu(
-        len(finition) == 1
-        and finition[0]["etat"] == "echouee"
-        and finition[0]["tentatives"] == 1,
+        len(finition) == 1 and finition[0]["etat"] == "echouee" and finition[0]["tentatives"] == 1,
         f"la finition de « {objet['nom']} » devrait échouer dès la 1re tentative : "
         f"{_resume(finition)}",
     )
@@ -262,9 +234,7 @@ def test_refaire_apres_une_panne_de_finition_reprend_l_objet_recu(atelier):
     avant = _credits(atelier, lot_id)
 
     # « Refaire (essai 2) » de l'écran Fabrication.
-    atelier.appeler(
-        "POST", f"/lots/{lot_id}/fabriquer", 202, json={"objet_id": objet["id"]}
-    )
+    atelier.appeler("POST", f"/lots/{lot_id}/fabriquer", 202, json={"objet_id": objet["id"]})
     atelier.travailler()
     commandes = atelier.appels("meshy", "image_vers_3d")
     attendu(
@@ -292,9 +262,7 @@ def test_refaire_apres_une_panne_de_finition_reprend_l_objet_recu(atelier):
         f"l'essai n° 2 de « {objet['nom']} » devrait être prêt : {essai!r}",
     )
     _pret_a_garder(atelier, lot_id, objet)
-    valide = next(
-        o for o in atelier.validation(lot_id)["objets"] if o["id"] == objet["id"]
-    )
+    valide = next(o for o in atelier.validation(lot_id)["objets"] if o["id"] == objet["id"])
     source = valide["source"] or ""
     attendu(
         "fabrication n° 2" in source,
@@ -357,10 +325,7 @@ def test_apres_3_relances_automatiques_l_objet_reste_en_echec(atelier):
         f"l'écran Fabrication en compte {credits}",
     )
     a_valider = atelier.validation(lot_id)["resume"]["a_valider"]
-    attendu(
-        a_valider == 0,
-        f"rien ne devrait être à valider, la Validation en compte {a_valider}",
-    )
+    attendu(a_valider == 0, f"rien ne devrait être à valider, la Validation en compte {a_valider}")
 
 
 @phrase(
@@ -383,16 +348,10 @@ def test_choisir_une_autre_image_apres_une_panne_recommande_a_meshy(atelier):
 
     # « Choisir une autre image » de l'écran Fabrication : l'objet revient au Look.
     atelier.appeler("POST", f"/lots/{lot_id}/objets/{objet['id']}/rouvrir", 200)
-    vue = next(
-        (o for o in atelier.look(lot_id)["objets"] if o["id"] == objet["id"]), None
-    )
+    vue = next((o for o in atelier.look(lot_id)["objets"] if o["id"] == objet["id"]), None)
     attendu(vue is not None, f"« {objet['nom']} » devrait être revenu au Look")
-    ancienne = next(
-        (p for p in vue["propositions"] if p["id"] == vue["choix_id"]), None
-    )
-    nouvelle = next(
-        (p for p in vue["propositions"] if p["id"] != vue["choix_id"]), None
-    )
+    ancienne = next((p for p in vue["propositions"] if p["id"] == vue["choix_id"]), None)
+    nouvelle = next((p for p in vue["propositions"] if p["id"] != vue["choix_id"]), None)
     attendu(
         ancienne and nouvelle,
         f"le Look devrait montrer l'image choisie de « {objet['nom']} » et une autre",
@@ -400,9 +359,7 @@ def test_choisir_une_autre_image_apres_une_panne_recommande_a_meshy(atelier):
     r = atelier.choisir_look(lot_id, objet["id"], nouvelle["id"])
     attendu(r.code == 200, f"choisir une autre image devrait être accepté : {r!r}")
     r = atelier.lancer_fabrication(lot_id)
-    attendu(
-        r.code == 202, f"la fabrication du projet {lot_id} devrait se relancer : {r!r}"
-    )
+    attendu(r.code == 202, f"la fabrication du projet {lot_id} devrait se relancer : {r!r}")
 
     commandes = atelier.appels("meshy", "image_vers_3d")
     attendu(
@@ -430,11 +387,7 @@ def test_choisir_une_autre_image_apres_une_panne_recommande_a_meshy(atelier):
         f"le nouvel objet de « {objet['nom']} » devrait coûter 30 crédits : "
         f"{avant} avant, {apres} après",
     )
-    etat = next(
-        o["etat"]
-        for o in atelier.validation(lot_id)["objets"]
-        if o["id"] == objet["id"]
-    )
+    etat = next(o["etat"] for o in atelier.validation(lot_id)["objets"] if o["id"] == objet["id"])
     attendu(
         etat == "a_valider",
         f"« {objet['nom']} » devrait arriver à la Validation, il est « {etat} »",
@@ -479,9 +432,7 @@ def test_refaire_apres_des_delais_depasses_reprend_l_objet_recu(atelier):
     avant = _credits(atelier, lot_id)
 
     # « Refaire » de l'écran Fabrication.
-    atelier.appeler(
-        "POST", f"/lots/{lot_id}/fabriquer", 202, json={"objet_id": objet["id"]}
-    )
+    atelier.appeler("POST", f"/lots/{lot_id}/fabriquer", 202, json={"objet_id": objet["id"]})
     atelier.travailler()
     commandes = atelier.appels("meshy", "image_vers_3d")
     attendu(
@@ -533,16 +484,13 @@ def test_les_relances_automatiques_se_comptent_depuis_le_dernier_lancement(ateli
     objet = objets[0]
     ligne = _ligne(atelier, lot_id, objet)
     attendu(
-        ligne["statut"].startswith("Échec à l'étape Finition")
-        and ligne["peut_fabriquer"],
+        ligne["statut"].startswith("Échec à l'étape Finition") and ligne["peut_fabriquer"],
         f"après la panne, l'écran Fabrication devrait proposer « Refaire » pour "
         f"« {objet['nom']} » : « {ligne['statut']} », peut_fabriquer {ligne['peut_fabriquer']!r}",
     )
 
     # « Refaire » de l'écran Fabrication : un lancement à la main.
-    atelier.appeler(
-        "POST", f"/lots/{lot_id}/fabriquer", 202, json={"objet_id": objet["id"]}
-    )
+    atelier.appeler("POST", f"/lots/{lot_id}/fabriquer", 202, json={"objet_id": objet["id"]})
     atelier.travailler()
     motif = "après 3 relances automatiques"
     commandes = atelier.appels("meshy", "image_vers_3d")
@@ -568,7 +516,4 @@ def test_les_relances_automatiques_se_comptent_depuis_le_dernier_lancement(ateli
         f"l'écran Fabrication en compte {credits}",
     )
     a_valider = atelier.validation(lot_id)["resume"]["a_valider"]
-    attendu(
-        a_valider == 0,
-        f"rien ne devrait être à valider, la Validation en compte {a_valider}",
-    )
+    attendu(a_valider == 0, f"rien ne devrait être à valider, la Validation en compte {a_valider}")

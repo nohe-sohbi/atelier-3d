@@ -51,9 +51,7 @@ def test_creer_un_projet_ouvre_la_liste_proposee(atelier):
 def test_la_liste_refuse_un_objet_coche_a_creer(atelier):
     lot_id = atelier.creer_projet(BESOIN)["id"]
     a_creer = [
-        o
-        for o in atelier.objets(lot_id)["objets"]
-        if not o["retire"] and o["voie"] == "a_creer"
+        o for o in atelier.objets(lot_id)["objets"] if not o["retire"] and o["voie"] == "a_creer"
     ]
     attendu(
         len(a_creer) >= 2,
@@ -62,10 +60,7 @@ def test_la_liste_refuse_un_objet_coche_a_creer(atelier):
     )
 
     r = atelier.valider_objets(lot_id)
-    attendu(
-        r.code == 409,
-        f"valider la liste devrait être refusé (409), l'app répond : {r!r}",
-    )
+    attendu(r.code == 409, f"valider la liste devrait être refusé (409), l'app répond : {r!r}")
     message = str(r.corps)
     for o in a_creer:
         attendu(
@@ -78,13 +73,8 @@ def test_la_liste_refuse_un_objet_coche_a_creer(atelier):
         "après le refus, le projet devrait rester à l'étape 1 (Objets), "
         f"il est à l'étape {projet['etape']}",
     )
-    deplaces = [
-        o["nom"] for o in atelier.objets(lot_id)["objets"] if o["etape"] != "brief"
-    ]
-    attendu(
-        not deplaces,
-        f"après le refus, aucun objet ne devrait quitter la liste : {deplaces}",
-    )
+    deplaces = [o["nom"] for o in atelier.objets(lot_id)["objets"] if o["etape"] != "brief"]
+    attendu(not deplaces, f"après le refus, aucun objet ne devrait quitter la liste : {deplaces}")
 
     # Décoché, un objet « à créer » ne bloque plus et n'est plus nommé ;
     # le refus tient tant qu'il en reste un coché.
@@ -102,10 +92,7 @@ def test_la_liste_refuse_un_objet_coche_a_creer(atelier):
         f"le refus ne devrait plus nommer « {decoche['nom']} », décoché ; il dit : {message}",
     )
     for o in reste:
-        attendu(
-            o["nom"] in message,
-            f"le refus devrait nommer « {o['nom']} », il dit : {message}",
-        )
+        attendu(o["nom"] in message, f"le refus devrait nommer « {o['nom']} », il dit : {message}")
 
     # Plus aucun « à créer » coché : la liste se valide.
     for o in reste:
