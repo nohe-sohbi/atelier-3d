@@ -6,7 +6,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { api, messageErreur } from "../../api/client";
 import { signalerChangement } from "../../api/rafraichissement";
 import type {
@@ -72,6 +72,9 @@ const decimales = new Intl.NumberFormat("fr-FR", {
 
 /** Étape 4 · Validation : pour chaque objet fabriqué, un verdict en mots simples, trois questions, et quatre décisions. */
 export function Validation({ lotId, onChangement }: Props) {
+  // « Revoir cet objet » (Essai, Jeu) ouvre la Validation sur l'objet donné par ?objet=, même déjà décidé.
+  const [params, setParams] = useSearchParams();
+  const objetDemande = Number(params.get("objet")) || null;
   const [donnees, setDonnees] = useState<ValidationVue | null>(null);
   const [erreur, setErreur] = useState<string | null>(null);
   const [courantId, setCourantId] = useState<number | null>(null);
@@ -85,16 +88,18 @@ export function Validation({ lotId, onChangement }: Props) {
       const v = await api<ValidationVue>(`/lots/${lotId}/validation`);
       setDonnees(v);
       setCourantId((id) =>
-        id !== null && v.objets.some((o) => o.id === id)
-          ? id
-          : (v.objets.find((o) => o.etat === "a_valider") ?? v.objets[0])?.id ??
-            null,
+        objetDemande !== null && v.objets.some((o) => o.id === objetDemande)
+          ? objetDemande
+          : id !== null && v.objets.some((o) => o.id === id)
+            ? id
+            : ((v.objets.find((o) => o.etat === "a_valider") ?? v.objets[0])
+                ?.id ?? null),
       );
       setErreur(null);
     } catch (e) {
       setErreur(messageErreur(e));
     }
-  }, [lotId]);
+  }, [lotId, objetDemande]);
 
   useEffect(() => {
     charger();
@@ -129,6 +134,8 @@ export function Validation({ lotId, onChangement }: Props) {
       onChangement();
       const v = await api<ValidationVue>(`/lots/${lotId}/validation`);
       setDonnees(v);
+      // Une décision prise, l'écran reprend son cours : la fin de la Validation quand tout est décidé.
+      if (objetDemande !== null) setParams({}, { replace: true });
       const prochain =
         v.objets.find((o) => o.etat === "a_valider" && o.id !== objet.id) ??
         v.objets.find((o) => o.etat === "a_valider");
@@ -183,7 +190,7 @@ export function Validation({ lotId, onChangement }: Props) {
     donnees.objets.find((o) => o.id === courantId) ?? donnees.objets[0]!;
   const dansLaFile = donnees.objets.filter((o) => o.etat !== "en_fabrication");
 
-  if (donnees.termine) {
+  if (donnees.termine && objetDemande === null) {
     return (
       <div className="validation">
         <FinValidation

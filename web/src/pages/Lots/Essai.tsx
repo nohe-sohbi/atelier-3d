@@ -94,6 +94,8 @@ export function Essai({ lotId, onChangement }: Props) {
     // Sans fichier sur le disque, ou un fichier que le navigateur n'a pas su lire.
     .filter((o) => !o.modele || manquants.includes(o.id))
     .map((o) => o.nom);
+  // Les objets repris d'un autre projet : déjà dans la bibliothèque, ils entrent quand même dans la scène et le pack.
+  const repris = donnees.objets.filter((o) => o.marque);
   const repondre = (q: Question, r: Reponse) =>
     setReponses((avant) => ({ ...avant, [q]: r }));
 
@@ -133,6 +135,19 @@ export function Essai({ lotId, onChangement }: Props) {
               Absent de la scène : {nomsManquants.join(", ")} (fichier 3D
               illisible).
             </p>
+          ) : null}
+          {repris.length ? (
+            <ul
+              role="list"
+              className="essai__repris"
+              aria-label="Objets repris"
+            >
+              {repris.map((o) => (
+                <li key={o.id}>
+                  {o.nom} <span className="essai__marque">{o.marque}</span>
+                </li>
+              ))}
+            </ul>
           ) : null}
         </div>
 
@@ -242,7 +257,7 @@ export function Essai({ lotId, onChangement }: Props) {
               {refus ?? donnees.refus}
             </p>
           ) : null}
-          <div className="essai__actions">
+          <div className="essai__actions barre-etape">
             <button
               type="button"
               className={`bouton bouton--primaire essai__recuperer${tousOui ? " est-conseille" : ""}`}

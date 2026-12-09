@@ -1,0 +1,310 @@
+/* ---- Jeu : le pack, le logiciel, la vérification finale, le téléchargement (maquette v4, écran Jeu) ---- */
+.jeu {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+.jeu__colonne {
+  display: grid;
+  gap: 18px;
+  min-width: 0;
+}
+.jeu__carte {
+  display: grid;
+  gap: 14px;
+  padding: 20px;
+  border: 1px solid var(--bordure);
+  border-radius: var(--rayon-carte);
+  background: var(--blanc);
+}
+.jeu__titre {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 600;
+}
+.jeu__aide {
+  margin: -6px 0 0;
+  color: var(--texte-secondaire);
+  font-size: 13.5px;
+  line-height: 1.45;
+}
+
+/* Ce que contient le pack */
+.jeu__contenu {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.jeu__fichier {
+  display: grid;
+  grid-template-columns: 56px minmax(0, 1fr) auto;
+  gap: 12px;
+  align-items: center;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--fond);
+}
+.jeu__fichier img,
+.jeu__icone {
+  width: 56px;
+  height: 56px;
+  padding: 4px;
+  border-radius: 10px;
+  background: var(--neutre);
+  object-fit: contain;
+}
+.jeu__icone {
+  display: grid;
+  place-items: center;
+  color: var(--texte-secondaire);
+  font-size: 12px;
+  font-weight: 700;
+}
+.jeu__fichier b {
+  display: block;
+  font-size: 14.5px;
+  overflow-wrap: anywhere;
+}
+.jeu__fichier small {
+  display: block;
+  color: var(--texte-secondaire);
+  font-size: 12.5px;
+}
+.jeu__fichier code {
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: var(--neutre);
+  font-family: var(--police-mono);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.jeu__marque {
+  display: inline-block;
+  margin-left: 8px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--neutre);
+  color: var(--texte-secondaire);
+  font-size: 12px;
+  font-weight: 500;
+}
+.jeu__poids {
+  white-space: nowrap;
+}
+
+/* Pour quel logiciel ? */
+.jeu__logiciels {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.jeu__logiciel {
+  display: grid;
+  gap: 3px;
+  padding: 14px;
+  border: 1.5px solid var(--bordure);
+  border-radius: 14px;
+  background: var(--blanc);
+  color: var(--texte);
+  text-align: left;
+  cursor: pointer;
+}
+.jeu__logiciel b {
+  font-size: 15px;
+}
+.jeu__logiciel small {
+  color: var(--texte-secondaire);
+  font-size: 12.5px;
+  line-height: 1.35;
+}
+.jeu__logiciel.est-choisi {
+  border-color: var(--accent);
+  background: var(--accent-clair);
+}
+.jeu__logiciel:disabled {
+  cursor: default;
+}
+
+/* Vérification finale */
+.jeu__verifs {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.jeu__verifs li {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  font-size: 14px;
+  line-height: 1.4;
+}
+.jeu__verifs i {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  margin-top: 1px;
+  border-radius: 50%;
+  font-size: 12px;
+  font-style: normal;
+  font-weight: 700;
+}
+.jeu__verifs .est-ok i {
+  background: var(--succes-fond);
+  color: var(--succes);
+}
+.jeu__verifs .est-ko i {
+  background: var(--alerte-fond);
+  color: var(--alerte);
+}
+.jeu__verifs .est-ko span {
+  color: var(--alerte);
+  font-weight: 500;
+}
+.jeu__verifs small {
+  display: block;
+  color: var(--texte-secondaire);
+  font-size: 12.5px;
+  overflow-wrap: anywhere;
+}
+.jeu__revoir {
+  display: inline-block;
+  margin-top: 4px;
+  color: var(--accent);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+/* La colonne d'action */
+.jeu__verdict {
+  margin: 0;
+  color: var(--texte);
+  font-size: 13.5px;
+  line-height: 1.45;
+}
+.jeu__actions {
+  display: grid;
+  gap: 8px;
+  justify-items: center;
+}
+.jeu__telecharger {
+  width: 100%;
+  min-height: 48px;
+  font-size: 15px;
+}
+.jeu__zip {
+  color: var(--texte-secondaire);
+  font-size: 12.5px;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.jeu__progression {
+  margin: 8px 0;
+  font-size: 15px;
+  font-weight: 600;
+}
+.jeu__echec {
+  display: grid;
+  gap: 4px;
+  padding: 12px 14px;
+  border: 1px solid var(--erreur);
+  border-radius: 12px;
+  background: var(--erreur-fond);
+  color: var(--erreur);
+  font-size: 14px;
+}
+.jeu__echec p {
+  margin: 0;
+  color: var(--texte);
+  line-height: 1.45;
+}
+.jeu__autres {
+  font-size: 13.5px;
+}
+.jeu__autres p {
+  margin: 0 0 6px;
+  color: var(--texte-secondaire);
+}
+.jeu__autres ul {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.jeu__autres a {
+  color: var(--accent);
+  font-weight: 500;
+}
+.jeu__autres small {
+  color: var(--texte-secondaire);
+}
+.jeu__emploi summary {
+  color: var(--accent);
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+}
+.jeu__emploi ol {
+  display: grid;
+  gap: 6px;
+  margin: 10px 0 0;
+  padding-left: 20px;
+  font-size: 14px;
+  line-height: 1.45;
+}
+
+/* Terminé : le pack a été téléchargé */
+.jeu__termine {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+  padding: 14px 18px;
+  border: 1px solid var(--succes);
+  border-radius: var(--rayon-carte);
+  background: var(--succes-fond);
+}
+.jeu__termine-texte {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  color: var(--succes);
+  font-size: 16px;
+  font-weight: 600;
+}
+.jeu__termine-texte i {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: var(--succes);
+  color: var(--blanc);
+  font-size: 14px;
+  font-style: normal;
+}
+
+@media (max-width: 720px) {
+  .jeu__carte {
+    padding: 16px;
+  }
+  .jeu__fichier {
+    grid-template-columns: 48px minmax(0, 1fr);
+  }
+  .jeu__fichier img,
+  .jeu__icone {
+    width: 48px;
+    height: 48px;
+  }
+  .jeu__fichier > .jeu__poids {
+    grid-column: 1 / 3;
+  }
+}

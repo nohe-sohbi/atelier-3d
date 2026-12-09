@@ -383,7 +383,8 @@ export interface CompteursLot {
   finis: number;
 }
 
-/** Où en est un lot : étape 1 à 4, 5 = terminé ; statut, ton et lien calculés par l'API. */
+/** Où en est un lot : étape 1 à 6, 7 = terminé ; statut, ton et lien calculés par l'API. Le lien mène à l'écran où
+ *  reprendre, ou, pour un projet terminé, au .zip de son pack (une adresse /api/…, à télécharger). */
 export interface SituationLot {
   etape: number;
   libelle_etape: string;
@@ -801,6 +802,8 @@ export interface ObjetEssai {
   modele: string | null;
   hauteur_m: number | null;
   triangles: number | null;
+  /** « Déjà dans ta bibliothèque » pour un objet repris d'un autre projet ; null pour un objet fabriqué ici. */
+  marque: string | null;
 }
 export interface VerdictEssai {
   etat: "ok" | "attention" | "vide";
@@ -815,4 +818,74 @@ export interface EssaiVue {
   accepte: boolean;
   peut_accepter: boolean;
   refus: string | null;
+}
+
+/** GET /api/lots/{id}/jeu : le pack des objets gardés, préparé pour le logiciel choisi. */
+export type Logiciel = "aucun" | "godot" | "unity" | "unreal";
+export interface ChoixLogiciel {
+  code: Logiciel;
+  libelle: string;
+  detail: string;
+  choisi: boolean;
+}
+export interface FichierPack {
+  fichier: string;
+  role: "objet" | "script" | "lisez_moi";
+  objet: string | null;
+  objet_id: number | null;
+  image: string | null;
+  poids_octets: number;
+  poids: string;
+  deja_bibliotheque: boolean;
+  marque: string | null;
+}
+export interface LigneVerification {
+  code: "noms" | "unite" | "sol" | "triangles" | "fichiers";
+  libelle: string;
+  ok: boolean;
+  detail: string | null;
+  objet: number | null;
+  action: { libelle: string; lien: string } | null;
+}
+export interface ErreurPack {
+  objet: string | null;
+  objet_id: number | null;
+  fichier: string | null;
+  message: string;
+  action: { libelle: string };
+}
+export type EtatPack = "a_preparer" | "preparation" | "pret" | "echec";
+export interface Pack {
+  id: number | null;
+  etat: EtatPack;
+  progression: string | null;
+  tache_id: number | null;
+  contenu: FichierPack[];
+  nom_zip: string | null;
+  nb_fichiers: number;
+  nb_objets: number;
+  poids_octets: number;
+  poids: string | null;
+  telecharger: { libelle: string; url: string } | null;
+  verification: LigneVerification[];
+  erreur: ErreurPack | null;
+}
+export interface AutrePack {
+  logiciel: Logiciel;
+  libelle: string;
+  nom_zip: string;
+  poids: string;
+  url: string;
+}
+export interface JeuVue {
+  lot_id: number;
+  logiciel: Logiciel;
+  logiciels: ChoixLogiciel[];
+  /** Le nombre d'objets du pack (gardés ou repris de la bibliothèque). */
+  objets: number;
+  pack: Pack;
+  autres_packs: AutrePack[];
+  emploi: { logiciel: string; etapes: string[] };
+  /** Le projet est terminé : la date et le .zip du dernier pack téléchargé (url null s'il n'est plus à jour). */
+  termine: { date: string; texte: string; url: string | null } | null;
 }

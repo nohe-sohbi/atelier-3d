@@ -7,6 +7,7 @@ import {
   DEMANDE_ECRITE,
   ESTIMATION_APPLIQUER,
   LOTS,
+  LOTS_TERMINE,
   LOTS_VIDES,
   LOT_DUPLIQUE,
   LOT_ENTETE,
@@ -97,6 +98,25 @@ describe("Lots", () => {
     expect(filtres.getByRole("button", { name: /^Terminés/ })).toHaveAttribute(
       "aria-pressed",
       "true",
+    );
+  });
+
+  it("un projet terminé : « Télécharger à nouveau » donne son pack, son nom ouvre l'étape Jeu", async () => {
+    mockApi({ ...BASE, "GET /api/lots": LOTS_TERMINE });
+    rendreApp("/lots");
+    const table = await screen.findByRole("table", { name: "Projets" });
+    const lot = LOTS_TERMINE.lots.find((l) => l.statut === "Terminé")!;
+    expect(lot.lien).toMatch(/^\/api\/fichiers\/packs\/.+\.zip$/);
+    const ligne = within(table).getByRole("row", { name: new RegExp(lot.nom) });
+    expect(within(ligne).getByText(lot.detail)).toBeInTheDocument();
+    const action = within(ligne).getByRole("link", {
+      name: `Télécharger à nouveau : ${lot.nom}`,
+    });
+    expect(action).toHaveAttribute("href", lot.lien);
+    expect(action).toHaveAttribute("download");
+    expect(within(ligne).getByRole("link", { name: lot.nom })).toHaveAttribute(
+      "href",
+      `/lots/${lot.id}/jeu`,
     );
   });
 

@@ -41,7 +41,7 @@ export const ROUTES: Route[] = [
   },
   { chemin: "/styles", titre: "Styles", element: <Styles /> },
   { chemin: "/reglages", titre: "Réglages", element: <Reglages /> },
-  // Les six écrans d'un projet : l'en-tête commun, puis l'écran de l'étape (Validation, Essai, Jeu : à venir). Les clés techniques ne changent pas.
+  // Les six écrans d'un projet : l'en-tête commun, puis l'écran de l'étape. Les clés techniques ne changent pas.
   {
     chemin: "/lots/:id/brief",
     titre: "Brief",

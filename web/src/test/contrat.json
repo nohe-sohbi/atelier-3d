@@ -6269,7 +6269,8 @@
     },
     "termine": {
       "date": "2026-10-18T08:00:00Z",
-      "texte": "Terminé · pack téléchargé le 18 oct."
+      "texte": "Terminé · pack téléchargé le 18 oct.",
+      "url": "/api/fichiers/packs/1/projet-valide.zip"
     }
   },
   "GET /api/lots/{id}#termine": {

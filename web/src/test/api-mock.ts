@@ -7,6 +7,7 @@ import type {
   EstimationPlanche,
   EtatWorker,
   Generation,
+  JeuVue,
   JournalTache,
   Lancement,
   Lots,
@@ -219,3 +220,26 @@ export const ESSAI = depuis<EssaiVue>("GET /api/lots/{id}/essai");
 export const ESSAI_ACCEPTE = depuis<EssaiVue>(
   "POST /api/lots/{id}/essai/accepter",
 );
+
+/** Le Jeu du même projet : le pack en préparation (« Récupérer pour mon jeu »), prêt après un passage du worker ;
+ *  « Unity » choisi puis en échec (pas de Blender sur la machine du contrat) ; revenu au pack prêt et téléchargé. */
+export const JEU_PREPARATION = depuis<JeuVue>(
+  "GET /api/lots/{id}/jeu#preparation",
+);
+export const JEU = depuis<JeuVue>("GET /api/lots/{id}/jeu");
+export const LOT_ENTETE_JEU = depuis<EnTeteLot>("GET /api/lots/{id}#jeu");
+export const LOGICIEL_CHOISI = depuis<{ tache_id: number }>(
+  "POST /api/lots/{id}/jeu/logiciel",
+);
+export const JEU_ECHEC = depuis<JeuVue>("GET /api/lots/{id}/jeu#echec");
+export const PACK_RELANCE = depuis<{ tache_id: number }>(
+  "POST /api/lots/{id}/jeu/preparer",
+);
+export const JEU_LOGICIEL_PRET = depuis<JeuVue>(
+  "POST /api/lots/{id}/jeu/logiciel#pret",
+);
+export const JEU_TERMINE = depuis<JeuVue>("GET /api/lots/{id}/jeu#termine");
+export const LOT_ENTETE_TERMINE = depuis<EnTeteLot>(
+  "GET /api/lots/{id}#termine",
+);
+export const LOTS_TERMINE = depuis<Lots>("GET /api/lots#termine");

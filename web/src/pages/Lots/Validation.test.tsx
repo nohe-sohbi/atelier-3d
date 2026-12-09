@@ -287,6 +287,34 @@ describe("Validation", () => {
     ).toBeInTheDocument();
   });
 
+  it("« Revoir cet objet » (?objet=) ouvre cet objet, même quand tout est décidé ; une décision ramène à la fin", async () => {
+    const u = userEvent.setup();
+    servir({
+      [`POST /api/lots/${LID}/objets/${A_REGARDER.id}/decision`]: () =>
+        appliquer(A_REGARDER.id, "a_valider"),
+    });
+    appliquer(NET.id, "garde");
+    appliquer(A_REGARDER.id, "jete");
+    rendreApp(`/lots/${LID}/revue?objet=${A_REGARDER.id}`);
+
+    expect(
+      await screen.findByRole("heading", { level: 2, name: A_REGARDER.nom }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("heading", { name: "Tout est validé" }),
+    ).not.toBeInTheDocument();
+    await u.click(
+      screen.getByRole("button", { name: "Revenir sur ma décision" }),
+    );
+    // L'objet repart à valider : l'écran reste sur lui, sans revenir à la fin.
+    expect(
+      await screen.findByRole("heading", { level: 2, name: A_REGARDER.nom }),
+    ).toBeInTheDocument();
+    expect(
+      await screen.findByRole("button", { name: /^✓ Garder dans/ }),
+    ).toBeInTheDocument();
+  });
+
   it("corriger : une pastille posée sur la 3D ouvre sa ligne ; les remarques partent avec la demande", async () => {
     const { appels } = servir({
       [`POST /api/lots/${LID}/objets/${NET.id}/decision`]: () =>

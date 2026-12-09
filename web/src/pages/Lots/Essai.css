@@ -79,6 +79,23 @@
   margin: 0;
   color: var(--erreur);
 }
+.essai__repris {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+}
+.essai__marque {
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--neutre);
+  color: var(--texte-secondaire);
+  font-size: 12px;
+  font-weight: 500;
+}
 .essai__actions {
   display: grid;
   gap: 10px;

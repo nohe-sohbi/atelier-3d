@@ -5,6 +5,7 @@ import type { EssaiVue } from "../../api/types";
 import {
   ESSAI,
   ESSAI_ACCEPTE,
+  JEU_PREPARATION,
   LOT_ENTETE_ESSAI,
   MENU_VIDE,
   NOTIFICATIONS_VIDES,
@@ -154,6 +155,7 @@ describe("Essai", () => {
   it("« Récupérer pour mon jeu » accepte l'essai et ouvre l'étape Jeu", async () => {
     const api = servir(ESSAI, {
       [`POST /api/lots/${LID}/essai/accepter`]: ESSAI_ACCEPTE,
+      [`GET /api/lots/${LID}/jeu`]: JEU_PREPARATION,
     });
     rendreApp(`/lots/${LID}/essai`);
     await userEvent.click(
@@ -168,9 +170,34 @@ describe("Essai", () => {
         ),
       ).toBe(true),
     );
+    // Le pack se prépare dès l'essai accepté : l'écran Jeu le montre en préparation.
     expect(
-      await screen.findByText(/La récupération du pack arrive/),
+      await screen.findByText(JEU_PREPARATION.pack.progression!),
     ).toBeInTheDocument();
+  });
+
+  it("un objet repris de la bibliothèque est dans la scène, marqué « Déjà dans ta bibliothèque »", async () => {
+    const repris = { ...ESSAI.objets[0]!, marque: "Déjà dans ta bibliothèque" };
+    servir({ ...ESSAI, objets: [repris] });
+    rendreApp(`/lots/${LID}/essai`);
+    const liste = await screen.findByRole("list", { name: "Objets repris" });
+    expect(liste).toHaveTextContent(`${repris.nom} Déjà dans ta bibliothèque`);
+    const s = await scene();
+    expect(s.charger).toHaveBeenCalledWith([
+      { id: repris.id, nom: repris.nom, url: repris.modele },
+    ]);
+  });
+
+  it("un objet fabriqué dans le projet ne porte pas de marque", async () => {
+    servir();
+    rendreApp(`/lots/${LID}/essai`);
+    expect(
+      await screen.findByRole("heading", { name: "Tes objets ensemble" }),
+    ).toBeInTheDocument();
+    expect(ESSAI.objets.every((o) => o.marque === null)).toBe(true);
+    expect(
+      screen.queryByRole("list", { name: "Objets repris" }),
+    ).not.toBeInTheDocument();
   });
 
   it("un refus du serveur s'affiche avec sa raison", async () => {

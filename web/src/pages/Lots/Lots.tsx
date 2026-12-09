@@ -13,6 +13,11 @@ const FILTRES: Array<{ groupe: GroupeLots; libelle: string; vide: string }> = [
   { groupe: "brouillons", libelle: "Brouillons", vide: "Aucun brouillon" },
 ];
 
+/** Le lien d'un projet terminé est l'adresse de son pack (/api/…) : un téléchargement, pas un écran de l'app. */
+function estUnFichier(lien: string): boolean {
+  return lien.startsWith("/api/");
+}
+
 function groupeDepuis(valeur: string | null): GroupeLots {
   return FILTRES.some((f) => f.groupe === valeur)
     ? (valeur as GroupeLots)
@@ -127,7 +132,10 @@ export function Lots() {
               {donnees.lots.map((l) => (
                 <tr key={l.id}>
                   <td>
-                    <Link to={l.lien} className="lots__nom">
+                    <Link
+                      to={estUnFichier(l.lien) ? `/lots/${l.id}/jeu` : l.lien}
+                      className="lots__nom"
+                    >
                       {nomDuLot(l.nom)}
                     </Link>
                     <div className="lots__theme">
@@ -160,13 +168,24 @@ export function Lots() {
                     <time dateTime={l.maj_le}>{ilYA(l.maj_le)}</time>
                   </td>
                   <td className="lots__action">
-                    <Link
-                      to={l.lien}
-                      className="bouton bouton--petit"
-                      aria-label={`${l.action} : ${nomDuLot(l.nom)}`}
-                    >
-                      {l.action}
-                    </Link>
+                    {estUnFichier(l.lien) ? (
+                      <a
+                        href={l.lien}
+                        download
+                        className="bouton bouton--petit"
+                        aria-label={`${l.action} : ${nomDuLot(l.nom)}`}
+                      >
+                        {l.action}
+                      </a>
+                    ) : (
+                      <Link
+                        to={l.lien}
+                        className="bouton bouton--petit"
+                        aria-label={`${l.action} : ${nomDuLot(l.nom)}`}
+                      >
+                        {l.action}
+                      </Link>
+                    )}
                   </td>
                 </tr>
               ))}

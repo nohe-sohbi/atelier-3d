@@ -923,7 +923,11 @@ def vue(conn: sqlite3.Connection, lot_id: int) -> dict[str, Any]:
         t = dernier_telechargement(conn, lot_id, gardes)
         if t is not None:
             date = lots_svc._date_courte(t["date"])
-            termine = {"date": t["date"], "texte": f"Terminé · pack téléchargé le {date}"}
+            termine = {
+                "date": t["date"],
+                "texte": f"Terminé · pack téléchargé le {date}",
+                "url": t["url"],
+            }
     return {
         "lot_id": lot_id,
         "logiciel": logiciel,
