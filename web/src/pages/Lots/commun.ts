@@ -23,6 +23,11 @@ export const CLES_ETAPES: CleEtapeLot[] = [
   "jeu",
 ];
 
+/** Une adresse /api/… (le .zip d'un pack) est un fichier à télécharger, pas un écran de l'app. */
+export function estUnFichier(lien: string): boolean {
+  return lien.startsWith("/api/");
+}
+
 export function nomDuLot(nom: string): string {
   return nom.trim() || "Projet sans nom";
 }

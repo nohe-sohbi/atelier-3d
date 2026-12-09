@@ -12,10 +12,18 @@ import {
 import type { Afficheur } from "../../components/afficheur3d/afficheur";
 import type { ObjetValidation, ValidationVue } from "../../api/types";
 import {
+  AVIS_DEMANDE,
+  LOT_ARCHIVE,
   LOT_ENTETE_VALIDATION,
   MENU_VIDE,
   NOTIFICATIONS_VIDES,
   VALIDATION,
+  VALIDATION_AUCUN_GARDE,
+  VALIDATION_AVIS,
+  VALIDATION_AVIS_ECHEC,
+  VALIDATION_AVIS_EN_COURS,
+  VALIDATION_JEU,
+  VALIDATION_TERMINEE,
   mockApi,
   reponseErreur,
 } from "../../test/api-mock";
@@ -63,8 +71,11 @@ const [NET, A_REGARDER] = VALIDATION.objets as [
 ];
 
 let etat: ValidationVue;
-function servir(extra: Record<string, unknown> = {}) {
-  etat = structuredClone(VALIDATION);
+function servir(
+  extra: Record<string, unknown> = {},
+  depart: ValidationVue = VALIDATION,
+) {
+  etat = structuredClone(depart);
   return mockApi({
     "GET /api/menu": MENU_VIDE,
     "GET /api/notifications": NOTIFICATIONS_VIDES,
@@ -73,22 +84,47 @@ function servir(extra: Record<string, unknown> = {}) {
     ...extra,
   });
 }
-/** Applique une décision à l'état simulé et recalcule le résumé, comme le ferait le serveur. */
-function appliquer(id: number, nouvelEtat: ObjetValidation["etat"]) {
+/** Applique une décision à l'état simulé et recalcule le résumé et la fin, comme le ferait le serveur (la fin vient
+ *  du contrat : « Tout est validé » s'il reste un objet gardé, sinon « Aucun objet gardé »). */
+function appliquer(
+  id: number,
+  nouvelEtat: ObjetValidation["etat"],
+  decisionTexte: string | null = null,
+) {
   const o = etat.objets.find((x) => x.id === id)!;
   o.etat = nouvelEtat;
   o.peut_annuler = nouvelEtat === "garde" || nouvelEtat === "jete";
+  o.decision_texte =
+    decisionTexte ??
+    (nouvelEtat === "garde" ? "Gardé" : nouvelEtat === "jete" ? "Jeté" : null);
   const n = (e: string) => etat.objets.filter((x) => x.etat === e).length;
+  const reste = [
+    n("a_valider")
+      ? `${n("a_valider")} objet${n("a_valider") > 1 ? "s" : ""} à valider`
+      : "",
+    n("en_fabrication") ? `${n("en_fabrication")} encore en fabrication` : "",
+    n("look") ? `${n("look")} encore au Look` : "",
+  ]
+    .filter(Boolean)
+    .join(", ");
   etat.resume = {
     total: etat.objets.length,
     a_valider: n("a_valider"),
     gardes: n("garde"),
     jetes: n("jete"),
     pas_prets: n("look") + n("en_fabrication"),
+    texte: reste || null,
   };
-  etat.termine = etat.resume.a_valider === 0 && etat.resume.pas_prets === 0;
+  etat.termine = !reste;
+  etat.fin = reste
+    ? null
+    : n("garde")
+      ? VALIDATION_TERMINEE.fin
+      : VALIDATION_AUCUN_GARDE.fin;
   return o;
 }
+const posts = <T extends { methode: string }>(appels: T[]) =>
+  appels.filter((a) => a.methode === "POST");
 /** Le panneau de décision d'un objet (la barre du téléphone répète ses boutons principaux). */
 const panneau = (nom: string) => screen.getByRole("region", { name: nom });
 const derniereInstance = () =>
@@ -117,16 +153,13 @@ describe("Validation", () => {
     await waitFor(() =>
       expect(derniereInstance().charger).toHaveBeenCalledWith(NET.modele),
     );
+    // Sans défaut : le verdict dit le compte des vérifications, sans réussite en plus.
     const verdict = within(
       screen.getByText("Prêt à garder").closest(".verdict") as HTMLElement,
     );
-    expect(verdict.getByText("Posé au sol")).toBeInTheDocument();
-    expect(
-      verdict.getByText("Bien centré sur son point d'ancrage"),
-    ).toBeInTheDocument();
-    expect(
-      verdict.getByText("Taille : 0,35 × 0,35 × 0,90 m"),
-    ).toBeInTheDocument();
+    expect(NET.verdict!.compte).toBe("10 réussies sur 10");
+    expect(verdict.getByText("10 réussies sur 10")).toBeInTheDocument();
+    expect(verdict.queryAllByRole("listitem")).toHaveLength(0);
     expect(screen.getByText(NET.source!)).toBeInTheDocument();
     // Un passage par la fabrication se compte « fabrication n° », jamais « essai » (fiches/essai.md, R9).
     expect(NET.source).toMatch(/ · fabrication n° 1$/);
@@ -140,7 +173,8 @@ describe("Validation", () => {
       "aria-current",
       "true",
     );
-    expect(screen.getByText("2 à valider")).toBeInTheDocument();
+    // Le compte de ce qui reste à décider, le même qu'à l'Essai.
+    expect(screen.getByText("2 objets à valider")).toBeInTheDocument();
   });
 
   it("un objet à regarder : le verdict est orange et met le défaut en premier", async () => {
@@ -156,10 +190,10 @@ describe("Validation", () => {
       .closest(".verdict") as HTMLElement;
     expect(verdict).toHaveClass("verdict--attention");
     const raisons = within(verdict).getAllByRole("listitem");
-    expect(raisons[0]).toHaveTextContent(
-      "Des surfaces sont à l'envers (12 faces inversées)",
-    );
+    expect(raisons).toHaveLength(1);
+    expect(raisons[0]).toHaveTextContent("Des surfaces sont à l'envers");
     expect(raisons[0]).toHaveClass("est-ko");
+    expect(within(verdict).getByText("4 réussies sur 5")).toBeInTheDocument();
     // Une nouvelle 3D est chargée pour cet objet.
     await waitFor(() => expect(mocks.instances.length).toBeGreaterThan(1));
   });
@@ -303,9 +337,7 @@ describe("Validation", () => {
     expect(
       screen.queryByRole("heading", { name: "Tout est validé" }),
     ).not.toBeInTheDocument();
-    await u.click(
-      screen.getByRole("button", { name: "Revenir sur ma décision" }),
-    );
+    await u.click(screen.getByRole("button", { name: "Revenir dessus" }));
     // L'objet repart à valider : l'écran reste sur lui, sans revenir à la fin.
     expect(
       await screen.findByRole("heading", { level: 2, name: A_REGARDER.nom }),
@@ -313,6 +345,79 @@ describe("Validation", () => {
     expect(
       await screen.findByRole("button", { name: /^✓ Garder dans/ }),
     ).toBeInTheDocument();
+  });
+
+  it("« Changer les looks » (?gardes=1) : les objets gardés seulement, chacun avec « Revenir dessus »", async () => {
+    const u = userEvent.setup();
+    const { appels } = servir({
+      [`POST /api/lots/${LID}/objets/${A_REGARDER.id}/decision`]: () =>
+        appliquer(A_REGARDER.id, "a_valider"),
+    });
+    // Tout est décidé : deux objets gardés, un jeté.
+    const jete = { ...structuredClone(NET), id: NET.id + 100, nom: "Tonneau" };
+    etat.objets.push(jete);
+    appliquer(NET.id, "garde");
+    appliquer(A_REGARDER.id, "garde");
+    appliquer(jete.id, "jete");
+    rendreApp(`/lots/${LID}/revue?gardes=1`);
+
+    const file = within(
+      await screen.findByRole("list", { name: "Objets gardés" }),
+    );
+    expect(
+      file.getAllByRole("button").map((b) => b.getAttribute("aria-label")),
+    ).toEqual([`${NET.nom} : Gardé`, `${A_REGARDER.nom} : Gardé`]);
+    expect(
+      screen.getByText(
+        "Tes objets gardés : reviens sur l'un d'eux pour changer son look.",
+      ),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("heading", { name: "Tout est validé" }),
+    ).not.toBeInTheDocument();
+    // Chaque objet gardé, ouvert, porte « Revenir dessus ».
+    await screen.findByRole("heading", { level: 2, name: NET.nom });
+    expect(
+      within(panneau(NET.nom)).getByRole("button", { name: "Revenir dessus" }),
+    ).toBeInTheDocument();
+    await u.click(
+      file.getByRole("button", { name: `${A_REGARDER.nom} : Gardé` }),
+    );
+    await screen.findByRole("heading", { level: 2, name: A_REGARDER.nom });
+    await u.click(
+      within(panneau(A_REGARDER.nom)).getByRole("button", {
+        name: "Revenir dessus",
+      }),
+    );
+    // L'objet repart à valider : l'écran reste sur lui, avec ses décisions (dont refaire son look), et la file reprend
+    // tous les objets.
+    expect(
+      await screen.findByRole("button", { name: /^✓ Garder dans/ }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { level: 2, name: A_REGARDER.nom }),
+    ).toBeInTheDocument();
+    expect(posts(appels).at(-1)?.corps).toEqual({ decision: "annuler" });
+    expect(
+      within(
+        screen.getByRole("list", { name: "Objets à valider" }),
+      ).getAllByRole("button"),
+    ).toHaveLength(3);
+  });
+
+  it("?gardes=1 sans objet gardé : la Validation telle quelle", async () => {
+    servir();
+    appliquer(NET.id, "jete");
+    appliquer(A_REGARDER.id, "jete");
+    rendreApp(`/lots/${LID}/revue?gardes=1`);
+    expect(
+      await screen.findByRole("heading", {
+        name: VALIDATION_AUCUN_GARDE.fin!.titre,
+      }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("list", { name: "Objets gardés" }),
+    ).not.toBeInTheDocument();
   });
 
   it("corriger : une pastille posée sur la 3D ouvre sa ligne ; les remarques partent avec la demande", async () => {
@@ -408,9 +513,15 @@ describe("Validation", () => {
       await screen.findByText(/La 3D ne peut pas s'afficher ici/),
     ).toBeInTheDocument();
     await u.click(screen.getByRole("tab", { name: /Vérifications/ }));
-    expect(screen.getByText("Maillage fermé")).toBeInTheDocument();
+    expect(screen.getByText("Forme fermée, sans trou")).toBeInTheDocument();
+    // Les vues manquent : l'avis ne se demande pas, et l'onglet dit pourquoi.
     await u.click(screen.getByRole("tab", { name: "Avis de l'IA" }));
-    expect(screen.getByText(/Aucun avis de l'IA/)).toBeInTheDocument();
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      /^Il manque des vues de l'objet : /,
+    );
+    expect(
+      screen.queryByRole("button", { name: /Demander l'avis de l'IA/ }),
+    ).not.toBeInTheDocument();
   });
 
   it("un projet sans objet fabriqué renvoie vers la Fabrication, sans rien inventer", async () => {
@@ -418,7 +529,15 @@ describe("Validation", () => {
       [`GET /api/lots/${LID}/validation`]: {
         ...VALIDATION,
         objets: [],
-        resume: { total: 0, a_valider: 0, gardes: 0, jetes: 0, pas_prets: 0 },
+        resume: {
+          total: 0,
+          a_valider: 0,
+          gardes: 0,
+          jetes: 0,
+          pas_prets: 0,
+          texte: null,
+        },
+        fin: null,
       },
     });
     rendreApp(`/lots/${LID}/revue`);
@@ -428,5 +547,201 @@ describe("Validation", () => {
     expect(
       screen.getByRole("link", { name: "Voir la fabrication" }),
     ).toHaveAttribute("href", `/lots/${LID}/generation`);
+  });
+  it("le verdict et l'onglet « Vérifications » disent le même compte ; taille, sol et centrage y sont des lignes", async () => {
+    servir();
+    const u = userEvent.setup();
+    await ouvrir();
+    const v = NET.verifications!;
+    expect(NET.verdict!.compte).toBe(v.compte);
+    await u.click(
+      screen.getByRole("tab", {
+        name: `Vérifications ${v.reussies}/${v.total}`,
+      }),
+    );
+    const onglet = within(screen.getByRole("tabpanel"));
+    expect(onglet.getByText(v.compte)).toBeInTheDocument();
+    expect(onglet.getAllByRole("listitem")).toHaveLength(v.total);
+    for (const l of v.lignes)
+      expect(onglet.getByText(l.texte)).toBeInTheDocument();
+    expect(onglet.getAllByText(/^Taille : /)).toHaveLength(1);
+    expect(onglet.getAllByText("Posé au sol")).toHaveLength(1);
+    expect(onglet.getAllByText("Centré sur son point d'ancrage")).toHaveLength(
+      1,
+    );
+    // Le détail technique reste à côté de la ligne.
+    expect(onglet.getByText("· à 0,3 cm près")).toBeInTheDocument();
+  });
+
+  it("l'essai accepté : « Revenir dessus » pose d'abord la question ; « Annuler » n'envoie rien, la confirmation oui", async () => {
+    const [garde] = VALIDATION_JEU.objets as [ObjetValidation];
+    const { appels } = servir(
+      {
+        [`POST /api/lots/${LID}/objets/${garde.id}/decision`]: () => {
+          const o = appliquer(garde.id, "a_valider");
+          etat.confirmation_retour = null;
+          return o;
+        },
+      },
+      VALIDATION_JEU,
+    );
+    const u = userEvent.setup();
+    rendreApp(`/lots/${LID}/revue`);
+    await screen.findByRole("heading", { name: "Tout est validé" });
+    const revenir = () =>
+      screen.getByRole("button", {
+        name: `Revenir sur la décision : ${garde.nom}`,
+      });
+
+    await u.click(revenir());
+    const question = await screen.findByRole("dialog");
+    expect(question).toHaveTextContent(
+      "L'essai accepté sera à refaire. Revenir dessus ?",
+    );
+    await u.click(within(question).getByRole("button", { name: "Annuler" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(posts(appels)).toHaveLength(0);
+
+    await u.click(revenir());
+    await u.click(
+      within(await screen.findByRole("dialog")).getByRole("button", {
+        name: "Revenir dessus",
+      }),
+    );
+    expect(
+      await screen.findByRole("heading", { level: 2, name: garde.nom }),
+    ).toBeInTheDocument();
+    expect(posts(appels).map((a) => a.corps)).toEqual([
+      { decision: "annuler", confirme: true },
+    ]);
+    expect(
+      await screen.findByRole("button", { name: /^✓ Garder dans/ }),
+    ).toBeInTheDocument();
+  });
+
+  it("un objet jeté montre son motif : « Jeté · Proportions », à la fin comme sur sa fiche", async () => {
+    const jete = VALIDATION_JEU.objets.find((o) => o.etat === "jete")!;
+    expect(jete.decision_texte).toBe("Jeté · Proportions");
+    servir({}, VALIDATION_JEU);
+    rendreApp(`/lots/${LID}/revue`);
+    const bilan = within(
+      (await screen.findByText(jete.nom)).closest("li") as HTMLElement,
+    );
+    expect(bilan.getByText("Jeté · Proportions")).toBeInTheDocument();
+  });
+
+  it("« Demander l'avis de l'IA · simulé, gratuit » : l'attente, puis ce qui va, ce qui cloche et le conseil, marqués « simulé »", async () => {
+    const [garde] = VALIDATION_JEU.objets as [ObjetValidation];
+    let vue: ValidationVue = VALIDATION_JEU;
+    const { appels } = mockApi({
+      "GET /api/menu": MENU_VIDE,
+      "GET /api/notifications": NOTIFICATIONS_VIDES,
+      [`GET /api/lots/${LID}`]: LOT_ENTETE_VALIDATION,
+      [`GET /api/lots/${LID}/validation`]: () => vue,
+      [`POST /api/lots/${LID}/objets/${garde.id}/avis`]: () => {
+        vue = VALIDATION_AVIS_EN_COURS;
+        return AVIS_DEMANDE;
+      },
+    });
+    const u = userEvent.setup();
+    rendreApp(`/lots/${LID}/revue?objet=${garde.id}`);
+    await screen.findByRole("heading", { level: 2, name: garde.nom });
+    await u.click(screen.getByRole("tab", { name: "Avis de l'IA" }));
+    await u.click(
+      screen.getByRole("button", {
+        name: "Demander l'avis de l'IA · simulé, gratuit",
+      }),
+    );
+    expect(
+      await screen.findByText("L'IA regarde les 5 vues de l'objet…"),
+    ).toBeInTheDocument();
+    expect(posts(appels).map((a) => a.chemin)).toEqual([
+      `/api/lots/${LID}/objets/${garde.id}/avis`,
+    ]);
+
+    // Le worker a rangé l'avis : l'écran, qui suit la demande, le montre.
+    vue = VALIDATION_AVIS;
+    const avis = VALIDATION_AVIS.objets[0]!.avis!;
+    expect(
+      await screen.findByText(avis.conseil!, {}, { timeout: 5000 }),
+    ).toBeInTheDocument();
+    expect(screen.getByText("simulé")).toBeInTheDocument();
+    expect(
+      within(screen.getByRole("list", { name: "Ce qui va" }))
+        .getAllByRole("listitem")
+        .map((li) => li.textContent),
+    ).toEqual(avis.va);
+    expect(
+      within(screen.getByRole("list", { name: "Ce qui cloche" }))
+        .getAllByRole("listitem")
+        .map((li) => li.textContent),
+    ).toEqual(avis.cloche);
+    expect(
+      screen.getByText(
+        "Avis indicatif, c'est toi qui décides · simulé, gratuit",
+      ),
+    ).toBeInTheDocument();
+    expect(posts(appels)).toHaveLength(1);
+  });
+
+  it("un avis en échec dit pourquoi et propose « Réessayer », avec son prix", async () => {
+    const enEchec = VALIDATION_AVIS_ECHEC.objets.find(
+      (o) => o.avis?.etat === "echec",
+    )!;
+    const { appels } = servir(
+      {
+        [`POST /api/lots/${LID}/objets/${enEchec.id}/avis`]: AVIS_DEMANDE,
+      },
+      VALIDATION_AVIS_ECHEC,
+    );
+    const u = userEvent.setup();
+    rendreApp(`/lots/${LID}/revue?objet=${enEchec.id}`);
+    await screen.findByRole("heading", { level: 2, name: enEchec.nom });
+    await u.click(screen.getByRole("tab", { name: "Avis de l'IA" }));
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "L'avis de l'IA n'a pas pu être demandé : Claude ne répond pas",
+    );
+    await u.click(
+      screen.getByRole("button", { name: "Réessayer · simulé, gratuit" }),
+    );
+    await waitFor(() =>
+      expect(posts(appels).map((a) => a.chemin)).toEqual([
+        `/api/lots/${LID}/objets/${enEchec.id}/avis`,
+      ]),
+    );
+  });
+
+  it("tout jeté : « Aucun objet gardé », « Revenir dessus » et « Archiver ce projet », rien n'invite à essayer", async () => {
+    const { appels } = servir(
+      { [`POST /api/lots/${LID}/archiver`]: LOT_ARCHIVE },
+      VALIDATION_AUCUN_GARDE,
+    );
+    const u = userEvent.setup();
+    rendreApp(`/lots/${LID}/revue`);
+    expect(
+      await screen.findByRole("heading", { name: "Aucun objet gardé" }),
+    ).toBeInTheDocument();
+    for (const o of VALIDATION_AUCUN_GARDE.objets)
+      expect(
+        screen.getByRole("button", {
+          name: `Revenir sur la décision : ${o.nom}`,
+        }),
+      ).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /Essayer/ })).toBeNull();
+
+    const lectures = () =>
+      appels.filter(
+        (a) =>
+          a.methode === "GET" && a.chemin === `/api/lots/${LID}/validation`,
+      ).length;
+    const avant = lectures();
+    await u.click(screen.getByRole("button", { name: "Archiver ce projet" }));
+    await waitFor(() =>
+      expect(posts(appels).map((a) => a.chemin)).toEqual([
+        `/api/lots/${LID}/archiver`,
+      ]),
+    );
+    // Le projet archivé, l'écran se relit.
+    await waitFor(() => expect(lectures()).toBeGreaterThan(avant));
   });
 });

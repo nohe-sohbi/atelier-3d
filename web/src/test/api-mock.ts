@@ -10,6 +10,7 @@ import type {
   JeuVue,
   JournalTache,
   Lancement,
+  LotResume,
   Lots,
   Menu,
   Notifications,
@@ -220,6 +221,35 @@ export const ESSAI = depuis<EssaiVue>("GET /api/lots/{id}/essai");
 export const ESSAI_ACCEPTE = depuis<EssaiVue>(
   "POST /api/lots/{id}/essai/accepter",
 );
+/** L'Essai pendant qu'un objet reste à valider : l'objet gardé, et le compte de la Validation. */
+export const ESSAI_PAS_PRET = depuis<EssaiVue>(
+  "GET /api/lots/{id}/essai#pas_pret",
+);
+
+/** Le même projet, terminé : sa Validation (« Revenir dessus » se confirme), l'avis de l'IA demandé sur l'objet
+ *  gardé (en cours, puis prêt, simulé), puis en échec sur l'objet jeté ; enfin tout jeté (« Aucun objet gardé »),
+ *  et le projet archivé. */
+export const VALIDATION_JEU = depuis<ValidationVue>(
+  "GET /api/lots/{id}/validation#jeu",
+);
+export const AVIS_DEMANDE = depuis<{ tache_id: number }>(
+  "POST /api/lots/{id}/objets/{oid}/avis",
+);
+export const VALIDATION_AVIS_EN_COURS = depuis<ValidationVue>(
+  "GET /api/lots/{id}/validation#avis_en_cours",
+);
+export const VALIDATION_AVIS = depuis<ValidationVue>(
+  "GET /api/lots/{id}/validation#avis",
+);
+export const VALIDATION_AVIS_ECHEC = depuis<ValidationVue>(
+  "GET /api/lots/{id}/validation#avis_echec",
+);
+export const VALIDATION_AUCUN_GARDE = depuis<ValidationVue>(
+  "GET /api/lots/{id}/validation#aucun_garde",
+);
+export const LOTS_AUCUN_GARDE = depuis<Lots>("GET /api/lots#aucun_garde");
+export const LOT_ARCHIVE = depuis<LotResume>("POST /api/lots/{id}/archiver");
+export const LOTS_ARCHIVES = depuis<Lots>("GET /api/lots#archives");
 
 /** Le Jeu du même projet : le pack en préparation (« Récupérer pour mon jeu »), prêt après un passage du worker ;
  *  « Unity » choisi puis en échec (pas de Blender sur la machine du contrat) ; revenu au pack prêt et téléchargé. */

@@ -343,7 +343,12 @@ export interface Tache {
 
 /* ---------- Lots et Brief ---------- */
 
-export type GroupeLots = "tous" | "en_cours" | "termines" | "brouillons";
+export type GroupeLots =
+  | "tous"
+  | "en_cours"
+  | "termines"
+  | "brouillons"
+  | "archives";
 export type TonLot = "accent" | "run" | "warn" | "good" | "idle";
 export type CleEtapeLot =
   | "brief"
@@ -383,8 +388,18 @@ export interface CompteursLot {
   finis: number;
 }
 
+/** Une action proposée par l'API : un lien (`vers`, un écran de l'app ou une adresse /api/… à télécharger), ou une
+ *  requête à envoyer (`post`, une adresse /api/…), après quoi l'écran se relit. */
+export interface ActionApi {
+  texte: string;
+  vers?: string;
+  post?: string;
+}
+
 /** Où en est un lot : étape 1 à 6, 7 = terminé ; statut, ton et lien calculés par l'API. Le lien mène à l'écran où
- *  reprendre, ou, pour un projet terminé, au .zip de son pack (une adresse /api/…, à télécharger). */
+ *  reprendre, ou, pour un projet terminé, au .zip de son pack (une adresse /api/…, à télécharger). `actions` : ce que
+ *  la ligne propose (« Revenir dessus » et « Archiver ce projet » quand aucun objet n'est gardé, « Désarchiver »
+ *  pour un projet archivé). */
 export interface SituationLot {
   etape: number;
   libelle_etape: string;
@@ -393,6 +408,7 @@ export interface SituationLot {
   detail: string;
   lien: string;
   action: string;
+  actions: ActionApi[];
   compteurs: CompteursLot;
 }
 
@@ -742,18 +758,41 @@ export interface RaisonVerdict {
   ok: boolean;
   texte: string;
 }
+/** Une ligne de l'onglet « Vérifications » : en mots de l'écran, le détail technique à part. */
+export interface LigneVerifObjet {
+  texte: string;
+  ok: boolean;
+  detail: string;
+}
+/** L'onglet « Vérifications » : ses lignes et leur compte (« 12 réussies sur 12 »), que le verdict reprend. */
+export interface VerificationsObjet {
+  compte: string;
+  reussies: number;
+  total: number;
+  lignes: LigneVerifObjet[];
+}
 export interface VerdictObjet {
   etat: "ok" | "attention";
-  raisons: RaisonVerdict[];
-  /** Réussites non listées : leur détail est dans l'onglet Vérifications. */
-  autres_ok: number;
+  /** Le compte de l'onglet « Vérifications », mot pour mot. */
+  compte: string;
+  /** Les lignes en défaut de l'onglet, dans son ordre (aucune quand l'objet est prêt à garder). */
+  raisons: LigneVerifObjet[];
 }
-export interface ControleObjet {
-  nom: string;
-  ok: boolean;
-  etat: string;
-  detail: string;
-  bloquant: boolean;
+export type EtatAvis = "a_demander" | "en_cours" | "pret" | "echec";
+/** L'onglet « Avis de l'IA » d'une fabrication. `bouton` : le texte du bouton avec son prix (« · simulé, gratuit »,
+ *  « · 0,05 $ au plus »), null quand l'avis ne peut pas se demander (`erreur` dit pourquoi). */
+export interface AvisObjet {
+  etat: EtatAvis;
+  bouton: string | null;
+  simule: boolean;
+  va: string[];
+  cloche: string[];
+  /** « Mieux vaut le garder » ou « Mieux vaut ne pas le garder ». */
+  conseil: string | null;
+  phrase: string | null;
+  /** Ce que l'avis a coûté (« simulé, gratuit », « 0,02 $ »). */
+  prix: string | null;
+  erreur: string | null;
 }
 export interface FaitsObjet {
   dimensions_m: [number, number, number] | null;
@@ -766,6 +805,9 @@ export interface ObjetValidation {
   nom: string;
   voie: Voie;
   etat: EtatObjetValidation;
+  /** « Gardé », « Jeté · Proportions », « Jeté » ; null tant que l'objet n'est ni gardé ni jeté. */
+  decision_texte: string | null;
+  motif: MotifJet | null;
   peut_annuler: boolean;
   peut_corriger: boolean;
   credits_correction: number;
@@ -775,10 +817,10 @@ export interface ObjetValidation {
   vues: Array<{ nom: string; url: string }>;
   planche: string | null;
   source: string | null;
+  verifications: VerificationsObjet | null;
   verdict: VerdictObjet | null;
-  controles: ControleObjet[];
   faits: FaitsObjet | null;
-  avis_ia: string | null;
+  avis: AvisObjet | null;
 }
 export interface ValidationVue {
   lot_id: number;
@@ -789,8 +831,15 @@ export interface ValidationVue {
     gardes: number;
     jetes: number;
     pas_prets: number;
+    /** Ce qui reste à décider, le même compte qu'à l'Essai (« 2 objets à valider, 1 encore en fabrication ») ;
+     *  null quand tout est décidé. */
+    texte: string | null;
   };
   termine: boolean;
+  /** Tout est décidé : « Tout est validé » (essayer les objets gardés) ou « Aucun objet gardé » (archiver). */
+  fin: { titre: string; actions: ActionApi[] } | null;
+  /** La question à poser avant « Revenir dessus » quand l'essai est accepté ; null sinon. */
+  confirmation_retour: string | null;
   collection: string;
 }
 
@@ -804,6 +853,11 @@ export interface ObjetEssai {
   triangles: number | null;
   /** « Déjà dans ta bibliothèque » pour un objet repris d'un autre projet ; null pour un objet fabriqué ici. */
   marque: string | null;
+  /** Sa place dans la scène, calculée par l'API : son point d'ancrage en mètres, repère de l'app (Z en haut). */
+  position: { x: number; y: number; z: number };
+  /** « Revoir cet objet » : la Validation ouverte sur lui (celle du projet qui l'a fait s'il est repris) ; null sans
+   *  Validation où le revoir. */
+  revoir: string | null;
 }
 export interface VerdictEssai {
   etat: "ok" | "attention" | "vide";
@@ -816,6 +870,13 @@ export interface EssaiVue {
   verdict: VerdictEssai;
   personnage_m: number;
   accepte: boolean;
+  /** L'essai accepté : « Essai accepté le 9 déc. », et « Aller au Jeu → ». */
+  acceptation: {
+    texte: string;
+    bouton: { texte: string; vers: string };
+  } | null;
+  /** Un objet fabriqué n'est pas décidé : le compte de la Validation, et « Aller à la Validation ». */
+  pas_pret: { texte: string; lien: { texte: string; vers: string } } | null;
   peut_accepter: boolean;
   refus: string | null;
 }

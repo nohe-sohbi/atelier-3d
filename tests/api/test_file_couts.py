@@ -133,7 +133,7 @@ def test_migration_030_reprend_les_couts_deja_ecrits(atelier, monkeypatch):
             (json.dumps({"type": "brief", "lot_id": 1, "simule": True}),),
         )
         monkeypatch.setattr(db, "lister_migrations", lambda: tout)
-        assert db.appliquer_migrations(c) == [30, 50, 60, 90]
+        assert db.appliquer_migrations(c) == [m[0] for m in tout if m[0] >= 30]
         r = c.execute("SELECT type, lot_id, simule FROM couts").fetchone()
         assert (r["type"], r["lot_id"], r["simule"]) == ("brief", 1, 1)
     finally:

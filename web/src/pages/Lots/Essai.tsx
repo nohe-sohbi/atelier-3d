@@ -73,14 +73,27 @@ export function Essai({ lotId, onChangement }: Props) {
   if (!donnees) return <Chargement texte="Chargement de l'essai…" />;
 
   const versValidation = `/lots/${lotId}/revue`;
+  // Un objet fabriqué n'est pas décidé : le compte de la Validation, en un seul message, avec son lien.
+  const pasPret = donnees.pas_pret;
   if (donnees.objets.length === 0) {
     return (
       <EtatVide
-        titre={donnees.refus ?? "Aucun objet gardé : rien à essayer"}
-        texte="Garde au moins un objet à la validation pour l'essayer ici."
+        titre={
+          pasPret?.texte ??
+          donnees.refus ??
+          "Aucun objet gardé : rien à essayer"
+        }
+        texte={
+          pasPret
+            ? "Décide chaque objet à la Validation : les objets gardés s'essaient ici."
+            : "Garde au moins un objet à la validation pour l'essayer ici."
+        }
         enfants={
-          <Link to={versValidation} className="bouton bouton--primaire">
-            ← Revenir à la validation
+          <Link
+            to={pasPret?.lien.vers ?? versValidation}
+            className="bouton bouton--primaire"
+          >
+            {pasPret?.lien.texte ?? "← Revenir à la validation"}
           </Link>
         }
       />
@@ -88,6 +101,10 @@ export function Essai({ lotId, onChangement }: Props) {
   }
 
   const verdict = donnees.verdict;
+  // L'objet touché dans la scène, et la Validation ouverte sur lui (le lien vient de l'API).
+  const revoir = selection
+    ? donnees.objets.find((o) => o.id === selection.id)?.revoir
+    : null;
   const repondu = Object.keys(reponses).length === 2;
   const tousOui = repondu && Object.values(reponses).every((r) => r === "oui");
   const nomsManquants = donnees.objets
@@ -98,6 +115,12 @@ export function Essai({ lotId, onChangement }: Props) {
   const repris = donnees.objets.filter((o) => o.marque);
   const repondre = (q: Question, r: Reponse) =>
     setReponses((avant) => ({ ...avant, [q]: r }));
+  // Après un « Non » : la Validation, et pour « Changer les looks » sur les objets gardés seulement, chacun avec
+  // « Revenir dessus ».
+  const suites: Record<Question, string> = {
+    tailles: versValidation,
+    ambiance: `${versValidation}?gardes=1`,
+  };
 
   return (
     <div className="essai">
@@ -112,7 +135,12 @@ export function Essai({ lotId, onChangement }: Props) {
               <ScenesEssai3D
                 objets={donnees.objets
                   .filter((o) => o.modele)
-                  .map((o) => ({ id: o.id, nom: o.nom, url: o.modele! }))}
+                  .map((o) => ({
+                    id: o.id,
+                    nom: o.nom,
+                    url: o.modele!,
+                    position: o.position,
+                  }))}
                 vue={vue}
                 onVue={setVue}
                 lumiere={lumiere}
@@ -124,9 +152,11 @@ export function Essai({ lotId, onChangement }: Props) {
             {selection ? (
               <div className="essai__selection" role="status">
                 <b>{selection.nom} sélectionné</b>
-                <Link to={versValidation} className="bouton bouton--petit">
-                  Revoir cet objet
-                </Link>
+                {revoir ? (
+                  <Link to={revoir} className="bouton bouton--petit">
+                    Revoir cet objet
+                  </Link>
+                ) : null}
               </div>
             ) : null}
           </div>
@@ -234,7 +264,7 @@ export function Essai({ lotId, onChangement }: Props) {
                 {reponses[q] === "non" ? (
                   <div className="guide__suite">
                     <p>{texteSuite}</p>
-                    <Link to={versValidation} className="bouton bouton--petit">
+                    <Link to={suites[q]} className="bouton bouton--petit">
                       {boutonSuite}
                     </Link>
                   </div>
@@ -252,20 +282,40 @@ export function Essai({ lotId, onChangement }: Props) {
             ) : null}
           </div>
 
-          {refus || (!donnees.peut_accepter && donnees.refus) ? (
+          {pasPret && !refus ? (
+            <p className="essai__pas-pret" role="status">
+              {pasPret.texte}
+              {" · "}
+              <Link to={pasPret.lien.vers}>{pasPret.lien.texte}</Link>
+            </p>
+          ) : refus || (!donnees.peut_accepter && donnees.refus) ? (
             <p className="essai__refus" role="alert">
               {refus ?? donnees.refus}
             </p>
           ) : null}
+          {donnees.acceptation ? (
+            <p className="essai__accepte" role="status">
+              <i aria-hidden="true">✓</i> {donnees.acceptation.texte}
+            </p>
+          ) : null}
           <div className="essai__actions barre-etape">
-            <button
-              type="button"
-              className={`bouton bouton--primaire essai__recuperer${tousOui ? " est-conseille" : ""}`}
-              disabled={occupe || !donnees.peut_accepter}
-              onClick={recuperer}
-            >
-              Récupérer pour mon jeu →
-            </button>
+            {donnees.acceptation ? (
+              <Link
+                to={donnees.acceptation.bouton.vers}
+                className="bouton bouton--primaire essai__recuperer"
+              >
+                {donnees.acceptation.bouton.texte}
+              </Link>
+            ) : (
+              <button
+                type="button"
+                className={`bouton bouton--primaire essai__recuperer${tousOui ? " est-conseille" : ""}`}
+                disabled={occupe || !donnees.peut_accepter}
+                onClick={recuperer}
+              >
+                Récupérer pour mon jeu →
+              </button>
+            )}
             <Link to={versValidation} className="lien-bouton essai__retour">
               ← Revenir à la validation
             </Link>

@@ -8,6 +8,10 @@ Six étapes pour l'utilisateur (maquette v4) : Objets, Look, Fabrication, Valida
 décidés, le projet passe à l'Essai (5), puis au Jeu (6) une fois l'essai accepté, puis il est Terminé (7) une fois
 le pack téléchargé. Un objet repris de la Bibliothèque ne fait pas attendre l'étape : un projet qui n'a que des objets
 repris passe à l'Essai dès sa liste validée.
+
+Un projet dont aucun objet n'est gardé s'arrête à l'Essai sans rien à essayer : sa ligne dit « Aucun objet gardé » et
+propose « Revenir dessus » ou « Archiver ce projet ». Archivé, un projet n'est plus que sous le filtre « Archivés » ;
+« Désarchiver » le remet à l'étape où il en était.
 """
 
 from __future__ import annotations
@@ -50,7 +54,8 @@ TERMINE = len(ETAPES) + 1  # 7
 DEJA_BIBLIOTHEQUE = (
     "Déjà dans ta bibliothèque"  # la marque d'un objet repris, à l'Essai et au Jeu
 )
-GROUPES = ("tous", "en_cours", "termines", "brouillons")
+GROUPES = ("tous", "en_cours", "termines", "brouillons", "archives")
+AUCUN_GARDE = "Aucun objet gardé"
 CREDITS_PAR_OBJET_IA = (
     CREDITS_3D + CREDITS_IMAGE * IMAGES_REFERENCE_PAR_OBJET
 )  # 30 + 4 × 3 = 42
@@ -62,6 +67,10 @@ class LotIntrouvable(LookupError):
 
 class BriefIncomplet(ValueError):
     pass
+
+
+class ArchivageImpossible(RuntimeError):
+    """Le projet ne s'archive pas maintenant (409) : un travail du projet attend ou tourne."""
 
 
 # --- lecture ---------------------------------------------------------------------
@@ -219,13 +228,28 @@ def _pluriel(n: int, un: str, plusieurs: str) -> str:
     return f"{n} {plusieurs if n > 1 else un}"
 
 
+def action_archiver(lot_id: int) -> dict:
+    """« Archiver ce projet » : une action qui envoie une requête (POST), d'un écran ou d'une ligne de Projets."""
+    return {"texte": "Archiver ce projet", "post": f"/api/lots/{lot_id}/archiver"}
+
+
+def action_desarchiver(lot_id: int) -> dict:
+    """« Désarchiver » : la même sorte d'action, pour un projet archivé."""
+    return {"texte": "Désarchiver", "post": f"/api/lots/{lot_id}/desarchiver"}
+
+
 def situation(
-    lot: dict, objets: list[dict], telechargement: dict | None = None
+    lot: dict,
+    objets: list[dict],
+    telechargement: dict | None = None,
+    aucun_garde: bool = False,
 ) -> dict:
-    """Étape, statut, ton, détail, lien et libellé d'action pour la liste des lots et l'en-tête.
+    """Étape, statut, ton, détail, lien et libellé d'action pour la liste des lots et l'en-tête, et les actions de la
+    ligne (`actions` : {"texte", "vers"} pour un lien, {"texte", "post"} pour une requête).
 
     `telechargement` : le dernier téléchargement du pack d'un projet Terminé ({date, url}, `url` None quand ce .zip
-    n'est plus servi), lu par `resume` et `en_tete`."""
+    n'est plus servi), lu par `resume` et `en_tete`. `aucun_garde` : à l'Essai, aucun objet n'est gardé
+    (`objets_gardes`, objets repris compris)."""
     etape = etape_du_lot(objets, lot)
     c = _compter(objets)
     lid = lot["id"]
@@ -288,6 +312,16 @@ def situation(
         )
         s = ("Terminé", "good", detail, f"/lots/{lid}/jeu", "Voir le pack")
     statut, ton, detail, lien, action = s
+    actions: list[dict] = [{"texte": action, "vers": lien}]
+    if etape == 5 and aucun_garde:
+        # Rien à essayer : revenir sur un objet jeté, ou archiver le projet.
+        lien, action = f"/lots/{lid}/revue", "Revenir dessus"
+        statut, ton = AUCUN_GARDE, "warn"
+        detail = _pluriel(c["rejetes"], "objet jeté", "objets jetés")
+        actions = [{"texte": action, "vers": lien}, action_archiver(lid)]
+    if lot.get("etat") == "archive":
+        statut, ton, action = "Archivé", "idle", "Désarchiver"
+        actions = [action_desarchiver(lid)]
     return {
         "etape": etape,
         "libelle_etape": (
@@ -300,6 +334,7 @@ def situation(
         "detail": detail,
         "lien": lien,
         "action": action,
+        "actions": actions,
         "compteurs": c,
     }
 
@@ -372,9 +407,23 @@ def _telechargement(
     return pack.dernier_telechargement(conn, lot["id"])
 
 
+def _aucun_garde(conn: sqlite3.Connection, lot: dict, objets: list[dict]) -> bool:
+    """À l'Essai, aucun objet gardé (objets repris compris) : rien à essayer."""
+    return etape_du_lot(objets, lot) == 5 and not objets_gardes(conn, lot["id"], objets)
+
+
+def _situation(conn: sqlite3.Connection, lot: dict, objets: list[dict]) -> dict:
+    return situation(
+        lot,
+        objets,
+        _telechargement(conn, lot, objets),
+        _aucun_garde(conn, lot, objets),
+    )
+
+
 def resume(conn: sqlite3.Connection, lot: dict) -> dict:
     objets = objets_du_lot(conn, lot["id"])
-    sit = situation(lot, objets, _telechargement(conn, lot, objets))
+    sit = _situation(conn, lot, objets)
     style = _style(conn, lot["style_id"])
     return {
         "id": lot["id"],
@@ -394,20 +443,24 @@ def groupe_de(etat: str) -> str:
         "brouillon": "brouillons",
         "en_cours": "en_cours",
         "termine": "termines",
-        "archive": "termines",
+        "archive": "archives",
     }.get(etat, "brouillons")
 
 
 def lister(conn: sqlite3.Connection, groupe: str = "tous") -> dict:
+    """Les projets d'un filtre, et le compte de chaque filtre. Un projet archivé n'est que sous « Archivés » : ni dans
+    « Tous », ni dans « En cours » (que lit « À toi de jouer »)."""
     lots = [
         resume(conn, r)
         for r in db.toutes(conn, "SELECT * FROM lots ORDER BY maj_le DESC, id DESC")
     ]
     compteurs = {g: 0 for g in GROUPES}
-    compteurs["tous"] = len(lots)
     for lot in lots:
         compteurs[groupe_de(lot["etat"])] += 1
-    if groupe != "tous":
+    compteurs["tous"] = len(lots) - compteurs["archives"]
+    if groupe == "tous":
+        lots = [lot for lot in lots if groupe_de(lot["etat"]) != "archives"]
+    else:
         lots = [lot for lot in lots if groupe_de(lot["etat"]) == groupe]
     return {"compteurs": compteurs, "lots": lots}
 
@@ -417,7 +470,7 @@ def en_tete(
 ) -> dict:
     lot = _ligne(conn, lot_id)
     objets = objets_du_lot(conn, lot_id)
-    sit = situation(lot, objets, _telechargement(conn, lot, objets))
+    sit = _situation(conn, lot, objets)
     style = _style(conn, lot["style_id"])
     version_plus_recente = None
     if style:
@@ -479,7 +532,10 @@ def _touch(conn: sqlite3.Connection, lot_id: int) -> None:
 
 def oublier_essai(conn: sqlite3.Connection, lot_id: int) -> None:
     """L'essai accepté (et le pack récupéré) ne valent plus : le projet repasse par l'Essai avant le Jeu."""
-    conn.execute("UPDATE lots SET essai_fait = 0, jeu_fait = 0 WHERE id = ?", (lot_id,))
+    conn.execute(
+        "UPDATE lots SET essai_fait = 0, jeu_fait = 0, essai_accepte_le = NULL WHERE id = ?",
+        (lot_id,),
+    )
 
 
 def synchroniser_etat(conn: sqlite3.Connection, lot_id: int) -> str:
@@ -495,6 +551,57 @@ def synchroniser_etat(conn: sqlite3.Connection, lot_id: int) -> str:
     etat = "brouillon" if etape == 1 else "termine" if etape == TERMINE else "en_cours"
     conn.execute("UPDATE lots SET etat = ? WHERE id = ?", (etat, lot_id))
     return etat
+
+
+def archiver(conn: sqlite3.Connection, lot_id: int) -> dict:
+    """« Archiver ce projet » : il quitte les autres filtres de Projets (et « À toi de jouer ») pour « Archivés ».
+    Refusé (ArchivageImpossible, 409) tant qu'un travail du projet attend ou tourne. Rien n'est effacé.
+    """
+    lot = _ligne(conn, lot_id)
+    if lot["etat"] != "archive":
+        with db.transaction(conn):
+            actives = db.une(
+                conn,
+                "SELECT COUNT(*) AS n FROM taches WHERE lot_id = ? AND etat IN ('en_attente', 'en_cours')",
+                (lot_id,),
+            )
+            if actives["n"]:
+                raise ArchivageImpossible(
+                    "un travail du projet est encore en cours : attends qu'il finisse pour l'archiver"
+                )
+            conn.execute(
+                "UPDATE lots SET etat = 'archive', maj_le = ? WHERE id = ?",
+                (db.maintenant(), lot_id),
+            )
+            evenements.ecrire(
+                conn,
+                "lot_archive",
+                f"Projet {lot['nom'] or lot_id} archivé",
+                niveau="info",
+                lot_id=lot_id,
+            )
+    return resume(conn, _ligne(conn, lot_id))
+
+
+def desarchiver(conn: sqlite3.Connection, lot_id: int) -> dict:
+    """« Désarchiver » : le projet reprend l'état de l'étape où il en était (`synchroniser_etat`)."""
+    lot = _ligne(conn, lot_id)
+    if lot["etat"] == "archive":
+        with db.transaction(conn):
+            # synchroniser_etat laisse un projet archivé tel quel : il sort d'abord de l'archive.
+            conn.execute(
+                "UPDATE lots SET etat = 'en_cours', maj_le = ? WHERE id = ?",
+                (db.maintenant(), lot_id),
+            )
+            synchroniser_etat(conn, lot_id)
+            evenements.ecrire(
+                conn,
+                "lot_desarchive",
+                f"Projet {lot['nom'] or lot_id} désarchivé",
+                niveau="info",
+                lot_id=lot_id,
+            )
+    return resume(conn, _ligne(conn, lot_id))
 
 
 def style_par_defaut(conn: sqlite3.Connection) -> int | None:

@@ -482,6 +482,59 @@
   background: var(--fond);
   line-height: 1.55;
 }
+/* Le compte de l'onglet « Vérifications », le même que celui du verdict. */
+.validation__compte {
+  margin: 0 0 10px;
+  font-size: 13.5px;
+  font-weight: 600;
+}
+/* L'avis de l'IA : le conseil, ce qui va, ce qui cloche, ce qu'il a coûté ; ou le bouton qui le demande. */
+.avis {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+}
+.avis p {
+  margin: 0;
+}
+.avis__conseil {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 600;
+}
+.avis__titre {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--texte-secondaire);
+}
+.avis__liste {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 13.5px;
+}
+.avis__liste li::before {
+  margin-right: 8px;
+  font-weight: 700;
+}
+.avis__liste .est-ok::before {
+  content: "✓";
+  color: var(--succes);
+}
+.avis__liste .est-ko::before {
+  content: "!";
+  color: var(--alerte);
+}
+.avis__prix {
+  font-size: 12.5px;
+}
+.avis__erreur {
+  color: var(--erreur);
+  font-size: 13.5px;
+}
 
 /* ---- verdict, questions, décisions ---- */
 .validation__decision {

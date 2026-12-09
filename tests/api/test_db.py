@@ -43,9 +43,10 @@ TABLES = {
 
 
 def test_migrations_appliquees_et_idempotentes(atelier, conn):
-    assert db.versions_appliquees(conn) == [0, 10, 20, 30, 50, 60, 90]
+    toutes = [0, 10, 20, 30, 50, 60, 61, 70, 71, 90]
+    assert db.versions_appliquees(conn) == toutes
     assert db.appliquer_migrations(conn) == []
-    assert db.versions_appliquees(conn) == [0, 10, 20, 30, 50, 60, 90]
+    assert db.versions_appliquees(conn) == toutes
     noms = {
         r["name"]
         for r in conn.execute("SELECT name FROM sqlite_master WHERE type IN ('table')")

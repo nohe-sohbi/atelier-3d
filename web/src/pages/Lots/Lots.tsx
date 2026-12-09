@@ -3,7 +3,8 @@ import { Link, useSearchParams } from "react-router-dom";
 import { api, messageErreur } from "../../api/client";
 import type { GroupeLots, Lots as LotsApi } from "../../api/types";
 import { Chargement, Erreur, EtatVide } from "../../components/Etats";
-import { ilYA, nomDuLot, pluriel } from "./commun";
+import { BoutonAction } from "./BoutonAction";
+import { estUnFichier, ilYA, nomDuLot, pluriel } from "./commun";
 import "./Lots.css";
 
 const FILTRES: Array<{ groupe: GroupeLots; libelle: string; vide: string }> = [
@@ -11,12 +12,8 @@ const FILTRES: Array<{ groupe: GroupeLots; libelle: string; vide: string }> = [
   { groupe: "en_cours", libelle: "En cours", vide: "Aucun projet en cours" },
   { groupe: "termines", libelle: "Terminés", vide: "Aucun projet terminé" },
   { groupe: "brouillons", libelle: "Brouillons", vide: "Aucun brouillon" },
+  { groupe: "archives", libelle: "Archivés", vide: "Aucun projet archivé" },
 ];
-
-/** Le lien d'un projet terminé est l'adresse de son pack (/api/…) : un téléchargement, pas un écran de l'app. */
-function estUnFichier(lien: string): boolean {
-  return lien.startsWith("/api/");
-}
 
 function groupeDepuis(valeur: string | null): GroupeLots {
   return FILTRES.some((f) => f.groupe === valeur)
@@ -29,6 +26,8 @@ export function Lots() {
   const groupe = groupeDepuis(params.get("groupe"));
   const [donnees, setDonnees] = useState<LotsApi | null>(null);
   const [erreur, setErreur] = useState<string | null>(null);
+  // Le refus d'une action de ligne (« Archiver ce projet » pendant qu'un travail tourne) : dit tel quel.
+  const [alerte, setAlerte] = useState<string | null>(null);
 
   const charger = useCallback(async () => {
     try {
@@ -95,6 +94,11 @@ export function Lots() {
       </div>
 
       {erreur ? <Erreur message={erreur} onReessayer={charger} /> : null}
+      {alerte ? (
+        <p role="alert" className="entete-lot__message">
+          {alerte}
+        </p>
+      ) : null}
       {!donnees && !erreur ? <Chargement /> : null}
       {donnees && donnees.lots.length === 0 ? (
         <EtatVide
@@ -168,24 +172,19 @@ export function Lots() {
                     <time dateTime={l.maj_le}>{ilYA(l.maj_le)}</time>
                   </td>
                   <td className="lots__action">
-                    {estUnFichier(l.lien) ? (
-                      <a
-                        href={l.lien}
-                        download
+                    {l.actions.map((a) => (
+                      <BoutonAction
+                        key={a.texte}
+                        action={a}
                         className="bouton bouton--petit"
-                        aria-label={`${l.action} : ${nomDuLot(l.nom)}`}
-                      >
-                        {l.action}
-                      </a>
-                    ) : (
-                      <Link
-                        to={l.lien}
-                        className="bouton bouton--petit"
-                        aria-label={`${l.action} : ${nomDuLot(l.nom)}`}
-                      >
-                        {l.action}
-                      </Link>
-                    )}
+                        ariaLabel={`${a.texte} : ${nomDuLot(l.nom)}`}
+                        onFait={() => {
+                          setAlerte(null);
+                          charger();
+                        }}
+                        onErreur={setAlerte}
+                      />
+                    ))}
                   </td>
                 </tr>
               ))}

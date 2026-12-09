@@ -14,7 +14,14 @@ from typing import Any
 
 from api import config as cfgmod
 from api import db
-from api.services import couts, evenements, generateurs_registre, routage, taches
+from api.services import (
+    couts,
+    evenements,
+    generateurs_registre,
+    routage,
+    taches,
+    validation,
+)
 from api.services import lots as lots_svc
 from api.services import styles as styles_svc
 from api.services.taches import TacheDefinitive
@@ -130,7 +137,12 @@ class PropositionInvalide(ValueError):
 # --- prompts -------------------------------------------------------------------------
 
 
-def prompt_systeme(style, types_connus: list[str]) -> str:
+def prompt_systeme(
+    style, types_connus: list[str], jetes: list[dict] | None = None
+) -> str:
+    """Le message système de la demande de liste. `jetes` : les objets jetés avec un motif dans ce style
+    (`validation.jetes_avec_motif`), cités pour que Claude ne refasse pas leurs défauts.
+    """
     cats = ", ".join(
         f"{c} (≤ {style.budgets_tris.get(c, '?')} tris)" for c in CATEGORIES
     )
@@ -151,6 +163,12 @@ def prompt_systeme(style, types_connus: list[str]) -> str:
         "sculpté, mieux rendu par l'IA), mixte (une partie géométrique et une partie ornementale : liste les pièces), "
         "personnage (être vivant : hors périmètre, à signaler quand même).\n"
         "Unités : mètres. Haut = +Z, face avant = -Y. Réponds uniquement avec le JSON demandé, en français."
+        + (
+            "\nDans ce style, ces objets ont été jetés à la validation, avec la raison donnée ; ne refais pas ces "
+            "défauts :\n" + "\n".join(f"- {j['nom']} : {j['motif']}" for j in jetes)
+            if jetes
+            else ""
+        )
     )
 
 
@@ -468,7 +486,11 @@ def executer_proposition(
             raise TacheDefinitive(str(e)) from e
     try:
         reponse, usage = claude.completer_json(
-            prompt_systeme(style, types), prompt_utilisateur(lot), SCHEMA
+            prompt_systeme(
+                style, types, validation.jetes_avec_motif(conn, lot["style_id"])
+            ),
+            prompt_utilisateur(lot),
+            SCHEMA,
         )
     except RuntimeError as e:
         if "clé" in str(e) or "plafond" in str(e):

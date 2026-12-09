@@ -137,16 +137,25 @@ def depense_claude_mois(conn: sqlite3.Connection) -> dict:
     }
 
 
-def verifier_plafond_claude(conn: sqlite3.Connection, cfg: dict) -> None:
-    """Lève PlafondAtteint avant un appel réel quand la dépense du mois atteint le plafond réglé."""
+def verifier_plafond_claude(
+    conn: sqlite3.Connection, cfg: dict, prevu_usd: float = 0.0
+) -> None:
+    """Lève PlafondAtteint avant un appel réel quand la dépense du mois atteint le plafond réglé, ou le dépasserait
+    avec `prevu_usd`, le prix au plus de l'appel quand il se connaît d'avance (l'avis de l'IA).
+    """
     plafond = float(cfgmod.service(cfg, "claude").get("plafond_mensuel_usd", 0) or 0)
     if plafond <= 0:
         return
     depense = depense_claude_mois(conn)["usd"]
-    if depense >= plafond:
+    if depense >= plafond or depense + prevu_usd > plafond:
         raise PlafondAtteint(
-            f"plafond mensuel de l'API Claude atteint ({depense:.2f} $ sur {plafond:.2f} $) : "
-            "relève-le dans Réglages, ou attends le mois prochain"
+            f"plafond mensuel de l'API Claude atteint ({depense:.2f} $ sur {plafond:.2f} $"
+            + (
+                f", et cette demande peut coûter jusqu'à {prevu_usd:.2f} $"
+                if prevu_usd > 0
+                else ""
+            )
+            + ") : relève-le dans Réglages, ou attends le mois prochain"
         )
 
 

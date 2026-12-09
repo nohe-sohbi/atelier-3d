@@ -1,9 +1,10 @@
 /*
- * Scène d'essai (étape Essai) : les objets gardés d'un projet ensemble, en rang sur un sol dallé, à côté d'un
- * personnage de 1,75 m ; vue d'ensemble ou vue du joueur, trois lumières (jour, soir, intérieur). Portée de la scène
- * de la maquette (docs/maquette/visionneuse.js). Un fichier .glb de l'app contient les niveaux de détail et la
- * collision : seul le niveau le plus fin est montré, jamais la collision. Chaque objet est posé là où son fichier le
- * met : un objet qui flotte flotte aussi ici.
+ * Scène d'essai (étape Essai) : les objets gardés d'un projet ensemble, sur un sol dallé, à côté d'un personnage de
+ * 1,75 m ; vue d'ensemble ou vue du joueur, trois lumières (jour, soir, intérieur). Portée de la scène de la maquette
+ * (docs/maquette/visionneuse.js). Un fichier .glb de l'app contient les niveaux de détail et la collision : seul le
+ * niveau le plus fin est montré, jamais la collision. Chaque objet est à la place que l'API lui donne (`position`,
+ * celle où le verdict mesure ce qui flotte et ce qui se chevauche), et posé là où son fichier le met : un objet qui
+ * flotte flotte aussi ici, deux objets qui se chevauchent se chevauchent aussi ici.
  */
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
@@ -18,6 +19,8 @@ export interface ObjetScene {
   nom: string;
   /** Adresse du fichier .glb de l'objet. */
   url: string;
+  /** Sa place, calculée par l'API : son point d'ancrage en mètres, repère de l'app (Z en haut, face avant -Y). */
+  position: { x: number; y: number; z: number };
 }
 
 export interface SceneEssai {
@@ -31,30 +34,27 @@ export interface SceneEssai {
   detruire(): void;
 }
 
-/** Espace entre deux objets du rang, en mètres. */
+/** Espace entre le dernier objet et le personnage, en mètres (le même qu'entre deux objets, dans l'API). */
 export const ECART_M = 0.4;
 /** Hauteur des yeux du personnage de 1,75 m : la vue du joueur. */
 export const YEUX_M = 1.65;
-/** Demi-largeur occupée par le personnage dans le rang. */
-const PERSONNAGE_DEMI_M = 0.32;
+/** Demi-largeur occupée par le personnage. */
+export const PERSONNAGE_DEMI_M = 0.32;
 
-/**
- * Le rang : chaque élément (objet, puis le personnage) est décrit par l'étendue de sa boîte sur X, dans son propre
- * repère (min et max autour de son origine). Renvoie la position X de l'origine de chaque élément, pour qu'ils se
- * suivent de gauche à droite, séparés de `ecart`, le rang centré sur 0. Rien ne se chevauche.
- */
-export function disposer(
-  etendues: Array<{ min: number; max: number }>,
-  ecart = ECART_M,
-): number[] {
-  const positions: number[] = [];
-  let curseur = 0;
-  for (const e of etendues) {
-    positions.push(curseur - e.min);
-    curseur += e.max - e.min + ecart;
-  }
-  const largeur = Math.max(0, curseur - ecart);
-  return positions.map((x) => x - largeur / 2);
+/** Une place du repère de l'app (Z en haut, face avant -Y) dans celui de three.js et du glTF (Y en haut, face avant
+ *  +Z). */
+export function versThree(p: {
+  x: number;
+  y: number;
+  z: number;
+}): [number, number, number] {
+  return [p.x, p.z, -p.y];
+}
+
+/** La place X du personnage : au bout du rang, `ecart` après le bord droit de l'objet qui va le plus loin (`droites` :
+ *  le bord droit de chaque objet montré, à sa place) ; 0 sans objet. */
+export function placePersonnage(droites: number[], ecart = ECART_M): number {
+  return droites.length ? Math.max(...droites) + ecart + PERSONNAGE_DEMI_M : 0;
 }
 
 const LUMIERES: Record<
@@ -291,7 +291,7 @@ export function creerSceneEssai(racine: HTMLElement): SceneEssai {
       groupe.clear();
       places = [];
       const manquants: number[] = [];
-      const etendues: Array<{ min: number; max: number }> = [];
+      const droites: number[] = [];
       for (const { o, g } of charges) {
         if (!g) {
           manquants.push(o.id);
@@ -312,20 +312,13 @@ export function creerSceneEssai(racine: HTMLElement): SceneEssai {
           });
         }
         objet.userData = { id: o.id, nom: o.nom };
+        const [x, y, z] = versThree(o.position);
+        objet.position.set(x, y, z);
         groupe.add(objet);
         places.push({ id: o.id, nom: o.nom, racine: objet, visibles });
-        etendues.push(
-          boite.isEmpty()
-            ? { min: -0.25, max: 0.25 }
-            : { min: boite.min.x, max: boite.max.x },
-        );
+        if (!boite.isEmpty()) droites.push(x + boite.max.x);
       }
-      const xs = disposer([
-        ...etendues,
-        { min: -PERSONNAGE_DEMI_M, max: PERSONNAGE_DEMI_M },
-      ]);
-      places.forEach((p, i) => p.racine.position.set(xs[i]!, 0, 0));
-      perso.position.set(xs[xs.length - 1]!, 0, 0);
+      perso.position.set(placePersonnage(droites), 0, 0);
       scene.updateMatrixWorld(true);
       ensemble = new THREE.Box3().setFromObject(perso);
       for (const p of places)

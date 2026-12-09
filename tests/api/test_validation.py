@@ -4,6 +4,8 @@ import json
 import shutil
 
 from api import chemins, db
+from api.adapters.claude.simule import ClaudeSimule
+from api.services import brief, validation
 from api.services import lots as lots_svc
 from pipeline import validate
 
@@ -92,8 +94,17 @@ def test_la_vue_donne_le_verdict_les_fichiers_et_les_mesures_du_vrai_fichier(
     v = client.get(f"/api/lots/{lid}/validation").json()
     assert (
         v["resume"]
-        == {"total": 1, "a_valider": 1, "gardes": 0, "jetes": 0, "pas_prets": 0}
+        == {
+            "total": 1,
+            "a_valider": 1,
+            "gardes": 0,
+            "jetes": 0,
+            "pas_prets": 0,
+            "texte": "1 objet à valider",
+        }
         and v["termine"] is False
+        and v["fin"] is None
+        and v["confirmation_retour"] is None
     )
     o = v["objets"][0]
     assert (
@@ -113,21 +124,27 @@ def test_la_vue_donne_le_verdict_les_fichiers_et_les_mesures_du_vrai_fichier(
         "credits": 42,
         "nombre_essais": 1,
     }
-    assert o["verdict"]["etat"] == "ok" and all(
-        r["ok"] for r in o["verdict"]["raisons"]
-    )
-    textes = [r["texte"] for r in o["verdict"]["raisons"]]
-    # Les mesures du fichier passent avant les contrôles.
-    assert textes == [
+    # 8 contrôles, dont « Dimensions » qui juge la ligne de taille sans en avoir une, puis les 3 mesures du
+    # fichier : 10 lignes, toutes réussies, et le verdict dit le même compte, sans rien en plus.
+    verifs = o["verifications"]
+    textes = [x["texte"] for x in verifs["lignes"]]
+    assert textes[-3:] == [
         "Taille : 0,35 × 0,35 × 0,90 m",
         "Posé au sol",
-        "Bien centré sur son point d'ancrage",
-        "Forme fermée, sans trou",
+        "Centré sur son point d'ancrage",
     ]
-    assert (
-        o["verdict"]["autres_ok"] == 7
-    )  # 8 contrôles + 3 mesures, moins les 4 montrées
-    assert o["avis_ia"] is None  # pas d'avis tant qu'aucune IA n'en a écrit un
+    assert textes[0] == "Forme fermée, sans trou" and len(textes) == 10
+    assert all(x["ok"] for x in verifs["lignes"])
+    assert (verifs["compte"], verifs["reussies"], verifs["total"]) == (
+        "10 réussies sur 10",
+        10,
+        10,
+    )
+    assert o["verdict"] == {"etat": "ok", "compte": "10 réussies sur 10", "raisons": []}
+    assert o["decision_texte"] is None and o["motif"] is None
+    # Pas d'avis tant qu'il n'est pas demandé ; sans les 5 vues, il ne se demande pas, et l'onglet dit pourquoi.
+    assert o["avis"]["etat"] == "a_demander" and o["avis"]["bouton"] is None
+    assert o["avis"]["erreur"].startswith("il manque des vues de l'objet : ")
 
 
 def test_un_controle_en_alerte_rend_le_verdict_attentif_et_passe_en_premier(
@@ -140,15 +157,20 @@ def test_un_controle_en_alerte_rend_le_verdict_attentif_et_passe_en_premier(
         _controle("Critique IA", etat="non exécuté"),
     ]
     lid, _, _ = _projet(client, conn, atelier, controles=controles)
-    verdict = client.get(f"/api/lots/{lid}/validation").json()["objets"][0]["verdict"]
+    o = client.get(f"/api/lots/{lid}/validation").json()["objets"][0]
+    verdict = o["verdict"]
     assert verdict["etat"] == "attention"
-    assert verdict["raisons"][0] == {
-        "ok": False,
-        "texte": "Des surfaces sont à l'envers (12 faces inversées)",
-    }
-    assert not any(
-        "IA" in r["texte"] for r in verdict["raisons"]
-    )  # un contrôle non exécuté ne dit rien
+    # Le défaut en mots de l'écran, le détail technique à part ; le verdict ne relève que les lignes en défaut.
+    assert verdict["raisons"] == [
+        {
+            "texte": "Des surfaces sont à l'envers",
+            "ok": False,
+            "detail": "12 faces inversées",
+        }
+    ]
+    # Maillage fermé, Normales, Polycount, puis taille, sol, ancrage : la Critique IA n'est jamais une ligne.
+    assert verdict["compte"] == o["verifications"]["compte"] == "5 réussies sur 6"
+    assert not any("IA" in x["texte"] for x in o["verifications"]["lignes"])
 
 
 def test_un_fichier_illisible_ou_absent_est_dit_sans_casser_l_ecran(
@@ -182,6 +204,7 @@ def test_garder_range_l_objet_dans_la_collection_du_projet_et_s_annule(
         and r.json()["etat"] == "garde"
         and r.json()["peut_annuler"] is True
     )
+    assert r.json()["decision_texte"] == "Gardé" and r.json()["motif"] is None
     assert (
         conn.execute(
             "SELECT statut FROM assets WHERE id = 'ROM_PROP_Amphore_A'"
@@ -308,3 +331,126 @@ def test_corriger_est_refuse_pour_un_objet_fait_par_script(client, conn, atelier
 
 def test_validation_d_un_projet_inconnu(client):
     assert client.get("/api/lots/42/validation").status_code == 404
+
+
+# --- ce qui reste à décider : le même compte à la Validation et à l'Essai -------------------------------------
+
+
+def test_le_compte_de_ce_qui_reste_nomme_chaque_cas():
+    def objet(etape, voie="ia", retire=0):
+        return {"etape": etape, "voie": voie, "retire": retire}
+
+    objets = [
+        objet("revue"),
+        objet("revue"),
+        objet("finition"),
+        objet("references"),
+        objet("garde"),
+        objet("rejete"),
+        objet("revue", retire=1),  # retiré du projet : ne compte pas
+        objet(
+            "garde", voie="reutilise"
+        ),  # repris de la Bibliothèque : rien à décider ici
+    ]
+    assert (
+        validation.reste_a_decider(objets)
+        == "2 objets à valider, 1 encore en fabrication, 1 encore au Look"
+    )
+    assert validation.reste_a_decider([objet("garde"), objet("rejete")]) is None
+
+
+def test_un_objet_revenu_au_look_compte_a_la_validation_comme_a_l_essai(
+    client, conn, atelier
+):
+    lid, oid, _ = _projet(client, conn, atelier)
+    assert _decider(client, lid, oid, "refaire").status_code == 200
+    v = client.get(f"/api/lots/{lid}/validation").json()
+    assert v["resume"]["texte"] == "1 encore au Look" and v["fin"] is None
+    e = client.get(f"/api/lots/{lid}/essai").json()
+    assert e["pas_pret"] == {
+        "texte": "1 encore au Look",
+        "lien": {"texte": "Aller à la Validation", "vers": f"/lots/{lid}/revue"},
+    }
+    assert e["peut_accepter"] is False and e["refus"] == "1 encore au Look"
+
+
+# --- les motifs des objets jetés, cités dans les demandes de liste -----------------------------------------------
+
+
+def _style_du_lot(conn, lid):
+    return conn.execute("SELECT style_id FROM lots WHERE id = ?", (lid,)).fetchone()[
+        "style_id"
+    ]
+
+
+def test_les_motifs_cites_sont_les_20_plus_recents_de_toutes_les_versions_du_style(
+    client, conn, atelier
+):
+    pilote = client.get("/api/styles").json()["styles"][0]["id"]
+    v1 = client.post(f"/api/styles/{pilote}/versions", json={"note": "v1"}).json()["id"]
+    lots = []
+    for nom, style in (("V0", pilote), ("V1", v1)):
+        lid = client.post(
+            "/api/lots", json={"nom": nom, "besoin": "Des amphores."}
+        ).json()["id"]
+        conn.execute("UPDATE lots SET style_id = ? WHERE id = ?", (style, lid))
+        lots.append(lid)
+    # 25 objets jetés avec un motif, d'un jour à l'autre, une version du style sur deux.
+    for i in range(25):
+        conn.execute(
+            "INSERT INTO objets(lot_id, nom, type_objet, etape, voie, motif_jet, jete_le) "
+            "VALUES (?, ?, 'amphore', 'rejete', 'ia', 'proportions', ?)",
+            (lots[i % 2], f"Objet {i:02d}", f"2026-12-{i + 1:02d}T08:00:00Z"),
+        )
+    # Jamais cités : un objet jeté sans motif, un objet jeté puis retiré du projet.
+    conn.execute(
+        "INSERT INTO objets(lot_id, nom, type_objet, etape, voie, jete_le) "
+        "VALUES (?, 'Sans motif', 'amphore', 'rejete', 'ia', '2026-12-30T08:00:00Z')",
+        (lots[0],),
+    )
+    conn.execute(
+        "INSERT INTO objets(lot_id, nom, type_objet, etape, voie, retire, motif_jet, jete_le) "
+        "VALUES (?, 'Retiré', 'amphore', 'rejete', 'ia', 1, 'inutile', '2026-12-31T08:00:00Z')",
+        (lots[0],),
+    )
+    conn.commit()
+
+    cites = validation.jetes_avec_motif(conn, pilote)
+    assert [c["nom"] for c in cites] == [f"Objet {i:02d}" for i in range(24, 4, -1)]
+    assert all(c["motif"] == "Proportions" for c in cites)
+    # La famille du style : depuis l'une ou l'autre version, la même liste.
+    assert validation.jetes_avec_motif(conn, v1) == cites
+
+
+class _ClaudeEspion(ClaudeSimule):
+    """Le simulateur, qui garde le message système de chaque demande de liste."""
+
+    def __init__(self, cfg):
+        super().__init__(cfg)
+        self.systemes: list[str] = []
+
+    def completer_json(self, system, user, schema, *a, **k):
+        self.systemes.append(system)
+        return super().completer_json(system, user, schema, *a, **k)
+
+
+def test_un_motif_efface_ne_part_plus_avec_la_demande_de_liste(
+    client, conn, atelier, cfg
+):
+    lid, oid, _ = _projet(client, conn, atelier)
+    autre = client.post(
+        "/api/lots", json={"nom": "Autre", "besoin": "Des amphores."}
+    ).json()["id"]
+    assert _style_du_lot(conn, autre) == _style_du_lot(conn, lid)
+    espion = _ClaudeEspion(cfg)
+
+    assert _decider(client, lid, oid, "jeter", motif="details_flous").status_code == 200
+    brief.executer_proposition(conn, espion, {"lot_id": autre}, cfg=cfg)
+    assert "- Amphore : Détails flous" in espion.systemes[-1]
+
+    # « Revenir dessus » efface le motif : la demande suivante ne le cite plus.
+    assert _decider(client, lid, oid, "annuler").status_code == 200
+    assert validation.jetes_avec_motif(conn, _style_du_lot(conn, lid)) == []
+    brief.executer_proposition(conn, espion, {"lot_id": autre}, cfg=cfg)
+    assert "Amphore : Détails flous" not in espion.systemes[-1]
+    assert "ont été jetés à la validation" not in espion.systemes[-1]

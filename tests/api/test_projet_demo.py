@@ -12,6 +12,7 @@ def test_le_projet_de_demonstration_est_lisible_par_la_validation(client, conn):
         "gardes": 0,
         "jetes": 0,
         "pas_prets": 1,
+        "texte": "2 objets à valider, 1 encore en fabrication",
     }
     amphore, caisse, lanterne = v["objets"]
     assert (amphore["etat"], caisse["etat"], lanterne["etat"]) == (

@@ -1,0 +1,484 @@
+"""Avis de l'IA (onglet « Avis de l'IA » de la Validation) : d'après les 5 vues d'une fabrication, ce qui va, ce qui
+cloche et s'il vaut mieux garder l'objet.
+
+Il se demande objet par objet (« Demander l'avis de l'IA »), une fois par fabrication, sans relance automatique : une
+tâche de la file `api` (`avis_ia`), une seule à la fois pour une fabrication ; en échec, l'écran dit pourquoi et
+propose de réessayer. En simulé, l'avis est marqué « simulé » et ne coûte rien.
+
+En réel, le bouton annonce un prix au plus, calculé sans réseau : chaque vue compte ceil(l / 28) × ceil(h / 28) jetons,
+le texte est compté large (un jeton par 3 caractères), la réponse au plus long (`AVIS_MAX_TOKENS`), au tarif du modèle
+réglé, arrondi au centime supérieur. Sans tarif connu pour ce modèle, pas de prix : la demande réelle est refusée. La
+demande est refusée avant tout appel quand ce prix pourrait faire franchir le plafond mensuel, et vérifiée de nouveau
+juste avant l'appel. Toute dépense réelle s'enregistre (type « avis »), même quand la réponse ne se lit pas.
+"""
+
+from __future__ import annotations
+
+import json
+import math
+import sqlite3
+from pathlib import Path
+from typing import Any
+
+from api import config as cfgmod
+from api import db
+from api.adapters import _commun
+from api.adapters.claude import get_claude
+from api.adapters.claude.base import AVIS_MAX_TOKENS, SCHEMA_AVIS, ReponseIllisible
+from api.services import couts, evenements, fabrication, taches
+from api.services import lots as lots_svc
+from api.services.taches import TacheDefinitive
+from pipeline import validate
+
+TYPE_TACHE = "avis_ia"
+BOUTON = "Demander l'avis de l'IA"
+RELANCE = "Réessayer"
+CONSEILS = {True: "Mieux vaut le garder", False: "Mieux vaut ne pas le garder"}
+DEJA_LA = "L'avis de l'IA est déjà là pour cette fabrication"
+PIXELS_PAR_CASE = 28  # une image coûte ceil(largeur / 28) × ceil(hauteur / 28) jetons
+JETONS_IMAGE_ILLISIBLE = 4784  # la plus grosse image qu'un modèle lit : le compte au plus d'une vue illisible
+CARACTERES_PAR_JETON = 3  # le texte compté large
+
+
+class AvisImpossible(RuntimeError):
+    """L'avis ne se demande pas maintenant (409) : avis déjà là, vues manquantes, prix inconnu, plafond."""
+
+
+class AvisIllisible(ValueError):
+    """La réponse de Claude ne donne pas d'avis lisible (pas un objet, listes ou conseil absents)."""
+
+
+# --- ce qui part à Claude --------------------------------------------------------------------------------------
+
+
+def _images(essai: dict) -> list[Path]:
+    """Les 5 vues de la fabrication, celles que la Validation montre."""
+    rendus = fabrication.dossier_essai(essai) / "asset" / "rendus"
+    return [rendus / f"{vue}.png" for vue in validate.VUES]
+
+
+def _manquantes(images: list[Path]) -> list[str]:
+    return [p.stem for p in images if not p.is_file()]
+
+
+def _contexte(conn: sqlite3.Connection, essai: dict) -> str:
+    """Le texte qui accompagne les 5 vues : l'objet, son style, et ce qu'on attend de Claude."""
+    o = db.une(
+        conn,
+        "SELECT o.nom, o.type_objet, o.description, s.nom AS style FROM objets o "
+        "JOIN lots l ON l.id = o.lot_id LEFT JOIN styles s ON s.id = l.style_id WHERE o.id = ?",
+        (essai["objet_id"],),
+    ) or {"nom": "", "type_objet": "", "description": "", "style": None}
+    return (
+        "Voici les 5 vues (face, dos, profil, trois quarts, dessus) d'un objet 3D fabriqué pour un jeu vidéo.\n"
+        f"Objet : {o['nom']}"
+        + (f" ({o['type_objet']})" if o["type_objet"] else "")
+        + ".\n"
+        + (f"Description : {o['description']}\n" if o["description"] else "")
+        + (f"Style du projet : {o['style']}.\n" if o["style"] else "")
+        + "Dis en français, en phrases courtes et concrètes, ce qui va et ce qui cloche, s'il vaut mieux garder "
+        "l'objet tel quel, et une phrase qui résume. Ne juge que ce que tu vois sur les vues."
+    )
+
+
+# --- le prix au plus -------------------------------------------------------------------------------------------
+
+
+def _jetons_image(chemin: Path) -> int:
+    from PIL import Image
+
+    try:
+        with Image.open(chemin) as image:
+            largeur, hauteur = image.size
+    except (OSError, ValueError):
+        return JETONS_IMAGE_ILLISIBLE
+    return math.ceil(largeur / PIXELS_PAR_CASE) * math.ceil(hauteur / PIXELS_PAR_CASE)
+
+
+def prix_au_plus(
+    cfg: dict, modele: str, images: list[Path], contexte: str
+) -> float | None:
+    """Ce que la demande d'avis peut coûter au plus, en dollars arrondis au centime supérieur ; None quand le modèle n'a
+    pas de tarif connu (jamais un prix inventé)."""
+    texte = contexte + json.dumps(SCHEMA_AVIS, ensure_ascii=False)
+    entree = sum(_jetons_image(p) for p in images) + math.ceil(
+        len(texte) / CARACTERES_PAR_JETON
+    )
+    usd = couts.usd_claude(cfg, modele, entree, AVIS_MAX_TOKENS)
+    return None if usd is None else math.ceil(round(usd * 100, 6)) / 100
+
+
+def _dollars(usd: float) -> str:
+    return f"{usd:.2f}".replace(".", ",") + " $"
+
+
+def _sans_tarif(modele: str) -> str:
+    return (
+        f"pas de tarif connu pour le modèle {modele} : renseigne-le dans config.local.yaml "
+        "(services.claude.tarifs_usd_par_million) pour demander un avis réel"
+    )
+
+
+def _prix_reel(cfg: dict, modele: str, images: list[Path], contexte: str) -> float:
+    """Le prix au plus d'une demande réelle ; AvisImpossible sans tarif, ou quand il ferait franchir le plafond."""
+    prix = prix_au_plus(cfg, modele, images, contexte)
+    if prix is None:
+        raise AvisImpossible(_sans_tarif(modele))
+    return prix
+
+
+# --- lecture ---------------------------------------------------------------------------------------------------
+
+
+def _lu(avis_ia: str | None) -> dict | None:
+    """L'avis prêt d'une fabrication (essais.avis_ia), ou None."""
+    try:
+        avis = json.loads(avis_ia or "null")
+    except ValueError:
+        return None
+    if not isinstance(avis, dict) or not isinstance(avis.get("garder"), bool):
+        return None
+    return avis
+
+
+def _tache(conn: sqlite3.Connection, tache_id: int | None) -> dict | None:
+    if not tache_id:
+        return None
+    return db.une(conn, "SELECT id, etat, erreur FROM taches WHERE id = ?", (tache_id,))
+
+
+def _active(tache: dict | None) -> bool:
+    return tache is not None and tache["etat"] in ("en_attente", "en_cours")
+
+
+def _raison(erreur: str | None) -> str:
+    """L'erreur d'une tâche, sans le nom de l'exception devant."""
+    texte = (erreur or "").strip()
+    tete, _, reste = texte.partition(": ")
+    if reste and tete.replace("_", "").isalnum() and tete[:1].isupper():
+        return reste
+    return texte or "la demande n'a pas abouti"
+
+
+def vue(conn: sqlite3.Connection, cfg: dict | None, essai: dict) -> dict[str, Any]:
+    """L'onglet « Avis de l'IA » d'une fabrication : etat (a_demander, en_cours, pret, echec), le bouton avec son prix
+    (« Réessayer » après un échec, la raison dans `erreur`), et l'avis quand il est là (ce qui va, ce qui cloche, le
+    conseil, ce qu'il a coûté). Sans bouton, `erreur` dit pourquoi l'avis ne se demande pas.
+    """
+    cfg = cfg if cfg is not None else cfgmod.charger()
+    claude = get_claude(cfg)
+    reel = claude.mode == "reel"
+    base: dict[str, Any] = {
+        "etat": "a_demander",
+        "bouton": None,
+        "simule": not reel,
+        "va": [],
+        "cloche": [],
+        "conseil": None,
+        "phrase": None,
+        "prix": None,
+        "erreur": None,
+    }
+    pret = _lu(essai.get("avis_ia"))
+    if pret is not None:
+        simule = bool(pret.get("simule"))
+        usd = pret.get("usd")
+        return {
+            **base,
+            "etat": "pret",
+            "simule": simule,
+            "va": [str(x) for x in pret.get("va") or []],
+            "cloche": [str(x) for x in pret.get("cloche") or []],
+            "conseil": CONSEILS[pret["garder"]],
+            "phrase": str(pret.get("phrase") or "") or None,
+            "prix": (
+                "simulé, gratuit"
+                if simule
+                else (
+                    "prix inconnu (tarif du modèle absent)"
+                    if usd is None
+                    else (
+                        "moins de 0,01 $" if 0 < usd < 0.005 else _dollars(float(usd))
+                    )
+                )
+            ),
+        }
+    tache = _tache(conn, essai.get("avis_tache_id"))
+    if _active(tache):
+        return {**base, "etat": "en_cours"}
+    # Après un échec, le même bouton se dit « Réessayer », avec le même prix : rien ne repart sans le geste.
+    echec = tache is not None and tache["etat"] in ("echouee", "annulee")
+    images = _images(essai)
+    manquantes = _manquantes(images)
+    prix_texte = None
+    if manquantes:
+        base["erreur"] = f"il manque des vues de l'objet : {', '.join(manquantes)}"
+    elif not reel:
+        prix_texte = "simulé, gratuit"
+    else:
+        prix = prix_au_plus(cfg, claude.modele, images, _contexte(conn, essai))
+        if prix is None:
+            base["erreur"] = _sans_tarif(claude.modele)
+        else:
+            prix_texte = f"{_dollars(prix)} au plus"
+    if prix_texte:
+        base["bouton"] = f"{RELANCE if echec else BOUTON} · {prix_texte}"
+    if echec:
+        base["etat"] = "echec"
+        base["erreur"] = (
+            "la demande a été annulée"
+            if tache["etat"] == "annulee"
+            else _raison(tache["erreur"])
+        )
+    return base
+
+
+# --- demande (API) ---------------------------------------------------------------------------------------------
+
+
+def _derniere_fabrication(conn: sqlite3.Connection, objet_id: int) -> dict | None:
+    return db.une(
+        conn,
+        "SELECT * FROM essais WHERE objet_id = ? AND etat = 'pret' ORDER BY numero DESC LIMIT 1",
+        (objet_id,),
+    )
+
+
+def demander(conn: sqlite3.Connection, cfg: dict, lot_id: int, objet_id: int) -> int:
+    """« Demander l'avis de l'IA » sur la fabrication que la Validation montre : la tâche qui le demande, ou celle qui
+    le demande déjà. AvisImpossible (409) : avis déjà là, vues manquantes, prix inconnu ou plafond franchi en réel.
+    """
+    lots_svc._ligne(conn, lot_id)
+    objet = next(
+        (o for o in lots_svc.objets_du_lot(conn, lot_id) if o["id"] == objet_id), None
+    )
+    if objet is None:
+        raise lots_svc.LotIntrouvable(
+            f"objet {objet_id} introuvable dans le projet {lot_id}"
+        )
+    essai = _derniere_fabrication(conn, objet_id)
+    if essai is None or objet["etape"] not in ("revue", "garde", "rejete"):
+        raise AvisImpossible(
+            "cet objet n'a pas encore de fabrication prête : son avis se demande à la Validation"
+        )
+    images = _images(essai)
+    manquantes = _manquantes(images)
+    if manquantes:
+        raise AvisImpossible(f"il manque des vues de l'objet : {', '.join(manquantes)}")
+    claude = get_claude(cfg)
+    # Une seule transaction (BEGIN IMMEDIATE) pour relire la fabrication, créer la tâche et la réserver : deux demandes
+    # à la fois (deux onglets) ne lancent qu'un appel.
+    with db.transaction(conn):
+        e = db.une(
+            conn,
+            "SELECT avis_ia, avis_tache_id FROM essais WHERE id = ?",
+            (essai["id"],),
+        )
+        if _lu(e["avis_ia"]) is not None:
+            raise AvisImpossible(DEJA_LA)
+        if _active(_tache(conn, e["avis_tache_id"])):
+            return int(e["avis_tache_id"])
+        if claude.mode == "reel":
+            prix = _prix_reel(cfg, claude.modele, images, _contexte(conn, essai))
+            try:
+                couts.verifier_plafond_claude(conn, cfg, prix)
+            except couts.PlafondAtteint as err:
+                raise AvisImpossible(str(err)) from err
+        tache_id = taches.inserer_tache(
+            conn,
+            TYPE_TACHE,
+            "api",
+            {"essai_id": essai["id"]},
+            lot_id=lot_id,
+            objet_id=objet_id,
+            essai_id=essai["id"],
+            max_tentatives=1,  # « Réessayer » est à l'utilisateur, avec la raison de l'échec sous les yeux
+            cfg=cfg,
+        )
+        conn.execute(
+            "UPDATE essais SET avis_tache_id = ? WHERE id = ?", (tache_id, essai["id"])
+        )
+    return tache_id
+
+
+# --- exécution (worker) ----------------------------------------------------------------------------------------
+
+
+def _valider(reponse: Any) -> dict:
+    """L'avis lu dans la réponse de Claude ; AvisIllisible s'il ne se lit pas."""
+    if not isinstance(reponse, dict):
+        raise AvisIllisible("la réponse n'est pas un objet JSON")
+
+    def points(cle: str) -> list[str]:
+        valeur = reponse.get(cle)
+        if not isinstance(valeur, list):
+            raise AvisIllisible(f"« {cle} » n'est pas une liste")
+        return [x.strip() for x in valeur if isinstance(x, str) and x.strip()]
+
+    va, cloche = points("va"), points("cloche")
+    if not isinstance(reponse.get("garder"), bool):
+        raise AvisIllisible("« garder » n'est ni vrai ni faux")
+    if not va and not cloche:
+        raise AvisIllisible("ni ce qui va, ni ce qui cloche")
+    return {
+        "va": va,
+        "cloche": cloche,
+        "garder": reponse["garder"],
+        "phrase": str(reponse.get("phrase") or "").strip(),
+    }
+
+
+def _noter_cout(
+    conn: sqlite3.Connection,
+    cfg: dict,
+    usage: dict,
+    *,
+    simule: bool,
+    essai: dict,
+    lot_id: int | None,
+    tache_id: int | None,
+    lisible: bool,
+) -> None:
+    couts.enregistrer_claude(
+        conn,
+        cfg,
+        "avis",
+        usage,
+        simule=simule,
+        lot_id=lot_id,
+        tache_id=tache_id,
+        detail={
+            "essai_id": essai["id"],
+            "objet_id": essai["objet_id"],
+            "lisible": lisible,
+        },
+    )
+
+
+def _message(e: Exception) -> str:
+    """Une erreur d'appel lisible (HTTP, réseau), sans jamais la clé."""
+    texte = _commun.erreur_http(e)
+    return str(e) if texte.startswith(f"{type(e).__name__}: ") else texte
+
+
+def executer(
+    conn: sqlite3.Connection,
+    claude,
+    params: dict,
+    tache_id: int | None = None,
+    cfg: dict | None = None,
+) -> dict:
+    """Corps de la tâche `avis_ia` : les 5 vues partent à Claude (sous le plafond en réel), l'avis lu se garde sur la
+    fabrication, et l'appel se note dans les coûts. Tout échec est définitif : « Réessayer » est à l'utilisateur.
+    """
+    cfg = cfg if cfg is not None else cfgmod.charger()
+    essai = db.une(conn, "SELECT * FROM essais WHERE id = ?", (params["essai_id"],))
+    if essai is None:
+        raise TacheDefinitive("cette fabrication n'existe plus")
+    if _lu(essai.get("avis_ia")) is not None:
+        return {"essai_id": essai["id"], "deja_la": True}
+    objet = db.une(
+        conn, "SELECT id, nom, lot_id FROM objets WHERE id = ?", (essai["objet_id"],)
+    )
+    lot_id = objet["lot_id"] if objet else None
+    images = _images(essai)
+    manquantes = _manquantes(images)
+    if manquantes:
+        raise TacheDefinitive(
+            f"il manque des vues de l'objet : {', '.join(manquantes)}"
+        )
+    contexte = _contexte(conn, essai)
+    simule = getattr(claude, "mode", "") != "reel"
+    if not simule:
+        # Revérifié juste avant l'appel : la dépense a pu bouger depuis la demande.
+        try:
+            couts.verifier_plafond_claude(
+                conn, cfg, _prix_reel(cfg, claude.modele, images, contexte)
+            )
+        except (AvisImpossible, couts.PlafondAtteint) as e:
+            raise TacheDefinitive(str(e)) from e
+    try:
+        reponse, usage = claude.avis_rendus(images, contexte)
+    except ReponseIllisible as e:
+        with db.transaction(conn):
+            _noter_cout(
+                conn,
+                cfg,
+                e.usage,
+                simule=simule,
+                essai=essai,
+                lot_id=lot_id,
+                tache_id=tache_id,
+                lisible=False,
+            )
+        raise TacheDefinitive(f"l'avis de l'IA ne se lit pas : {e}") from e
+    # L'échec se dit à l'écran, sans relance automatique.
+    except Exception as e:
+        raise TacheDefinitive(
+            f"l'avis de l'IA n'a pas pu être demandé : {_message(e)}"
+        ) from e
+    try:
+        lu = _valider(reponse)
+    except AvisIllisible as e:
+        with db.transaction(conn):
+            _noter_cout(
+                conn,
+                cfg,
+                usage,
+                simule=simule,
+                essai=essai,
+                lot_id=lot_id,
+                tache_id=tache_id,
+                lisible=False,
+            )
+        raise TacheDefinitive(f"l'avis de l'IA ne se lit pas : {e}") from e
+    modele = str(usage.get("modele") or getattr(claude, "modele", "") or "")
+    usd = (
+        0.0
+        if simule
+        else couts.usd_claude(
+            cfg,
+            modele,
+            int(usage.get("tokens_entree", 0)),
+            int(usage.get("tokens_sortie", 0)),
+        )
+    )
+    with db.transaction(conn):
+        _noter_cout(
+            conn,
+            cfg,
+            usage,
+            simule=simule,
+            essai=essai,
+            lot_id=lot_id,
+            tache_id=tache_id,
+            lisible=True,
+        )
+        conn.execute(
+            "UPDATE essais SET avis_ia = ? WHERE id = ?",
+            (
+                json.dumps(
+                    {**lu, "simule": simule, "usd": usd, "modele": modele},
+                    ensure_ascii=False,
+                ),
+                essai["id"],
+            ),
+        )
+        evenements.ecrire(
+            conn,
+            "avis_ia_pret",
+            f"Avis de l'IA{' (simulé)' if simule else ''} : {objet['nom'] if objet else essai['id']}",
+            CONSEILS[lu["garder"]],
+            niveau="info",
+            lien=(
+                f"/lots/{lot_id}/revue?objet={essai['objet_id']}" if lot_id else None
+            ),
+            lot_id=lot_id,
+            objet_id=essai["objet_id"],
+            tache_id=tache_id,
+        )
+    return {
+        "essai_id": essai["id"],
+        "simule": simule,
+        "conseil": CONSEILS[lu["garder"]],
+    }

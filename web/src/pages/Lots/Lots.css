@@ -154,6 +154,10 @@
 .lots__action {
   text-align: right;
 }
+/* « Revenir dessus » et « Archiver ce projet » côte à côte, ou l'un sous l'autre quand la place manque. */
+.lots__action > * + * {
+  margin-left: 6px;
+}
 
 /* --- page de lot et en-tête --- */
 .page-lot {

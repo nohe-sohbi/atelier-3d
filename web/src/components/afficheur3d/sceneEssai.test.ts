@@ -1,27 +1,38 @@
 import * as THREE from "three";
 import { describe, expect, it } from "vitest";
-import { disposer, ECART_M, niveauLePlusFin } from "./sceneEssai";
+import {
+  ECART_M,
+  niveauLePlusFin,
+  PERSONNAGE_DEMI_M,
+  placePersonnage,
+  versThree,
+} from "./sceneEssai";
 
-describe("disposer : le rang de la scène d'essai", () => {
-  it("place les objets de gauche à droite, séparés de l'écart, sans chevauchement, le rang centré", () => {
-    // Une caisse centrée, une épée dont l'origine est à la poignée (boîte décalée), le personnage.
-    const etendues = [
-      { min: -0.3, max: 0.3 },
-      { min: -0.05, max: 0.6 },
-      { min: -0.32, max: 0.32 },
-    ];
-    const x = disposer(etendues);
-    const boites = etendues.map((e, i) => ({
-      gauche: x[i]! + e.min,
-      droite: x[i]! + e.max,
-    }));
-    for (let i = 1; i < boites.length; i++)
-      expect(boites[i]!.gauche - boites[i - 1]!.droite).toBeCloseTo(ECART_M);
-    expect(boites[0]!.gauche + boites.at(-1)!.droite).toBeCloseTo(0);
+describe("versThree : la place donnée par l'API, dans la scène", () => {
+  it("Z en haut et face avant -Y dans l'app ; Y en haut et face avant +Z dans three.js", () => {
+    // 1 m à droite, 2 m vers l'arrière, 3 m de haut.
+    expect(versThree({ x: 1, y: 2, z: 3 })).toEqual([1, 3, -2]);
+    // Le rang de l'API (y = z = 0) reste sur l'axe X, au sol.
+    const [x, y, z] = versThree({ x: 0.785, y: 0, z: 0 });
+    expect([x, y, Math.abs(z)]).toEqual([0.785, 0, 0]);
+  });
+});
+
+describe("placePersonnage : le personnage au bout du rang", () => {
+  it("se tient après le bord droit de l'objet qui va le plus loin, à l'écart du rang", () => {
+    // Deux objets à leur place : le premier va jusqu'à 0,53 m, le second jusqu'à 1,23 m.
+    const x = placePersonnage([0.53, 1.23]);
+    expect(x - PERSONNAGE_DEMI_M - 1.23).toBeCloseTo(ECART_M);
   });
 
-  it("un seul élément est centré sur 0", () => {
-    expect(disposer([{ min: -0.32, max: 0.32 }])[0]).toBeCloseTo(0);
+  it("un objet plus large que prévu repousse le personnage, sans jamais le faire chevaucher", () => {
+    expect(placePersonnage([2.4, 0.9])).toBeCloseTo(
+      2.4 + ECART_M + PERSONNAGE_DEMI_M,
+    );
+  });
+
+  it("sans objet montré, il est au centre", () => {
+    expect(placePersonnage([])).toBe(0);
   });
 });
 

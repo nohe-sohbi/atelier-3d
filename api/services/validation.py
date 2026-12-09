@@ -1,15 +1,20 @@
-"""Validation (étape 4 d'un projet) : ce que l'utilisateur voit d'un objet fabriqué, le verdict calculé sur ses fichiers,
-et ses décisions.
+"""Validation (étape 4 d'un projet) : ce que l'utilisateur voit d'un objet fabriqué, ses vérifications et le verdict
+qui en sort, l'avis de l'IA quand il le demande, et ses décisions.
 
 Quatre décisions, toutes réelles :
 - garder : l'objet entre dans la collection du projet ; s'annule ;
-- jeter : l'objet est écarté, avec un motif ; s'annule ;
+- jeter : l'objet est écarté, avec un motif gardé sur l'objet (« Jeté · Proportions ») ; s'annule, et le motif
+  s'efface ;
 - refaire : l'objet revient au Look, pour choisir une autre image ou une autre version (gratuit) ;
 - corriger : l'app redessine 4 nouveaux looks en tenant compte des remarques, puis l'objet revient au Look
   (objets faits par IA seulement : un objet fait par script se règle par ses variantes).
 
-Le verdict vient des contrôles du cahier des charges (rapport.json) et de mesures faites sur le fichier 3D lui-même.
-Rien n'est inventé : sans avis de l'IA, il n'y a pas d'avis.
+Revenir sur un objet d'un projet dont l'essai est accepté se confirme d'abord (`CONFIRMER_RETOUR`) : l'essai sera à
+refaire.
+
+L'onglet « Vérifications » et le verdict disent le même compte : une ligne par contrôle exécuté du cahier des
+charges (rapport.json), puis la taille, la pose au sol et le centrage mesurés sur le fichier 3D lui-même ; le verdict
+relève les lignes en défaut. Rien n'est inventé : sans avis de l'IA demandé, il n'y a pas d'avis.
 """
 
 from __future__ import annotations
@@ -19,44 +24,55 @@ import sqlite3
 from pathlib import Path
 from typing import Any
 
+from api import config as cfgmod
 from api import db
 from api.adapters.meshy.base import CREDITS_IMAGE
-from api.services import evenements, fabrication, references
+from api.services import avis, evenements, fabrication, references
 from api.services import lots as lots_svc
-from api.services.routage import VOIES_SANS_FABRICATION
 from pipeline import validate
 
 DECISIONS = ("garder", "jeter", "refaire", "corriger", "annuler")
-MOTIFS_JET = (
-    "proportions",
-    "details_flous",
-    "ne_ressemble_pas",
-    "hors_style",
-    "inutile",
+# Les motifs d'un objet jeté (clé gardée sur l'objet), avec les mots de l'écran.
+MOTIFS_JET = {
+    "proportions": "Proportions",
+    "details_flous": "Détails flous",
+    "ne_ressemble_pas": "Ne ressemble pas au look",
+    "hors_style": "Hors du style",
+    "inutile": "Inutile",
+}
+JETES_CITES = (
+    20  # les objets jetés avec un motif qu'une demande de liste cite, les plus récents
 )
-PRECISION_M = 0.003  # un objet est « posé au sol » à 3 mm près
-RAISONS_REUSSIES = 4  # réussites montrées dans le verdict
+PRECISION_M = 0.003  # posé au sol à 3 mm près ; deux objets de l'Essai se chevauchent au-delà de 3 mm
+CONFIRMER_RETOUR = "L'essai accepté sera à refaire. Revenir dessus ?"
 
+# Les mots de l'écran pour chaque contrôle du rapport. « Dimensions » n'a pas de ligne à lui : il juge la ligne de
+# taille. « Critique IA » n'est jamais une vérification : l'avis de l'IA a son onglet.
 _BIEN = {
     "Maillage fermé": "Forme fermée, sans trou",
     "Pièces flottantes": "Aucune pièce détachée",
     "Normales": "Surfaces bien orientées",
-    "Dimensions": "Taille cohérente avec le style",
     "Polycount": "Assez léger pour un jeu",
     "Symétrie": "Symétrie respectée",
     "UV": "Texture bien dépliée",
     "Densité de texels": "Texture d'une netteté régulière",
+    "Export": "Fichiers .glb et .fbx complets",
+    "Conformité du fichier": "Fichier conforme au format glTF",
+    "Rendus": "Les 5 vues et la planche sont prêtes",
 }
 _PAS_BIEN = {
     "Maillage fermé": "La forme a des trous",
     "Pièces flottantes": "Des pièces flottent à côté de l'objet",
     "Normales": "Des surfaces sont à l'envers",
-    "Dimensions": "La taille sort de la fourchette du style",
     "Polycount": "Trop de triangles pour un jeu",
     "Symétrie": "La symétrie n'est pas respectée",
     "UV": "La texture est mal dépliée",
     "Densité de texels": "La netteté de la texture varie trop",
+    "Export": "Un fichier .glb ou .fbx est incomplet",
+    "Conformité du fichier": "Le fichier n'est pas conforme au format glTF",
+    "Rendus": "Il manque des vues ou la planche",
 }
+_NON_EXECUTES = ("non exécuté", "non demandée")
 
 
 class DecisionImpossible(RuntimeError):
@@ -104,8 +120,9 @@ def rapport_essai(essai: dict) -> dict:
 
 
 def mesurer(glb: Path) -> dict[str, Any] | None:
-    """Mesures sur le LOD0 du fichier : taille, pied au sol, écart du point d'ancrage, triangles. None si le fichier ne
-    se lit pas."""
+    """Mesures sur le LOD0 du fichier : taille, pied au sol, écart du point d'ancrage, triangles, et la boîte qui
+    l'enferme (`mini`, `maxi`, autour de son point d'ancrage). None si le fichier ne se lit pas.
+    """
     try:
         mesh = validate.maillage_par_suffixe(validate.charger_maillages(glb), "_LOD0")
     # Un fichier illisible ne doit pas casser l'écran : le verdict le dit.
@@ -124,6 +141,8 @@ def mesurer(glb: Path) -> dict[str, Any] | None:
         "pied": float(mini[2]),
         "decalage": float((centre[0] ** 2 + centre[1] ** 2) ** 0.5),
         "triangles": len(mesh.faces),
+        "mini": [float(v) for v in mini],
+        "maxi": [float(v) for v in maxi],
     }
 
 
@@ -140,62 +159,87 @@ def metre(v: float) -> str:
     return f"{v:.2f}".replace(".", ",")
 
 
-def verdict(controles: list[dict], mesure: dict | None) -> dict:
-    """« Prêt à garder » ou « À regarder avant de garder », avec ses raisons : les défauts d'abord, puis quelques réussites
-    (la taille et la pose au sol avant les contrôles)."""
-    pas_bien: list[dict] = []
-    reussites: list[dict] = []
-    mesures_ok: list[dict] = []
+def _ligne(texte: str, ok: bool, detail: str = "") -> dict:
+    return {"texte": texte, "ok": ok, "detail": detail}
+
+
+def verifications(controles: list[dict], mesure: dict | None) -> dict:
+    """L'onglet « Vérifications » : une ligne par contrôle exécuté du rapport, en mots de l'écran (le détail technique à
+    part), puis la taille, la pose au sol et le centrage mesurés sur le fichier ; et leur compte, que le verdict
+    reprend tel quel."""
+    lignes: list[dict] = []
+    dimensions = None
     for c in controles:
-        nom = c["nom"]
-        if nom not in _BIEN or c.get("etat") in ("non exécuté", "non demandée"):
+        nom = c.get("nom")
+        if c.get("etat") in _NON_EXECUTES or nom == "Critique IA":
             continue
-        if c["ok"]:
-            reussites.append({"ok": True, "texte": _BIEN[nom]})
-        else:
-            detail = f" ({c['detail']})" if c.get("detail") else ""
-            pas_bien.append({"ok": False, "texte": _PAS_BIEN[nom] + detail})
+        if nom == "Dimensions":
+            dimensions = c
+            continue
+        ok = bool(c.get("ok"))
+        texte = (_BIEN if ok else _PAS_BIEN).get(nom) or (
+            str(nom) if ok else f"{nom} : à revoir"
+        )
+        lignes.append(_ligne(texte, ok, str(c.get("detail") or "")))
     if mesure is None:
-        pas_bien.append({"ok": False, "texte": "Le fichier 3D n'a pas pu être mesuré"})
+        lignes.append(
+            _ligne(
+                "Le fichier 3D n'a pas pu être mesuré",
+                False,
+                "son niveau de détail le plus fin (LOD0) ne se lit pas",
+            )
+        )
     else:
-        mesures_ok.append(
-            {
-                "ok": True,
-                "texte": f"Taille : {metre(mesure['largeur'])} × {metre(mesure['profondeur'])} × {metre(mesure['hauteur'])} m",
-            }
+        taille = (
+            f"Taille : {metre(mesure['largeur'])} × {metre(mesure['profondeur'])} × "
+            f"{metre(mesure['hauteur'])} m"
+        )
+        # Mesurée sur le fichier, jugée par le contrôle « Dimensions » quand il a tourné.
+        ok = dimensions is None or bool(dimensions.get("ok"))
+        lignes.append(
+            _ligne(
+                taille if ok else f"{taille}, hors de la fourchette du style",
+                ok,
+                str((dimensions or {}).get("detail") or ""),
+            )
         )
         pied = mesure["pied"]
+        tolere = f"à {cm(PRECISION_M)} près"
         if abs(pied) <= PRECISION_M:
-            mesures_ok.append({"ok": True, "texte": "Posé au sol"})
-        else:
-            pas_bien.append(
-                {
-                    "ok": False,
-                    "texte": (
-                        f"Flotte à {cm(pied)} au-dessus du sol"
-                        if pied > 0
-                        else f"Enfoncé de {cm(pied)} sous le sol"
-                    ),
-                }
-            )
-        if mesure["decalage"] <= tolerance_ancrage(
-            mesure["largeur"], mesure["profondeur"]
-        ):
-            mesures_ok.append(
-                {"ok": True, "texte": "Bien centré sur son point d'ancrage"}
+            lignes.append(_ligne("Posé au sol", True, tolere))
+        elif pied > 0:
+            lignes.append(
+                _ligne(f"Flotte à {cm(pied)} au-dessus du sol", False, tolere)
             )
         else:
-            pas_bien.append(
-                {
-                    "ok": False,
-                    "texte": f"Point d'ancrage décalé de {cm(mesure['decalage'])}",
-                }
+            lignes.append(_ligne(f"Enfoncé de {cm(pied)} sous le sol", False, tolere))
+        tolerance = tolerance_ancrage(mesure["largeur"], mesure["profondeur"])
+        tolere = f"écart toléré : {cm(tolerance)}"
+        if mesure["decalage"] <= tolerance:
+            lignes.append(_ligne("Centré sur son point d'ancrage", True, tolere))
+        else:
+            lignes.append(
+                _ligne(
+                    f"Point d'ancrage décalé de {cm(mesure['decalage'])}", False, tolere
+                )
             )
-    bien = mesures_ok + reussites
+    reussies = sum(1 for x in lignes if x["ok"])
     return {
-        "etat": "attention" if pas_bien else "ok",
-        "raisons": pas_bien + bien[:RAISONS_REUSSIES],
-        "autres_ok": max(0, len(bien) - RAISONS_REUSSIES),
+        "compte": f"{reussies} réussie{'s' if reussies > 1 else ''} sur {len(lignes)}",
+        "reussies": reussies,
+        "total": len(lignes),
+        "lignes": lignes,
+    }
+
+
+def verdict(verifs: dict) -> dict:
+    """« Prêt à garder » ou « À regarder avant de garder » : le compte de l'onglet « Vérifications », et ses lignes en
+    défaut, dans l'ordre de l'onglet."""
+    raisons = [x for x in verifs["lignes"] if not x["ok"]]
+    return {
+        "etat": "attention" if raisons else "ok",
+        "compte": verifs["compte"],
+        "raisons": raisons,
     }
 
 
@@ -208,19 +252,54 @@ def _etat(o: dict) -> str:
     )
 
 
+def _nombre(n: int, un: str, plusieurs: str) -> str:
+    return f"{n} {plusieurs if n > 1 else un}"
+
+
+def reste_a_decider(objets: list[dict]) -> str | None:
+    """Le compte de ce qui reste à décider, le même à la Validation et à l'Essai : « 2 objets à valider, 1 encore en
+    fabrication, 1 encore au Look », ou None quand chaque objet fabriqué est gardé ou jeté. `objets` : ceux du projet
+    (`lots.objets_du_lot`) ; les objets repris de la Bibliothèque ne se décident pas ici.
+    """
+    etats = [_etat(o) for o in lots_svc._fabriques(objets)]
+    parties = []
+    if n := etats.count("a_valider"):
+        parties.append(_nombre(n, "objet à valider", "objets à valider"))
+    if n := etats.count("en_fabrication"):
+        parties.append(f"{n} encore en fabrication")
+    if n := etats.count("look"):
+        parties.append(f"{n} encore au Look")
+    return ", ".join(parties) or None
+
+
+def _decision_texte(etat: str, motif: str | None) -> str | None:
+    if etat == "garde":
+        return "Gardé"
+    if etat == "jete":
+        return f"Jeté · {MOTIFS_JET[motif]}" if motif in MOTIFS_JET else "Jeté"
+    return None
+
+
 def _source(o: dict, essai: dict) -> str:
     if o["voie"] == "ia":
         return f"Faite par Meshy d'après ton look · fabrication n° {essai['numero']}"
     return f"Faite par script ({o['generateur'] or 'sans nom'}) · fabrication n° {essai['numero']}"
 
 
-def _objet_vue(conn: sqlite3.Connection, o: dict) -> dict:
+def _objet_vue(conn: sqlite3.Connection, cfg: dict | None, o: dict) -> dict:
     etat = _etat(o)
+    motif = (
+        o.get("motif_jet")
+        if etat == "jete" and o.get("motif_jet") in MOTIFS_JET
+        else None
+    )
     vue: dict[str, Any] = {
         "id": o["id"],
         "nom": o["nom"],
         "voie": o["voie"],
         "etat": etat,
+        "decision_texte": _decision_texte(etat, motif),
+        "motif": motif,
         "peut_annuler": etat in ("garde", "jete"),
         "peut_corriger": o["voie"] == "ia",
         "credits_correction": (
@@ -230,11 +309,11 @@ def _objet_vue(conn: sqlite3.Connection, o: dict) -> dict:
         "reference": None,
         "vues": [],
         "planche": None,
+        "verifications": None,
         "verdict": None,
-        "controles": [],
         "faits": None,
         "source": None,
-        "avis_ia": None,
+        "avis": None,
         "essai_id": None,
     }
     if o.get("reference_id"):
@@ -254,11 +333,11 @@ def _objet_vue(conn: sqlite3.Connection, o: dict) -> dict:
     meta = _json(asset / "meta.json")
     controles = [c for c in rapport.get("controles", []) if isinstance(c, dict)]
     rendus = asset / "rendus"
+    verifs = verifications(controles, mesurer(glb) if glb else None)
     vue.update(
         {
             "essai_id": essai["id"],
             "source": _source(o, essai),
-            "avis_ia": essai.get("avis_ia") or None,
             "modele": f"/api/fichiers/essais/{essai['id']}/modele.glb" if glb else None,
             "vues": [
                 {"nom": n, "url": f"/api/fichiers/essais/{essai['id']}/{n}.png"}
@@ -270,17 +349,8 @@ def _objet_vue(conn: sqlite3.Connection, o: dict) -> dict:
                 if (rendus / "planche.png").is_file()
                 else None
             ),
-            "controles": [
-                {
-                    "nom": c["nom"],
-                    "ok": bool(c.get("ok")),
-                    "etat": c.get("etat", ""),
-                    "detail": c.get("detail", ""),
-                    "bloquant": bool(c.get("bloquant")),
-                }
-                for c in controles
-            ],
-            "verdict": verdict(controles, mesurer(glb) if glb else None),
+            "verifications": verifs,
+            "verdict": verdict(verifs),
             "faits": {
                 "dimensions_m": meta.get("dimensions_m"),
                 "tris": {
@@ -291,27 +361,52 @@ def _objet_vue(conn: sqlite3.Connection, o: dict) -> dict:
                 "credits": int(essai["cout_credits"] or 0),
                 "nombre_essais": int(essai["numero"]),
             },
+            "avis": avis.vue(conn, cfg, essai),
         }
     )
     return vue
 
 
-def _fabriques(conn: sqlite3.Connection, lot_id: int) -> list[dict]:
-    return [
-        o
-        for o in lots_svc.objets_du_lot(conn, lot_id)
-        if not o["retire"] and o["voie"] not in VOIES_SANS_FABRICATION
-    ]
-
-
-def vue(conn: sqlite3.Connection, lot_id: int) -> dict:
-    lots_svc._ligne(conn, lot_id)
-    objets = [_objet_vue(conn, o) for o in _fabriques(conn, lot_id)]
+def vue(conn: sqlite3.Connection, lot_id: int, cfg: dict | None = None) -> dict:
+    """L'écran Validation : chaque objet fabriqué, ce qui reste à décider (le compte que l'Essai reprend), et la fin
+    quand tout est décidé (essayer les objets gardés, ou archiver un projet qui n'en garde aucun).
+    """
+    lot = lots_svc._ligne(conn, lot_id)
+    cfg = cfg if cfg is not None else cfgmod.charger()
+    tous = lots_svc.objets_du_lot(conn, lot_id)
+    objets = [_objet_vue(conn, cfg, o) for o in lots_svc._fabriques(tous)]
     compte = {
         e: sum(1 for o in objets if o["etat"] == e)
         for e in ("a_valider", "garde", "jete", "en_fabrication", "look")
     }
     decides = compte["garde"] + compte["jete"]
+    texte = reste_a_decider(tous)
+    gardes = lots_svc.objets_gardes(conn, lot_id, tous)
+    fin = None
+    if texte is None and (objets or gardes):
+        fin = (
+            {
+                "titre": "Tout est validé",
+                "actions": [
+                    {
+                        "texte": "Essayer les objets ensemble →",
+                        "vers": f"/lots/{lot_id}/essai",
+                    }
+                ],
+            }
+            if gardes
+            else {
+                "titre": lots_svc.AUCUN_GARDE,
+                # Archivé depuis cet écran, le projet se désarchive d'ici aussi.
+                "actions": [
+                    (
+                        lots_svc.action_desarchiver(lot_id)
+                        if lot["etat"] == "archive"
+                        else lots_svc.action_archiver(lot_id)
+                    )
+                ],
+            }
+        )
     return {
         "lot_id": lot_id,
         "objets": objets,
@@ -321,10 +416,33 @@ def vue(conn: sqlite3.Connection, lot_id: int) -> dict:
             "gardes": compte["garde"],
             "jetes": compte["jete"],
             "pas_prets": compte["en_fabrication"] + compte["look"],
+            "texte": texte,
         },
         "termine": bool(objets) and decides == len(objets),
-        "collection": _nom_collection(lots_svc._ligne(conn, lot_id)),
+        "fin": fin,
+        "confirmation_retour": CONFIRMER_RETOUR if lot.get("essai_fait") else None,
+        "collection": _nom_collection(lot),
     }
+
+
+def jetes_avec_motif(
+    conn: sqlite3.Connection, style_id: int | None, limite: int = JETES_CITES
+) -> list[dict]:
+    """Les objets jetés avec un motif dans les projets du même style (sa famille : toutes ses versions), les plus
+    récents d'abord : [{"nom", "motif"}], le motif en mots de l'écran. Un motif effacé (« Revenir dessus ») n'y est
+    plus."""
+    if style_id is None:
+        return []
+    cles = list(MOTIFS_JET)
+    rows = db.toutes(
+        conn,
+        "SELECT o.nom, o.motif_jet FROM objets o JOIN lots l ON l.id = o.lot_id JOIN styles s ON s.id = l.style_id "
+        "WHERE COALESCE(s.racine_id, s.id) = (SELECT COALESCE(racine_id, id) FROM styles WHERE id = ?) "
+        f"AND o.etape = 'rejete' AND o.retire = 0 AND o.motif_jet IN ({', '.join('?' for _ in cles)}) "
+        "ORDER BY o.jete_le DESC, o.id DESC LIMIT ?",
+        (style_id, *cles, limite),
+    )
+    return [{"nom": r["nom"], "motif": MOTIFS_JET[r["motif_jet"]]} for r in rows]
 
 
 # --- décisions ---------------------------------------------------------------------------------------------
@@ -372,8 +490,11 @@ def decider(
     motif: str | None = None,
     notes: list[str] | None = None,
     texte: str | None = None,
+    confirme: bool = False,
 ) -> dict:
-    """Applique une décision et renvoie l'objet relu. DecisionImpossible (409) si elle ne convient pas à son état."""
+    """Applique une décision et renvoie l'objet relu. DecisionImpossible (409) si elle ne convient pas à son état, ou,
+    pour revenir sur un objet d'un projet dont l'essai est accepté, tant que ce n'est pas confirmé (`confirme`) :
+    l'essai sera à refaire, et rien ne change sans confirmation."""
     if decision not in DECISIONS:
         raise ValueError(
             f"décision inconnue : {decision} (attendu : {', '.join(DECISIONS)})"
@@ -414,7 +535,10 @@ def decider(
             )
         asset = _asset(conn, objet_id)
         with db.transaction(conn):
-            conn.execute("UPDATE objets SET etape = 'rejete' WHERE id = ?", (objet_id,))
+            conn.execute(
+                "UPDATE objets SET etape = 'rejete', motif_jet = ?, jete_le = ? WHERE id = ?",
+                (motif, maintenant, objet_id),
+            )
             if asset:
                 conn.execute(
                     "UPDATE assets SET statut = 'archive', maj_le = ? WHERE id = ?",
@@ -432,10 +556,16 @@ def decider(
 
     elif decision == "annuler":
         _exiger(o, "garde", "rejete", action="Annuler")
+        if lot.get("essai_fait") and not confirme:
+            raise DecisionImpossible(CONFIRMER_RETOUR)
         asset = _asset(conn, objet_id)
         with db.transaction(conn):
-            # L'objet n'est plus décidé : synchroniser_etat (en fin de décision) fait refaire l'essai avant le Jeu.
-            conn.execute("UPDATE objets SET etape = 'revue' WHERE id = ?", (objet_id,))
+            # L'objet n'est plus décidé : synchroniser_etat (en fin de décision) fait refaire l'essai avant le Jeu. Le
+            # motif d'un objet jeté s'efface avec la décision.
+            conn.execute(
+                "UPDATE objets SET etape = 'revue', motif_jet = NULL, jete_le = NULL WHERE id = ?",
+                (objet_id,),
+            )
             if asset:
                 conn.execute(
                     "UPDATE assets SET statut = 'revue', maj_le = ? WHERE id = ?",
@@ -500,4 +630,4 @@ def decider(
 
     lots_svc.synchroniser_etat(conn, lot_id)
     conn.commit()
-    return _objet_vue(conn, _objet(conn, lot_id, objet_id))
+    return _objet_vue(conn, cfg, _objet(conn, lot_id, objet_id))

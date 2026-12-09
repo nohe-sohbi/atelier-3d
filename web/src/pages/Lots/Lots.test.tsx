@@ -7,8 +7,11 @@ import {
   DEMANDE_ECRITE,
   ESTIMATION_APPLIQUER,
   LOTS,
+  LOTS_ARCHIVES,
+  LOTS_AUCUN_GARDE,
   LOTS_TERMINE,
   LOTS_VIDES,
+  LOT_ARCHIVE,
   LOT_DUPLIQUE,
   LOT_ENTETE,
   LOT_ENTETE_PROPOSE,
@@ -117,6 +120,106 @@ describe("Lots", () => {
     expect(within(ligne).getByRole("link", { name: lot.nom })).toHaveAttribute(
       "href",
       `/lots/${lot.id}/jeu`,
+    );
+  });
+
+  it("tout jeté : la ligne dit « Aucun objet gardé » et propose « Revenir dessus » et « Archiver ce projet »", async () => {
+    const lot = LOTS_AUCUN_GARDE.lots.find(
+      (l) => l.statut === "Aucun objet gardé",
+    )!;
+    let archive = false;
+    const { appels } = mockApi({
+      ...BASE,
+      "GET /api/lots": (_i: unknown, url: URL) =>
+        url.searchParams.get("groupe") === "archives"
+          ? LOTS_ARCHIVES
+          : archive
+            ? { ...LOTS_ARCHIVES, lots: [] }
+            : LOTS_AUCUN_GARDE,
+      [`POST /api/lots/${lot.id}/archiver`]: () => {
+        archive = true;
+        return LOT_ARCHIVE;
+      },
+    });
+    const u = userEvent.setup();
+    rendreApp("/lots");
+    const table = await screen.findByRole("table", { name: "Projets" });
+    const ligne = within(
+      within(table).getByRole("row", { name: new RegExp(lot.nom) }),
+    );
+    expect(ligne.getByText("Aucun objet gardé")).toBeInTheDocument();
+    expect(
+      ligne.getByRole("link", { name: `Revenir dessus : ${lot.nom}` }),
+    ).toHaveAttribute("href", `/lots/${lot.id}/revue`);
+    // Rien n'invite à essayer.
+    expect(ligne.queryByRole("link", { name: /Essayer|Essai/ })).toBeNull();
+
+    await u.click(
+      ligne.getByRole("button", { name: `Archiver ce projet : ${lot.nom}` }),
+    );
+    expect(
+      await screen.findByText("Aucun projet pour l'instant"),
+    ).toBeInTheDocument();
+    expect(
+      appels.filter((a) => a.methode === "POST").map((a) => a.chemin),
+    ).toEqual([`/api/lots/${lot.id}/archiver`]);
+  });
+
+  it("« Archivés » : le projet archivé y est seul, et « Désarchiver » le remet", async () => {
+    const lot = LOTS_ARCHIVES.lots[0]!;
+    expect(lot.statut).toBe("Archivé");
+    const { appels } = mockApi({
+      ...BASE,
+      "GET /api/lots": LOTS_ARCHIVES,
+      [`POST /api/lots/${lot.id}/desarchiver`]: LOT_ARCHIVE,
+    });
+    const u = userEvent.setup();
+    rendreApp("/lots?groupe=archives");
+    const filtres = within(
+      screen.getByRole("group", { name: "Filtrer les projets" }),
+    );
+    expect(
+      await filtres.findByRole("button", {
+        name: `Archivés · ${LOTS_ARCHIVES.compteurs.archives}`,
+      }),
+    ).toHaveAttribute("aria-pressed", "true");
+    expect(appels.some((a) => a.chemin === "/api/lots?groupe=archives")).toBe(
+      true,
+    );
+    const table = await screen.findByRole("table", { name: "Projets" });
+    expect(within(table).getAllByRole("row")).toHaveLength(2);
+    await u.click(
+      within(table).getByRole("button", { name: `Désarchiver : ${lot.nom}` }),
+    );
+    await waitFor(() =>
+      expect(
+        appels.filter((a) => a.methode === "POST").map((a) => a.chemin),
+      ).toEqual([`/api/lots/${lot.id}/desarchiver`]),
+    );
+  });
+
+  it("une action de ligne refusée par le serveur dit pourquoi", async () => {
+    const lot = LOTS_AUCUN_GARDE.lots.find(
+      (l) => l.statut === "Aucun objet gardé",
+    )!;
+    mockApi({
+      ...BASE,
+      "GET /api/lots": LOTS_AUCUN_GARDE,
+      [`POST /api/lots/${lot.id}/archiver`]: () =>
+        reponseErreur(
+          409,
+          "un travail du projet est encore en cours : attends qu'il finisse pour l'archiver",
+        ),
+    });
+    const u = userEvent.setup();
+    rendreApp("/lots");
+    await u.click(
+      await screen.findByRole("button", {
+        name: `Archiver ce projet : ${lot.nom}`,
+      }),
+    );
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "un travail du projet est encore en cours",
     );
   });
 
