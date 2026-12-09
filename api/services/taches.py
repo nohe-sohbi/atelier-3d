@@ -259,13 +259,18 @@ def noter_reprise(conn: sqlite3.Connection, tache_id: int, reprise: dict) -> Non
     Meshy lancées, par exemple). Survit à une coupure, à un arrêt du worker et à une relance à la main.
     """
     with db.transaction(conn):
-        t = lire_tache(conn, tache_id)
-        resultat = t["resultat"] if isinstance(t["resultat"], dict) else {}
-        resultat["reprise"] = reprise
-        conn.execute(
-            "UPDATE taches SET resultat_json = ? WHERE id = ?",
-            (json.dumps(resultat, ensure_ascii=False), tache_id),
-        )
+        ecrire_reprise(conn, tache_id, reprise)
+
+
+def ecrire_reprise(conn: sqlite3.Connection, tache_id: int, reprise: dict) -> None:
+    """Comme noter_reprise, dans une transaction que l'appelant a déjà ouverte (pour noter autre chose avec)."""
+    t = lire_tache(conn, tache_id)
+    resultat = t["resultat"] if isinstance(t["resultat"], dict) else {}
+    resultat["reprise"] = reprise
+    conn.execute(
+        "UPDATE taches SET resultat_json = ? WHERE id = ?",
+        (json.dumps(resultat, ensure_ascii=False), tache_id),
+    )
 
 
 def lire_reprise(conn: sqlite3.Connection, tache_id: int) -> dict:

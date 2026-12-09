@@ -408,3 +408,65 @@ def test_en_reel_une_reponse_illisible_se_paie_et_se_note_quand_meme(
     assert ligne["simule"] == 0 and ligne["usd"] > 0
     assert json.loads(ligne["detail"])["lisible"] is False
     assert _avis(client, lid)["etat"] != "pret"
+
+
+# --- un appel coupé ne repart pas tout seul ------------------------------------------------------------------
+
+
+class Coupure(BaseException):
+    """Le courant coupe pendant l'appel : rien ne revient, ni réponse ni erreur."""
+
+
+def test_en_reel_un_appel_coupe_ne_repart_pas_tout_seul_et_compte_son_prix_au_plus(
+    client, conn, atelier, monkeypatch
+):
+    _reel(atelier)
+    requetes: list[dict] = []
+
+    def serveur(requete: httpx.Request) -> httpx.Response:
+        requetes.append(json.loads(requete.content))
+        raise Coupure()
+
+    monkeypatch.setattr(
+        _commun,
+        "client_http",
+        lambda timeout=None, **kw: httpx.Client(
+            transport=httpx.MockTransport(serveur), **kw
+        ),
+    )
+    lid, oid, _ = _projet_avec_vues(client, conn, atelier)
+    tache = _demander(client, lid, oid).json()["tache_id"]
+    cfg = cfgmod.charger()
+
+    # L'appel part, puis tout s'arrête : la tâche reste « en cours », rien n'est revenu.
+    avant = Worker(
+        verrou="avant", tick_s=0.05, backoff_base_s=0, charger_config=lambda: cfg
+    )
+    try:
+        avant.tour()
+        assert avant.attendre_fin(30)
+    finally:
+        avant.arreter(delai_s=1)
+    assert len(requetes) == 1
+    assert taches.lire_tache(conn, tache)["etat"] == "en_cours"
+    assert couts.depense_claude_mois(conn)["avis"] == 0
+
+    # Au redémarrage, la tâche est reprise : elle ne rappelle pas Claude, elle finit en échec.
+    _worker_tourne(cfg)
+    assert len(requetes) == 1
+    assert taches.lire_tache(conn, tache)["etat"] == "echouee"
+    echec = _avis(client, lid)
+    assert echec["etat"] == "echec"
+    assert echec["bouton"] == "Réessayer · 0,05 $ au plus"
+    assert echec["erreur"] == (
+        "l'appel à Claude a été coupé (arrêt du worker ou coupure) ; faute de réponse, son prix au plus "
+        "(0,05 $) compte dans la dépense du mois"
+    )
+    # Faute de réponse, on ne sait pas s'il a été facturé : son prix au plus compte, noté comme une estimation.
+    ligne = conn.execute(
+        "SELECT usd, simule, tache_id, detail FROM couts WHERE type = 'avis'"
+    ).fetchone()
+    assert (ligne["usd"], ligne["simule"], ligne["tache_id"]) == (0.05, 0, tache)
+    assert json.loads(ligne["detail"])["estimation"] is True
+    depense = couts.depense_claude_mois(conn)
+    assert depense["avis"] == 1 and depense["usd"] == pytest.approx(0.05)

@@ -3,7 +3,9 @@ cloche et s'il vaut mieux garder l'objet.
 
 Il se demande objet par objet (« Demander l'avis de l'IA »), une fois par fabrication, sans relance automatique : une
 tâche de la file `api` (`avis_ia`), une seule à la fois pour une fabrication ; en échec, l'écran dit pourquoi et
-propose de réessayer. En simulé, l'avis est marqué « simulé » et ne coûte rien.
+propose de réessayer. Un appel coupé (arrêt du worker, coupure) ne repart pas tout seul : la tâche reprise finit en
+échec, et en réel, faute de réponse, son prix au plus compte dans la dépense, noté comme une estimation. En simulé,
+l'avis est marqué « simulé » et ne coûte rien.
 
 En réel, le bouton annonce un prix au plus, calculé sans réseau : chaque vue compte ceil(l / 28) × ceil(h / 28) jetons,
 le texte est compté large (un jeton par 3 caractères), la réponse au plus long (`AVIS_MAX_TOKENS`), au tarif du modèle
@@ -19,7 +21,7 @@ import json
 import math
 import sqlite3
 from pathlib import Path
-from typing import Any
+from typing import Any, NoReturn
 
 from api import config as cfgmod
 from api import db
@@ -36,6 +38,7 @@ BOUTON = "Demander l'avis de l'IA"
 RELANCE = "Réessayer"
 CONSEILS = {True: "Mieux vaut le garder", False: "Mieux vaut ne pas le garder"}
 DEJA_LA = "L'avis de l'IA est déjà là pour cette fabrication"
+COUPE = "l'appel à Claude a été coupé (arrêt du worker ou coupure)"
 PIXELS_PAR_CASE = 28  # une image coûte ceil(largeur / 28) × ceil(hauteur / 28) jetons
 JETONS_IMAGE_ILLISIBLE = 4784  # la plus grosse image qu'un modèle lit : le compte au plus d'une vue illisible
 CARACTERES_PAR_JETON = 3  # le texte compté large
@@ -365,6 +368,87 @@ def _message(e: Exception) -> str:
     return str(e) if texte.startswith(f"{type(e).__name__}: ") else texte
 
 
+# Un appel en vol se note dans la reprise de la tâche (`appel_parti`), qui survit à un arrêt du worker et à une coupure.
+
+
+def _appel_parti(
+    conn: sqlite3.Connection,
+    tache_id: int | None,
+    *,
+    simule: bool,
+    prix: float | None,
+    modele: str,
+) -> None:
+    """Noté juste avant l'appel : si la tâche est reprise avant son retour, elle ne rappelle pas Claude."""
+    if tache_id is not None:
+        taches.noter_reprise(
+            conn,
+            tache_id,
+            {
+                "appel_parti": {
+                    "le": db.maintenant(),
+                    "simule": simule,
+                    "prix_au_plus": prix,
+                    "modele": modele,
+                }
+            },
+        )
+
+
+def _appel_revenu(conn: sqlite3.Connection, tache_id: int | None) -> None:
+    """Dans la transaction qui note ce que l'appel a donné : il n'est plus en vol, et une relance à la main (File de
+    tâches) redemandera l'avis. Une tâche que l'arrêt du worker a remise en attente pendant l'appel garde sa marque :
+    reprise, elle finit en échec sans rappeler Claude."""
+    if tache_id is not None and taches.lire_tache(conn, tache_id)["etat"] == "en_cours":
+        taches.ecrire_reprise(conn, tache_id, {})
+
+
+def _appel_coupe(
+    conn: sqlite3.Connection,
+    essai: dict,
+    lot_id: int | None,
+    tache_id: int,
+    parti: dict,
+) -> NoReturn:
+    """La tâche est reprise (arrêt du worker, coupure) alors que son appel était parti : il ne repart pas tout seul, la
+    tâche finit en échec et « Réessayer » est à l'utilisateur. Quand rien n'est revenu de l'appel, on ne sait pas s'il a
+    été facturé : en réel, son prix au plus compte dans la dépense, noté comme une estimation.
+    """
+    prix = parti.get("prix_au_plus")
+    with db.transaction(conn):
+        revenu = db.une(
+            conn,
+            "SELECT 1 AS oui FROM couts WHERE tache_id = ? AND date >= ?",
+            (tache_id, str(parti.get("le") or "")),
+        )
+        estime = not parti.get("simule") and prix is not None and revenu is None
+        if estime:
+            couts.enregistrer(
+                conn,
+                "claude",
+                "avis",
+                simule=False,
+                usd=float(prix),
+                lot_id=lot_id,
+                tache_id=tache_id,
+                detail={
+                    "modele": parti.get("modele"),
+                    "estimation": True,
+                    "essai_id": essai["id"],
+                    "objet_id": essai["objet_id"],
+                },
+            )
+        taches.ecrire_reprise(conn, tache_id, {})
+    raise TacheDefinitive(
+        COUPE
+        + (
+            f" ; faute de réponse, son prix au plus ({_dollars(float(prix))}) compte dans la dépense du mois"
+            if estime
+            else ""
+        )
+    )
+
+
 def executer(
     conn: sqlite3.Connection,
     claude,
@@ -373,7 +457,8 @@ def executer(
     cfg: dict | None = None,
 ) -> dict:
     """Corps de la tâche `avis_ia` : les 5 vues partent à Claude (sous le plafond en réel), l'avis lu se garde sur la
-    fabrication, et l'appel se note dans les coûts. Tout échec est définitif : « Réessayer » est à l'utilisateur.
+    fabrication, et l'appel se note dans les coûts. Tout échec est définitif : « Réessayer » est à l'utilisateur. Reprise
+    alors que son appel était parti, la tâche ne le refait pas (`_appel_coupe`).
     """
     cfg = cfg if cfg is not None else cfgmod.charger()
     essai = db.une(conn, "SELECT * FROM essais WHERE id = ?", (params["essai_id"],))
@@ -385,6 +470,10 @@ def executer(
         conn, "SELECT id, nom, lot_id FROM objets WHERE id = ?", (essai["objet_id"],)
     )
     lot_id = objet["lot_id"] if objet else None
+    if tache_id is not None:
+        parti = taches.lire_reprise(conn, tache_id).get("appel_parti")
+        if parti:
+            _appel_coupe(conn, essai, lot_id, tache_id, parti)
     images = _images(essai)
     manquantes = _manquantes(images)
     if manquantes:
@@ -393,18 +482,22 @@ def executer(
         )
     contexte = _contexte(conn, essai)
     simule = getattr(claude, "mode", "") != "reel"
+    prix = None
     if not simule:
         # Revérifié juste avant l'appel : la dépense a pu bouger depuis la demande. Les autres avis demandés comptent
         # pour leur prix au plus, celui-ci pour le sien.
         try:
-            couts.verifier_plafond_claude(
-                conn,
-                cfg,
-                _prix_reel(cfg, claude.modele, images, contexte),
-                sauf_tache_id=tache_id,
-            )
+            prix = _prix_reel(cfg, claude.modele, images, contexte)
+            couts.verifier_plafond_claude(conn, cfg, prix, sauf_tache_id=tache_id)
         except (AvisImpossible, couts.PlafondAtteint) as e:
             raise TacheDefinitive(str(e)) from e
+    _appel_parti(
+        conn,
+        tache_id,
+        simule=simule,
+        prix=prix,
+        modele=str(getattr(claude, "modele", "") or ""),
+    )
     try:
         reponse, usage = claude.avis_rendus(images, contexte)
     except ReponseIllisible as e:
@@ -419,9 +512,12 @@ def executer(
                 tache_id=tache_id,
                 lisible=False,
             )
+            _appel_revenu(conn, tache_id)
         raise TacheDefinitive(f"l'avis de l'IA ne se lit pas : {e}") from e
     # L'échec se dit à l'écran, sans relance automatique.
     except Exception as e:
+        with db.transaction(conn):
+            _appel_revenu(conn, tache_id)
         raise TacheDefinitive(
             f"l'avis de l'IA n'a pas pu être demandé : {_message(e)}"
         ) from e
@@ -439,6 +535,7 @@ def executer(
                 tache_id=tache_id,
                 lisible=False,
             )
+            _appel_revenu(conn, tache_id)
         raise TacheDefinitive(f"l'avis de l'IA ne se lit pas : {e}") from e
     modele = str(usage.get("modele") or getattr(claude, "modele", "") or "")
     usd = (
@@ -462,6 +559,7 @@ def executer(
             tache_id=tache_id,
             lisible=True,
         )
+        _appel_revenu(conn, tache_id)
         conn.execute(
             "UPDATE essais SET avis_ia = ? WHERE id = ?",
             (
