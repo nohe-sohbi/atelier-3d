@@ -99,6 +99,7 @@ ol[role="list"] {
 }
 .bouton--primaire:hover {
   background: var(--accent-sombre);
+  color: var(--blanc); /* un lien en forme de bouton (« Télécharger le pack ») garde son texte lisible au survol */
 }
 .bouton--petit {
   min-height: 40px;
