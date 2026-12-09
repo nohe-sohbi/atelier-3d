@@ -54,9 +54,7 @@ def _cellule(texte: str) -> str:
     return texte.replace("|", "\\|").replace("\n", " ")
 
 
-def rapport(
-    donnees: dict | None, demandes: list[str], code_pytest: int
-) -> tuple[str, bool]:
+def rapport(donnees: dict | None, demandes: list[str], code_pytest: int) -> tuple[str, bool]:
     lignes = ["# Scénarios d'Atelier 3D", ""]
     date = datetime.now().strftime("%d/%m/%Y %H:%M")
     if donnees is None:
@@ -139,9 +137,7 @@ def main(argv: list[str]) -> int:
             commande += ["--phrases", ",".join(demandes)]
         commande.append(str(ICI))
         fini = subprocess.run(commande, cwd=RACINE, env=_environnement(), check=False)
-        donnees = (
-            json.loads(brut.read_text(encoding="utf-8")) if brut.is_file() else None
-        )
+        donnees = json.loads(brut.read_text(encoding="utf-8")) if brut.is_file() else None
     texte, ok = rapport(donnees, demandes, fini.returncode)
     print()
     print(texte)

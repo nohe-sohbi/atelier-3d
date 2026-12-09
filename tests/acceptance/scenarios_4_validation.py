@@ -10,11 +10,7 @@ BESOIN = "Des contenants et un peu de décor pour un port romain."
 
 
 def _etat(atelier, lot_id: int, objet: dict) -> str:
-    return next(
-        o["etat"]
-        for o in atelier.validation(lot_id)["objets"]
-        if o["id"] == objet["id"]
-    )
+    return next(o["etat"] for o in atelier.validation(lot_id)["objets"] if o["id"] == objet["id"])
 
 
 def _etape(atelier, lot_id: int, numero: int, libelle: str) -> None:
@@ -52,10 +48,7 @@ def test_tout_decide_passe_a_l_essai_et_annuler_ramene_a_la_validation(atelier):
     )
 
     r = atelier.decider(lot_id, jete["id"], "annuler")
-    attendu(
-        r.code == 200,
-        f"annuler le jet de « {jete['nom']} » devrait être accepté : {r!r}",
-    )
+    attendu(r.code == 200, f"annuler le jet de « {jete['nom']} » devrait être accepté : {r!r}")
     etat = _etat(atelier, lot_id, jete)
     attendu(
         etat == "a_valider",
@@ -80,22 +73,16 @@ def test_corriger_renvoie_au_look_avec_4_nouvelles_images(atelier):
     remarques = ("les anses sont trop fines", "plus de patine")
     deja = len(atelier.demandes_meshy("image"))
 
-    r = atelier.decider(
-        lot_id, objet["id"], "corriger", notes=[remarques[0]], texte=remarques[1]
-    )
+    r = atelier.decider(lot_id, objet["id"], "corriger", notes=[remarques[0]], texte=remarques[1])
     attendu(r.code == 200, f"corriger « {objet['nom']} » devrait être accepté : {r!r}")
     atelier.travailler()
 
-    vue = next(
-        (o for o in atelier.look(lot_id)["objets"] if o["id"] == objet["id"]), None
-    )
+    vue = next((o for o in atelier.look(lot_id)["objets"] if o["id"] == objet["id"]), None)
     attendu(
         vue is not None and vue["etape"] == "references",
         f"« {objet['nom']} » devrait être revenu au Look",
     )
-    nouvelles = [
-        p for p in vue["propositions"] if p["serie"] == 2 and p["genre"] == "image"
-    ]
+    nouvelles = [p for p in vue["propositions"] if p["serie"] == 2 and p["genre"] == "image"]
     attendu(
         vue["series"] == 2 and len(nouvelles) == 4,
         f"« {objet['nom']} » devrait avoir une 2e série de 4 images au Look : "
@@ -142,17 +129,11 @@ def test_corriger_un_objet_ramene_le_projet_au_look(atelier):
     r = atelier.decider(lot_id, garde["id"], "garder")
     attendu(r.code == 200, f"garder « {garde['nom']} » devrait être accepté : {r!r}")
     r = atelier.decider(lot_id, corrige["id"], "corriger", texte="plus de patine")
-    attendu(
-        r.code == 200, f"corriger « {corrige['nom']} » devrait être accepté : {r!r}"
-    )
+    attendu(r.code == 200, f"corriger « {corrige['nom']} » devrait être accepté : {r!r}")
     atelier.travailler()
 
     _etape(atelier, lot_id, 2, "Étape 2 sur 6 · Look")
     etat = _etat(atelier, lot_id, garde)
-    attendu(
-        etat == "garde", f"« {garde['nom']} » devrait rester gardé, il est « {etat} »"
-    )
+    attendu(etat == "garde", f"« {garde['nom']} » devrait rester gardé, il est « {etat} »")
     etat = _etat(atelier, lot_id, corrige)
-    attendu(
-        etat == "look", f"« {corrige['nom']} » devrait être au Look, il est « {etat} »"
-    )
+    attendu(etat == "look", f"« {corrige['nom']} » devrait être au Look, il est « {etat} »")

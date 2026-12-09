@@ -15,9 +15,7 @@ def test_l_app_demarre(atelier):
         sante["statut"] == "ok",
         f"la santé de l'app devrait être « ok », elle est « {sante['statut']} »",
     )
-    attendu(
-        sante["db"] == "ok", f"la base devrait se lire, la santé dit « {sante['db']} »"
-    )
+    attendu(sante["db"] == "ok", f"la base devrait se lire, la santé dit « {sante['db']} »")
     attendu(
         sante["blender"] is True,
         "Blender devrait être trouvé (la doublure est au PATH), la santé dit non",

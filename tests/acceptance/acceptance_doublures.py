@@ -58,9 +58,7 @@ def facteur_lineaire(hexa: str) -> tuple[float, float, float, float]:
     if not isinstance(hexa, str) or not re.fullmatch(r"#[0-9A-Fa-f]{6}", hexa):
         raise ValueError(f"couleur attendue sous la forme « #RRGGBB », reçu {hexa!r}")
     srgb = [int(hexa[i : i + 2], 16) / 255 for i in (1, 3, 5)]
-    r, g, b = (
-        c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4 for c in srgb
-    )
+    r, g, b = (c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4 for c in srgb)
     return (r, g, b, 1.0)
 
 
@@ -108,9 +106,7 @@ def reponse_programmee(outil: str, commande: str) -> dict | None:
         for i, r in enumerate(file):
             if r.get("commande") in (commande, "*"):
                 del file[i]
-                fichier.write_text(
-                    json.dumps(file, ensure_ascii=False), encoding="utf-8"
-                )
+                fichier.write_text(json.dumps(file, ensure_ascii=False), encoding="utf-8")
                 return r
     return None
 
@@ -179,9 +175,7 @@ def _maillage(dims, n: int, pieces: int = 1, facteur=COULEUR_DEFAUT):
         sommets.append(s)
         uvs.append(np.column_stack([uv[:, 0], (uv[:, 1] + k) / pieces]))
     m = trimesh.Trimesh(
-        vertices=_produit(np.vstack(sommets), APP_VERS_GLTF),
-        faces=np.vstack(faces),
-        process=False,
+        vertices=_produit(np.vstack(sommets), APP_VERS_GLTF), faces=np.vstack(faces), process=False
     )
     m.visual = trimesh.visual.TextureVisuals(
         uv=np.vstack(uvs),
@@ -238,10 +232,7 @@ def _composantes(morceaux):
             break
         etiquettes = nouvelles
     par_face = etiquettes[tout.faces[:, 0]]
-    return [
-        tout.submesh([np.flatnonzero(par_face == e)], append=True)
-        for e in np.unique(par_face)
-    ]
+    return [tout.submesh([np.flatnonzero(par_face == e)], append=True) for e in np.unique(par_face)]
 
 
 def _dims(m) -> list[float]:
@@ -279,9 +270,7 @@ def _importer(entree: dict) -> dict:
     }
 
 
-def _dimensions_type(
-    style: dict, type_objet: str | None, defaut=(0.5, 0.5, 0.5)
-) -> list[float]:
+def _dimensions_type(style: dict, type_objet: str | None, defaut=(0.5, 0.5, 0.5)) -> list[float]:
     d = (style.get("dimensions_m") or {}).get(type_objet or "")
     return [float(x) for x in d] if d else list(defaut)
 
@@ -331,9 +320,7 @@ def _finir(entree: dict, pied: float = 0.0, couleur: str | None = None) -> dict:
         # Comme la vraie finition d'un objet reçu : les débris partent, l'échelle se fait sur la plus grande taille.
         corps = max(morceaux, key=lambda m: m.area)
         mesure = _dims(corps)
-        echelle = (
-            (max(attendu) / max(mesure)) if all(attendu) and max(mesure) > 0 else 1.0
-        )
+        echelle = (max(attendu) / max(mesure)) if all(attendu) and max(mesure) > 0 else 1.0
         dims = [x * echelle for x in mesure]
         pieces = 1
         normalisation["reparation"] = {"pieces": 1, "debris_retires": len(morceaux) - 1}
@@ -354,9 +341,7 @@ def _finir(entree: dict, pied: float = 0.0, couleur: str | None = None) -> dict:
             m.apply_translation((0.0, float(pied), 0.0))
     dossier = Path(entree["dossier"])
     dossier.mkdir(parents=True, exist_ok=True)
-    glb, fbx, blend = (
-        dossier / f"{id_asset}{ext}" for ext in (".glb", ".fbx", ".blend")
-    )
+    glb, fbx, blend = (dossier / f"{id_asset}{ext}" for ext in (".glb", ".fbx", ".blend"))
     noeuds = {f"{id_asset}_LOD{i}": m for i, m in enumerate(lods)}
     noeuds[f"{id_asset}_COL"] = collision
     _ecrire_glb(glb, noeuds)
@@ -402,8 +387,7 @@ def _image(chemin: str | Path, taille: int, graine: str) -> None:
         x0, y0 = h[3 + i] % (taille // 2), h[7 + i] % (taille // 2)
         cote = taille // 4 + h[11 + i] % (taille // 3)
         dessin.rectangle(
-            (x0, y0, x0 + cote, y0 + cote),
-            fill=(h[15 + i], h[(16 + i) % 20], 255 - h[i]),
+            (x0, y0, x0 + cote, y0 + cote), fill=(h[15 + i], h[(16 + i) % 20], 255 - h[i])
         )
     image.save(chemin, "PNG")
 
@@ -413,11 +397,7 @@ def _rendre(entree: dict) -> dict:
     dossier = Path(entree["dossier"])
     for vue in VUES:
         _image(dossier / f"{vue}.png", taille, f"{entree.get('id')}-{vue}")
-    return {
-        "moteur": entree.get("moteur", "eevee"),
-        "vues": list(VUES),
-        "taille_px": taille,
-    }
+    return {"moteur": entree.get("moteur", "eevee"), "vues": list(VUES), "taille_px": taille}
 
 
 def _apercus(entree: dict) -> dict:
@@ -459,10 +439,7 @@ def blender(args: list[str]) -> int:
         return 0
     apres = args[args.index("--") + 1 :] if "--" in args else []
     if len(apres) < 2:
-        print(
-            "doublure de Blender : attendu « -- <entree.json> <sortie.json> »",
-            file=sys.stderr,
-        )
+        print("doublure de Blender : attendu « -- <entree.json> <sortie.json> »", file=sys.stderr)
         return 2
     chemin_entree, chemin_sortie = apres[:2]
     entree = json.loads(Path(chemin_entree).read_text(encoding="utf-8"))
@@ -472,9 +449,7 @@ def blender(args: list[str]) -> int:
         # Le GLB importé et l'empreinte de son contenu : un scénario peut prouver que Blender reprend l'objet déjà
         # reçu de Meshy (même contenu) ou en importe un nouveau.
         glb = str(entree.get("glb") or "")
-        appel.update(
-            {"glb": os.path.abspath(glb) if glb else "", "empreinte": empreinte(glb)}
-        )
+        appel.update({"glb": os.path.abspath(glb) if glb else "", "empreinte": empreinte(glb)})
     noter("blender", appel)
     programmee = reponse_programmee("blender", commande)
     reglages: dict = {}
@@ -498,10 +473,7 @@ def blender(args: list[str]) -> int:
             try:
                 facteur_lineaire(programmee["couleur"])
             except ValueError as e:
-                _ecrire(
-                    chemin_sortie,
-                    {"ok": False, "erreur": f"« couleur » programmée : {e}"},
-                )
+                _ecrire(chemin_sortie, {"ok": False, "erreur": f"« couleur » programmée : {e}"})
                 return 1
             reglages["couleur"] = programmee["couleur"]
         programmee = None
@@ -513,8 +485,7 @@ def blender(args: list[str]) -> int:
             )
             return 134
         _ecrire(
-            chemin_sortie,
-            {"ok": False, "erreur": programmee.get("erreur") or "échec programmé"},
+            chemin_sortie, {"ok": False, "erreur": programmee.get("erreur") or "échec programmé"}
         )
         return 1
     fn = COMMANDES.get(commande)
@@ -526,9 +497,7 @@ def blender(args: list[str]) -> int:
         return 1
     try:
         _ecrire(chemin_sortie, {"ok": True, **fn(entree, **reglages)})
-    except (
-        Exception
-    ) as e:  # noqa: BLE001 - comme bpy_principal : tout échec part dans le rapport
+    except Exception as e:  # noqa: BLE001 - comme bpy_principal : tout échec part dans le rapport
         _ecrire(chemin_sortie, {"ok": False, "erreur": f"{type(e).__name__}: {e}"})
         return 1
     return 0
@@ -556,27 +525,17 @@ def gltf_validator(args: list[str]) -> int:
     )
     programmee = reponse_programmee("gltf_validator", "valider")
     if programmee is not None:
-        messages = [
-            {"severity": 0, "message": m} for m in programmee.get("erreurs", [])
-        ]
+        messages = [{"severity": 0, "message": m} for m in programmee.get("erreurs", [])]
         print(
             json.dumps(
-                {
-                    "issues": {
-                        "numErrors": len(messages),
-                        "numWarnings": 0,
-                        "messages": messages,
-                    }
-                }
+                {"issues": {"numErrors": len(messages), "numWarnings": 0, "messages": messages}}
             )
         )
         return 0
     try:
         _lire(glb)
         issues = {"numErrors": 0, "numWarnings": 0, "messages": []}
-    except (
-        Exception
-    ) as e:  # noqa: BLE001 - un fichier illisible est une erreur du rapport
+    except Exception as e:  # noqa: BLE001 - un fichier illisible est une erreur du rapport
         issues = {
             "numErrors": 1,
             "numWarnings": 0,
