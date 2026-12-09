@@ -78,7 +78,7 @@ Validée par Nohé le 4 déc. 2026.
 | Essayer ses objets ensemble | Les objets gardés dans une scène, avec un personnage de 1,75 m, deux vues et trois lumières ; un verdict tiré des mesures : taille, pose au sol, triangles, couleurs face à la palette du style (`fiches/essai.md`) | E-01, E-02, E-03, E-08, E-09, E-10 |
 | Accepter l'essai | « Récupérer pour mon jeu » fait passer le projet au Jeu, quel que soit le verdict ; refusé tant qu'un objet reste à valider ou quand aucun n'est gardé ; revenir ensuite sur une décision ramène le projet à l'Essai | E-04 à E-07 |
 | Récupérer son pack | « Pour quel logiciel ? » : « Je ne sais pas encore » donne le fichier maître (3 niveaux de détail et la collision), Godot, Unity et Unreal leurs fichiers ; la vérification finale ne coche que ce qu'elle a mesuré ; le .zip contient ce que l'écran annonce | J-01 à J-08, J-11 |
-| Finir son projet | « Terminé » quand le pack est téléchargé ; revenir ensuite sur un objet se confirme et refait passer par l'Essai et le Jeu | J-09, J-10 |
+| Finir son projet | « Terminé » quand le pack est téléchargé ; revenir ensuite sur un objet se confirme et refait passer par l'Essai et le Jeu | J-09, J-10 ; la confirmation à prouver (`fiches/refonte-maturite.md`, jalon 1) |
 | Lire l'avis de l'IA | D'après les 5 vues : ce qui va, ce qui cloche, s'il vaut mieux garder ; « simulé » et gratuit en simulé ; en réel, dans le plafond Claude, prix affiché avant | à prouver (`fiches/refonte-maturite.md`, jalon 1) |
 | Retirer un objet en échec | « Retirer du projet », gratuit et confirmé : le projet avance sans lui | à prouver (`fiches/refonte-maturite.md`, jalon 2) |
 | Changer de façon après un échec | Un objet en échec ou jeté repart « Par script » quand un script existe (gratuit), ou « Par IA » (avec son prix) : il repasse par le Look et la Fabrication | à prouver (`fiches/refonte-maturite.md`, jalon 2) |
@@ -90,7 +90,7 @@ Validée par Nohé le 4 déc. 2026.
 
 | ID | Règle | Prouvée par | Décision |
 |---|---|---|---|
-| IN-01 | Un projet est à l'étape de son objet fabriqué le moins avancé ; les objets retirés, réutilisés ou hors périmètre ne comptent pas. Tous décidés : Essai, puis Jeu, puis terminé | V-01, V-03, E-04, E-05 | Cahier des charges, correction 6 |
+| IN-01 | Un projet est à l'étape de son objet fabriqué le moins avancé ; les objets retirés, repris de la Bibliothèque ou hors périmètre ne comptent pas. Tous décidés : Essai, puis Jeu (essai accepté), puis « Terminé » (pack téléchargé). Un projet fait seulement d'objets repris est à l'Essai dès sa liste validée | V-01, V-03, E-04, E-05, J-09, J-13 | Cahier des charges, correction 6 |
 | IN-02 | Une liste d'objets ne se valide pas tant qu'un objet coché n'a aucun moyen d'être fabriqué | O-02 | |
 | IN-03 | Rien n'est fabriqué sans look choisi | L-03, L-04 | |
 | IN-04 | Couleurs, matériaux, budgets et tolérances viennent du style du projet, jamais du code | | CLAUDE.md |

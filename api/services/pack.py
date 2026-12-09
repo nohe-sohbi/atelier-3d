@@ -238,20 +238,22 @@ def preparer(conn: sqlite3.Connection, cfg: dict, lot_id: int, logiciel: str | N
     gardes = lots_svc.objets_gardes(conn, lot_id)
     if not gardes:
         raise PackImpossible("Aucun objet gardé : rien à mettre dans le pack")
-    p = _pack(conn, lot_id, logiciel)
-    if p is not None and p["etat"] == "preparation" and _tache_active(conn, p["tache_id"]):
-        return int(p["tache_id"])
-    tache_id = taches.creer_tache(
-        conn,
-        TYPE_TACHE,
-        FILES[logiciel],
-        {"lot_id": lot_id, "logiciel": logiciel},
-        lot_id=lot_id,
-        max_tentatives=1,  # « Réessayer » est à l'utilisateur, avec la raison de l'échec sous les yeux
-        cfg=cfg,
-    )
-    maintenant = db.maintenant()
+    # Une seule transaction (BEGIN IMMEDIATE) pour lire le pack, créer la tâche et réserver la ligne : deux demandes à
+    # la fois (deux onglets, le téléphone et l'ordinateur) ne lancent qu'une préparation.
     with db.transaction(conn):
+        p = _pack(conn, lot_id, logiciel)
+        if p is not None and p["etat"] == "preparation" and _tache_active(conn, p["tache_id"]):
+            return int(p["tache_id"])
+        tache_id = taches.inserer_tache(
+            conn,
+            TYPE_TACHE,
+            FILES[logiciel],
+            {"lot_id": lot_id, "logiciel": logiciel},
+            lot_id=lot_id,
+            max_tentatives=1,  # « Réessayer » est à l'utilisateur, avec la raison de l'échec sous les yeux
+            cfg=cfg,
+        )
+        maintenant = db.maintenant()
         if p is None:
             db.inserer(
                 conn,
@@ -406,7 +408,9 @@ def _preparer_objet(
         traces,
         arret=arret,
     )
-    return {**r["mesures"], "noeuds": [noms["groupe"], *noms["lods"], noms["collision"]]}
+    return dict(
+        r["mesures"]
+    )  # ses « noeuds » sont lus dans le .fbx rouvert, pas dans ce qu'on a demandé
 
 
 def executer(
@@ -432,20 +436,21 @@ def executer(
     if p is None:  # tâche relancée à la main depuis la liste des tâches
         maintenant = db.maintenant()
         with db.transaction(conn):
-            db.inserer(
-                conn,
-                "packs",
-                {
-                    "lot_id": lot_id,
-                    "logiciel": logiciel,
-                    "empreinte": empreinte,
-                    "etat": "preparation",
-                    "tache_id": tache_id,
-                    "objets_total": len(gardes),
-                    "cree_le": maintenant,
-                    "maj_le": maintenant,
-                },
-            )
+            if _pack(conn, lot_id, logiciel) is None:
+                db.inserer(
+                    conn,
+                    "packs",
+                    {
+                        "lot_id": lot_id,
+                        "logiciel": logiciel,
+                        "empreinte": empreinte,
+                        "etat": "preparation",
+                        "tache_id": tache_id,
+                        "objets_total": len(gardes),
+                        "cree_le": maintenant,
+                        "maj_le": maintenant,
+                    },
+                )
         p = _pack(conn, lot_id, logiciel)
     pack_id = int(p["id"])
     if not gardes:
@@ -718,13 +723,21 @@ def _verifier(
     style = styles.style_du_lot(conn, lot)
     ext = EXTENSIONS[logiciel]
 
-    # Noms conformes à la règle du projet : l'identifiant, le nom du fichier et les nœuds qu'il porte.
+    # Noms conformes à la règle du projet : l'identifiant, le nom du fichier et les nœuds qu'il porte, lus dans le
+    # fichier du pack ; un fichier dont les noms n'ont pas été lus n'est pas coché.
     noms = [
+        (x, f"{x['fichier']} : ses noms n'ont pas pu être lus dans le fichier")
+        for x in objets
+        if x["mesures"].get("noeuds") is None
+    ] + [
         (x, f"{x['fichier']} ne suit pas la règle <THEME>_<CATEGORIE>_<Nom>_<Variante>")
         for x in objets
-        if not REGLE_DES_NOMS.match(x["id_asset"])
-        or x["fichier"] != f"{x['id_asset']}{ext}"
-        or not all(_noeud_conforme(str(n), x["id_asset"]) for n in x["mesures"].get("noeuds") or [])
+        if x["mesures"].get("noeuds") is not None
+        and (
+            not REGLE_DES_NOMS.match(x["id_asset"])
+            or x["fichier"] != f"{x['id_asset']}{ext}"
+            or not all(_noeud_conforme(str(n), x["id_asset"]) for n in x["mesures"]["noeuds"])
+        )
     ]
     lignes = [
         _ligne_verif(
@@ -748,7 +761,7 @@ def _verifier(
         lu = x["mesures"]["dimensions_m"]
         if not attendu or len(attendu) != 3:
             mesure_unite = False
-            unite.append((x, f"{x['fichier']} : sa taille de référence manque"))
+            unite.append((x, f"{x['fichier']} : sa taille attendue manque"))
             continue
         if tolerance is not None and any(
             abs(float(a) - float(b)) > float(a) * tolerance / 100 + 1e-4

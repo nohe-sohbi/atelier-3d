@@ -101,4 +101,5 @@ def mesurer(fbx: str | Path, nom_lod0: str) -> dict[str, Any]:
         "bas_m": round(float(mini[2]), 4),
         "centre_m": [round(float(mini[i] + maxi[i]) / 2, 4) for i in (0, 1)],
         "tris_lod0": compter_tris(obj),
+        "noeuds": sorted(o.name for o in bpy.data.objects),
     }

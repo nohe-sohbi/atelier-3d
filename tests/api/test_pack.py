@@ -4,6 +4,7 @@ téléchargé avant le Jeu."""
 
 import io
 import zipfile
+from pathlib import Path
 
 from api import config as cfgmod
 from api.services import pack, validation
@@ -161,3 +162,94 @@ def test_sans_objet_garde_pas_de_pack(client, conn, atelier):
     assert r.status_code == 409 and "Aucun objet gardé" in r.json()["erreur"]
     assert client.get(f"/api/lots/{lid}/jeu").json()["pack"]["etat"] == "a_preparer"
     assert client.get("/api/fichiers/packs/999/pack.zip").status_code == 404
+
+
+def test_deux_demandes_a_la_fois_ne_lancent_qu_une_preparation(client, conn, atelier):
+    """Deux onglets (ou le téléphone et l'ordinateur) demandent le même pack au même moment."""
+    import threading
+
+    from api import db
+
+    lid, _, _ = _au_jeu(client, conn, atelier)
+    cfg = cfgmod.charger()
+    depart = threading.Barrier(2)
+    ids: list[int] = []
+    erreurs: list[BaseException] = []
+
+    def demander() -> None:
+        c = db.connexion()
+        try:
+            depart.wait()
+            ids.append(pack.preparer(c, cfg, lid, "godot"))
+        except BaseException as e:  # noqa: BLE001 - l'erreur est montrée par l'assertion
+            erreurs.append(e)
+        finally:
+            c.close()
+
+    fils = [threading.Thread(target=demander) for _ in range(2)]
+    for f in fils:
+        f.start()
+    for f in fils:
+        f.join(30)
+
+    assert not erreurs, erreurs
+    assert len(ids) == 2 and ids[0] == ids[1]
+    lignes = conn.execute(
+        "SELECT COUNT(*) AS n FROM packs WHERE lot_id = ? AND logiciel = 'godot'", (lid,)
+    ).fetchone()["n"]
+    taches = conn.execute(
+        "SELECT COUNT(*) AS n FROM taches WHERE type = ? AND params_json LIKE '%godot%'",
+        (pack.TYPE_TACHE,),
+    ).fetchone()["n"]
+    assert (lignes, taches) == (1, 1)
+
+
+def test_les_noms_d_un_fbx_se_lisent_dans_le_fichier_rouvert(client, conn, atelier, monkeypatch):
+    """Pour Unity et Unreal, « Noms conformes » juge les noms que Blender a lus dans le .fbx écrit."""
+    from pipeline import blender
+
+    lid, _, _ = _au_jeu(client, conn, atelier)
+    _travailler()
+    lus: dict[str, list[str] | None] = {"noeuds": None}
+
+    def exporter(commande, entree, cfg, dossier, **kw):
+        assert commande == "exporter"
+        Path(entree["sortie"]).write_bytes(b"Kaydara FBX Binary  \x00\x1a\x00faux")
+        mesures = {"dimensions_m": [0.35, 0.35, 0.9], "bas_m": 0.0, "centre_m": [0.0, 0.0]}
+        mesures["tris_lod0"] = 1200
+        if lus["noeuds"] is not None:
+            mesures["noeuds"] = lus["noeuds"]
+        return {"fichier": f"{entree['id']}.fbx", "mesures": mesures}
+
+    monkeypatch.setattr(blender, "lancer", exporter)
+    # Le .blend fini de l'objet, que l'export rouvre (le projet de test n'a que son .glb).
+    from api.services import lots as lots_svc
+
+    g = lots_svc.objets_gardes(conn, lid)[0]
+    (pack._dossier_asset(g) / f"{pack._identifiant(g)}.blend").write_bytes(b"blend de test")
+
+    def ligne_des_noms(logiciel: str) -> dict:
+        assert client.post(f"/api/lots/{lid}/jeu/logiciel", json={"logiciel": logiciel}).status_code
+        _travailler()
+        vue = client.get(f"/api/lots/{lid}/jeu").json()
+        return next(v for v in vue["pack"]["verification"] if v["code"] == "noms")
+
+    # Blender n'a rendu aucun nom : la ligne n'est pas cochée.
+    ligne = ligne_des_noms("unity")
+    assert ligne["ok"] is False and "ses noms n'ont pas pu être lus" in ligne["detail"]
+
+    # Blender a lu un nom hors de la règle dans le fichier : la ligne le dit.
+    lus["noeuds"] = [ID, f"{ID}_LOD0", f"{ID}_LOD1", f"{ID}_LOD2", "Cube"]
+    assert client.post(f"/api/lots/{lid}/jeu/preparer").status_code == 202
+    _travailler()
+    vue = client.get(f"/api/lots/{lid}/jeu").json()
+    ligne = next(v for v in vue["pack"]["verification"] if v["code"] == "noms")
+    assert ligne["ok"] is False and "ne suit pas la règle" in ligne["detail"]
+
+    # Les noms lus sont ceux de la règle : la ligne est cochée.
+    lus["noeuds"] = [ID, f"{ID}_LOD0", f"{ID}_LOD1", f"{ID}_LOD2", f"{ID}_COL"]
+    assert client.post(f"/api/lots/{lid}/jeu/preparer").status_code == 202
+    _travailler()
+    vue = client.get(f"/api/lots/{lid}/jeu").json()
+    ligne = next(v for v in vue["pack"]["verification"] if v["code"] == "noms")
+    assert ligne["ok"] is True
