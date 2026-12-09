@@ -53,7 +53,12 @@ def assembler(dossier_rendus: str | Path, titre: str) -> dict[str, str]:
     for i, (nom, image) in enumerate(zip(VUES, vues, strict=True)):
         x = MARGE + i * (cote + MARGE)
         planche.paste(image.resize((cote, cote)), (x, BANDEAU + MARGE))
-        dessin.text((x, BANDEAU + MARGE + cote + 6), LIBELLES[nom], fill=COULEUR_TEXTE, font=texte)
+        dessin.text(
+            (x, BANDEAU + MARGE + cote + 6),
+            LIBELLES[nom],
+            fill=COULEUR_TEXTE,
+            font=texte,
+        )
     planche.save(dossier / "planche.png")
     vignette = vues[VUES.index("trois_quarts")].copy()
     vignette.thumbnail((TAILLE_VIGNETTE, TAILLE_VIGNETTE))

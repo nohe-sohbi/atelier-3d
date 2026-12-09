@@ -42,9 +42,18 @@ def ecrire_json(chemin: str | Path, donnees: Any) -> Path:
 def commit_courant(court: bool = True) -> str:
     """Hash du commit HEAD du dépôt, ou 'inconnu' si git ne répond pas."""
     try:
-        args = ["git", "rev-parse", "--short", "HEAD"] if court else ["git", "rev-parse", "HEAD"]
+        args = (
+            ["git", "rev-parse", "--short", "HEAD"]
+            if court
+            else ["git", "rev-parse", "HEAD"]
+        )
         r = subprocess.run(
-            args, cwd=racine_projet(), capture_output=True, text=True, timeout=10, check=False
+            args,
+            cwd=racine_projet(),
+            capture_output=True,
+            text=True,
+            timeout=10,
+            check=False,
         )
         if r.returncode == 0 and r.stdout.strip():
             return r.stdout.strip()

@@ -139,7 +139,9 @@ def appliquer_style(
     return _ranger_textures(obj, id_asset or obj.name, dossier_textures, taille_max)
 
 
-def _appliquer_voie_code(obj: bpy.types.Object, style: Style, strict: bool) -> dict[str, Any]:
+def _appliquer_voie_code(
+    obj: bpy.types.Object, style: Style, strict: bool
+) -> dict[str, Any]:
     if not obj.material_slots:
         raise MateriauHorsStyle(
             f"{obj.name} n'a aucun matériau : un générateur doit assigner ceux du style"
@@ -170,7 +172,10 @@ def _appliquer_voie_code(obj: bpy.types.Object, style: Style, strict: bool) -> d
 
 
 def _ranger_textures(
-    obj: bpy.types.Object, id_asset: str, dossier: str | Path | None, taille_max: int | None = None
+    obj: bpy.types.Object,
+    id_asset: str,
+    dossier: str | Path | None,
+    taille_max: int | None = None,
 ) -> dict[str, Any]:
     images: list[dict[str, Any]] = []
     reduites: set[str] = set()
@@ -181,7 +186,9 @@ def _ranger_textures(
         mat = slot.material
         if mat is None:
             continue
-        mat.name = f"{id_asset}_MAT" if len(obj.material_slots) == 1 else f"{id_asset}_MAT{i}"
+        mat.name = (
+            f"{id_asset}_MAT" if len(obj.material_slots) == 1 else f"{id_asset}_MAT{i}"
+        )
         if mat.node_tree is None:
             continue
         bsdf = principled(mat)
@@ -205,7 +212,9 @@ def _ranger_textures(
                     img.filepath_raw = str(cible)
                     img.save()
                     img.filepath = str(cible)
-                except RuntimeError as e:  # image sans pixels (lien cassé) : on le signale
+                except (
+                    RuntimeError
+                ) as e:  # image sans pixels (lien cassé) : on le signale
                     images.append({"image": img.name, "role": role, "erreur": str(e)})
                     continue
             images.append(
@@ -213,7 +222,9 @@ def _ranger_textures(
                     "image": img.name,
                     "role": role,
                     "px": int(img.size[0]) if img.size[0] else None,
-                    "fichier": str(dossier / f"{nouveau_nom}.png") if dossier else img.filepath,
+                    "fichier": (
+                        str(dossier / f"{nouveau_nom}.png") if dossier else img.filepath
+                    ),
                 }
             )
     return {
@@ -230,7 +241,9 @@ def _role_image(noeud: bpy.types.Node, bsdf, mat: bpy.types.Material) -> str:
             continue
         vers = lien.to_node
         if bsdf is not None and vers == bsdf:
-            return ROLES_IMAGE.get(lien.to_socket.name, lien.to_socket.name.replace(" ", ""))
+            return ROLES_IMAGE.get(
+                lien.to_socket.name, lien.to_socket.name.replace(" ", "")
+            )
         if vers.type == "NORMAL_MAP":
             return "Normal"
         if vers.type in ("SEPARATE_COLOR", "SEPRGB"):

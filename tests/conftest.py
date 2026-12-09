@@ -20,7 +20,9 @@ def atelier(tmp_path, monkeypatch):
     lots = tmp_path / "lots"
     lots.mkdir()
     styles = tmp_path / "style"
-    shutil.copytree(chemins.racine() / "style" / "rome-stylise-v0", styles / "rome-stylise-v0")
+    shutil.copytree(
+        chemins.racine() / "style" / "rome-stylise-v0", styles / "rome-stylise-v0"
+    )
     generateurs = tmp_path / "generators"
     generateurs.mkdir()
     monkeypatch.setenv("ATELIER_GENERATEURS", str(generateurs))
@@ -65,4 +67,6 @@ def ecrire_config(chemin, modif):
     """Modifie la config temporaire : modif(dict) -> None."""
     cfg = yaml.safe_load(chemin.read_text(encoding="utf-8")) or {}
     modif(cfg)
-    chemin.write_text(yaml.safe_dump(cfg, allow_unicode=True, sort_keys=False), encoding="utf-8")
+    chemin.write_text(
+        yaml.safe_dump(cfg, allow_unicode=True, sort_keys=False), encoding="utf-8"
+    )

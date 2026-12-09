@@ -46,7 +46,11 @@ def test_valider_la_liste_fait_dessiner_4_images_par_objet_ia(atelier):
 
     r = atelier.valider_objets(lot_id)
     attendu(r.code == 200, f"la liste du projet {lot_id} devrait se valider : {r!r}")
-    ia = [o for o in atelier.objets(lot_id)["objets"] if not o["retire"] and o["voie"] == "ia"]
+    ia = [
+        o
+        for o in atelier.objets(lot_id)["objets"]
+        if not o["retire"] and o["voie"] == "ia"
+    ]
     attendu(ia, f"le projet {lot_id} devrait avoir des objets faits par IA")
     look = {o["id"]: o for o in atelier.look(lot_id)["objets"]}
     for o in ia:
@@ -54,7 +58,9 @@ def test_valider_la_liste_fait_dessiner_4_images_par_objet_ia(atelier):
         attendu(vue is not None, f"« {o['nom']} » (fait par IA) devrait être au Look")
         images = [p for p in vue["propositions"] if p["genre"] == "image"]
         attendu(
-            vue["genre"] == "images" and len(images) == 4 and len(vue["propositions"]) == 4,
+            vue["genre"] == "images"
+            and len(images) == 4
+            and len(vue["propositions"]) == 4,
             f"« {o['nom']} » devrait avoir 4 images proposées au Look, il a "
             f"{len(images)} image(s) sur {len(vue['propositions'])} proposition(s) "
             f"(genre {vue['genre']!r})",
@@ -62,10 +68,15 @@ def test_valider_la_liste_fait_dessiner_4_images_par_objet_ia(atelier):
     par_meshy = {
         t["objet_id"]
         for t in atelier.fabrication(lot_id)["taches"]
-        if t["type"] == "references_images" and t["file"] == "meshy" and t["etat"] == "terminee"
+        if t["type"] == "references_images"
+        and t["file"] == "meshy"
+        and t["etat"] == "terminee"
     }
     sans = [o["nom"] for o in ia if o["id"] not in par_meshy]
-    attendu(not sans, f"les images de ces objets IA devraient avoir été demandées à Meshy : {sans}")
+    attendu(
+        not sans,
+        f"les images de ces objets IA devraient avoir été demandées à Meshy : {sans}",
+    )
     apres = _credits(atelier, lot_id)
     attendu(
         apres == 3 * 4 * len(ia),
@@ -89,11 +100,17 @@ def test_un_objet_par_script_recoit_4_versions_blender(atelier):
 
     r = atelier.valider_objets(lot_id)
     attendu(r.code == 200, f"la liste du projet {lot_id} devrait se valider : {r!r}")
-    vue = next((o for o in atelier.look(lot_id)["objets"] if o["id"] == objet["id"]), None)
-    attendu(vue is not None, f"« {objet['nom']} » (fait par script) devrait être au Look")
+    vue = next(
+        (o for o in atelier.look(lot_id)["objets"] if o["id"] == objet["id"]), None
+    )
+    attendu(
+        vue is not None, f"« {objet['nom']} » (fait par script) devrait être au Look"
+    )
     versions = [p for p in vue["propositions"] if p["genre"] == "variante"]
     attendu(
-        vue["genre"] == "variantes" and len(versions) == 4 and len(vue["propositions"]) == 4,
+        vue["genre"] == "variantes"
+        and len(versions) == 4
+        and len(vue["propositions"]) == 4,
         f"« {objet['nom']} » devrait avoir 4 versions au Look, il a {len(versions)} version(s) sur "
         f"{len(vue['propositions'])} proposition(s) (genre {vue['genre']!r})",
     )
@@ -102,9 +119,12 @@ def test_un_objet_par_script_recoit_4_versions_blender(atelier):
         f"les versions de « {objet['nom']} » devraient être dessinées par Blender "
         "(aucun appel « apercus »)",
     )
-    meshy = [t["type"] for t in atelier.fabrication(lot_id)["taches"] if t["file"] == "meshy"]
+    meshy = [
+        t["type"] for t in atelier.fabrication(lot_id)["taches"] if t["file"] == "meshy"
+    ]
     attendu(
-        not meshy, f"rien ne devrait être demandé à Meshy pour un objet fait par script : {meshy}"
+        not meshy,
+        f"rien ne devrait être demandé à Meshy pour un objet fait par script : {meshy}",
     )
     credits = _credits(atelier, lot_id)
     attendu(
@@ -131,12 +151,25 @@ def test_lancer_sans_image_choisie_est_refuse(atelier):
 
     r = atelier.lancer_fabrication(lot_id)
     attendu(
-        r.code == 409, f"lancer sans image choisie devrait être refusé (409), l'app répond : {r!r}"
+        r.code == 409,
+        f"lancer sans image choisie devrait être refusé (409), l'app répond : {r!r}",
     )
-    lances = [t["type"] for t in atelier.fabrication(lot_id)["taches"] if t["type"] in FABRICATIONS]
-    attendu(not lances, f"après le refus, aucune fabrication ne devrait être créée : {lances}")
-    partis = [o["nom"] for o in atelier.look(lot_id)["objets"] if o["etape"] != "references"]
-    attendu(not partis, f"après le refus, tous les objets devraient rester au Look : {partis}")
+    lances = [
+        t["type"]
+        for t in atelier.fabrication(lot_id)["taches"]
+        if t["type"] in FABRICATIONS
+    ]
+    attendu(
+        not lances,
+        f"après le refus, aucune fabrication ne devrait être créée : {lances}",
+    )
+    partis = [
+        o["nom"] for o in atelier.look(lot_id)["objets"] if o["etape"] != "references"
+    ]
+    attendu(
+        not partis,
+        f"après le refus, tous les objets devraient rester au Look : {partis}",
+    )
     projet = atelier.projet(lot_id)
     attendu(
         projet["etape"] == 2,
@@ -153,18 +186,23 @@ def test_au_lancement_les_objets_sans_image_sont_retires(atelier):
     lot_id = atelier.creer_projet(BESOIN)["id"]
     ia = _ne_garder_que(atelier, lot_id, "ia")
     attendu(
-        len(ia) >= 2, f"la liste proposée devrait avoir 2 objets faits par IA, elle en a {len(ia)}"
+        len(ia) >= 2,
+        f"la liste proposée devrait avoir 2 objets faits par IA, elle en a {len(ia)}",
     )
     r = atelier.valider_objets(lot_id)
     attendu(r.code == 200, f"la liste du projet {lot_id} devrait se valider : {r!r}")
     look = {o["id"]: o for o in atelier.look(lot_id)["objets"]}
     choisi, autres = ia[0], ia[1:]
     propositions = look[choisi["id"]]["propositions"]
-    attendu(propositions, f"« {choisi['nom']} » devrait avoir des images proposées au Look")
+    attendu(
+        propositions, f"« {choisi['nom']} » devrait avoir des images proposées au Look"
+    )
     atelier.choisir_look(lot_id, choisi["id"], propositions[0]["id"])
 
     r = atelier.lancer_fabrication(lot_id)
-    attendu(r.code == 202, f"la fabrication du projet {lot_id} devrait se lancer : {r!r}")
+    attendu(
+        r.code == 202, f"la fabrication du projet {lot_id} devrait se lancer : {r!r}"
+    )
     liste = {o["id"]: o for o in atelier.objets(lot_id)["objets"]}
     validation = {o["id"]: o for o in atelier.validation(lot_id)["objets"]}
     taches = atelier.fabrication(lot_id)["taches"]
@@ -178,7 +216,9 @@ def test_au_lancement_les_objets_sans_image_sont_retires(atelier):
             f"« {o['nom']} », sans image choisie, ne devrait pas être à la Validation",
         )
         fabrications = [
-            t["type"] for t in taches if t["objet_id"] == o["id"] and t["type"] in FABRICATIONS
+            t["type"]
+            for t in taches
+            if t["objet_id"] == o["id"] and t["type"] in FABRICATIONS
         ]
         attendu(
             not fabrications,

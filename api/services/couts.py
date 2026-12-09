@@ -33,7 +33,9 @@ def tarifs_claude(cfg: dict) -> dict[str, tuple[float, float]]:
     return tarifs
 
 
-def usd_claude(cfg: dict, modele: str, tokens_entree: int, tokens_sortie: int) -> float | None:
+def usd_claude(
+    cfg: dict, modele: str, tokens_entree: int, tokens_sortie: int
+) -> float | None:
     """Le prix d'un appel, ou None quand le modèle n'a pas de tarif connu (jamais un prix inventé)."""
     tarif = tarifs_claude(cfg).get(modele)
     if tarif is None:
@@ -85,8 +87,12 @@ def enregistrer_claude(
     tache_id: int | None = None,
     detail: dict | None = None,
 ) -> int:
-    modele = str(usage.get("modele") or cfgmod.service(cfg, "claude").get("modele") or "")
-    entree, sortie = int(usage.get("tokens_entree", 0)), int(usage.get("tokens_sortie", 0))
+    modele = str(
+        usage.get("modele") or cfgmod.service(cfg, "claude").get("modele") or ""
+    )
+    entree, sortie = int(usage.get("tokens_entree", 0)), int(
+        usage.get("tokens_sortie", 0)
+    )
     usd = usd_claude(cfg, modele, entree, sortie)
     return enregistrer(
         conn,

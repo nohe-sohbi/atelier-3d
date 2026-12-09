@@ -40,7 +40,12 @@ class ItchioSimule(Itchio):
             e["compteur"] = numero
             build_id = "sim-build-" + _commun.empreinte(cible, canal, fichiers, numero)
             e.setdefault("envois", []).append(
-                {"build_id": build_id, "cible": cible, "canal": canal, "fichiers": fichiers}
+                {
+                    "build_id": build_id,
+                    "cible": cible,
+                    "canal": canal,
+                    "fichiers": fichiers,
+                }
             )
         return {
             "ok": True,

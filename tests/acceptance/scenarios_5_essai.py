@@ -56,21 +56,31 @@ def _refus(r) -> str:
 
 def _decider(atelier, lot_id: int, objet: dict, decision: str, **corps) -> None:
     r = atelier.decider(lot_id, objet["id"], decision, **corps)
-    attendu(r.code == 200, f"« {decision} » sur « {objet['nom']} » devrait être accepté : {r!r}")
+    attendu(
+        r.code == 200,
+        f"« {decision} » sur « {objet['nom']} » devrait être accepté : {r!r}",
+    )
 
 
 def _a_la_validation(atelier, lot_id: int, objet: dict) -> dict:
-    o = next((x for x in atelier.validation(lot_id)["objets"] if x["id"] == objet["id"]), None)
+    o = next(
+        (x for x in atelier.validation(lot_id)["objets"] if x["id"] == objet["id"]),
+        None,
+    )
     attendu(o is not None, f"« {objet['nom']} » devrait être à la Validation")
     return o
 
 
 def _raison(verdict: dict, debut: str) -> dict | None:
-    return next((r for r in verdict.get("raisons") or [] if r["texte"].startswith(debut)), None)
+    return next(
+        (r for r in verdict.get("raisons") or [] if r["texte"].startswith(debut)), None
+    )
 
 
 def _textes(verdict: dict) -> list[str]:
-    return [("✓ " if r["ok"] else "✗ ") + r["texte"] for r in verdict.get("raisons") or []]
+    return [
+        ("✓ " if r["ok"] else "✗ ") + r["texte"] for r in verdict.get("raisons") or []
+    ]
 
 
 def _json_glb(contenu: bytes) -> dict:
@@ -90,7 +100,8 @@ def _noeuds_glb(contenu: bytes) -> list[str]:
 
 def _couleurs_lod0(contenu: bytes) -> list[list[float]]:
     """Les couleurs de base (facteurs glTF, linéaires) des matériaux du niveau de détail le plus fin d'un GLB (nœuds
-    « …_LOD0 »), telles que la scène les affiche ; un matériau sans facteur est blanc."""
+    « …_LOD0 »), telles que la scène les affiche ; un matériau sans facteur est blanc.
+    """
     gltf = _json_glb(contenu)
     meshes, materiaux = gltf.get("meshes", []), gltf.get("materials", [])
     couleurs = []
@@ -100,7 +111,9 @@ def _couleurs_lod0(contenu: bytes) -> list[list[float]]:
         for p in meshes[n["mesh"]].get("primitives", []):
             m = materiaux[p["material"]] if "material" in p else {}
             pbr = m.get("pbrMetallicRoughness") or {}
-            couleurs.append([float(x) for x in pbr.get("baseColorFactor") or (1, 1, 1, 1)])
+            couleurs.append(
+                [float(x) for x in pbr.get("baseColorFactor") or (1, 1, 1, 1)]
+            )
     return couleurs
 
 
@@ -129,7 +142,9 @@ def _regler_style(atelier, **tolerances) -> None:
         f"le style du banc devrait s'appeler « {STYLE} » : « {brut.get('nom')} »",
     )
     brut.setdefault("tolerances", {}).update(tolerances)
-    chemin.write_text(yaml.safe_dump(brut, allow_unicode=True, sort_keys=False), encoding="utf-8")
+    chemin.write_text(
+        yaml.safe_dump(brut, allow_unicode=True, sort_keys=False), encoding="utf-8"
+    )
 
 
 def _peint(atelier, couleur: str) -> tuple[int, dict]:
@@ -140,7 +155,9 @@ def _peint(atelier, couleur: str) -> tuple[int, dict]:
     lot_id, objets = atelier.projet_a_valider(BESOIN, 1)
     objet = objets[0]
     if objet["etat"] != "a_valider":
-        ligne = next(o for o in atelier.fabrication(lot_id)["objets"] if o["id"] == objet["id"])
+        ligne = next(
+            o for o in atelier.fabrication(lot_id)["objets"] if o["id"] == objet["id"]
+        )
         ko(
             f"« {objet['nom']} », peint {couleur}, devrait arriver à la Validation : il est "
             f"« {objet['etat']} », la Fabrication dit « {ligne['statut']} »"
@@ -151,7 +168,8 @@ def _peint(atelier, couleur: str) -> tuple[int, dict]:
     vue = _essai(atelier, lot_id)
     modele = next((o["modele"] for o in vue["objets"] if o["id"] == objet["id"]), None)
     attendu(
-        modele, f"l'Essai devrait montrer le fichier 3D de « {objet['nom']} » : {vue['objets']}"
+        modele,
+        f"l'Essai devrait montrer le fichier 3D de « {objet['nom']} » : {vue['objets']}",
     )
     r = atelier.client.get(modele)
     attendu(
@@ -164,7 +182,8 @@ def _peint(atelier, couleur: str) -> tuple[int, dict]:
     attendu(
         couleurs
         and all(
-            all(abs(a - b) <= 1 / 255 for a, b in zip(c, voulu, strict=True)) for c in couleurs
+            all(abs(a - b) <= 1 / 255 for a, b in zip(c, voulu, strict=True))
+            for c in couleurs
         ),
         f"le niveau le plus fin de « {objet['nom']} » devrait être peint {couleur} (facteur linéaire "
         f"{[round(x, 4) for x in voulu]}) : facteurs {couleurs}",
@@ -179,7 +198,9 @@ def _flottant(atelier) -> tuple[int, dict]:
     lot_id, objets = atelier.projet_a_valider(BESOIN, 1)
     objet = objets[0]
     if objet["etat"] != "a_valider":
-        ligne = next(o for o in atelier.fabrication(lot_id)["objets"] if o["id"] == objet["id"])
+        ligne = next(
+            o for o in atelier.fabrication(lot_id)["objets"] if o["id"] == objet["id"]
+        )
         ko(
             f"« {objet['nom']} », fini à 3 cm du sol, devrait arriver à la Validation : il est "
             f"« {objet['etat']} », la Fabrication dit « {ligne['statut']} »"
@@ -275,7 +296,10 @@ def test_des_objets_gardes_au_sol_tiennent_bien_ensemble(atelier):
         f"l'Essai devrait montrer un personnage de 1,75 m : {vue.get('personnage_m')!r}",
     )
     defauts = [r["texte"] for r in verdict.get("raisons") or [] if not r["ok"]]
-    attendu(not defauts, f"le verdict de l'Essai ne devrait relever aucun défaut : {defauts}")
+    attendu(
+        not defauts,
+        f"le verdict de l'Essai ne devrait relever aucun défaut : {defauts}",
+    )
 
     proportions = _raison(verdict, "Proportions réalistes : ")
     attendu(
@@ -419,7 +443,9 @@ def test_tous_jetes_rien_a_essayer_ni_a_recuperer(atelier):
         f"l'Essai ne devrait montrer aucun objet, tous sont jetés : {[o['nom'] for o in vue['objets']]}",
     )
     etat = (vue["verdict"] or {}).get("etat")
-    attendu(etat == "vide", f"le verdict de l'Essai devrait être vide (« vide ») : {etat!r}")
+    attendu(
+        etat == "vide", f"le verdict de l'Essai devrait être vide (« vide ») : {etat!r}"
+    )
     attendu(
         vue["refus"] == AUCUN_GARDE and vue["peut_accepter"] is False,
         f"l'Essai devrait refuser « Récupérer pour mon jeu » avec « {AUCUN_GARDE} » : refus "
@@ -495,7 +521,8 @@ def test_un_objet_garde_bleu_sort_de_la_palette(atelier):
     )
     attendu(
         not any(
-            r["ok"] and r["texte"].startswith("Même palette") for r in verdict.get("raisons") or []
+            r["ok"] and r["texte"].startswith("Même palette")
+            for r in verdict.get("raisons") or []
         ),
         f"le verdict ne devrait pas dire « Même palette » quand « {objet['nom']} » sort de la "
         f"palette : {_textes(verdict)}",
@@ -528,7 +555,8 @@ def test_un_ecart_tolere_de_50_garde_le_bleu_dans_la_palette(atelier):
     )
     attendu(
         not any(
-            not r["ok"] and "sort de la palette" in r["texte"] for r in verdict.get("raisons") or []
+            not r["ok"] and "sort de la palette" in r["texte"]
+            for r in verdict.get("raisons") or []
         ),
         f"le verdict ne devrait pas dire que « {objet['nom']} » sort de la palette, l'écart toléré "
         f"étant de 50 : {_textes(verdict)}",

@@ -47,19 +47,25 @@ class ClaudeReel(Claude):
                 r.raise_for_status()
                 modeles = [m.get("id") for m in r.json().get("data", [])]
         except Exception as e:  # noqa: BLE001 - un test de connexion répond toujours
-            return _commun.resultat_test(False, "Erreur", f"API Claude : {_commun.erreur_http(e)}")
+            return _commun.resultat_test(
+                False, "Erreur", f"API Claude : {_commun.erreur_http(e)}"
+            )
         ok_modele = self.modele in modeles
         message = f"API Claude : {len(modeles)} modèle{'s' if len(modeles) > 1 else ''} accessible"
         if not ok_modele:
             message += f" ; le modèle réglé ({self.modele}) n'est pas dans la liste"
         return _commun.resultat_test(
-            True, "Connecté", message, {"mode": "reel", "modeles": modeles, "modele": self.modele}
+            True,
+            "Connecté",
+            message,
+            {"mode": "reel", "modeles": modeles, "modele": self.modele},
         )
 
     def _messages(self, corps: dict, timeout: float = 300) -> tuple[dict, dict]:
         with self._client(timeout) as c:
             r = c.post(
-                "/v1/messages", json={"model": self.modele, "max_tokens": MAX_TOKENS, **corps}
+                "/v1/messages",
+                json={"model": self.modele, "max_tokens": MAX_TOKENS, **corps},
             )
             r.raise_for_status()
             data = r.json()
@@ -75,7 +81,9 @@ class ClaudeReel(Claude):
     @staticmethod
     def _texte(data: dict) -> str:
         return "".join(
-            b.get("text", "") for b in data.get("content", []) if b.get("type") == "text"
+            b.get("text", "")
+            for b in data.get("content", [])
+            if b.get("type") == "text"
         )
 
     def completer_json(self, system: str, user: str, schema: dict) -> tuple[dict, dict]:
@@ -104,5 +112,7 @@ class ClaudeReel(Claude):
                 }
             )
         contenu.append({"type": "text", "text": contexte})
-        data, usage = self._messages({"messages": [{"role": "user", "content": contenu}]})
+        data, usage = self._messages(
+            {"messages": [{"role": "user", "content": contenu}]}
+        )
         return self._texte(data), usage

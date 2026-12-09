@@ -2,7 +2,10 @@ from api.services import evenements
 
 
 def test_notifications(client, conn):
-    assert client.get("/api/notifications").json() == {"notifications": [], "non_lues": 0}
+    assert client.get("/api/notifications").json() == {
+        "notifications": [],
+        "non_lues": 0,
+    }
     evenements.ecrire(conn, "tache_creee", "pas une notification", niveau="debug")
     n1 = evenements.ecrire(
         conn, evenements.REVUE_PRETE, "Revue prête", "4 objets", lien="/lots/1/revue"
@@ -21,12 +24,18 @@ def test_notifications(client, conn):
         "lien",
         "lu",
     }
-    assert j["notifications"][1]["lien"] == "/lots/1/revue" and j["notifications"][1]["lu"] is False
+    assert (
+        j["notifications"][1]["lien"] == "/lots/1/revue"
+        and j["notifications"][1]["lu"] is False
+    )
 
     assert client.post(f"/api/notifications/{n1}/lu").json() == {"ok": True, "id": n1}
     assert client.get("/api/notifications").json()["non_lues"] == 1
     assert client.post("/api/notifications/999/lu").status_code == 404
-    assert client.post("/api/notifications/tout-lu").json() == {"ok": True, "marquees": 1}
+    assert client.post("/api/notifications/tout-lu").json() == {
+        "ok": True,
+        "marquees": 1,
+    }
     assert client.get("/api/notifications").json()["non_lues"] == 0
 
 

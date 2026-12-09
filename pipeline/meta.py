@@ -110,7 +110,9 @@ def verifier_meta(meta: dict[str, Any]) -> list[str]:
     cles = list(meta.keys())
     if cles[: len(CLES_META)] != list(CLES_META):
         manquantes = [c for c in CLES_META if c not in meta]
-        problemes.append("clés manquantes ou désordonnées : " + (", ".join(manquantes) or "ordre"))
+        problemes.append(
+            "clés manquantes ou désordonnées : " + (", ".join(manquantes) or "ordre")
+        )
     if not isinstance(meta.get("parametres"), dict):
         problemes.append("parametres doit être un objet")
     if not isinstance(meta.get("sources"), list):
@@ -119,7 +121,9 @@ def verifier_meta(meta: dict[str, Any]) -> list[str]:
         problemes.append("outils_ia doit être un objet")
     dims = meta.get("dimensions_m")
     if not (
-        isinstance(dims, list) and len(dims) == 3 and all(isinstance(x, (int, float)) for x in dims)
+        isinstance(dims, list)
+        and len(dims) == 3
+        and all(isinstance(x, (int, float)) for x in dims)
     ):
         problemes.append("dimensions_m doit être [x, y, z]")
     if not isinstance(meta.get("tris_lod0"), int):

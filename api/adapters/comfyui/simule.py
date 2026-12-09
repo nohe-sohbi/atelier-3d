@@ -22,7 +22,9 @@ class ComfyUISimule(ComfyUI):
 
     def __init__(self, config: dict, dossier_etat: Path | None = None) -> None:
         self.url = str(
-            config.get("services", {}).get("comfyui", {}).get("url", "http://127.0.0.1:8188")
+            config.get("services", {})
+            .get("comfyui", {})
+            .get("url", "http://127.0.0.1:8188")
         )
         self.etat_disque = _commun.EtatSimule("comfyui", dossier_etat)
 
@@ -30,7 +32,8 @@ class ComfyUISimule(ComfyUI):
         return _commun.resultat_test(
             True,
             "Joignable",
-            f"ComfyUI simulé ({GPU_SIMULE['gpu']}, " f"{GPU_SIMULE['vram_total_mo'] // 1024} Go)",
+            f"ComfyUI simulé ({GPU_SIMULE['gpu']}, "
+            f"{GPU_SIMULE['vram_total_mo'] // 1024} Go)",
             {"mode": "simule", **GPU_SIMULE},
         )
 
@@ -56,7 +59,11 @@ class ComfyUISimule(ComfyUI):
             p["appels"] += 1
             p["progress"] = min(100, p["appels"] * PAS_PROGRESSION)
             p["status"] = "termine" if p["progress"] >= 100 else "en_cours"
-            fichiers = [f"{prompt_id}.glb", f"{prompt_id}.png"] if p["status"] == "termine" else []
+            fichiers = (
+                [f"{prompt_id}.glb", f"{prompt_id}.png"]
+                if p["status"] == "termine"
+                else []
+            )
             return {
                 "prompt_id": prompt_id,
                 "status": p["status"],
@@ -69,7 +76,9 @@ class ComfyUISimule(ComfyUI):
         if p is None:
             raise LookupError(f"prompt ComfyUI inconnu : {prompt_id}")
         if p["status"] != "termine":
-            raise RuntimeError(f"workflow {prompt_id} pas fini ({p['status']}, {p['progress']} %)")
+            raise RuntimeError(
+                f"workflow {prompt_id} pas fini ({p['status']}, {p['progress']} %)"
+            )
         dossier = Path(dossier)
         return [
             _commun.ecrire_glb_simule(dossier / f"{prompt_id}.glb", prompt_id),

@@ -98,7 +98,9 @@ def build(params: dict, style, seed: int = 0):
     p = B.lire_params(MANIFESTE, params, style)
     W, D, H = p["largeur_m"], p["profondeur_m"], p["hauteur_m"]
     cadre = min(p["cadre_m"], 0.25 * min(W, D, H))
-    noms = list(dict.fromkeys((p["cadre"], "bois")))  # matériau du cadre puis des planches
+    noms = list(
+        dict.fromkeys((p["cadre"], "bois"))
+    )  # matériau du cadre puis des planches
     i_cadre, i_planche = noms.index(p["cadre"]), noms.index("bois")
 
     bm = bmesh.new()

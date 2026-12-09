@@ -18,7 +18,8 @@ BESOIN = "Un camp de légionnaires : armes, mobilier, contenants et un peu de d�
 
 def _lot(client, **corps):
     r = client.post(
-        "/api/lots", json={"nom": "", "theme": "Rome antique", "besoin": BESOIN, **corps}
+        "/api/lots",
+        json={"nom": "", "theme": "Rome antique", "besoin": BESOIN, **corps},
     )
     assert r.status_code == 201, r.text
     return r.json()
@@ -45,7 +46,10 @@ def _proposer(client, conn, cfg, lot_id):
 
 
 def test_le_handler_est_enregistre():
-    assert handlers.HANDLERS["proposer_liste"].__module__ == "worker.handlers.proposer_liste"
+    assert (
+        handlers.HANDLERS["proposer_liste"].__module__
+        == "worker.handlers.proposer_liste"
+    )
 
 
 def test_le_schema_ne_demande_jamais_la_voie():
@@ -58,7 +62,9 @@ def test_proposer_exige_un_besoin_et_un_style(client, conn):
     lot = _lot(client, besoin="")
     r = client.post(f"/api/lots/{lot['id']}/proposition")
     assert r.status_code == 409 and "écris ce que tu veux" in r.json()["erreur"]
-    conn.execute("UPDATE lots SET besoin = 'x', style_id = NULL WHERE id = ?", (lot["id"],))
+    conn.execute(
+        "UPDATE lots SET besoin = 'x', style_id = NULL WHERE id = ?", (lot["id"],)
+    )
     conn.commit()
     r = client.post(f"/api/lots/{lot['id']}/proposition")
     assert r.status_code == 409 and "style" in r.json()["erreur"]
@@ -71,7 +77,9 @@ def test_proposition_simulee_classee_et_routee(client, conn, cfg, atelier):
     r = _proposer(client, conn, cfg, lot["id"])
     objets = r["objets"]
     assert r["simule"] is True and r["proposition"]["etat"] == "terminee"
-    assert 6 <= len(objets) <= 8 and all(o["nom"].startswith("Objet simulé") for o in objets)
+    assert 6 <= len(objets) <= 8 and all(
+        o["nom"].startswith("Objet simulé") for o in objets
+    )
     natures = {o["nature"] for o in objets}
     assert natures == {"geometrique", "ornemental", "mixte", "personnage"}
     par_nature = {}
@@ -97,7 +105,10 @@ def test_proposition_simulee_classee_et_routee(client, conn, cfg, atelier):
         and a_creer[0]["dimensions"]["source"] == "claude"
         and "Claude Code" in a_creer[0]["raison_voie"]
     )
-    assert all(o["voie"] == "ia" and o["generateur"] == "meshy" for o in par_nature["ornemental"])
+    assert all(
+        o["voie"] == "ia" and o["generateur"] == "meshy"
+        for o in par_nature["ornemental"]
+    )
     mixte = par_nature["mixte"][0]
     assert (
         mixte["voie"] == "a_creer" and len(mixte["pieces"]) == 2
@@ -128,7 +139,9 @@ def test_proposition_simulee_classee_et_routee(client, conn, cfg, atelier):
         and cout["tokens_sortie"] > 0
         and cout["tache_id"] == r["proposition"]["id"]
     )
-    ev = conn.execute("SELECT * FROM evenements WHERE type = 'liste_proposee'").fetchone()
+    ev = conn.execute(
+        "SELECT * FROM evenements WHERE type = 'liste_proposee'"
+    ).fetchone()
     assert "(simulée)" in ev["titre"] and ev["lien"] == f"/lots/{lot['id']}/brief"
 
 
@@ -138,7 +151,9 @@ def test_reproposer_garde_les_decisions_et_le_nom(client, conn, cfg, atelier):
     lid = lot["id"]
     r = _proposer(client, conn, cfg, lid)
     a_creer = next(
-        o for o in r["objets"] if o["voie"] == "a_creer" and o["nature"] == "geometrique"
+        o
+        for o in r["objets"]
+        if o["voie"] == "a_creer" and o["nature"] == "geometrique"
     )
     decoche = next(o for o in r["objets"] if o["voie"] == "ia")
     client.patch(f"/api/lots/{lid}/objets/{a_creer['id']}", json={"voie": "ia"})
@@ -157,13 +172,15 @@ def test_reproposer_garde_les_decisions_et_le_nom(client, conn, cfg, atelier):
         client.get(f"/api/lots/{lid}").json()["nom"] == "Mon camp"
     )  # un nom saisi n'est pas écrasé
     assert (
-        conn.execute("SELECT COUNT(*) AS n FROM couts WHERE service = 'claude'").fetchone()["n"]
+        conn.execute(
+            "SELECT COUNT(*) AS n FROM couts WHERE service = 'claude'"
+        ).fetchone()["n"]
         == 2
     )
     # Les anciens objets au brief ont été remplacés, pas empilés
-    assert conn.execute("SELECT COUNT(*) AS n FROM objets WHERE lot_id = ?", (lid,)).fetchone()[
-        "n"
-    ] == len(r2["objets"])
+    assert conn.execute(
+        "SELECT COUNT(*) AS n FROM objets WHERE lot_id = ?", (lid,)
+    ).fetchone()["n"] == len(r2["objets"])
 
 
 def test_une_proposition_en_cours_n_est_pas_doublee(client, conn, cfg):
@@ -185,19 +202,27 @@ def test_le_prompt_systeme_donne_le_style_et_les_types_connus(conn, atelier):
     types = reg.types_connus(gens) + ["scutum"]
     p = brief.prompt_systeme(style, types)
     assert "Types connus : caisse, coffre, scutum" in p
-    assert "terre_cuite" in p and "petit_prop (≤ 2000 tris)" in p and "scutum 0.65×0.2×1.1 m" in p
+    assert (
+        "terre_cuite" in p
+        and "petit_prop (≤ 2000 tris)" in p
+        and "scutum 0.65×0.2×1.1 m" in p
+    )
     assert "voie" not in p.lower().replace(
         "voie de fabrication", ""
     )  # Claude ne choisit pas la voie
 
 
 def test_simule_deterministe_et_honnete():
-    system = "Types connus : caisse, coffre.\nMatériaux disponibles : bois, fer, cuir.\n"
+    system = (
+        "Types connus : caisse, coffre.\nMatériaux disponibles : bois, fer, cuir.\n"
+    )
     a = proposition_brief_simulee(system, "Besoin A")
     b = proposition_brief_simulee(system, "Besoin A")
     c = proposition_brief_simulee(system, "Besoin B")
     assert a == b and a["objets"] != c["objets"]
-    assert all("simulé" in o["nom"] and "simulée" in o["description"] for o in a["objets"])
+    assert all(
+        "simulé" in o["nom"] and "simulée" in o["description"] for o in a["objets"]
+    )
     assert a["objets"][0]["type_objet"] == "caisse" and a["objets"][0]["materiaux"] == [
         "bois",
         "fer",
@@ -217,7 +242,10 @@ def test_simule_deterministe_et_honnete():
             {"objets": [{"nom": "X", "nature": "bizarre", "categorie": "petit_prop"}]},
             "nature 'bizarre'",
         ),
-        ({"objets": [{"nom": "X", "nature": "ornemental", "categorie": "xl"}]}, "catégorie 'xl'"),
+        (
+            {"objets": [{"nom": "X", "nature": "ornemental", "categorie": "xl"}]},
+            "catégorie 'xl'",
+        ),
         (
             {
                 "objets": [
@@ -248,7 +276,11 @@ def test_valider_reponse_normalise_et_dedoublonne():
                     "type_objet": "Bouclier_Rond",
                     "nature": "geometrique",
                     "categorie": "petit_prop",
-                    "dimensions_m": {"largeur": "0.6", "profondeur": 0, "hauteur": None},
+                    "dimensions_m": {
+                        "largeur": "0.6",
+                        "profondeur": 0,
+                        "hauteur": None,
+                    },
                     "symetrique": "Z",
                     "famille": "???",
                 },
@@ -264,7 +296,9 @@ def test_valider_reponse_normalise_et_dedoublonne():
     assert r["nom_lot"] == "Camp" and len(r["objets"]) == 1
     o = r["objets"][0]
     assert (
-        o["type_objet"] == "bouclier rond" and o["symetrique"] is None and o["famille"] == "props"
+        o["type_objet"] == "bouclier rond"
+        and o["symetrique"] is None
+        and o["famille"] == "props"
     )
     assert o["dimensions"] == {"largeur": 0.6, "profondeur": 0.5, "hauteur": 0.5}
 
@@ -298,7 +332,9 @@ def test_cle_absente_est_definitive(client, conn):
         brief.executer_proposition(
             conn,
             _ClaudeCasse(
-                erreur=RuntimeError("clé API Claude absente : renseigne-la dans Réglages")
+                erreur=RuntimeError(
+                    "clé API Claude absente : renseigne-la dans Réglages"
+                )
             ),
             {"lot_id": lot["id"]},
         )

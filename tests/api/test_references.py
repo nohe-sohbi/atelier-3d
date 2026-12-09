@@ -40,7 +40,9 @@ def _png(cote: int = 64) -> bytes:
 
 @pytest.fixture
 def avec_scutum(atelier):
-    shutil.copy(chemins.racine() / "generators" / "scutum.py", atelier.generateurs / "scutum.py")
+    shutil.copy(
+        chemins.racine() / "generators" / "scutum.py", atelier.generateurs / "scutum.py"
+    )
 
 
 def _lot_valide(client, cfg, garder_le_code=True):
@@ -56,20 +58,32 @@ def _lot_valide(client, cfg, garder_le_code=True):
 
 
 def _objets(client, lid):
-    return {o["id"]: o for o in client.get(f"/api/lots/{lid}/references").json()["objets"]}
+    return {
+        o["id"]: o for o in client.get(f"/api/lots/{lid}/references").json()["objets"]
+    }
 
 
-def test_valider_le_brief_prepare_4_propositions_par_objet(client, conn, cfg, avec_scutum):
+def test_valider_le_brief_prepare_4_propositions_par_objet(
+    client, conn, cfg, avec_scutum
+):
     lid = _lot_valide(client, cfg)
     r = client.get(f"/api/lots/{lid}/references").json()
-    assert r["objets"] and all(o["preparation"] and not o["propositions"] for o in r["objets"])
+    assert r["objets"] and all(
+        o["preparation"] and not o["propositions"] for o in r["objets"]
+    )
     types = {
         o["genre"]: t
         for o in r["objets"]
         for t in [taches.lire_tache(conn, o["preparation"]["tache_id"])]
     }
-    assert types["variantes"]["file"] == "blender" and types["images"]["file"] == "meshy"
-    assert r["credits_serie"] == 12 and r["meshy_simule"] is True and r["peut_lancer"] is False
+    assert (
+        types["variantes"]["file"] == "blender" and types["images"]["file"] == "meshy"
+    )
+    assert (
+        r["credits_serie"] == 12
+        and r["meshy_simule"] is True
+        and r["peut_lancer"] is False
+    )
     assert r["style"]["code"] == "rome-stylise-v0" and r["style"]["palette"]
 
     # Config de test sans Blender : les images IA arrivent, les variantes du scutum échouent avec un motif clair.
@@ -77,14 +91,21 @@ def test_valider_le_brief_prepare_4_propositions_par_objet(client, conn, cfg, av
     objets = client.get(f"/api/lots/{lid}/references").json()["objets"]
     ia = [o for o in objets if o["genre"] == "images"]
     assert ia and all(
-        len(o["propositions"]) == 4 and o["preparation"] is None and o["series"] == 1 for o in ia
+        len(o["propositions"]) == 4 and o["preparation"] is None and o["series"] == 1
+        for o in ia
     )
-    assert all(p["simule"] and p["genre"] == "image" for o in ia for p in o["propositions"])
+    assert all(
+        p["simule"] and p["genre"] == "image" for o in ia for p in o["propositions"]
+    )
     img = client.get(ia[0]["propositions"][0]["url"])
     assert img.status_code == 200 and img.headers["content-type"] == "image/png"
     assert client.get("/api/fichiers/references/999").status_code == 404
     code = next(o for o in objets if o["genre"] == "variantes")
-    assert code["erreur"] and "Blender" in code["erreur"]["message"] and code["propositions"] == []
+    assert (
+        code["erreur"]
+        and "Blender" in code["erreur"]["message"]
+        and code["propositions"] == []
+    )
     # Les crédits : 3 par image, rattachés au lot, marqués simulés.
     lignes = db.toutes(conn, "SELECT * FROM couts WHERE type = 'reference'")
     assert len(lignes) == 4 * len(ia) and all(
@@ -127,7 +148,8 @@ def test_quatre_autres_consigne_et_choix(client, conn, cfg):
     premiere = o["propositions"][1]["id"]
     assert (
         client.put(
-            f"/api/lots/{lid}/objets/{o['id']}/reference", json={"proposition_id": premiere}
+            f"/api/lots/{lid}/objets/{o['id']}/reference",
+            json={"proposition_id": premiere},
         ).json()["choix_id"]
         == premiere
     )
@@ -151,7 +173,10 @@ def test_quatre_autres_consigne_et_choix(client, conn, cfg):
     r = client.post(f"/api/lots/{lid}/objets/{o['id']}/propositions", json={})
     assert r.status_code == 202 and r.json()["objet"]["preparation"]
     assert (
-        client.post(f"/api/lots/{lid}/objets/{o['id']}/propositions", json={}).status_code == 409
+        client.post(
+            f"/api/lots/{lid}/objets/{o['id']}/propositions", json={}
+        ).status_code
+        == 409
     )  # déjà en préparation
     _worker_tourne(cfg)
     meshy = get_meshy(cfg).etat.charger()["taches"]
@@ -164,7 +189,8 @@ def test_quatre_autres_consigne_et_choix(client, conn, cfg):
         2,
     ]  # le choix reste visible
     assert (
-        apres["propositions"][0]["id"] == premiere and apres["propositions"][0]["choisie"] is True
+        apres["propositions"][0]["id"] == premiere
+        and apres["propositions"][0]["choisie"] is True
     )
     assert (
         sum(
@@ -176,9 +202,9 @@ def test_quatre_autres_consigne_et_choix(client, conn, cfg):
     )
     # Vide : la consigne de l'app revient.
     assert (
-        client.put(f"/api/lots/{lid}/objets/{o['id']}/consigne", json={"consigne": ""}).json()[
-            "consigne"
-        ]
+        client.put(
+            f"/api/lots/{lid}/objets/{o['id']}/consigne", json={"consigne": ""}
+        ).json()["consigne"]
         == defaut
     )
     # Une proposition d'un autre objet : introuvable pour celui-ci.
@@ -202,7 +228,9 @@ def test_ton_image_choisie_puis_modele_de_4_images(client, conn, cfg, atelier):
         == 422
     )
     assert (
-        client.post(url, files={"fichier": ("faux.png", b"pas une image", "image/png")}).status_code
+        client.post(
+            url, files={"fichier": ("faux.png", b"pas une image", "image/png")}
+        ).status_code
         == 422
     )
     r = client.post(url, files={"fichier": ("minuscule.png", _png(16), "image/png")})
@@ -220,7 +248,8 @@ def test_ton_image_choisie_puis_modele_de_4_images(client, conn, cfg, atelier):
     )
     assert client.get(perso["url"]).status_code == 200
     r = client.post(
-        f"/api/lots/{lid}/objets/{o['id']}/propositions", json={"modele_id": perso["id"]}
+        f"/api/lots/{lid}/objets/{o['id']}/propositions",
+        json={"modele_id": perso["id"]},
     )
     assert r.status_code == 202
     _worker_tourne(cfg)
@@ -232,9 +261,9 @@ def test_ton_image_choisie_puis_modele_de_4_images(client, conn, cfg, atelier):
     ]
     assert len(guidees) == 4  # ton image guide chacune des 4 images
     apres = _objets(client, lid)[o["id"]]
-    assert [p["genre"] for p in apres["propositions"]] == ["image"] * 4 + ["perso"] and apres[
-        "choix_id"
-    ] == perso["id"]
+    assert [p["genre"] for p in apres["propositions"]] == ["image"] * 4 + [
+        "perso"
+    ] and apres["choix_id"] == perso["id"]
     # Un objet code ne prend pas d'image : il se règle par ses variantes.
     assert (
         client.post(
@@ -272,14 +301,16 @@ def test_lancer_la_generation(client, conn, cfg, avec_scutum):
         },
     )
     conn.commit()
-    client.put(f"/api/lots/{lid}/objets/{code['id']}/reference", json={"proposition_id": pid})
+    client.put(
+        f"/api/lots/{lid}/objets/{code['id']}/reference", json={"proposition_id": pid}
+    )
     client.put(
         f"/api/lots/{lid}/objets/{ia[0]['id']}/reference",
         json={"proposition_id": ia[0]["propositions"][2]["id"]},
     )
-    en_file = client.post(f"/api/lots/{lid}/objets/{ia[0]['id']}/propositions", json={}).json()[
-        "tache_id"
-    ]
+    en_file = client.post(
+        f"/api/lots/{lid}/objets/{ia[0]['id']}/propositions", json={}
+    ).json()["tache_id"]
     r = client.post(f"/api/lots/{lid}/lancer")
     assert r.status_code == 202, r.text
     res = r.json()
@@ -291,21 +322,31 @@ def test_lancer_la_generation(client, conn, cfg, avec_scutum):
         o["nom"] for o in objets.values() if o["id"] not in choisis
     )
     essai = db.une(conn, "SELECT * FROM essais WHERE objet_id = ?", (code["id"],))
-    assert json.loads(essai["params_json"]) == params  # la fabrication part de la variante choisie
+    assert (
+        json.loads(essai["params_json"]) == params
+    )  # la fabrication part de la variante choisie
     assert (
         taches.lire_tache(conn, en_file)["etat"] == "annulee"
     )  # des images qui ne serviraient plus
-    lignes = {o["id"]: o for o in client.get(f"/api/lots/{lid}/objets").json()["objets"]}
+    lignes = {
+        o["id"]: o for o in client.get(f"/api/lots/{lid}/objets").json()["objets"]
+    }
     assert lignes[ia[0]["id"]]["etape"] == "generation"
     assert all(lignes[i]["retire"] for i in objets if i not in choisis)
     g = client.get(f"/api/lots/{lid}/generation").json()
     attente = next(x for x in g["objets"] if x["id"] == ia[0]["id"])
-    assert attente["statut"] == "Génération en cours" and attente["etapes"][0]["etat"] == "en_cours"
     assert (
-        attente["vignette"] == f"/api/fichiers/references/{ia[0]['propositions'][2]['id']}"
+        attente["statut"] == "Génération en cours"
+        and attente["etapes"][0]["etat"] == "en_cours"
+    )
+    assert (
+        attente["vignette"]
+        == f"/api/fichiers/references/{ia[0]['propositions'][2]['id']}"
     )  # l'image choisie
     assert g["tuiles"]["en_cours"] == 2  # le scutum par Blender, l'objet IA par Meshy
-    etapes = {e["cle"]: e["atteinte"] for e in client.get(f"/api/lots/{lid}").json()["etapes"]}
+    etapes = {
+        e["cle"]: e["atteinte"] for e in client.get(f"/api/lots/{lid}").json()["etapes"]
+    }
     assert etapes["generation"] is True
     # Lancé : le choix ne change plus, et une préparation relancée ne dépense rien.
     r = client.put(
@@ -357,7 +398,9 @@ def test_variantes_candidates_rejouables():
     manifestes, _ = generateurs_registre.manifestes(chemins.racine() / "generators")
     m = manifestes["scutum"]
     s1 = references.variantes_candidates(m, 1)
-    assert s1 == references.variantes_candidates(m, 1)  # mêmes paramètres, même résultat
+    assert s1 == references.variantes_candidates(
+        m, 1
+    )  # mêmes paramètres, même résultat
     assert [p.get("variante") for p, _ in s1[:3]] == [
         "A",
         "B",
@@ -392,7 +435,9 @@ def test_variantes_rendues_par_blender(client, conn, cfg, atelier):
     if chemin is None:
         pytest.skip("Blender 5.2 introuvable sur cette machine")
     ecrire_config(atelier.config, lambda c: c["blender"].update({"chemin": chemin}))
-    shutil.copy(chemins.racine() / "generators" / "caisse.py", atelier.generateurs / "caisse.py")
+    shutil.copy(
+        chemins.racine() / "generators" / "caisse.py", atelier.generateurs / "caisse.py"
+    )
     lot = client.post("/api/lots", json={"theme": "Thème", "besoin": "x"}).json()
     lid = lot["id"]
     oid = db.inserer(
@@ -423,7 +468,8 @@ def test_variantes_rendues_par_blender(client, conn, cfg, atelier):
         img = client.get(p["url"])
         assert (
             img.status_code == 200
-            and Image.open(io.BytesIO(img.content)).size == (references.TAILLE_APERCU_PX,) * 2
+            and Image.open(io.BytesIO(img.content)).size
+            == (references.TAILLE_APERCU_PX,) * 2
         )
 
 
@@ -433,12 +479,18 @@ def test_deux_apercus_identiques_sont_reconnus(tmp_path):
 
     def apercu(nom, rectangle=None):
         im = Image.new("RGB", (384, 384), (158, 158, 153))
-        ImageDraw.Draw(im).rectangle((150, 40, 230, 360), fill=(232, 227, 216))  # une colonne
+        ImageDraw.Draw(im).rectangle(
+            (150, 40, 230, 360), fill=(232, 227, 216)
+        )  # une colonne
         if rectangle:
             ImageDraw.Draw(im).rectangle(rectangle, fill=(200, 190, 170))
         im.save(tmp_path / nom)
         return references._signature(tmp_path / nom)
 
     lisse, encore = apercu("a.png"), apercu("b.png")
-    chapiteau = apercu("c.png", (130, 30, 250, 52))  # un chapiteau : à peine 2 % de l'image
-    assert references._meme_image(lisse, encore) and not references._meme_image(lisse, chapiteau)
+    chapiteau = apercu(
+        "c.png", (130, 30, 250, 52)
+    )  # un chapiteau : à peine 2 % de l'image
+    assert references._meme_image(lisse, encore) and not references._meme_image(
+        lisse, chapiteau
+    )

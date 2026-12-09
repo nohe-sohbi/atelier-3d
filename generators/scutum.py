@@ -106,7 +106,9 @@ _MAT_MOTIF = "ocre"
 _MAT_POIGNEE = "cuir"
 
 
-def _masque_motif(motif: str, x: float, dz: float, largeur: float, hauteur: float) -> bool:
+def _masque_motif(
+    motif: str, x: float, dz: float, largeur: float, hauteur: float
+) -> bool:
     """Le point (x, dz) (dz relatif au centre) est-il dans le motif ? Symétrique en X."""
     if motif == "uni":
         return False
@@ -117,7 +119,10 @@ def _masque_motif(motif: str, x: float, dz: float, largeur: float, hauteur: floa
         depart = (s * 0.11 * kx, -0.02 * kz)
         for angle in (12.0, 36.0, 60.0):
             a = math.radians(angle)
-            fin = (depart[0] + s * 0.19 * kx * math.cos(a), depart[1] + 0.21 * kz * math.sin(a))
+            fin = (
+                depart[0] + s * 0.19 * kx * math.cos(a),
+                depart[1] + 0.21 * kz * math.sin(a),
+            )
             if B.distance_point_segment((x, dz), depart, fin) < demi:
                 return True
         return False
@@ -168,19 +173,28 @@ def _coque(p: dict, style, geo: dict):
     r_exclusion = p["umbo_rayon_m"] * 1.45
     for j in range(nz):
         for i in range(nx):
-            f = bm.faces.new((avant[j][i], avant[j][i + 1], avant[j + 1][i + 1], avant[j + 1][i]))
+            f = bm.faces.new(
+                (avant[j][i], avant[j][i + 1], avant[j + 1][i + 1], avant[j + 1][i])
+            )
             bord = i == 0 or i == nx - 1 or j == 0 or j == nz - 1
             cx = -W / 2.0 + W * (i + 0.5) / nx
             cz = H * (j + 0.5) / nz - zc
             if bord:
                 f.material_index = mats["bronze"]
-            elif math.hypot(cx, cz) > r_exclusion and _masque_motif(p["motif"], cx, cz, W, H):
+            elif math.hypot(cx, cz) > r_exclusion and _masque_motif(
+                p["motif"], cx, cz, W, H
+            ):
                 f.material_index = mats["ocre"]
             else:
                 f.material_index = mats["pourpre"]
             faces_avant[(i, j)] = f
             g = bm.faces.new(
-                (arriere[j][i], arriere[j + 1][i], arriere[j + 1][i + 1], arriere[j][i + 1])
+                (
+                    arriere[j][i],
+                    arriere[j + 1][i],
+                    arriere[j + 1][i + 1],
+                    arriere[j][i + 1],
+                )
             )
             g.material_index = mats["bois"]
     # chant (bordure) : bas, haut, gauche, droite
@@ -232,7 +246,11 @@ def _umbo(p: dict, style, geo: dict):
     # le dernier point est un pôle (rayon 0)
     profil[-1] = (0.0, 0.004 + h)
     obj = B.revolution(
-        profil, 28, lisser=True, nom="scutum_umbo", materiau=B.materiau(style, _MAT_UMBO)
+        profil,
+        28,
+        lisser=True,
+        nom="scutum_umbo",
+        materiau=B.materiau(style, _MAT_UMBO),
     )
     B.tourner(obj, "X", 90.0)  # +Z local -> -Y : le dôme pointe vers l'avant
     B.deplacer(obj, 0.0, -geo["sag"], p["hauteur_m"] / 2.0)
@@ -265,7 +283,9 @@ def geometrie(p: dict) -> dict:
     flasque = 0.004  # épaisseur de la collerette de l'umbo
     sag = p["courbure"] * D
 
-    def arriere(s: float) -> float:  # saillie derrière le plan des bords (coque ou poignée)
+    def arriere(
+        s: float,
+    ) -> float:  # saillie derrière le plan des bords (coque ou poignée)
         return e + max(0.0, poignee_h - s)
 
     umbo_h = D - sag - arriere(sag) - flasque

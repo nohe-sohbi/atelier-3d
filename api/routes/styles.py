@@ -95,7 +95,9 @@ def creer(style: StyleIn, conn: Db) -> dict:
 
 @router.put("/{style_id}")
 def modifier(style_id: int, champs: ModifIn, conn: Db) -> dict:
-    return _erreurs(styles.modifier, conn, style_id, champs.model_dump(exclude_none=True))
+    return _erreurs(
+        styles.modifier, conn, style_id, champs.model_dump(exclude_none=True)
+    )
 
 
 @router.post("/{style_id}/versions", status_code=201)
@@ -149,5 +151,7 @@ async def inspirations(
         contenu = await f.read()
         if len(contenu) > 20 * 1024 * 1024:
             raise HTTPException(413, f"{f.filename} dépasse 20 Mo")
-        noms = _erreurs(styles.ajouter_inspiration, conn, style_id, f.filename or "image", contenu)
+        noms = _erreurs(
+            styles.ajouter_inspiration, conn, style_id, f.filename or "image", contenu
+        )
     return {"inspirations": noms}

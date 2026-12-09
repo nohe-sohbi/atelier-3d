@@ -16,7 +16,13 @@ import bmesh
 import bpy
 
 from api.services.style_yaml import Style
-from pipeline._bpy import compter_tris, copier_objet, lier, maillage_evalue, supprimer_objet
+from pipeline._bpy import (
+    compter_tris,
+    copier_objet,
+    lier,
+    maillage_evalue,
+    supprimer_objet,
+)
 
 __all__ = ["collision", "compter_tris", "decimer", "generer_lods", "trianguler"]
 
@@ -28,7 +34,9 @@ def trianguler(obj: bpy.types.Object) -> None:
     me = obj.data
     bm = bmesh.new()
     bm.from_mesh(me)
-    bmesh.ops.triangulate(bm, faces=bm.faces, quad_method="BEAUTY", ngon_method="BEAUTY")
+    bmesh.ops.triangulate(
+        bm, faces=bm.faces, quad_method="BEAUTY", ngon_method="BEAUTY"
+    )
     bm.to_mesh(me)
     bm.free()
     me.update()
@@ -60,7 +68,8 @@ def _decimer_vers(
     au_plus: bool = False,
 ) -> int:
     """Décime une copie de `source` dans `obj` jusqu'à `cible` triangles (± tolérance), en
-    corrigeant le ratio d'après le résultat obtenu. Renvoie le nombre de triangles final."""
+    corrigeant le ratio d'après le résultat obtenu. Renvoie le nombre de triangles final.
+    """
     t_source = compter_tris(source)
     if t_source == 0:
         return 0
@@ -84,7 +93,9 @@ def _decimer_vers(
         ratio = max(0.001, min(1.0, ratio * cible / t))
         if au_plus and t > cible:
             ratio *= 0.97
-    if meilleur[1] is None:  # rien d'acceptable : on garde la dernière tentative la plus proche
+    if (
+        meilleur[1] is None
+    ):  # rien d'acceptable : on garde la dernière tentative la plus proche
         decimer(obj, cible / t_source)
         return compter_tris(obj)
     ancien = obj.data
@@ -127,7 +138,9 @@ def generer_lods(
 
 
 def collision(
-    obj: bpy.types.Object, id_asset: str | None = None, tris_max: int = TRIS_COLLISION_MAX
+    obj: bpy.types.Object,
+    id_asset: str | None = None,
+    tris_max: int = TRIS_COLLISION_MAX,
 ) -> bpy.types.Object:
     """Enveloppe convexe de `obj`, au plus `tris_max` triangles, nommée `<id>_COL`."""
     base = id_asset or obj.name.removesuffix("_LOD0")
@@ -170,7 +183,9 @@ def _enveloppe(bm: bmesh.types.BMesh) -> None:
     if a_supprimer:
         bmesh.ops.delete(bm, geom=a_supprimer, context="VERTS")
     # faces d'origine éventuelles non membres de l'enveloppe
-    enveloppe = {g.index for g in res.get("geom", []) if isinstance(g, bmesh.types.BMFace)}
+    enveloppe = {
+        g.index for g in res.get("geom", []) if isinstance(g, bmesh.types.BMFace)
+    }
     bm.faces.ensure_lookup_table()
     orphelines = [f for f in bm.faces if f.index not in enveloppe] if enveloppe else []
     if orphelines and len(orphelines) < len(bm.faces):
