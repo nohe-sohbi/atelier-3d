@@ -9,7 +9,8 @@ En réel, le bouton annonce un prix au plus, calculé sans réseau : chaque vue 
 le texte est compté large (un jeton par 3 caractères), la réponse au plus long (`AVIS_MAX_TOKENS`), au tarif du modèle
 réglé, arrondi au centime supérieur. Sans tarif connu pour ce modèle, pas de prix : la demande réelle est refusée. La
 demande est refusée avant tout appel quand ce prix pourrait faire franchir le plafond mensuel, et vérifiée de nouveau
-juste avant l'appel. Toute dépense réelle s'enregistre (type « avis »), même quand la réponse ne se lit pas.
+juste avant l'appel ; les avis déjà demandés y comptent pour leur prix au plus, gardé dans leur tâche, tant qu'ils
+attendent ou tournent. Toute dépense réelle s'enregistre (type « avis »), même quand la réponse ne se lit pas.
 """
 
 from __future__ import annotations
@@ -278,17 +279,20 @@ def demander(conn: sqlite3.Connection, cfg: dict, lot_id: int, objet_id: int) ->
             raise AvisImpossible(DEJA_LA)
         if _active(_tache(conn, e["avis_tache_id"])):
             return int(e["avis_tache_id"])
+        params: dict[str, Any] = {"essai_id": essai["id"]}
         if claude.mode == "reel":
             prix = _prix_reel(cfg, claude.modele, images, _contexte(conn, essai))
             try:
                 couts.verifier_plafond_claude(conn, cfg, prix)
             except couts.PlafondAtteint as err:
                 raise AvisImpossible(str(err)) from err
+            # Réservé sur le plafond tant que la tâche attend ou tourne (couts.reserve_claude).
+            params["prix_au_plus"] = prix
         tache_id = taches.inserer_tache(
             conn,
             TYPE_TACHE,
             "api",
-            {"essai_id": essai["id"]},
+            params,
             lot_id=lot_id,
             objet_id=objet_id,
             essai_id=essai["id"],
@@ -390,10 +394,14 @@ def executer(
     contexte = _contexte(conn, essai)
     simule = getattr(claude, "mode", "") != "reel"
     if not simule:
-        # Revérifié juste avant l'appel : la dépense a pu bouger depuis la demande.
+        # Revérifié juste avant l'appel : la dépense a pu bouger depuis la demande. Les autres avis demandés comptent
+        # pour leur prix au plus, celui-ci pour le sien.
         try:
             couts.verifier_plafond_claude(
-                conn, cfg, _prix_reel(cfg, claude.modele, images, contexte)
+                conn,
+                cfg,
+                _prix_reel(cfg, claude.modele, images, contexte),
+                sauf_tache_id=tache_id,
             )
         except (AvisImpossible, couts.PlafondAtteint) as e:
             raise TacheDefinitive(str(e)) from e

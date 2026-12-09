@@ -15,7 +15,7 @@ from api.adapters import _commun
 from api.adapters.claude import get_claude
 from api.adapters.claude.base import AVIS_MAX_TOKENS, SCHEMA_AVIS
 from api.adapters.claude.simule import ClaudeSimule
-from api.services import avis, couts
+from api.services import avis, couts, taches
 from api.services.taches import TacheDefinitive
 from pipeline import validate
 from tests.api.test_validation import _projet
@@ -43,6 +43,26 @@ def _projet_avec_vues(client, conn, atelier):
     lid, oid, essai = _projet(client, conn, atelier)
     _vues(atelier, lid, oid)
     return lid, oid, essai
+
+
+def _deuxieme_objet(conn, atelier, lid):
+    """Un 2e objet fabriqué dans le même projet, à la Validation, ses 5 vues sur le disque."""
+    conn.execute(
+        "INSERT INTO objets(lot_id, nom, type_objet, etape, voie, generateur) "
+        "VALUES (?, 'Lanterne', 'lanterne', 'revue', 'ia', 'meshy')",
+        (lid,),
+    )
+    oid = conn.execute("SELECT last_insert_rowid() AS id").fetchone()["id"]
+    dossier = f"{lid}/{oid}/essai-1"
+    (atelier.lots / dossier / "asset" / "rendus").mkdir(parents=True)
+    conn.execute(
+        "INSERT INTO essais(objet_id, numero, generateur, etat, dossier) VALUES (?, 1, 'meshy', 'pret', ?)",
+        (oid, dossier),
+    )
+    essai = conn.execute("SELECT last_insert_rowid() AS id").fetchone()["id"]
+    conn.commit()
+    _vues(atelier, lid, oid)
+    return oid, essai
 
 
 def _reel(atelier, plafond=5.0):
@@ -250,6 +270,67 @@ def test_en_reel_le_plafond_se_reverifie_juste_avant_l_appel(
     with pytest.raises(TacheDefinitive, match="plafond mensuel"):
         _executer(conn, tache, essai)
     assert requetes == []
+
+
+def test_en_reel_un_avis_demande_reserve_son_prix_au_plus_sous_le_plafond(
+    client, conn, atelier, monkeypatch
+):
+    modele = _reel(atelier, plafond=1.0)
+    requetes = _serveur_claude(
+        monkeypatch, _reponse(modele, json.dumps(AVIS_LU, ensure_ascii=False))
+    )
+    lid, oid, _ = _projet_avec_vues(client, conn, atelier)
+    autre, _ = _deuxieme_objet(conn, atelier, lid)
+    with db.transaction(conn):
+        couts.enregistrer(conn, "claude", "brief", simule=False, usd=0.95)
+
+    # 0,95 $ dépensés, 0,05 $ au plus par avis : le premier tient sous 1 $ et réserve son prix au plus…
+    premiere = _demander(client, lid, oid)
+    assert premiere.status_code == 202
+    tache = premiere.json()["tache_id"]
+    assert taches.lire_tache(conn, tache)["params"]["prix_au_plus"] == 0.05
+    assert couts.reserve_claude(conn) == pytest.approx(0.05)
+    # … le second pourrait franchir le plafond : refusé avant la file, sans requête.
+    seconde = _demander(client, lid, autre)
+    assert seconde.status_code == 409
+    assert "0.05 $ réservés par les avis déjà demandés" in seconde.json()["erreur"]
+    assert _taches_avis(conn) == 1 and requetes == []
+
+    # Le worker n'envoie que le premier ; noté, il ne réserve plus rien.
+    _worker_tourne(cfgmod.charger())
+    assert len(requetes) == 1
+    assert couts.reserve_claude(conn) == 0
+
+
+def test_en_reel_juste_avant_l_appel_les_autres_avis_demandes_comptent(
+    client, conn, atelier, monkeypatch
+):
+    modele = _reel(atelier, plafond=1.10)
+    requetes = _serveur_claude(
+        monkeypatch, _reponse(modele, json.dumps(AVIS_LU, ensure_ascii=False))
+    )
+    lid, oid, essai = _projet_avec_vues(client, conn, atelier)
+    autre, essai_autre = _deuxieme_objet(conn, atelier, lid)
+    with db.transaction(conn):
+        couts.enregistrer(conn, "claude", "brief", simule=False, usd=0.95)
+    # Sous 1,10 $, les deux avis tiennent : deux tâches en file.
+    premiere = _demander(client, lid, oid).json()["tache_id"]
+    seconde = _demander(client, lid, autre).json()["tache_id"]
+    assert premiere != seconde
+
+    # Le plafond baisse à 1 $ avant que le worker les prenne : les deux ne tiennent plus ensemble.
+    ecrire_config(
+        atelier.config,
+        lambda c: c["services"]["claude"].update({"plafond_mensuel_usd": 1.0}),
+    )
+    with pytest.raises(TacheDefinitive, match="réservés par les avis déjà demandés"):
+        _executer(conn, premiere, essai)
+    assert requetes == []
+    # Le premier a échoué : le second, seul en file, ne compte son prix au plus qu'une fois et part.
+    conn.execute("UPDATE taches SET etat = 'echouee' WHERE id = ?", (premiere,))
+    conn.commit()
+    _executer(conn, seconde, essai_autre)
+    assert len(requetes) == 1
 
 
 def test_en_reel_la_requete_envoie_les_5_vues_le_schema_et_l_effort(

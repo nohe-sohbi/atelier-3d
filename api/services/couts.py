@@ -3,7 +3,8 @@
 - Meshy : les crédits de chaque tâche (images de planche, plus tard 3D) ; la jauge, elle, lit le solde de l'adaptateur.
 - API Claude : les tokens de chaque appel, convertis en dollars avec les tarifs de la config
   (`services.claude.tarifs_usd_par_million`). Un appel simulé ne coûte rien et le dit (`simule = 1`).
-- Le plafond mensuel Claude (Réglages) se compare à la dépense réelle du mois.
+- Le plafond mensuel Claude (Réglages) se compare à la dépense réelle du mois, plus ce que réservent les avis de l'IA
+  déjà demandés (leur prix au plus, tant que leur tâche attend ou tourne).
 """
 
 from __future__ import annotations
@@ -137,19 +138,45 @@ def depense_claude_mois(conn: sqlite3.Connection) -> dict:
     }
 
 
+def reserve_claude(conn: sqlite3.Connection, sauf_tache_id: int | None = None) -> float:
+    """Ce que les tâches en attente ou en cours réservent sur le plafond : le prix au plus qu'elles portent dans leurs
+    paramètres (`prix_au_plus`, posé par la demande d'avis de l'IA), la tâche `sauf_tache_id` mise à part.
+    """
+    r = db.une(
+        conn,
+        """
+        SELECT COALESCE(SUM(json_extract(params_json, '$.prix_au_plus')), 0) AS usd
+          FROM taches WHERE etat IN ('en_attente', 'en_cours') AND id != ?""",
+        (sauf_tache_id or 0,),
+    )
+    return round(float(r["usd"]), 4)
+
+
 def verifier_plafond_claude(
-    conn: sqlite3.Connection, cfg: dict, prevu_usd: float = 0.0
+    conn: sqlite3.Connection,
+    cfg: dict,
+    prevu_usd: float = 0.0,
+    sauf_tache_id: int | None = None,
 ) -> None:
     """Lève PlafondAtteint avant un appel réel quand la dépense du mois atteint le plafond réglé, ou le dépasserait
-    avec `prevu_usd`, le prix au plus de l'appel quand il se connaît d'avance (l'avis de l'IA).
+    avec `prevu_usd`, le prix au plus de l'appel quand il se connaît d'avance (l'avis de l'IA). La dépense compte ce que
+    réservent les avis déjà demandés (`reserve_claude`) ; la tâche qui vérifie (`sauf_tache_id`) n'y compte pas deux
+    fois.
     """
     plafond = float(cfgmod.service(cfg, "claude").get("plafond_mensuel_usd", 0) or 0)
     if plafond <= 0:
         return
     depense = depense_claude_mois(conn)["usd"]
-    if depense >= plafond or depense + prevu_usd > plafond:
+    reserve = reserve_claude(conn, sauf_tache_id)
+    engage = depense + reserve
+    if engage >= plafond or engage + prevu_usd > plafond:
         raise PlafondAtteint(
             f"plafond mensuel de l'API Claude atteint ({depense:.2f} $ sur {plafond:.2f} $"
+            + (
+                f", {reserve:.2f} $ réservés par les avis déjà demandés"
+                if reserve > 0
+                else ""
+            )
             + (
                 f", et cette demande peut coûter jusqu'à {prevu_usd:.2f} $"
                 if prevu_usd > 0
