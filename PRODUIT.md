@@ -72,7 +72,8 @@ Validée par Nohé le 4 déc. 2026.
 | Lancer la fabrication | Refusée sans aucune image choisie ; au lancement, les objets sans image sont retirés | L-03, L-04 |
 | Fabriquer un objet par IA | Meshy (30 crédits) puis Blender : import, finition, contrôles, rendus | F-01 |
 | Fabriquer un objet par script | Le générateur puis Blender, sans crédit | F-02 |
-| Reprendre après un échec | Contrôles ratés : un nouvel objet chez Meshy (30 crédits), 3 fois au plus, puis l'objet reste en échec ; « Refaire » après une panne de Blender reprend l'objet déjà reçu, sans crédit, tant que l'image choisie n'a pas changé | F-03 à F-08 |
+| Voir ce qui a échoué | Un objet dont la dernière fabrication a échoué, sans travail en cours, est « En échec » partout (sa carte, la tuile « En échec », l'en-tête du projet, Projets), jamais « en cours » ; son motif dit en une phrase française ce qui ne va pas et quoi faire ; la Fabrication commence par « 1 objet a échoué : il t'attend » ; une notification « <objet> (<projet>) a échoué » mène où l'on répare | F-05, F-09, F-10, F-11, F-13, F-15 |
+| Reprendre après un échec | Contrôles ratés : un nouvel objet chez Meshy (30 crédits), 3 fois au plus, puis l'objet est « En échec » ; « Refaire » et « Choisir une autre image » disent leur prix ; « Refaire » après une panne de Blender reprend l'objet déjà reçu, gratuit, tant que l'image choisie n'a pas changé ; un fichier reçu abîmé ne se reprend jamais ; une fabrication remplacée ne se relance plus | F-03 à F-08, F-11, F-12 |
 | Garder ou jeter | Tous les objets décidés, le projet passe à l'Essai ; annuler une décision le ramène à la Validation ; un objet jeté montre son motif (« Jeté · Proportions ») ; sans aucun objet gardé, « Revenir dessus » ou « Archiver ce projet », et rien n'invite à essayer | V-01, V-05, V-08 |
 | Lire le verdict d'un objet | Le verdict et l'onglet « Vérifications » disent le même compte ; la taille, la pose au sol et le centrage sont des lignes de l'onglet, comptées une fois | V-07 |
 | Corriger un objet fait par IA | Retour au Look avec 4 nouvelles images (12 crédits) dessinées d'après tes remarques ; le projet entier revient au Look | V-02, V-03 |
@@ -81,7 +82,8 @@ Validée par Nohé le 4 déc. 2026.
 | Récupérer son pack | « Pour quel logiciel ? » : « Je ne sais pas encore » donne le fichier maître (3 niveaux de détail et la collision), Godot, Unity et Unreal leurs fichiers ; la vérification finale ne coche que ce qu'elle a mesuré ; le .zip contient ce que l'écran annonce | J-01 à J-08, J-11, J-14, J-15 |
 | Finir son projet | « Terminé » quand le pack est téléchargé ; revenir ensuite sur un objet se confirme et refait passer par l'Essai et le Jeu | J-09, J-10, V-04 |
 | Lire l'avis de l'IA | D'après les 5 vues : ce qui va, ce qui cloche, s'il vaut mieux garder ; « simulé » et gratuit en simulé ; en réel, dans le plafond Claude, prix affiché avant | V-09 ; en réel, les tests de l'API |
-| Retirer un objet en échec | « Retirer du projet », gratuit et confirmé : le projet avance sans lui | à prouver (`fiches/refonte-maturite.md`, jalon 2) |
+| Retirer un objet en échec | « Retirer du projet », gratuit et confirmé : le projet avance sans lui ; l'objet reste visible « Retiré », avec « Remettre dans le projet » | F-14 ; un objet qui attend sans travail, à prouver (`fiches/refonte-maturite.md`, jalon 2) |
+| Voir ce qui attend dans Projets | La ligne d'un projet dit ce qui l'attend, d'après ses objets, dans cet ordre : « 1 objet en échec » (« Réparer »), « 2 objets à valider » (« Valider »), « 1 look à choisir » (« Choisir »), « Pack à télécharger » (« Récupérer ») ; « En fabrication » (« Suivre ») seulement quand l'app travaille ; « À toi de jouer » montre tout projet qui attend un geste | P-01, P-02, P-03 |
 | Changer de façon après un échec | Un objet en échec ou jeté repart « Par script » quand un script existe (gratuit), ou « Par IA » (avec son prix) : il repasse par le Look et la Fabrication | à prouver (`fiches/refonte-maturite.md`, jalon 2) |
 | Ajouter ou retirer un objet après le lancement | Un objet ajouté suit seul le Look et la Fabrication ; retirer un objet lancé dit d'abord ce qui est perdu ; rien n'est défait en silence | à prouver (`fiches/refonte-maturite.md`, jalon 4) |
 | Changer un objet avant son lancement | Sa taille et sa façon d'être fabriqué se changent sur sa ligne, et son look suit | à prouver (`fiches/refonte-maturite.md`, jalon 4) |
@@ -96,7 +98,7 @@ Validée par Nohé le 4 déc. 2026.
 | IN-02 | Une liste d'objets ne se valide pas tant qu'un objet coché n'a aucun moyen d'être fabriqué | O-02 | |
 | IN-03 | Rien n'est fabriqué sans look choisi | L-03, L-04 | |
 | IN-04 | Couleurs, matériaux, budgets et tolérances viennent du style du projet, jamais du code | | CLAUDE.md |
-| IN-05 | Meshy coûte 3 crédits l'image et 30 l'objet 3D ; un objet fait par script ne coûte rien ; un objet déjà reçu n'est jamais payé deux fois | L-01, L-02, F-01, F-02, F-04, F-07 | Cahier des charges ; Nohé, 4 déc. 2026 |
+| IN-05 | Meshy coûte 3 crédits l'image et 30 l'objet 3D ; un objet fait par script ne coûte rien ; un objet déjà reçu n'est jamais payé deux fois | L-01, L-02, F-01, F-02, F-04, F-07, F-12 | Cahier des charges ; Nohé, 4 déc. 2026 |
 | IN-06 | Meshy, l'API Claude, ComfyUI et itch.io sont simulés par défaut ; ce qui vient d'un simulé est marqué « simulé » | O-01 | CLAUDE.md |
 | IN-07 | Mêmes paramètres, même résultat : un objet fait par script se refait à l'identique | | Cahier des charges |
 
@@ -136,6 +138,12 @@ Validée par Nohé le 4 déc. 2026.
 | 9 déc. 2026 | Le motif d'un objet jeté part avec les demandes de liste à Claude des projets du même style, toutes versions, les 20 plus récents ; « Revenir dessus » l'efface (décidé pour Nohé) | V-08, O-03 |
 | 9 déc. 2026 | L'avis de l'IA se demande objet par objet, une fois par fabrication, sans relance automatique ; en réel, le bouton annonce un prix au plus, et la demande est refusée avant tout appel si elle pouvait franchir le plafond ; ce prix est réservé tant que la demande attend, et un appel parti sans réponse le compte comme une estimation (décidé pour Nohé) | V-09 ; en réel, les tests de l'API |
 | 9 déc. 2026 | « Archiver ce projet », proposé pour l'instant quand aucun objet n'est gardé, le range sous « Archivés » et hors de toute autre liste ; « Désarchiver » le remet ; refusé tant qu'un travail du projet tourne ou qu'il garde un objet (décidé pour Nohé) | V-06 et les tests de l'API ; vigilance humaine, jusqu'au jalon 6 |
+| 9 déc. 2026 | Un objet est « En échec » quand sa dernière fabrication a échoué et qu'aucun travail ne tourne pour lui, y compris quand la file a épuisé ses tentatives ; son motif tient en une phrase française, ce qui ne va pas · quoi faire, le texte brut de l'outil replié sous « Détails » (décidé pour Nohé) | F-05, F-09, F-10, F-11 |
+| 9 déc. 2026 | Un outil introuvable (Blender, le vérificateur de fichiers) n'est jamais compté comme un contrôle raté : l'objet est « En échec » avec son motif, et rien n'est recommandé à Meshy (décidé pour Nohé) | F-09, F-15 |
+| 9 déc. 2026 | Les boutons de reprise disent leur prix : « Refaire · gratuit » quand l'objet reçu est repris ou fait par script, « Refaire · 30 crédits » quand il faut le recommander, « Choisir une autre image · 30 crédits » ; un fichier reçu abîmé ne se reprend jamais et ne se recommande pas tout seul ; une fabrication remplacée ne se relance plus (décidé pour Nohé) | F-11, F-12 |
+| 9 déc. 2026 | La notification d'un échec nomme l'objet et le projet, son texte est le motif, son lien mène à Réglages pour un outil introuvable, sinon à la Fabrication sur l'objet (décidé pour Nohé) | F-13 |
+| 9 déc. 2026 | La ligne d'un projet dans Projets dit ce qui l'attend, dans l'ordre : échec, objets à valider, looks à choisir, pack à télécharger ; « À toi de jouer » montre tout projet qui attend un geste (décidé pour Nohé) | P-01, P-02, P-03 |
+| 9 déc. 2026 | « Retirer du projet » sur un objet en échec est gratuit et confirmé ; l'objet reste visible « Retiré » et se remet d'un clic (décidé pour Nohé) | F-14 |
 | 7 déc. 2026 | Le style livré « Rome antique stylisée » arrive avec sa planche validée, les 4 images Rome de la maquette (décidé pour Nohé) | vigilance humaine, jusqu'au jalon 7 |
 
 ## Les chantiers
