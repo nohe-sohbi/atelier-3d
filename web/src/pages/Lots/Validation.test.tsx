@@ -261,7 +261,7 @@ describe("Validation", () => {
     await ouvrir();
     await u.click(screen.getByRole("button", { name: /^✓ Garder dans/ }));
     expect(await screen.findByRole("status")).toHaveTextContent(
-      `${NET.nom} gardé dans ${VALIDATION.collection}`,
+      `${NET.nom} est dans ta collection « ${VALIDATION.collection} »`,
     );
     expect(appels.find((a) => a.methode === "POST")?.corps).toEqual({
       decision: "garder",

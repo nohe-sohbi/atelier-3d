@@ -151,7 +151,7 @@ export function Essai({ lotId, onChangement }: Props) {
             </Suspense>
             {selection ? (
               <div className="essai__selection" role="status">
-                <b>{selection.nom} sélectionné</b>
+                <b>Sélection : {selection.nom}</b>
                 {revoir ? (
                   <Link to={revoir} className="bouton bouton--petit">
                     Revoir cet objet

@@ -189,12 +189,12 @@ export function Validation({ lotId, onChangement }: Props) {
         setCourantId(prochain?.id ?? objet.id);
         if (decision === "garder")
           annoncer({
-            texte: `${objet.nom} gardé dans ${v.collection}`,
+            texte: `${objet.nom} est dans ta collection « ${v.collection} »`,
             annuler: () => void decider(objet, "annuler"),
           });
         else if (decision === "jeter")
           annoncer({
-            texte: `${objet.nom} jeté`,
+            texte: `Objet jeté : ${objet.nom}`,
             annuler: () => void decider(objet, "annuler"),
           });
         else

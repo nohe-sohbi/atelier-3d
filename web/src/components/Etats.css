@@ -28,6 +28,14 @@
 .etat__texte {
   margin-top: 4px;
 }
+/* Les actions d'un état vide : de l'air sous le texte, centrées, à la ligne quand la place manque. */
+.etat__actions {
+  margin-top: 16px;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}
 .etat__corps {
   flex: 1 1 240px;
 }

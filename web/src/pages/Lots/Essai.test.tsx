@@ -181,7 +181,7 @@ describe("Essai", () => {
     const s = await scene();
     const o = ESSAI.objets[0]!;
     act(() => s.surSelection!({ id: o.id, nom: o.nom }));
-    expect(await screen.findByText(`${o.nom} sélectionné`)).toBeInTheDocument();
+    expect(await screen.findByText(`Sélection : ${o.nom}`)).toBeInTheDocument();
     expect(
       screen.getByRole("link", { name: "Revoir cet objet" }),
     ).toHaveAttribute("href", `/lots/${LID}/revue?objet=${o.id}`);
@@ -206,7 +206,7 @@ describe("Essai", () => {
       await screen.findByRole("link", { name: "Revoir cet objet" }),
     ).toHaveAttribute("href", "/lots/3/revue?objet=30");
     act(() => s.surSelection!({ id: importe.id, nom: importe.nom }));
-    expect(await screen.findByText("Tonneau sélectionné")).toBeInTheDocument();
+    expect(await screen.findByText("Sélection : Tonneau")).toBeInTheDocument();
     expect(
       screen.queryByRole("link", { name: "Revoir cet objet" }),
     ).not.toBeInTheDocument();
