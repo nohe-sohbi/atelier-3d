@@ -120,7 +120,7 @@ Validée par Nohé le 4 déc. 2026.
 | 7 déc. 2026 | Pack selon le logiciel : « Je ne sais pas encore » donne le fichier maître (.glb, 3 niveaux de détail et la collision) ; Godot, un .glb avec le niveau le plus fin et une collision « -colonly » ; Unity, un .fbx par objet avec ses 3 niveaux et un script d'import qui pose la collision ; Unreal, un .fbx avec un groupe de niveaux et une collision « UCX_ » (décidé pour Nohé, `fiches/refonte-maturite.md`) | J-03 à J-06 |
 | 7 déc. 2026 | Un projet est « Terminé » quand son pack a été téléchargé ; revenir ensuite sur un objet le fait repasser par l'Essai et le Jeu (décidé pour Nohé) | J-09, J-10 |
 | 7 déc. 2026 | Un objet repris de la Bibliothèque compte dans l'Essai, le pack et le « Terminé » du projet qui le reprend ; l'étape du projet ne l'attend pas (décidé pour Nohé) | J-12, J-13 ; vigilance humaine, jusqu'au jalon 5 |
-| 7 déc. 2026 | L'écran Jeu ne montre ni le lien de partage ni « Publier sur itch.io » tant qu'ils ne marchent pas (décidé pour Nohé) | vigilance humaine, jusqu'au jalon 1 |
+| 7 déc. 2026 | L'écran Jeu ne montre ni le lien de partage ni « Publier sur itch.io » tant qu'ils ne marchent pas (décidé pour Nohé) | `web/src/pages/Lots/Jeu.test.tsx` |
 | 7 déc. 2026 | Les adresses passent de /lots/… à /projets/… ; les anciennes mènent à la même page (décidé pour Nohé) | vigilance humaine, jusqu'au jalon 3 |
 | 7 déc. 2026 | Après le lancement, on peut encore ajouter un objet, ou en retirer un en confirmant ce qui est perdu ; « Reproposer la liste » n'existe qu'avant (décidé pour Nohé) | vigilance humaine, jusqu'au jalon 4 |
 | 7 déc. 2026 | Le plafond Meshy vaut d'office les crédits mensuels, et se baisse ; aucune dépense ne le franchit, relances comprises ; « Relances automatiques » ne dépasse pas 3 (décidé pour Nohé) | vigilance humaine, jusqu'au jalon 4 |
@@ -157,3 +157,5 @@ Validée par Nohé le 4 déc. 2026.
 
 - Lien de partage privé du pack, après la connexion et la mise en ligne.
 - Publication sur itch.io.
+- Les tolérances de la pose au sol (3 mm) et du point d'ancrage sont écrites dans le code de la Validation, que
+  l'Essai et le pack reprennent ; la règle veut qu'elles viennent du style : à remanier.

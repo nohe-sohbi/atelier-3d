@@ -11,7 +11,7 @@ la référence fonctionnelle et ne se modifie pas ici. `make memoire` vérifie q
 | Le worker | Boucle sur la table `taches` (files gpu, meshy, blender, api) ; un gestionnaire par type dans `worker/handlers` | `worker/main.py`, lancé par `dev.py` |
 | La base | SQLite (`atelier.db`, WAL), migrations versionnées dans `api/migrations` | fichier local, chemin dans `api/chemins.py` |
 | L'interface | Vite + React + TypeScript (`web/src`), ne lit que l'API | Vite en développement (port 5173), sinon web/dist servi par l'API |
-| Blender 5.2 LTS | Génère, finit, rend et dessine les versions, sans fenêtre (`pipeline/blender.py`, `pipeline/bpy_principal.py`) | lancé par le worker, un à la fois |
+| Blender 5.2 LTS | Génère, finit, rend et dessine les versions, et exporte les .fbx du pack pour Unity et Unreal, sans fenêtre (`pipeline/blender.py`, `pipeline/bpy_principal.py`) | lancé par le worker, un à la fois |
 | glTF-Validator | Contrôle le .glb fini (`pipeline/validate.py`) | lancé par le worker |
 
 ## Les modules et leurs frontières
@@ -69,7 +69,8 @@ api/            API FastAPI. Point d'entrée : api/main.py (app = create_app()).
                 couts.py (coûts Meshy et Claude, dépense du mois, plafond), workers.py (battement du worker),
                 generation.py (écran Génération d'un lot, tâches récentes de Réglages), references.py (écran
                 Références : propositions, consigne, image donnée, lancement), images_meshy.py (demander des
-                images à Meshy sans jamais payer deux fois), fabrication.py (voie code).
+                images à Meshy sans jamais payer deux fois), fabrication.py (voie code), pack.py (écran Jeu : le
+                pack selon le logiciel, sa vérification finale, son .zip, et « Terminé » à son téléchargement).
   adapters/     Services externes : meshy/, claude/, comfyui/, itchio/. Chaque dossier a
                 base.py (interface), simule.py, reel.py et __init__.py avec `get_<service>(config)`.
                 Le simulé est le défaut ; il répond comme le vrai sans dépenser de crédits.
@@ -77,8 +78,10 @@ worker/         Worker : worker/main.py boucle sur la table `taches` (files gpu,
                 relues dans la config) ; worker/handlers/<type>.py expose TYPE et run(tache, ctx). Une
                 TacheDefinitive (outil absent, crédits insuffisants, étape non construite) échoue sans relance.
 pipeline/       Fabrication hors de l'app : blender.py lance Blender sans fenêtre (bpy_principal.py : generer,
-                finir, rendre, apercus) ; finition.py (LOD, collision, exports), validate.py (12 contrôles, hors Blender),
-                meta.py, rendu.py (5 vues), planche.py (planche de contact et vignette).
+                finir, rendre, apercus, exporter) ; finition.py (LOD, collision, exports), validate.py (12 contrôles, hors Blender),
+                meta.py, rendu.py (5 vues), planche.py (planche de contact et vignette), pack_glb.py (fichier
+                maître et .glb pour Godot, en Python pur), export_moteur.py (.fbx pour Unity et Unreal, puis
+                leur mesure), modeles/ (AtelierCollisions.cs, le script d'import Unity mis dans le pack).
 generators/     Générateurs code : un fichier par type (MANIFESTE + build), _base.py leur cadre commun,
                 CONTRAT.md leur contrat. Livrés : scutum, gladius, pilum, amphore, colonne, caisse.
 style/          Un dossier par style et par version : style/<code>/style.yaml (seule source des couleurs,
@@ -86,7 +89,7 @@ style/          Un dossier par style et par version : style/<code>/style.yaml (s
                 thème pilote est livré (rome-stylise-v0) ; les autres sont créés par l'écran Styles.
 assets/         Livrables gardés, un dossier par asset (Git LFS pour .blend, .glb, .fbx, .png).
 reports/        Rapports de tests et planches par lot.
-lots/           Travail des lots (ignoré par Git).
+lots/           Travail des lots (ignoré par Git) ; lots/<id>/pack/<logiciel>/ prépare le pack de ce logiciel.
 web/            Vite + React + TypeScript. web/src/pages/<Ecran>/ par écran, web/src/components/
                 pour le menu, la barre du haut, les fenêtres et les états ; web/src/api/ client typé ;
                 web/e2e/ tests Playwright contre l'application réelle.
