@@ -3,7 +3,12 @@ import pytest
 from api import config as cfgmod
 from api.adapters import get_claude, get_comfyui, get_itchio, get_meshy
 from api.adapters.claude.base import SCHEMA_AVIS
-from api.adapters.claude.simule import JETONS_IMAGE_SIMULEE, _exemple
+from api.adapters.claude.simule import (
+    _CLOCHE_GRAVE_SIMULE,
+    _CLOCHE_SIMULE,
+    JETONS_IMAGE_SIMULEE,
+    _exemple,
+)
 
 
 def test_meshy_simule_solde_et_3d(atelier, cfg, tmp_path):
@@ -97,6 +102,18 @@ def test_claude_simule_json_et_usage(cfg):
     )
     assert c.tester_connexion()["etat"] == "Connecté"
     assert _exemple({"type": "number", "minimum": 2}) == 2.0
+
+
+def test_l_avis_simule_dit_un_defaut_qui_va_avec_son_conseil(cfg):
+    c = get_claude(cfg)
+    defauts: dict[bool, set[str]] = {True: set(), False: set()}
+    for k in range(40):
+        avis, _ = c.avis_rendus(["face.png"], f"Objet {k}, style ROM")
+        (defaut,) = avis["cloche"]
+        defauts[avis["garder"]].add(defaut.removesuffix(" (simulé)"))
+    # « Mieux vaut le garder » : un défaut mineur ; « Mieux vaut ne pas le garder » : un défaut qui le justifie.
+    assert defauts[True] and defauts[True] <= set(_CLOCHE_SIMULE)
+    assert defauts[False] and defauts[False] <= set(_CLOCHE_GRAVE_SIMULE)
 
 
 def test_comfyui_simule(cfg, tmp_path):

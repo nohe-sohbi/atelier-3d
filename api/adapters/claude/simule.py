@@ -18,10 +18,17 @@ _VA_SIMULE = (
     "Matériaux plausibles pour l'objet",
     "Face avant bien marquée",
 )
+# Ce qui cloche suit le conseil : un défaut mineur quand il vaut mieux garder l'objet, un défaut qui justifie de ne
+# pas le garder sinon.
 _CLOCHE_SIMULE = (
     "Arêtes trop nettes pour un objet usé",
     "Détails fins peu lisibles de loin",
     "Couleurs un peu uniformes",
+)
+_CLOCHE_GRAVE_SIMULE = (
+    "Surfaces trouées, visibles sur plusieurs vues",
+    "Pièces détachées du corps, qui flottent",
+    "Base de travers : l'objet ne tient pas debout",
 )
 _LISTE = re.compile(
     r"^(Types connus|Palette|Matériaux disponibles)\s*:\s*(.*?)\.?\s*$", re.MULTILINE
@@ -230,13 +237,15 @@ class ClaudeSimule(Claude):
     def avis_rendus(self, images: list[str | Path], contexte: str) -> tuple[dict, dict]:
         noms = [Path(str(i)).name for i in images]
         graine = int(_commun.empreinte(contexte, longueur=8), 16)
+        garder = graine % 5 != 0
+        cloche = _CLOCHE_SIMULE if garder else _CLOCHE_GRAVE_SIMULE
         avis = {
             "va": [
                 f"{_VA_SIMULE[(graine + k) % len(_VA_SIMULE)]} (simulé)"
                 for k in range(2)
             ],
-            "cloche": [f"{_CLOCHE_SIMULE[graine % len(_CLOCHE_SIMULE)]} (simulé)"],
-            "garder": graine % 5 != 0,
+            "cloche": [f"{cloche[graine % len(cloche)]} (simulé)"],
+            "garder": garder,
             "phrase": f"Avis simulé sur {len(noms)} vue{'s' if len(noms) > 1 else ''} : en réel, Claude "
             "les regarde et dit ce qu'il en pense.",
         }
