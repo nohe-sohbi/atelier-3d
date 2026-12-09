@@ -17,8 +17,10 @@ REVENIR = "Revenir dessus"
 AUCUN_GARDE = "Aucun objet gardé"
 ARCHIVER = "Archiver ce projet"
 DESARCHIVER = "Désarchiver"
-# Les filtres de Projets autres que « Archivés » ; « À toi de jouer » (l'accueil) lit « en_cours ».
+# Les filtres de Projets autres que « Archivés ».
 FILTRES = ("tous", "en_cours", "termines", "brouillons")
+# « À toi de jouer » (l'accueil) : les projets qui attendent un geste, tels que l'API les sert.
+A_TOI = "a_toi"
 # Les deux premiers objets du besoin, faits par IA et déclarés symétriques : 10 contrôles exécutés (« Densité de
 # texels » ne l'est pas sans texture, « Critique IA » n'est pas une vérification), dont « Dimensions », qui juge la
 # ligne de taille sans en avoir une à lui, puis la taille, la pose au sol et le centrage : 12 lignes.
@@ -57,8 +59,8 @@ def _dans(liste: dict, lot_id: int) -> dict | None:
 
 
 def _filtres(atelier, lot_id: int) -> list[str]:
-    """Les filtres de Projets (hors « Archivés ») qui listent le projet."""
-    return [g for g in FILTRES if _dans(atelier.projets(g), lot_id)]
+    """Les filtres de Projets (hors « Archivés ») et « À toi de jouer » qui listent le projet."""
+    return [g for g in (*FILTRES, A_TOI) if _dans(atelier.projets(g), lot_id)]
 
 
 def _action(actions: list[dict] | None, texte: str) -> dict | None:
@@ -345,8 +347,8 @@ def test_archiver_puis_desarchiver_un_projet(atelier):
     filtres = _filtres(atelier, lot_id)
     compteurs = atelier.projets("tous")["compteurs"]
     attendu(
-        "en_cours" in filtres,
-        f"avant l'archivage, le projet {lot_id} devrait être dans « À toi de jouer » (groupe en_cours) : il est "
+        A_TOI in filtres,
+        f"avant l'archivage, le projet {lot_id} devrait être dans « À toi de jouer » (groupe {A_TOI}) : il est "
         f"dans {filtres}",
     )
 
