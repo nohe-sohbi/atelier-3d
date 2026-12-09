@@ -813,9 +813,9 @@ def test_revenir_sur_un_objet_apres_le_telechargement_ramene_a_l_essai(atelier):
         f"le pack téléchargé, le projet {lot_id} devrait être dans le filtre « Terminés »",
     )
 
-    # « Revenir dessus » à la Validation, puis garder de nouveau.
+    # « Revenir dessus » à la Validation, confirmé (l'essai accepté sera à refaire), puis garder de nouveau.
     objet = gardes[0]
-    _decider(atelier, lot_id, objet, "annuler")
+    _decider(atelier, lot_id, objet, "annuler", confirme=True)
     _decider(atelier, lot_id, objet, "garder")
     _etape(atelier, lot_id, "Étape 5 sur 6 · Essai")
     attendu(

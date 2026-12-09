@@ -7,6 +7,63 @@ THEME = "Créer et Objets"
 # Claude simulé répond à ce besoin par 6 objets : 1 par script, 2 « à créer », 2 par IA,
 # 1 hors périmètre décoché.
 BESOIN = "Des contenants et un peu de décor pour un port romain."
+# Un second style, créé dans Styles d'après les budgets du style par défaut : une autre famille de styles.
+AUTRE_STYLE = "Médiéval rustique"
+PALETTE_MEDIEVALE = {
+    "brun": "#6B4A2B",
+    "ocre": "#C9A15A",
+    "gris": "#7D7D7D",
+    "vert": "#4F6B3A",
+    "rouge": "#8C2F2B",
+    "bleu": "#3C5A7D",
+    "creme": "#E8DCC0",
+    "noir": "#222222",
+}
+
+
+def _autre_style(atelier, style: dict) -> dict:
+    """« Médiéval rustique », créé d'après les budgets de `style`, sa planche dessinée, une image gardée, puis
+    validé : un style prêt à l'emploi, d'une autre famille que `style`."""
+    r = atelier.appeler(
+        "POST",
+        "/styles",
+        json={"nom": AUTRE_STYLE, "palette": PALETTE_MEDIEVALE, "budgets_depuis": style.get("id")},
+    )
+    attendu(r.code == 201, f"le style « {AUTRE_STYLE} » devrait se créer : {r!r}")
+    style_id = r.corps["id"]
+    atelier.appeler("POST", f"/styles/{style_id}/planche", 202)
+    atelier.travailler()
+    planche = atelier.lire(f"/styles/{style_id}").get("planche") or []
+    attendu(
+        planche, f"la planche du style « {AUTRE_STYLE} » devrait avoir ses images : {planche!r}"
+    )
+    atelier.appeler(
+        "PUT", f"/styles/{style_id}/planche/{planche[0]['id']}", 200, json={"gardee": True}
+    )
+    autre = atelier.appeler("POST", f"/styles/{style_id}/valider", 200).corps
+    attendu(
+        autre.get("racine_id") != style.get("racine_id"),
+        f"« {AUTRE_STYLE} » devrait être un autre style que « {style.get('nom')} », pas une de ses versions : "
+        f"famille {autre.get('racine_id')!r} et {style.get('racine_id')!r}",
+    )
+    return autre
+
+
+def _projet_et_sa_demande(atelier, style_id: int | None = None) -> tuple[int, str]:
+    """« Créer » un projet, et la demande de liste que Claude reçoit pour lui (messages système et utilisateur)."""
+    deja = len(atelier.demandes_claude("completer_json"))
+    lot_id = atelier.creer_projet(BESOIN, style_id=style_id)["id"]
+    demandes = atelier.demandes_claude("completer_json")[deja:]
+    attendu(
+        len(demandes) == 1,
+        f"créer le projet {lot_id} devrait demander sa liste à Claude une fois : {len(demandes)} demande(s)",
+    )
+    return lot_id, f"{demandes[0]['system']}\n{demandes[0]['user']}"
+
+
+def _fin(texte: str) -> str:
+    """La fin d'une demande à Claude, pour un message d'échec lisible."""
+    return repr(texte if len(texte) <= 600 else "…" + texte[-600:])
 
 
 @phrase(
@@ -101,4 +158,42 @@ def test_la_liste_refuse_un_objet_coche_a_creer(atelier):
     attendu(
         r.code == 200,
         f"sans objet « à créer » coché, la liste du projet {lot_id} devrait se valider : {r!r}",
+    )
+
+
+@phrase(
+    "O-03",
+    "Un objet jeté avec un motif part avec la prochaine demande de liste à Claude pour un projet du même style : la "
+    "demande cite son nom et son motif (« <nom> : Proportions ») ; un projet d'un autre style ne le reçoit pas.",
+    statut="validated",
+)
+def test_un_objet_jete_avec_un_motif_part_avec_la_demande_de_liste_du_meme_style(atelier):
+    lot_id, objets = atelier.projet_a_valider(BESOIN, 1)
+    jete = objets[0]
+    r = atelier.decider(lot_id, jete["id"], "jeter", motif="proportions")
+    attendu(
+        r.code == 200, f"jeter « {jete['nom']} » pour ses proportions devrait être accepté : {r!r}"
+    )
+    style = atelier.projet(lot_id)["style"] or {}
+    autre = _autre_style(atelier, style)
+    cite = f"{jete['nom']} : Proportions"
+
+    meme, demande = _projet_et_sa_demande(atelier)
+    style_meme = atelier.projet(meme)["style"] or {}
+    attendu(
+        style_meme.get("id") == style.get("id"),
+        f"le projet {meme}, créé sans choisir de style, devrait suivre « {style.get('nom')} » comme le projet "
+        f"{lot_id} : il suit « {style_meme.get('nom')} »",
+    )
+    attendu(
+        cite in demande,
+        f"la demande de liste du projet {meme}, du même style (« {style.get('nom')} »), devrait citer « {cite} » : "
+        f"elle dit {_fin(demande)}",
+    )
+
+    ailleurs, demande = _projet_et_sa_demande(atelier, style_id=autre["id"])
+    attendu(
+        jete["nom"] not in demande,
+        f"la demande de liste du projet {ailleurs}, d'un autre style (« {autre.get('nom')} »), ne devrait pas citer "
+        f"« {jete['nom']} », jeté dans un projet « {style.get('nom')} » : elle dit {_fin(demande)}",
     )

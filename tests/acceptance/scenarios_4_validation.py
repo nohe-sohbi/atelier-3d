@@ -1,4 +1,8 @@
-"""Validation : garder, jeter ou corriger chaque objet fabriqué ; le projet suit le moins avancé."""
+"""Validation : garder, jeter ou corriger chaque objet fabriqué ; le projet suit le moins avancé. Les vérifications
+d'un objet et l'avis de l'IA ; un projet dont tous les objets sont jetés s'archive."""
+
+import hashlib
+import re
 
 from tests.acceptance.acceptance_banc import attendu, phrase
 
@@ -8,9 +12,92 @@ THEME = "Validation"
 # 1 hors périmètre décoché.
 BESOIN = "Des contenants et un peu de décor pour un port romain."
 
+CONFIRMER = "L'essai accepté sera à refaire. Revenir dessus ?"
+REVENIR = "Revenir dessus"
+AUCUN_GARDE = "Aucun objet gardé"
+ARCHIVER = "Archiver ce projet"
+DESARCHIVER = "Désarchiver"
+# Les filtres de Projets autres que « Archivés » ; « À toi de jouer » (l'accueil) lit « en_cours ».
+FILTRES = ("tous", "en_cours", "termines", "brouillons")
+# Les deux premiers objets du besoin, faits par IA et déclarés symétriques : 10 contrôles exécutés (« Densité de
+# texels » ne l'est pas sans texture, « Critique IA » n'est pas une vérification), dont « Dimensions », qui juge la
+# ligne de taille sans en avoir une à lui, puis la taille, la pose au sol et le centrage : 12 lignes.
+SANS_DEFAUT = "12 réussies sur 12"
+FLOTTANT = "11 réussies sur 12"  # les mêmes 12 lignes, la pose au sol en défaut
+POSE = "Posé au sol"
+FLOTTE = "Flotte à 3,0 cm au-dessus du sol"
+CENTRE = "Centré sur son point d'ancrage"
+DEMANDER_AVIS = "Demander l'avis de l'IA · simulé, gratuit"
+CONSEILS = ("Mieux vaut le garder", "Mieux vaut ne pas le garder")
+
 
 def _etat(atelier, lot_id: int, objet: dict) -> str:
     return next(o["etat"] for o in atelier.validation(lot_id)["objets"] if o["id"] == objet["id"])
+
+
+def _decider(atelier, lot_id: int, objet: dict, decision: str, **corps) -> None:
+    r = atelier.decider(lot_id, objet["id"], decision, **corps)
+    attendu(r.code == 200, f"« {decision} » sur « {objet['nom']} » devrait être accepté : {r!r}")
+
+
+def _refus(r) -> str:
+    """La raison d'un refus, telle que l'app la renvoie ({"erreur": …})."""
+    return str(r.corps.get("erreur") or "") if isinstance(r.corps, dict) else ""
+
+
+def _a_la_validation(atelier, lot_id: int, objet: dict) -> dict:
+    o = next((x for x in atelier.validation(lot_id)["objets"] if x["id"] == objet["id"]), None)
+    attendu(o is not None, f"« {objet['nom']} » devrait être à la Validation")
+    return o
+
+
+def _dans(liste: dict, lot_id: int) -> dict | None:
+    """La ligne du projet dans une liste de Projets, ou None."""
+    return next((x for x in liste["lots"] if x["id"] == lot_id), None)
+
+
+def _filtres(atelier, lot_id: int) -> list[str]:
+    """Les filtres de Projets (hors « Archivés ») qui listent le projet."""
+    return [g for g in FILTRES if _dans(atelier.projets(g), lot_id)]
+
+
+def _action(actions: list[dict] | None, texte: str) -> dict | None:
+    """L'action d'un écran qui porte ce texte, ou None."""
+    return next((a for a in actions or [] if a.get("texte") == texte), None)
+
+
+def _invitent_a_essayer(actions: list[dict], lot_id: int) -> list[dict]:
+    """Les actions qui invitent à essayer : leur texte (« Essayer… ») ou leur lien, vers l'Essai."""
+    return [
+        a
+        for a in actions
+        if "essay" in str(a.get("texte") or "").lower()
+        or str(a.get("vers") or "").rstrip("/") == f"/lots/{lot_id}/essai"
+    ]
+
+
+def _tous_jetes(atelier) -> tuple[int, list[dict]]:
+    """Un projet de 2 objets fabriqués, jetés tous les deux (hors du style)."""
+    lot_id, objets = atelier.projet_a_valider(BESOIN, 2)
+    for o in objets:
+        _decider(atelier, lot_id, o, "jeter", motif="hors_style")
+    return lot_id, objets
+
+
+def _poster(atelier, action: dict):
+    """Un clic sur une action d'écran qui poste à l'API (« post » : /api/…)."""
+    return atelier.appeler("POST", str(action.get("post")).removeprefix("/api"))
+
+
+def _sur(lignes: list[dict], mot: str) -> list[dict]:
+    """Les lignes de l'onglet « Vérifications » qui parlent de ce mot (« taille », « sol », « ancrage »)."""
+    return [x for x in lignes if re.search(rf"\b{mot}\b", str(x.get("texte") or ""), re.IGNORECASE)]
+
+
+def _depense_claude(atelier) -> dict:
+    """La dépense réelle de Claude ce mois, telle que Réglages la montre : dollars, appels réels, avis réels."""
+    depense = atelier.lire("/reglages")["etat"]["claude_depense_mois"]
+    return {k: depense.get(k) for k in ("usd", "appels", "avis")}
 
 
 def _etape(atelier, lot_id: int, numero: int, libelle: str) -> None:
@@ -137,3 +224,353 @@ def test_corriger_un_objet_ramene_le_projet_au_look(atelier):
     attendu(etat == "garde", f"« {garde['nom']} » devrait rester gardé, il est « {etat} »")
     etat = _etat(atelier, lot_id, corrige)
     attendu(etat == "look", f"« {corrige['nom']} » devrait être au Look, il est « {etat} »")
+
+
+@phrase(
+    "V-04",
+    "Sur un projet arrivé au Jeu, « Revenir dessus » sur un objet gardé demande d'abord « L'essai accepté sera "
+    "à refaire. Revenir dessus ? » : sans confirmation, rien ne change (le projet reste au Jeu, l'objet reste "
+    "gardé) ; confirmé, l'objet revient à la Validation.",
+    statut="validated",
+)
+def test_revenir_dessus_au_jeu_se_confirme_d_abord(atelier):
+    lot_id, objets = atelier.projet_a_valider(BESOIN, 1)
+    objet = objets[0]
+    _decider(atelier, lot_id, objet, "garder")
+    r = atelier.appeler("POST", f"/lots/{lot_id}/essai/accepter")
+    attendu(r.code == 200, f"« Récupérer pour mon jeu » devrait être accepté : {r!r}")
+    atelier.travailler()
+    _etape(atelier, lot_id, 6, "Étape 6 sur 6 · Jeu")
+
+    demande = atelier.validation(lot_id).get("confirmation_retour")
+    attendu(
+        demande == CONFIRMER,
+        f"au Jeu, la Validation devrait demander « {CONFIRMER} » avant « {REVENIR} » sur « {objet['nom']} » : "
+        f"confirmation_retour {demande!r}",
+    )
+
+    # « Revenir dessus », sans confirmer.
+    r = atelier.decider(lot_id, objet["id"], "annuler")
+    attendu(
+        r.code == 409 and _refus(r) == CONFIRMER,
+        f"sans confirmation, « {REVENIR} » sur « {objet['nom']} » devrait être refusé (409) avec « {CONFIRMER} » : "
+        f"{r!r}",
+    )
+    _etape(atelier, lot_id, 6, "Étape 6 sur 6 · Jeu")
+    etat = _etat(atelier, lot_id, objet)
+    attendu(
+        etat == "garde",
+        f"sans confirmation, « {objet['nom']} » devrait rester gardé : il est « {etat} »",
+    )
+    accepte = atelier.lire(f"/lots/{lot_id}/essai")["accepte"]
+    attendu(
+        accepte is True, f"sans confirmation, l'essai devrait rester accepté : accepte {accepte!r}"
+    )
+
+    # « Revenir dessus », confirmé.
+    r = atelier.decider(lot_id, objet["id"], "annuler", confirme=True)
+    attendu(
+        r.code == 200,
+        f"confirmé, « {REVENIR} » sur « {objet['nom']} » devrait être accepté : {r!r}",
+    )
+    etat = _etat(atelier, lot_id, objet)
+    attendu(
+        etat == "a_valider",
+        f"confirmé, « {objet['nom']} » devrait revenir à la Validation (à valider) : il est « {etat} »",
+    )
+    _etape(atelier, lot_id, 4, "Étape 4 sur 6 · Validation")
+
+
+@phrase(
+    "V-05",
+    "Quand tous les objets d'un projet sont jetés, la Validation et sa ligne dans Projets disent « Aucun objet "
+    "gardé » et proposent « Revenir dessus » et « Archiver ce projet » ; aucune n'invite à essayer.",
+    statut="validated",
+)
+def test_tous_jetes_la_validation_et_projets_disent_aucun_objet_garde(atelier):
+    lot_id, _ = _tous_jetes(atelier)
+    archiver = f"/api/lots/{lot_id}/archiver"
+    revue = f"/lots/{lot_id}/revue"
+
+    vue = atelier.validation(lot_id)
+    fin = vue.get("fin") or {}
+    attendu(
+        fin.get("titre") == AUCUN_GARDE,
+        f"tous ses objets jetés, la Validation devrait dire « {AUCUN_GARDE} » : fin {vue.get('fin')!r}",
+    )
+    actions = fin.get("actions") or []
+    attendu(
+        (_action(actions, ARCHIVER) or {}).get("post") == archiver,
+        f"la Validation devrait proposer « {ARCHIVER} » ({archiver}) : actions {actions}",
+    )
+    sans_retour = [o["nom"] for o in vue["objets"] if o["peut_annuler"] is not True]
+    attendu(
+        not sans_retour,
+        f"la Validation devrait proposer « {REVENIR} » sur chaque objet jeté : pas sur {sans_retour}",
+    )
+    invitent = _invitent_a_essayer(actions, lot_id)
+    attendu(not invitent, f"la Validation ne devrait pas inviter à essayer : {invitent}")
+
+    ligne = _dans(atelier.projets("tous"), lot_id)
+    attendu(ligne is not None, f"Projets devrait lister le projet {lot_id}")
+    attendu(
+        ligne["statut"] == AUCUN_GARDE,
+        f"la ligne du projet {lot_id} dans Projets devrait dire « {AUCUN_GARDE} » : « {ligne['statut']} »",
+    )
+    actions = ligne.get("actions") or []
+    attendu(
+        (_action(actions, REVENIR) or {}).get("vers") == revue
+        and (_action(actions, ARCHIVER) or {}).get("post") == archiver,
+        f"la ligne du projet {lot_id} devrait proposer « {REVENIR} » ({revue}) et « {ARCHIVER} » ({archiver}) : "
+        f"actions {actions}",
+    )
+    invitent = _invitent_a_essayer(
+        [*actions, {"texte": ligne.get("action"), "vers": ligne.get("lien")}], lot_id
+    )
+    attendu(
+        not invitent,
+        f"la ligne du projet {lot_id} ne devrait pas inviter à essayer : {invitent}",
+    )
+
+
+@phrase(
+    "V-06",
+    "« Archiver ce projet » range le projet sous le filtre « Archivés » et le sort de « À toi de jouer » et des "
+    "autres filtres ; « Désarchiver » le remet à l'étape où il en était.",
+    statut="validated",
+)
+def test_archiver_puis_desarchiver_un_projet(atelier):
+    lot_id, _ = _tous_jetes(atelier)
+    etape = atelier.projet(lot_id)["libelle_etape"]
+    filtres = _filtres(atelier, lot_id)
+    compteurs = atelier.projets("tous")["compteurs"]
+    attendu(
+        "en_cours" in filtres,
+        f"avant l'archivage, le projet {lot_id} devrait être dans « À toi de jouer » (groupe en_cours) : il est "
+        f"dans {filtres}",
+    )
+
+    # « Archiver ce projet ».
+    r = atelier.appeler("POST", f"/lots/{lot_id}/archiver")
+    attendu(
+        r.code == 200,
+        f"« {ARCHIVER} » (POST /api/lots/{lot_id}/archiver) devrait être accepté : {r!r}",
+    )
+    archives = atelier.projets("archives")
+    ligne = _dans(archives, lot_id)
+    attendu(
+        ligne is not None,
+        f"archivé, le projet {lot_id} devrait être sous le filtre « Archivés » : il liste "
+        f"{[x['id'] for x in archives['lots']]}",
+    )
+    restes = _filtres(atelier, lot_id)
+    attendu(
+        not restes,
+        f"archivé, le projet {lot_id} devrait sortir de « À toi de jouer » et des autres filtres : il est encore "
+        f"dans {restes}",
+    )
+    apres = atelier.projets("tous")["compteurs"]
+    voulus = {
+        **{g: compteurs[g] - (1 if g in filtres else 0) for g in FILTRES},
+        "archives": compteurs.get("archives", 0) + 1,
+    }
+    lus = {g: apres.get(g) for g in voulus}
+    attendu(
+        lus == voulus,
+        f"archivé, le projet {lot_id} devrait compter dans « Archivés » et plus ailleurs : compteurs {voulus} "
+        f"attendus, {lus} lus",
+    )
+
+    # « Désarchiver », depuis sa ligne sous « Archivés ».
+    desarchiver = _action(ligne.get("actions"), DESARCHIVER) or {}
+    attendu(
+        desarchiver.get("post") == f"/api/lots/{lot_id}/desarchiver",
+        f"sous « Archivés », la ligne du projet {lot_id} devrait proposer « {DESARCHIVER} » "
+        f"(/api/lots/{lot_id}/desarchiver) : actions {ligne.get('actions')!r}",
+    )
+    r = _poster(atelier, desarchiver)
+    attendu(r.code == 200, f"« {DESARCHIVER} » devrait être accepté : {r!r}")
+    revenu = atelier.projet(lot_id)["libelle_etape"]
+    attendu(
+        revenu == etape,
+        f"désarchivé, le projet {lot_id} devrait revenir à « {etape} » : il est à « {revenu} »",
+    )
+    retrouves = _filtres(atelier, lot_id)
+    attendu(
+        retrouves == filtres and not _dans(atelier.projets("archives"), lot_id),
+        f"désarchivé, le projet {lot_id} devrait retrouver ses filtres {filtres} et quitter « Archivés » : il est "
+        f"dans {retrouves}",
+    )
+
+
+@phrase(
+    "V-07",
+    "Le verdict de la Validation et l'onglet « Vérifications » disent le même compte (« 12 réussies sur 12 » pour "
+    "un objet sans défaut) ; la taille, la pose au sol et le centrage sont des lignes de l'onglet, comptées une "
+    "seule fois.",
+    statut="validated",
+)
+def test_le_verdict_et_les_verifications_disent_le_meme_compte(atelier):
+    # Blender finit l'un des deux objets 3 cm au-dessus du sol : l'autre est sans défaut.
+    atelier.programmer("blender", "finir", pied=0.03)
+    _, objets = atelier.projet_a_valider(BESOIN, 2)
+    en_l_air = [
+        o
+        for o in objets
+        if any(r["texte"] == FLOTTE for r in (o["verdict"] or {}).get("raisons") or [])
+    ]
+    attendu(
+        len(en_l_air) == 1,
+        f"la Validation devrait voir un des deux objets flotter (« {FLOTTE} ») : "
+        f"{[(o['nom'], (o['verdict'] or {}).get('raisons')) for o in objets]}",
+    )
+    flottant = en_l_air[0]
+    net = next(o for o in objets if o is not flottant)
+
+    for o, compte, pose in ((net, SANS_DEFAUT, POSE), (flottant, FLOTTANT, FLOTTE)):
+        verdict, onglet = o.get("verdict") or {}, o.get("verifications") or {}
+        attendu(
+            verdict.get("compte") == compte and onglet.get("compte") == compte,
+            f"le verdict de « {o['nom']} » et son onglet « Vérifications » devraient dire le même compte, "
+            f"« {compte} » : verdict {verdict.get('compte')!r}, onglet {onglet.get('compte')!r}",
+        )
+        lignes = onglet.get("lignes") or []
+        reussies = sum(1 for x in lignes if x.get("ok") is True)
+        attendu(
+            onglet.get("total") == len(lignes) and onglet.get("reussies") == reussies,
+            f"l'onglet « Vérifications » de « {o['nom']} » devrait compter ses lignes : {len(lignes)} ligne(s) "
+            f"dont {reussies} réussie(s), il annonce {onglet.get('reussies')!r} sur {onglet.get('total')!r}",
+        )
+        tailles = _sur(lignes, "taille")
+        attendu(
+            len(tailles) == 1
+            and str(tailles[0].get("texte")).startswith("Taille : ")
+            and tailles[0].get("ok") is True,
+            f"l'onglet de « {o['nom']} » devrait donner sa taille en une seule ligne « Taille : … », réussie (le "
+            f"contrôle « Dimensions » la juge, sans ligne à lui) : {[x.get('texte') for x in tailles]}",
+        )
+        poses = _sur(lignes, "sol")
+        attendu(
+            len(poses) == 1
+            and poses[0].get("texte") == pose
+            and poses[0].get("ok") is (pose == POSE),
+            f"l'onglet de « {o['nom']} » devrait dire sa pose au sol en une seule ligne, « {pose} » "
+            f"({'réussie' if pose == POSE else 'en défaut'}) : {[(x.get('texte'), x.get('ok')) for x in poses]}",
+        )
+        centrages = _sur(lignes, "ancrage")
+        attendu(
+            len(centrages) == 1
+            and centrages[0].get("texte") == CENTRE
+            and centrages[0].get("ok") is True,
+            f"l'onglet de « {o['nom']} » devrait dire son centrage en une seule ligne, « {CENTRE} » (réussie) : "
+            f"{[(x.get('texte'), x.get('ok')) for x in centrages]}",
+        )
+        defauts = [x.get("texte") for x in lignes if x.get("ok") is not True]
+        raisons = [x.get("texte") for x in verdict.get("raisons") or []]
+        attendu(
+            raisons == defauts and verdict.get("etat") == ("attention" if defauts else "ok"),
+            f"le verdict de « {o['nom']} » devrait relever les lignes en défaut de l'onglet, et elles seules : "
+            f"verdict {verdict.get('etat')!r} {raisons}, lignes en défaut {defauts}",
+        )
+
+
+@phrase(
+    "V-08",
+    "« Jeter cet objet » avec le motif « Proportions » montre l'objet « Jeté · Proportions » à la Validation ; "
+    "« Revenir dessus » efface le motif.",
+    statut="validated",
+)
+def test_le_motif_du_jet_se_montre_et_revenir_dessus_l_efface(atelier):
+    lot_id, objets = atelier.projet_a_valider(BESOIN, 1)
+    objet = objets[0]
+    _decider(atelier, lot_id, objet, "jeter", motif="proportions")
+    o = _a_la_validation(atelier, lot_id, objet)
+    attendu(
+        o.get("decision_texte") == "Jeté · Proportions" and o.get("motif") == "proportions",
+        f"jeté pour ses proportions, « {objet['nom']} » devrait se montrer « Jeté · Proportions » à la Validation : "
+        f"decision_texte {o.get('decision_texte')!r}, motif {o.get('motif')!r}",
+    )
+
+    # « Revenir dessus » : de nouveau à valider, sans motif.
+    _decider(atelier, lot_id, objet, "annuler")
+    o = _a_la_validation(atelier, lot_id, objet)
+    attendu(
+        o["etat"] == "a_valider" and o.get("decision_texte") is None and o.get("motif") is None,
+        f"après « {REVENIR} », « {objet['nom']} » devrait être à valider, sans motif : état « {o['etat']} », "
+        f"decision_texte {o.get('decision_texte')!r}, motif {o.get('motif')!r}",
+    )
+    # Jeté de nouveau, sans motif : l'ancien ne revient pas.
+    _decider(atelier, lot_id, objet, "jeter")
+    o = _a_la_validation(atelier, lot_id, objet)
+    attendu(
+        o.get("decision_texte") == "Jeté" and o.get("motif") is None,
+        f"jeté de nouveau sans motif, « {objet['nom']} » devrait se montrer « Jeté », le motif effacé : "
+        f"decision_texte {o.get('decision_texte')!r}, motif {o.get('motif')!r}",
+    )
+
+
+@phrase(
+    "V-09",
+    "Dans l'onglet « Avis de l'IA », « Demander l'avis de l'IA · simulé, gratuit » envoie à Claude les 5 vues de "
+    "l'objet et affiche ce qui va, ce qui cloche et s'il vaut mieux le garder, marqué « simulé » ; la dépense "
+    "réelle de Claude ne bouge pas.",
+    statut="validated",
+)
+def test_l_avis_de_l_ia_simule_lit_les_5_vues_et_ne_coute_rien(atelier):
+    lot_id, objets = atelier.projet_a_valider(BESOIN, 1)
+    objet = _a_la_validation(atelier, lot_id, objets[0])
+    avis = objet.get("avis") or {}
+    attendu(
+        avis.get("etat") == "a_demander" and avis.get("bouton") == DEMANDER_AVIS,
+        f"l'onglet « Avis de l'IA » de « {objet['nom']} » devrait proposer « {DEMANDER_AVIS} » : avis "
+        f"{objet.get('avis')!r}",
+    )
+    depense = _depense_claude(atelier)
+    deja = len(atelier.demandes_claude("avis_rendus"))
+
+    r = atelier.appeler("POST", f"/lots/{lot_id}/objets/{objet['id']}/avis")
+    attendu(
+        r.code == 202 and isinstance(r.corps, dict) and isinstance(r.corps.get("tache_id"), int),
+        f"« {DEMANDER_AVIS} » devrait lancer la demande (202, avec sa tâche) : {r!r}",
+    )
+    atelier.travailler()
+
+    demandes = atelier.demandes_claude("avis_rendus")[deja:]
+    attendu(
+        len(demandes) == 1,
+        f"Claude devrait avoir reçu une demande d'avis sur « {objet['nom']} » : {len(demandes)} demande(s)",
+    )
+    vues = sorted(
+        (f"{v['nom']}.png", hashlib.sha256(atelier.client.get(v["url"]).content).hexdigest())
+        for v in objet["vues"]
+    )
+    recues = sorted(zip(demandes[0]["images"], demandes[0]["empreintes"], strict=True))
+    attendu(
+        len(vues) == 5 and recues == vues,
+        f"Claude devrait recevoir les 5 vues de « {objet['nom']} » que la Validation montre "
+        f"({[n for n, _ in vues]}), telles quelles : il a reçu {demandes[0]['images']}",
+    )
+
+    avis = _a_la_validation(atelier, lot_id, objet).get("avis") or {}
+    va, cloche = avis.get("va"), avis.get("cloche")
+    attendu(
+        avis.get("etat") == "pret"
+        and all(
+            isinstance(x, list) and x and all(isinstance(t, str) and t.strip() for t in x)
+            for x in (va, cloche)
+        )
+        and avis.get("conseil") in CONSEILS,
+        f"l'avis sur « {objet['nom']} » devrait dire ce qui va, ce qui cloche et s'il vaut mieux le garder "
+        f"({' ou '.join(CONSEILS)}) : état {avis.get('etat')!r}, va {va!r}, cloche {cloche!r}, conseil "
+        f"{avis.get('conseil')!r}",
+    )
+    attendu(
+        avis.get("simule") is True and "simulé" in str(avis.get("prix") or ""),
+        f"l'avis sur « {objet['nom']} » devrait être marqué « simulé » : simule {avis.get('simule')!r}, prix "
+        f"{avis.get('prix')!r}",
+    )
+    apres = _depense_claude(atelier)
+    attendu(
+        apres == depense,
+        f"la dépense réelle de Claude ne devrait pas bouger : {depense} avant l'avis, {apres} après",
+    )
