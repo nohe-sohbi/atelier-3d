@@ -1031,3 +1031,131 @@ def test_un_projet_fait_d_objets_repris_va_jusqu_a_termine(atelier):
         f"le pack téléchargé, le projet {lot_id} devrait être « Terminé » dans le filtre « Terminés » : "
         f"{ligne!r}",
     )
+
+
+# --- la vérification mesure les fichiers de chaque pack (J-14, J-15) -----------------------------------------
+
+UNITE = "1 unité = 1 mètre"
+
+
+def _ligne(pack: dict, libelle: str) -> dict:
+    """La ligne de « Vérification finale » qui porte ce libellé."""
+    lignes = pack.get("verification") or []
+    ligne = next((x for x in lignes if x.get("libelle") == libelle), None)
+    attendu(
+        ligne is not None,
+        f"« Vérification finale » devrait avoir la ligne « {libelle} » : "
+        f"{[x.get('libelle') for x in lignes]}",
+    )
+    return ligne
+
+
+def _cochee_d_office(atelier, lot_id: int, libelle: str, quand: str) -> None:
+    """Le pack « Je ne sais pas encore » (ses .glb tirés de l'objet fini) coche cette ligne : les objets finis, eux,
+    sont posés au sol et à leur taille."""
+    ligne = _ligne(_pack_pret(atelier, lot_id)["pack"], libelle)
+    attendu(
+        ligne.get("ok") is True,
+        f"{quand}, le pack « Je ne sais pas encore » devrait cocher « {libelle} » : ses fichiers sont ceux des "
+        f"objets finis, posés au sol et à leur taille (ok {ligne.get('ok')!r}, detail {ligne.get('detail')!r})",
+    )
+
+
+def _exporte_en_premier(atelier, moteur: str, reglage: str) -> None:
+    """La réponse programmée à « exporter » touche le premier objet exporté : ce doit être l'amphore, la première
+    de la liste du projet."""
+    ids = [a.get("id") for a in atelier.appels("blender", "exporter") if a.get("moteur") == moteur]
+    attendu(
+        ids[:1] == [AMPHORE],
+        f"Blender devrait exporter l'amphore « {AMPHORE} » en premier pour {_libelle(moteur)}, celle que "
+        f"touche la réponse programmée ({reglage}) : il a exporté {ids}",
+    )
+
+
+def _ne_nomme_que_l_amphore(ligne: dict, gardes: list[dict]) -> None:
+    """Seul le .fbx de l'amphore est sorti de travers : la ligne ne nomme pas le fichier de l'autre objet gardé."""
+    autres = [f"{o['fini']}.fbx" for o in gardes if o["fini"] != AMPHORE]
+    nommes = [f for f in autres if f in str(ligne.get("detail"))]
+    attendu(
+        not nommes,
+        f"« {ligne.get('libelle')} » ne devrait nommer que « {AMPHORE}.fbx », le seul .fbx sorti de travers : "
+        f"elle nomme aussi {nommes} (« {ligne.get('detail')} »)",
+    )
+
+
+@phrase(
+    "J-14",
+    "Pour « Unity », la « Vérification finale » mesure les .fbx du pack eux-mêmes : un .fbx sorti 3 cm "
+    "au-dessus du sol met « Tous posés au sol, point d'ancrage au pied » en orange, avec "
+    "« ROM_PROP_Amphore_A.fbx flotte à 3,0 cm au-dessus du sol ».",
+    statut="validated",
+)
+def test_unity_la_verification_mesure_les_fbx_du_pack(atelier):
+    lot_id, gardes, _ = _au_jeu(atelier)
+    _cochee_d_office(atelier, lot_id, AU_SOL, "Avant le choix de « Unity »")
+
+    # Blender sort le .fbx de l'amphore 3 cm au-dessus du sol ; l'objet fini, lui, reste posé au sol.
+    atelier.programmer("blender", "exporter", pied=0.03)
+    r = _choisir(atelier, lot_id, "unity")
+    attendu(r.code == 202, f"choisir « Unity » devrait lancer la préparation du pack (202) : {r!r}")
+    atelier.travailler()
+    _exporte_en_premier(atelier, "unity", "pied=0.03")
+    pack = _pack_pret(atelier, lot_id, "unity")["pack"]
+    ligne = _ligne(pack, AU_SOL)
+    detail = f"{AMPHORE}.fbx flotte à 3,0 cm au-dessus du sol"
+    attendu(
+        ligne.get("ok") is False,
+        f"pour Unity, « {AU_SOL} » devrait être en orange : le .fbx « {AMPHORE}.fbx » est sorti 3 cm "
+        f"au-dessus du sol (ok {ligne.get('ok')!r}, detail {ligne.get('detail')!r})",
+    )
+    attendu(
+        detail in _sans_insecables(str(ligne.get("detail"))),
+        f"pour Unity, « {AU_SOL} » devrait dire « {detail} » : « {ligne.get('detail')} »",
+    )
+    _ne_nomme_que_l_amphore(ligne, gardes)
+
+    # Revenir à « Je ne sais pas encore » : ce pack mesure ses propres fichiers, posés au sol.
+    r = _choisir(atelier, lot_id, "aucun")
+    attendu(
+        r.code in (200, 202), f"revenir à « Je ne sais pas encore » devrait être accepté : {r!r}"
+    )
+    atelier.travailler()
+    _cochee_d_office(atelier, lot_id, AU_SOL, "Après le pack pour Unity")
+
+
+@phrase(
+    "J-15",
+    "Pour « Unreal », un .fbx sorti 100 fois trop grand met « 1 unité = 1 mètre » en orange, en nommant "
+    "« ROM_PROP_Amphore_A.fbx » ; le pack reste téléchargeable.",
+    statut="validated",
+)
+def test_unreal_un_fbx_cent_fois_trop_grand_met_l_unite_en_orange(atelier):
+    lot_id, gardes, _ = _au_jeu(atelier)
+    _cochee_d_office(atelier, lot_id, UNITE, "Avant le choix de « Unreal »")
+
+    # Blender sort le .fbx de l'amphore 100 fois trop grand ; l'objet fini, lui, garde sa taille.
+    atelier.programmer("blender", "exporter", echelle=100)
+    r = _choisir(atelier, lot_id, "unreal")
+    attendu(
+        r.code == 202, f"choisir « Unreal » devrait lancer la préparation du pack (202) : {r!r}"
+    )
+    atelier.travailler()
+    _exporte_en_premier(atelier, "unreal", "echelle=100")
+    pack = _pack_pret(atelier, lot_id, "unreal")["pack"]
+    ligne = _ligne(pack, UNITE)
+    attendu(
+        ligne.get("ok") is False,
+        f"pour Unreal, « {UNITE} » devrait être en orange : le .fbx « {AMPHORE}.fbx » est sorti 100 fois "
+        f"trop grand (ok {ligne.get('ok')!r}, detail {ligne.get('detail')!r})",
+    )
+    attendu(
+        f"{AMPHORE}.fbx" in str(ligne.get("detail")),
+        f"pour Unreal, « {UNITE} » devrait nommer « {AMPHORE}.fbx » : « {ligne.get('detail')} »",
+    )
+    _ne_nomme_que_l_amphore(ligne, gardes)
+    fichiers = _fichiers(_telecharger(atelier, pack["telecharger"]["url"]).content)
+    attendu(
+        f"{AMPHORE}.fbx" in fichiers,
+        f"le pack pour Unreal devrait rester téléchargeable, avec « {AMPHORE}.fbx » : il contient "
+        f"{sorted(fichiers)}",
+    )

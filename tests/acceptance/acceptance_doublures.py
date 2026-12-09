@@ -13,17 +13,22 @@ rapport. Seul ce qui se passe derrière est doublé.
   variantes différentes donnent deux images bien distinctes, comme le vrai Blender. Ses « .blend » sont des GLB : seule
   la doublure les relit. Pour « exporter » (le .fbx d'un objet pour Unity ou Unreal), elle n'écrit pas un vrai FBX :
   l'en-tête d'un FBX binaire, les noms que l'app a demandés (groupe, niveaux de détail, collision, et « LodGroup » pour
-  Unreal), puis « doublure du banc d'essai » ; elle rend les mesures du niveau le plus fin du « .blend ».
+  Unreal), puis « doublure du banc d'essai » ; elle rend les mesures du niveau le plus fin du « .blend », et les noms
+  des objets écrits (`noeuds`), comme le vrai Blender les lit dans le .fbx rouvert.
 - glTF-Validator : relit le GLB ; aucune erreur s'il se lit, une erreur sinon.
 
 Chaque appel est noté dans <ATELIER_DOUBLURES>/appels.jsonl (« exporter » avec le moteur demandé). Un scénario peut
 programmer la réponse d'un appel dans <ATELIER_DOUBLURES>/file_<outil>.json : une liste lue sous verrou, dont la
 première entrée qui correspond à la commande (ou à « * ») est consommée. Sans entrée programmée, la doublure fait ce que
-ferait le vrai programme. Une entrée programmée fait échouer l'appel (erreur, arrêt brutal), sauf ses réglages de
-« finir », qui peuvent aller ensemble : l'objet est fini comme d'habitude, puis
+ferait le vrai programme. Une entrée programmée fait échouer l'appel (erreur, arrêt brutal), sauf les réglages de
+« finir » et d'« exporter », qui peuvent aller ensemble. Pour « finir », l'objet est fini comme d'habitude, puis
 - `pied` : soulevé de `pied` mètres au-dessus du sol (un objet qui flotte, pour un scénario qui le veut) ;
 - `couleur` : peint de cette couleur (« #RRGGBB », sRGB comme la palette du style), tous ses niveaux de détail, au
   lieu de la couleur par défaut (un objet loin ou près de la palette, pour un scénario qui le veut).
+Pour « exporter », l'objet fini ne change pas : c'est le .fbx sorti qui change, avec les mesures qu'elle en rend
+- `echelle` : mis à cette échelle depuis l'origine (`dimensions_m`, `bas_m` et `centre_m` multipliés par elle : un
+  .fbx sorti à la mauvaise unité, pour un scénario qui le veut) ;
+- `pied` : puis soulevé de `pied` mètres (`bas_m` monte, le reste ne bouge pas : un .fbx sorti au-dessus du sol).
 
 Couleurs : la doublure écrit, comme le vrai Blender, un facteur de couleur de base glTF en valeurs linéaires (la
 spécification glTF ; une texture, elle, serait en sRGB). Un objet peint « #3C78C4 » porte donc le facteur linéaire de
@@ -49,8 +54,8 @@ CASES_UV = 3  # 6 faces dans une grille UV de 3 × 3 cases, sans chevauchement
 DECOUPE_MAX = 10  # 12 × 10² = 1 200 triangles au plus pour le niveau de détail 0
 # La couleur de base par défaut, en facteur glTF (linéaire) sur 255 : elle se voit #DBD0BD.
 COULEUR_DEFAUT = (180, 160, 130, 255)
-# Les réponses programmées de « finir » qui ne sont pas des échecs.
-REGLAGES_FINIR = ("pied", "couleur")
+# Les réponses programmées qui ne sont pas des échecs : des réglages, par commande.
+REGLAGES = {"finir": ("pied", "couleur"), "exporter": ("echelle", "pied")}
 # Les moteurs de jeu pour lesquels « exporter » écrit un .fbx.
 MOTEURS_FBX = ("unity", "unreal")
 
@@ -438,14 +443,20 @@ def _apercus(entree: dict) -> dict:
     return {"variantes": resultats, "moteur": entree.get("moteur", "eevee")}
 
 
-def _exporter(entree: dict) -> dict:
+def _exporter(entree: dict, echelle: float = 1.0, pied: float = 0.0) -> dict:
     """Le .fbx d'un objet pour Unity ou Unreal. entree : blend (le « .blend » de l'objet fini), sortie (le .fbx à
     écrire), moteur (unity | unreal), id, noms {lods : 3 noms, collision, groupe}, que l'app décide.
 
     Pas un vrai FBX : l'en-tête d'un FBX binaire (le même que le .fbx de « finir »), puis les noms reçus (groupe,
     niveaux de détail, collision), et « LodGroup » pour Unreal, séparés par un octet nul, puis « doublure du banc
     d'essai ». Le vrai Blender rouvre le .fbx écrit pour le mesurer ; la doublure mesure le niveau le plus fin du
-    « .blend » : le même objet, dans le repère de l'app (Z en haut, mètres)."""
+    « .blend » : le même objet, dans le repère de l'app (Z en haut, mètres). Elle rend aussi, dans « noeuds », les
+    noms des objets écrits (groupe, niveaux de détail, collision ; « LodGroup » est un réglage du groupe, pas un
+    objet), triés comme le vrai Blender les lit dans le .fbx rouvert.
+
+    Réponses programmées (pas des échecs) : `echelle` met le .fbx sorti à cette échelle depuis l'origine, puis
+    `pied` le soulève ; le .fbx écrit en garde la trace (« echelle=100 », « pied=0.03 ») et ses mesures les suivent. L'objet
+    fini, lui, ne change pas."""
     moteur = entree.get("moteur")
     if moteur not in MOTEURS_FBX:
         raise ValueError(f"moteur {moteur!r} inconnu (attendu : {', '.join(MOTEURS_FBX)})")
@@ -453,10 +464,15 @@ def _exporter(entree: dict) -> dict:
     lods = [str(n) for n in noms["lods"]]
     if len(lods) != 3:
         raise ValueError(f"3 noms de niveaux de détail attendus, reçu {lods!r}")
-    ecrits = [str(noms["groupe"]), *lods, str(noms["collision"])]
-    if moteur == "unreal":
-        ecrits.append("LodGroup")
+    objets = [str(noms["groupe"]), *lods, str(noms["collision"])]
+    ecrits = [*objets, "LodGroup"] if moteur == "unreal" else list(objets)
     lod0 = _niveau_le_plus_fin(entree["blend"])
+    if echelle != 1.0:
+        lod0.apply_scale(echelle)
+        ecrits.append(f"echelle={echelle:g}")
+    if pied:
+        lod0.apply_translation((0.0, 0.0, pied))
+        ecrits.append(f"pied={pied:g}")
     sortie = Path(entree["sortie"])
     sortie.parent.mkdir(parents=True, exist_ok=True)
     sortie.write_bytes(
@@ -472,6 +488,7 @@ def _exporter(entree: dict) -> dict:
             "bas_m": round(float(mini[2]), 4),
             "centre_m": [round(float(mini[i] + maxi[i]) / 2, 4) for i in (0, 1)],
             "tris_lod0": len(lod0.faces),
+            "noeuds": sorted(objets),
         },
     }
 
@@ -515,22 +532,38 @@ def blender(args: list[str]) -> int:
     noter("blender", appel)
     programmee = reponse_programmee("blender", commande)
     reglages: dict = {}
-    if programmee is not None and any(k in programmee for k in REGLAGES_FINIR):
-        # Pas un échec : « finir » rend un objet qui flotte ou d'une autre couleur (voir _finir) ; une autre commande
-        # ne sait pas le faire.
-        demandes = [k for k in REGLAGES_FINIR if k in programmee]
-        if commande != "finir":
+    connus = sorted({k for ks in REGLAGES.values() for k in ks})
+    if programmee is not None and any(k in programmee for k in connus):
+        # Pas un échec : « finir » rend un objet qui flotte ou d'une autre couleur (voir _finir), « exporter » un .fbx
+        # sorti au-dessus du sol ou à une autre échelle (voir _exporter) ; une autre commande ne sait pas le faire.
+        refuses = [k for k in connus if k in programmee and k not in REGLAGES.get(commande, ())]
+        if refuses:
             _ecrire(
                 chemin_sortie,
                 {
                     "ok": False,
-                    "erreur": f"« {' », « '.join(demandes)} » ne se programme que pour « finir », "
-                    f"pas « {commande} »",
+                    "erreur": " ; ".join(
+                        f"« {k} » ne se programme que pour "
+                        + " ou ".join(f"« {c} »" for c, ks in REGLAGES.items() if k in ks)
+                        + f", pas « {commande} »"
+                        for k in refuses
+                    ),
                 },
             )
             return 1
         if "pied" in programmee:
             reglages["pied"] = float(programmee["pied"])
+        if "echelle" in programmee:
+            reglages["echelle"] = float(programmee["echelle"])
+            if not reglages["echelle"] > 0:
+                _ecrire(
+                    chemin_sortie,
+                    {
+                        "ok": False,
+                        "erreur": f"« echelle » programmée : {programmee['echelle']!r} (> 0 attendu)",
+                    },
+                )
+                return 1
         if "couleur" in programmee:
             try:
                 facteur_lineaire(programmee["couleur"])
