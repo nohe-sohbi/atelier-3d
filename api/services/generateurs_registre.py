@@ -170,9 +170,8 @@ def manifestes(
                     f"MANIFESTE['nom'] vaut {manifeste['nom']!r}, attendu {nom!r}"
                 )
             valides[nom] = manifeste
-        except (
-            Exception
-        ) as e:  # noqa: BLE001 - l'erreur d'un module est rapportée, pas propagée
+        except Exception as e:  # noqa: BLE001
+            # l'erreur d'un module est rapportée, pas propagée
             erreurs[nom] = f"{type(e).__name__}: {e}"
             log.warning("générateur %s ignoré : %s", nom, e)
     return valides, erreurs

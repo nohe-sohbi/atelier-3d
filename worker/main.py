@@ -134,9 +134,8 @@ class Worker:
         while not self.arret.is_set():
             try:
                 self.tour()
-            except (
-                Exception
-            ):  # noqa: BLE001 - la boucle ne meurt jamais sur une erreur passagère
+            except Exception:  # noqa: BLE001
+                # la boucle ne meurt jamais sur une erreur passagère
                 log.error("erreur dans la boucle :\n%s", traceback.format_exc())
             self.arret.wait(self.tick_s)
         self.arreter()
@@ -256,9 +255,8 @@ class Worker:
                 log.warning(
                     "tâche %s (%s) impossible, sans relance : %s", t["id"], t["type"], e
                 )
-            except (
-                Exception
-            ) as e:  # noqa: BLE001 - toute erreur du handler = échec de la tâche
+            except Exception as e:  # noqa: BLE001
+                # toute erreur du handler = échec de la tâche
                 erreur = f"{type(e).__name__}: {e}"
                 etat = taches.echouer_tache(conn, t["id"], erreur, self.backoff_base_s)
                 log.warning(

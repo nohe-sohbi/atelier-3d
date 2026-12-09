@@ -42,9 +42,8 @@ def solde_meshy(conn: sqlite3.Connection, cfg: dict) -> dict | None:
     else:
         try:
             s = get_meshy(cfg).solde()
-        except (
-            Exception
-        ) as e:  # noqa: BLE001 - l'écran ne doit pas tomber si Meshy est injoignable
+        except Exception as e:  # noqa: BLE001
+            # l'écran ne doit pas tomber si Meshy est injoignable
             if not evenements.recent_existe(conn, MESHY_INJOIGNABLE, minutes=10):
                 evenements.ecrire(
                     conn,
