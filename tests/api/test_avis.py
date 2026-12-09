@@ -393,6 +393,40 @@ def test_en_reel_le_cout_de_l_avis_est_note_et_affiche(
     assert pret["conseil"] == "Mieux vaut le garder" and pret["prix"] == "0,01 $"
 
 
+def test_en_reel_un_modele_date_dans_la_reponse_se_paie_au_tarif_du_modele_demande(
+    client, conn, atelier, monkeypatch
+):
+    modele = _reel(atelier)
+    # L'identifiant daté que l'API peut renvoyer pour l'alias demandé : il n'a pas de tarif à lui.
+    date = f"{modele}-20261001"
+    assert couts.usd_claude(cfgmod.charger(), date, 1_000, 1_000) is None
+    _serveur_claude(
+        monkeypatch,
+        _reponse(
+            date, json.dumps(AVIS_LU, ensure_ascii=False), entree=2100, sortie=300
+        ),
+    )
+    lid, oid, essai = _projet_avec_vues(client, conn, atelier)
+    tache = _demander(client, lid, oid).json()["tache_id"]
+    _executer(conn, tache, essai)
+
+    ligne = conn.execute("SELECT usd, detail FROM couts WHERE type = 'avis'").fetchone()
+    attendu = (
+        2100 * TARIF[0] + 300 * TARIF[1]
+    ) / 1_000_000  # au tarif du modèle demandé
+    assert ligne["usd"] == pytest.approx(attendu)
+    detail = json.loads(ligne["detail"])
+    assert (detail["modele"], detail["tarif_connu"], detail["tarif_de"]) == (
+        date,
+        True,
+        modele,
+    )
+    depense = couts.depense_claude_mois(conn)
+    assert depense["usd"] == pytest.approx(attendu, abs=1e-4)
+    assert depense["sans_tarif"] == 0
+    assert _avis(client, lid)["prix"] == "0,01 $"
+
+
 def test_en_reel_une_reponse_illisible_se_paie_et_se_note_quand_meme(
     client, conn, atelier, monkeypatch
 ):

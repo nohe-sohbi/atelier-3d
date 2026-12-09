@@ -44,6 +44,23 @@ def usd_claude(
     return round((tokens_entree * tarif[0] + tokens_sortie * tarif[1]) / 1_000_000, 6)
 
 
+def usd_appel_claude(cfg: dict, usage: dict) -> tuple[float | None, str]:
+    """Le prix d'un appel d'après son usage, et le modèle dont le tarif a servi. D'abord le modèle qui a répondu
+    (`usage["modele"]`) ; sans tarif pour lui (un identifiant daté pour l'alias demandé), celui du modèle demandé, le
+    modèle réglé. (None, modèle qui a répondu) quand ni l'un ni l'autre n'a de tarif : jamais un prix inventé.
+    """
+    demande = str(cfgmod.service(cfg, "claude").get("modele") or "")
+    repondu = str(usage.get("modele") or demande)
+    entree, sortie = int(usage.get("tokens_entree", 0)), int(
+        usage.get("tokens_sortie", 0)
+    )
+    for modele in dict.fromkeys(m for m in (repondu, demande) if m):
+        usd = usd_claude(cfg, modele, entree, sortie)
+        if usd is not None:
+            return usd, modele
+    return None, repondu
+
+
 def enregistrer(
     conn: sqlite3.Connection,
     service: str,
@@ -94,7 +111,7 @@ def enregistrer_claude(
     entree, sortie = int(usage.get("tokens_entree", 0)), int(
         usage.get("tokens_sortie", 0)
     )
-    usd = usd_claude(cfg, modele, entree, sortie)
+    usd, tarif = usd_appel_claude(cfg, usage)
     return enregistrer(
         conn,
         "claude",
@@ -105,7 +122,13 @@ def enregistrer_claude(
         tokens_sortie=sortie,
         lot_id=lot_id,
         tache_id=tache_id,
-        detail={"modele": modele, "tarif_connu": usd is not None, **(detail or {})},
+        detail={
+            "modele": modele,
+            "tarif_connu": usd is not None,
+            # Le modèle qui a répondu n'a pas de tarif : celui du modèle demandé a servi.
+            **({"tarif_de": tarif} if usd is not None and tarif != modele else {}),
+            **(detail or {}),
+        },
     )
 
 

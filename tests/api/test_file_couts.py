@@ -89,6 +89,32 @@ def test_brief_reel_coute_d_apres_les_tarifs(client, conn, cfg):
     )
 
 
+def test_brief_reel_d_un_modele_date_coute_au_tarif_du_modele_demande(
+    client, conn, cfg
+):
+    class ModeleDate(ClaudeReelFactice):
+        """Répond sous l'identifiant daté de l'alias demandé, qui n'a pas de tarif à lui."""
+
+        def _usage(self, entree, sortie):
+            return {
+                **super()._usage(entree, sortie),
+                "modele": f"{self.modele}-20261001",
+            }
+
+    lot = _lot(client)
+    brief.executer_proposition(conn, ModeleDate(cfg), {"lot_id": lot["id"]}, cfg=cfg)
+    c = conn.execute("SELECT * FROM couts").fetchone()
+    demande = cfg["services"]["claude"]["modele"]
+    attendu = couts.usd_claude(cfg, demande, c["tokens_entree"], c["tokens_sortie"])
+    assert c["simule"] == 0 and attendu > 0 and c["usd"] == pytest.approx(attendu)
+    detail = json.loads(c["detail"])
+    assert (detail["modele"], detail["tarif_connu"], detail["tarif_de"]) == (
+        f"{demande}-20261001",
+        True,
+        demande,
+    )
+
+
 def test_tarifs_reglables_et_modele_sans_tarif(cfg):
     assert couts.usd_claude(
         cfg, "claude-haiku-5-5", 1_000_000, 1_000_000

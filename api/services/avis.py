@@ -538,16 +538,7 @@ def executer(
             _appel_revenu(conn, tache_id)
         raise TacheDefinitive(f"l'avis de l'IA ne se lit pas : {e}") from e
     modele = str(usage.get("modele") or getattr(claude, "modele", "") or "")
-    usd = (
-        0.0
-        if simule
-        else couts.usd_claude(
-            cfg,
-            modele,
-            int(usage.get("tokens_entree", 0)),
-            int(usage.get("tokens_sortie", 0)),
-        )
-    )
+    usd = 0.0 if simule else couts.usd_appel_claude(cfg, usage)[0]
     with db.transaction(conn):
         _noter_cout(
             conn,
