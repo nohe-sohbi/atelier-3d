@@ -24,7 +24,13 @@ ferait le vrai programme. Une entrée programmée fait échouer l'appel (erreur,
 « finir » et d'« exporter », qui peuvent aller ensemble. Pour « finir », l'objet est fini comme d'habitude, puis
 - `pied` : soulevé de `pied` mètres au-dessus du sol (un objet qui flotte, pour un scénario qui le veut) ;
 - `couleur` : peint de cette couleur (« #RRGGBB », sRGB comme la palette du style), tous ses niveaux de détail, au
-  lieu de la couleur par défaut (un objet loin ou près de la palette, pour un scénario qui le veut).
+  lieu de la couleur par défaut (un objet loin ou près de la palette, pour un scénario qui le veut) ;
+- `proportions` : [largeur X, profondeur Y, hauteur Z], fini à ces proportions, sa plus grande dimension gardée
+  (celle que la finition vise : la plus grande taille prévue). Un objet fait par IA, que le contrôle « Dimensions »
+  ne juge que sur sa plus grande dimension, le passe : aussi large que haut ([1, 0.5, 1]), il est fini bien plus
+  large que la liste ne le prévoit, comme un objet reçu de Meshy à d'autres proportions (un objet qui mord sur son
+  voisin dans la scène de l'Essai, pour un scénario qui le veut). Une `echelle` de tout l'objet ne le ferait pas :
+  au-delà de 5 % sur sa plus grande dimension, le contrôle bloque et l'app commande un nouvel objet à Meshy.
 Pour « exporter », l'objet fini ne change pas : c'est le .fbx sorti qui change, avec les mesures qu'elle en rend
 - `echelle` : mis à cette échelle depuis l'origine (`dimensions_m`, `bas_m` et `centre_m` multipliés par elle : un
   .fbx sorti à la mauvaise unité, pour un scénario qui le veut) ;
@@ -55,7 +61,7 @@ DECOUPE_MAX = 10  # 12 × 10² = 1 200 triangles au plus pour le niveau de déta
 # La couleur de base par défaut, en facteur glTF (linéaire) sur 255 : elle se voit #DBD0BD.
 COULEUR_DEFAUT = (180, 160, 130, 255)
 # Les réponses programmées qui ne sont pas des échecs : des réglages, par commande.
-REGLAGES = {"finir": ("pied", "couleur"), "exporter": ("echelle", "pied")}
+REGLAGES = {"finir": ("pied", "couleur", "proportions"), "exporter": ("echelle", "pied")}
 # Les moteurs de jeu pour lesquels « exporter » écrit un .fbx.
 MOTEURS_FBX = ("unity", "unreal")
 
@@ -322,7 +328,12 @@ def _generer(entree: dict) -> dict:
     }
 
 
-def _finir(entree: dict, pied: float = 0.0, couleur: str | None = None) -> dict:
+def _finir(
+    entree: dict,
+    pied: float = 0.0,
+    couleur: str | None = None,
+    proportions: list[float] | None = None,
+) -> dict:
     style = _style(entree)
     infos = entree.get("infos") or {}
     voie = entree.get("voie", "code")
@@ -350,6 +361,10 @@ def _finir(entree: dict, pied: float = 0.0, couleur: str | None = None) -> dict:
         pieces = 1
         normalisation["reparation"] = {"pieces": 1, "debris_retires": len(morceaux) - 1}
         normalisation["echelle"] = round(echelle, 5)
+    if proportions:
+        # Réponse programmée : l'objet est fini à ces proportions, sa plus grande dimension gardée (voir en tête).
+        grande = max(dims)
+        dims = [grande * float(p) / max(proportions) for p in proportions]
     budget = int((style.get("budgets_tris") or {}).get(categorie, 12 * DECOUPE_MAX**2))
     ratios = list(style.get("lod_ratios") or [1.0, 0.5, 0.25])
     n0 = max(2, min(DECOUPE_MAX, int(math.sqrt(budget / (12 * pieces)))))
@@ -534,8 +549,9 @@ def blender(args: list[str]) -> int:
     reglages: dict = {}
     connus = sorted({k for ks in REGLAGES.values() for k in ks})
     if programmee is not None and any(k in programmee for k in connus):
-        # Pas un échec : « finir » rend un objet qui flotte ou d'une autre couleur (voir _finir), « exporter » un .fbx
-        # sorti au-dessus du sol ou à une autre échelle (voir _exporter) ; une autre commande ne sait pas le faire.
+        # Pas un échec : « finir » rend un objet qui flotte, d'une autre couleur ou d'autres proportions (voir _finir),
+        # « exporter » un .fbx sorti au-dessus du sol ou à une autre échelle (voir _exporter) ; une autre commande ne
+        # sait pas le faire.
         refuses = [k for k in connus if k in programmee and k not in REGLAGES.get(commande, ())]
         if refuses:
             _ecrire(
@@ -571,6 +587,23 @@ def blender(args: list[str]) -> int:
                 _ecrire(chemin_sortie, {"ok": False, "erreur": f"« couleur » programmée : {e}"})
                 return 1
             reglages["couleur"] = programmee["couleur"]
+        if "proportions" in programmee:
+            brut = programmee["proportions"]
+            try:
+                valeurs = [float(x) for x in brut]
+            except (TypeError, ValueError):
+                valeurs = []
+            if len(valeurs) != 3 or not all(x > 0 for x in valeurs):
+                _ecrire(
+                    chemin_sortie,
+                    {
+                        "ok": False,
+                        "erreur": f"« proportions » programmées : {brut!r} (3 nombres > 0 attendus : "
+                        "largeur, profondeur, hauteur)",
+                    },
+                )
+                return 1
+            reglages["proportions"] = valeurs
         programmee = None
     if programmee is not None:
         if programmee.get("plante"):
