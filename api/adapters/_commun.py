@@ -165,3 +165,15 @@ def erreur_http(e: Exception) -> str:
     if isinstance(e, httpx.RequestError):
         return f"injoignable ({type(e).__name__})"
     return f"{type(e).__name__}: {e}"
+
+
+def sans_reponse(e: Exception, service: str) -> str | None:
+    """Une requête partie dont rien n'est revenu (délai de lecture dépassé, connexion perdue après l'envoi) : le
+    service a pu la traiter, et la facturer. Sa raison en français, ou None quand l'échec vient avant l'envoi
+    (connexion refusée, délai de connexion, proxy) ou qu'une réponse est revenue (erreur HTTP).
+    """
+    if isinstance(e, httpx.ReadTimeout):
+        return f"{service} n'a pas répondu à temps"
+    if isinstance(e, (httpx.ReadError, httpx.RemoteProtocolError, httpx.WriteError)):
+        return f"la connexion à {service} s'est coupée avant sa réponse"
+    return None

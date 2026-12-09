@@ -504,3 +504,90 @@ def test_en_reel_un_appel_coupe_ne_repart_pas_tout_seul_et_compte_son_prix_au_pl
     assert json.loads(ligne["detail"])["estimation"] is True
     depense = couts.depense_claude_mois(conn)
     assert depense["avis"] == 1 and depense["usd"] == pytest.approx(0.05)
+
+
+# --- une requête partie sans réponse compte comme un appel coupé ; arrêtée avant l'envoi, elle ne coûte rien ---
+
+
+def _reseau_qui_leve(monkeypatch, erreur: type[httpx.TransportError]) -> list:
+    """Un faux réseau vers l'API Claude qui lève `erreur` à chaque requête, sans jamais répondre."""
+    tentatives: list[httpx.Request] = []
+
+    def serveur(requete: httpx.Request) -> httpx.Response:
+        tentatives.append(requete)
+        raise erreur("simulée", request=requete)
+
+    monkeypatch.setattr(
+        _commun,
+        "client_http",
+        lambda timeout=None, **kw: httpx.Client(
+            transport=httpx.MockTransport(serveur), **kw
+        ),
+    )
+    return tentatives
+
+
+@pytest.mark.parametrize(
+    ("erreur", "raison"),
+    [
+        (httpx.ReadTimeout, "Claude n'a pas répondu à temps"),
+        (httpx.ReadError, "la connexion à Claude s'est coupée avant sa réponse"),
+        (
+            httpx.RemoteProtocolError,
+            "la connexion à Claude s'est coupée avant sa réponse",
+        ),
+        (httpx.WriteError, "la connexion à Claude s'est coupée avant sa réponse"),
+    ],
+)
+def test_en_reel_une_requete_partie_sans_reponse_compte_son_prix_au_plus(
+    client, conn, atelier, monkeypatch, erreur, raison
+):
+    _reel(atelier)
+    tentatives = _reseau_qui_leve(monkeypatch, erreur)
+    lid, oid, _ = _projet_avec_vues(client, conn, atelier)
+    tache = _demander(client, lid, oid).json()["tache_id"]
+    _worker_tourne(cfgmod.charger())
+
+    assert len(tentatives) == 1  # sans relance automatique
+    assert taches.lire_tache(conn, tache)["etat"] == "echouee"
+    echec = _avis(client, lid)
+    assert echec["etat"] == "echec"
+    assert echec["bouton"] == "Réessayer · 0,05 $ au plus"
+    assert echec["erreur"] == (
+        f"{raison} ; faute de réponse, son prix au plus (0,05 $) compte dans la dépense du mois"
+    )
+    # Claude a pu la traiter et la facturer : son prix au plus compte, noté comme une estimation.
+    ligne = conn.execute(
+        "SELECT usd, simule, tache_id, detail FROM couts WHERE type = 'avis'"
+    ).fetchone()
+    assert (ligne["usd"], ligne["simule"], ligne["tache_id"]) == (0.05, 0, tache)
+    assert json.loads(ligne["detail"])["estimation"] is True
+    assert couts.depense_claude_mois(conn)["usd"] == pytest.approx(0.05)
+
+
+@pytest.mark.parametrize(
+    ("erreur", "raison"),
+    [
+        (httpx.ConnectError, "injoignable (ConnectError)"),
+        (httpx.ConnectTimeout, "délai dépassé"),
+        (httpx.ProxyError, "injoignable (ProxyError)"),
+    ],
+)
+def test_en_reel_une_requete_arretee_avant_l_envoi_ne_coute_rien(
+    client, conn, atelier, monkeypatch, erreur, raison
+):
+    _reel(atelier)
+    tentatives = _reseau_qui_leve(monkeypatch, erreur)
+    lid, oid, _ = _projet_avec_vues(client, conn, atelier)
+    tache = _demander(client, lid, oid).json()["tache_id"]
+    _worker_tourne(cfgmod.charger())
+
+    assert len(tentatives) == 1  # sans relance automatique
+    assert taches.lire_tache(conn, tache)["etat"] == "echouee"
+    echec = _avis(client, lid)
+    assert echec["etat"] == "echec"
+    assert echec["bouton"] == "Réessayer · 0,05 $ au plus"
+    assert echec["erreur"] == f"l'avis de l'IA n'a pas pu être demandé : {raison}"
+    # Rien n'est parti : rien n'est noté.
+    assert conn.execute("SELECT COUNT(*) AS n FROM couts").fetchone()["n"] == 0
+    assert couts.depense_claude_mois(conn)["usd"] == 0
