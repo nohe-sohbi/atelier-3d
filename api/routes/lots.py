@@ -115,7 +115,8 @@ def dupliquer(lot_id: int, conn: Db) -> dict:
 
 @router.post("/{lot_id}/archiver")
 def archiver(lot_id: int, conn: Db) -> dict:
-    """« Archiver ce projet » : sous le filtre « Archivés » seulement (409 tant qu'un travail du projet tourne)."""
+    """« Archiver ce projet » : sous le filtre « Archivés » seulement (409 tant qu'un travail du projet tourne, ou
+    quand il garde un objet)."""
     return _erreurs(lots_svc.archiver, conn, lot_id)
 
 

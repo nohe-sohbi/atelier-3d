@@ -70,7 +70,7 @@ class BriefIncomplet(ValueError):
 
 
 class ArchivageImpossible(RuntimeError):
-    """Le projet ne s'archive pas maintenant (409) : un travail du projet attend ou tourne."""
+    """Le projet ne s'archive pas (409) : un travail du projet attend ou tourne, ou il garde un objet."""
 
 
 # --- lecture ---------------------------------------------------------------------
@@ -555,7 +555,8 @@ def synchroniser_etat(conn: sqlite3.Connection, lot_id: int) -> str:
 
 def archiver(conn: sqlite3.Connection, lot_id: int) -> dict:
     """« Archiver ce projet » : il quitte les autres filtres de Projets (et « À toi de jouer ») pour « Archivés ».
-    Refusé (ArchivageImpossible, 409) tant qu'un travail du projet attend ou tourne. Rien n'est effacé.
+    Refusé (ArchivageImpossible, 409) tant qu'un travail du projet attend ou tourne, et pour l'instant pour un projet
+    qui garde un objet (`objets_gardes`). Rien n'est effacé.
     """
     lot = _ligne(conn, lot_id)
     if lot["etat"] != "archive":
@@ -568,6 +569,12 @@ def archiver(conn: sqlite3.Connection, lot_id: int) -> dict:
             if actives["n"]:
                 raise ArchivageImpossible(
                     "un travail du projet est encore en cours : attends qu'il finisse pour l'archiver"
+                )
+            gardes = objets_gardes(conn, lot_id)
+            if gardes:
+                raise ArchivageImpossible(
+                    f"ce projet garde {_pluriel(len(gardes), 'objet', 'objets')} : pour l'instant, seul un projet "
+                    "sans objet gardé s'archive"
                 )
             conn.execute(
                 "UPDATE lots SET etat = 'archive', maj_le = ? WHERE id = ?",

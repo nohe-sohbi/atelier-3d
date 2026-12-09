@@ -469,3 +469,18 @@ def test_archiver_est_refuse_pendant_un_travail_du_projet_puis_range_le_projet(
     r = client.post(f"/api/lots/{lid}/desarchiver")
     assert r.status_code == 200 and r.json()["statut"] != "Archivé"
     assert r.json()["etat"] != "archive"
+
+
+def test_un_projet_qui_garde_un_objet_ne_s_archive_pas(client, conn):
+    lid = _creer(client, nom="Camp", besoin="Des amphores.")["id"]
+    _objet(conn, lid, "Amphore", etape="garde")
+    _objet(conn, lid, "Lanterne", etape="rejete")
+    avant = client.get(f"/api/lots/{lid}").json()
+    r = client.post(f"/api/lots/{lid}/archiver")
+    assert r.status_code == 409
+    assert r.json()["erreur"] == (
+        "ce projet garde 1 objet : pour l'instant, seul un projet sans objet gardé s'archive"
+    )
+    apres = client.get(f"/api/lots/{lid}").json()
+    assert apres["statut"] == avant["statut"] != "Archivé"
+    assert all(a["texte"] != "Archiver ce projet" for a in apres["actions"])
