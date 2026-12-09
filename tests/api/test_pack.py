@@ -32,7 +32,9 @@ def _sans_validateur(atelier) -> None:
     """glTF-Validator introuvable, quelle que soit la machine."""
     ecrire_config(
         atelier.config,
-        lambda c: c["gltf_validator"].update({"chemin": str(atelier.racine / "absent")}),
+        lambda c: c["gltf_validator"].update(
+            {"chemin": str(atelier.racine / "absent")}
+        ),
     )
 
 
@@ -40,7 +42,10 @@ def _au_jeu(client, conn, atelier) -> tuple[int, int, int]:
     """Un projet « Port de pêche » au Jeu, son objet gardé, l'essai accepté : le pack se prépare."""
     _sans_validateur(atelier)
     lid, oid, essai_id = _projet(client, conn, atelier)
-    assert client.patch(f"/api/lots/{lid}", json={"nom": "Port de pêche"}).status_code == 200
+    assert (
+        client.patch(f"/api/lots/{lid}", json={"nom": "Port de pêche"}).status_code
+        == 200
+    )
     assert _decider(client, lid, oid, "garder").status_code == 200
     assert client.post(f"/api/lots/{lid}/essai/accepter").status_code == 200
     return lid, oid, essai_id
@@ -55,7 +60,9 @@ def test_le_nom_du_zip_vient_du_nom_du_projet():
     assert pack.nom_de_dossier("Port de pêche") == "port-de-peche"
     assert pack.nom_de_dossier("  Été 2026 : forge !! ") == "ete-2026-forge"
     assert pack.nom_de_dossier("") == "pack"
-    assert pack.poids(1300) == "1 Ko" and pack.poids(5 * 1024 * 1024 + 300_000) == "5,3 Mo"
+    assert (
+        pack.poids(1300) == "1 Ko" and pack.poids(5 * 1024 * 1024 + 300_000) == "5,3 Mo"
+    )
 
 
 def test_le_pack_se_prepare_et_dit_ce_qu_il_a_verifie(client, conn, atelier):
@@ -70,10 +77,18 @@ def test_le_pack_se_prepare_et_dit_ce_qu_il_a_verifie(client, conn, atelier):
     assert vue["emploi"] == {"logiciel": "ton logiciel", "etapes": pack.EMPLOI["aucun"]}
     lignes = {x["code"]: x for x in p["verification"]}
     # Sans glTF-Validator, « Fichiers valides » n'est pas coché : rien ne l'a mesuré.
-    assert lignes["fichiers"]["ok"] is False and "glTF-Validator" in lignes["fichiers"]["detail"]
-    assert lignes["fichiers"]["action"] == {"libelle": "Ouvrir les Réglages", "lien": "/reglages"}
+    assert (
+        lignes["fichiers"]["ok"] is False
+        and "glTF-Validator" in lignes["fichiers"]["detail"]
+    )
+    assert lignes["fichiers"]["action"] == {
+        "libelle": "Ouvrir les Réglages",
+        "lien": "/reglages",
+    }
     # Le fichier de test n'a pas de catégorie : son budget est inconnu, la ligne n'est pas cochée.
-    assert lignes["triangles"]["ok"] is False and "budget" in lignes["triangles"]["detail"]
+    assert (
+        lignes["triangles"]["ok"] is False and "budget" in lignes["triangles"]["detail"]
+    )
     assert lignes["noms"]["ok"] is True and lignes["sol"]["ok"] is True
 
     r = client.get(p["telecharger"]["url"])
@@ -114,14 +129,18 @@ def test_un_echec_ne_laisse_aucun_zip_a_moitie(client, conn, atelier):
     p = client.get(f"/api/lots/{lid}/jeu").json()["pack"]
     assert p["etat"] == "echec" and p["telecharger"] is None
     assert p["erreur"]["objet"] == "Amphore" and p["erreur"]["fichier"] == f"{ID}.glb"
-    assert p["erreur"]["message"].startswith("Le fichier de cet objet n'a pas pu être préparé")
+    assert p["erreur"]["message"].startswith(
+        "Le fichier de cet objet n'a pas pu être préparé"
+    )
     assert p["erreur"]["action"] == {"libelle": "Réessayer"}
     # L'ancien .zip n'a pas été remplacé, et rien d'écrit à moitié ne traîne.
     assert zip_pret.read_bytes() == avant
     assert not list(zip_pret.parent.glob("*.partiel"))
 
 
-def test_choisir_un_logiciel_dont_le_pack_est_pret_ne_relance_rien(client, conn, atelier):
+def test_choisir_un_logiciel_dont_le_pack_est_pret_ne_relance_rien(
+    client, conn, atelier
+):
     lid, _, _ = _au_jeu(client, conn, atelier)
     _travailler()
     r = client.post(f"/api/lots/{lid}/jeu/logiciel", json={"logiciel": "godot"})
@@ -135,12 +154,16 @@ def test_choisir_un_logiciel_dont_le_pack_est_pret_ne_relance_rien(client, conn,
     assert [p["logiciel"] for p in r.json()["autres_packs"]] == ["godot"]
     assert conn.execute("SELECT COUNT(*) AS n FROM taches").fetchone()["n"] == taches
     assert (
-        client.post(f"/api/lots/{lid}/jeu/logiciel", json={"logiciel": "blender"}).status_code
+        client.post(
+            f"/api/lots/{lid}/jeu/logiciel", json={"logiciel": "blender"}
+        ).status_code
         == 422
     )
 
 
-def test_un_pack_telecharge_avant_le_jeu_ne_termine_pas_le_projet(client, conn, atelier):
+def test_un_pack_telecharge_avant_le_jeu_ne_termine_pas_le_projet(
+    client, conn, atelier
+):
     """À l'Essai, « Préparer le pack » marche ; le télécharger ne rend pas le projet « Terminé » : l'essai n'est pas
     accepté."""
     _sans_validateur(atelier)
@@ -181,7 +204,8 @@ def test_deux_demandes_a_la_fois_ne_lancent_qu_une_preparation(client, conn, ate
         try:
             depart.wait()
             ids.append(pack.preparer(c, cfg, lid, "godot"))
-        except BaseException as e:  # noqa: BLE001 - l'erreur est montrée par l'assertion
+        except BaseException as e:  # noqa: BLE001
+            # l'erreur est montrée par l'assertion
             erreurs.append(e)
         finally:
             c.close()
@@ -195,7 +219,8 @@ def test_deux_demandes_a_la_fois_ne_lancent_qu_une_preparation(client, conn, ate
     assert not erreurs, erreurs
     assert len(ids) == 2 and ids[0] == ids[1]
     lignes = conn.execute(
-        "SELECT COUNT(*) AS n FROM packs WHERE lot_id = ? AND logiciel = 'godot'", (lid,)
+        "SELECT COUNT(*) AS n FROM packs WHERE lot_id = ? AND logiciel = 'godot'",
+        (lid,),
     ).fetchone()["n"]
     taches = conn.execute(
         "SELECT COUNT(*) AS n FROM taches WHERE type = ? AND params_json LIKE '%godot%'",
@@ -204,7 +229,9 @@ def test_deux_demandes_a_la_fois_ne_lancent_qu_une_preparation(client, conn, ate
     assert (lignes, taches) == (1, 1)
 
 
-def test_les_noms_d_un_fbx_se_lisent_dans_le_fichier_rouvert(client, conn, atelier, monkeypatch):
+def test_les_noms_d_un_fbx_se_lisent_dans_le_fichier_rouvert(
+    client, conn, atelier, monkeypatch
+):
     """Pour Unity et Unreal, « Noms conformes » juge les noms que Blender a lus dans le .fbx écrit."""
     from pipeline import blender
 
@@ -215,7 +242,11 @@ def test_les_noms_d_un_fbx_se_lisent_dans_le_fichier_rouvert(client, conn, ateli
     def exporter(commande, entree, cfg, dossier, **kw):
         assert commande == "exporter"
         Path(entree["sortie"]).write_bytes(b"Kaydara FBX Binary  \x00\x1a\x00faux")
-        mesures = {"dimensions_m": [0.35, 0.35, 0.9], "bas_m": 0.0, "centre_m": [0.0, 0.0]}
+        mesures = {
+            "dimensions_m": [0.35, 0.35, 0.9],
+            "bas_m": 0.0,
+            "centre_m": [0.0, 0.0],
+        }
         mesures["tris_lod0"] = 1200
         if lus["noeuds"] is not None:
             mesures["noeuds"] = lus["noeuds"]
@@ -226,10 +257,14 @@ def test_les_noms_d_un_fbx_se_lisent_dans_le_fichier_rouvert(client, conn, ateli
     from api.services import lots as lots_svc
 
     g = lots_svc.objets_gardes(conn, lid)[0]
-    (pack._dossier_asset(g) / f"{pack._identifiant(g)}.blend").write_bytes(b"blend de test")
+    (pack._dossier_asset(g) / f"{pack._identifiant(g)}.blend").write_bytes(
+        b"blend de test"
+    )
 
     def ligne_des_noms(logiciel: str) -> dict:
-        assert client.post(f"/api/lots/{lid}/jeu/logiciel", json={"logiciel": logiciel}).status_code
+        assert client.post(
+            f"/api/lots/{lid}/jeu/logiciel", json={"logiciel": logiciel}
+        ).status_code
         _travailler()
         vue = client.get(f"/api/lots/{lid}/jeu").json()
         return next(v for v in vue["pack"]["verification"] if v["code"] == "noms")

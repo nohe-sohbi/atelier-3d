@@ -51,7 +51,9 @@ def test_un_manifeste_invalide_n_empeche_pas_les_autres(tmp_path):
     valides, erreurs = reg.manifestes(tmp_path)
     assert list(valides) == ["caisse"]
     assert set(erreurs) == {"bancal", "casse"}
-    assert "champs manquants" in erreurs["bancal"] and "RuntimeError" in erreurs["casse"]
+    assert (
+        "champs manquants" in erreurs["bancal"] and "RuntimeError" in erreurs["casse"]
+    )
 
 
 def test_un_script_apparu_apres_coup_est_vu(tmp_path):
@@ -74,9 +76,16 @@ def test_un_script_apparu_apres_coup_est_vu(tmp_path):
         ({"pieces_declarees": 0}, "pieces_declarees"),
         ({"version": 0}, "version"),
         ({"parametres": {"x": {"type": "float"}}}, "valeur par défaut manquante"),
-        ({"parametres": {"x": {"type": "couleur", "defaut": 1}}}, "type 'couleur' inconnu"),
         (
-            {"parametres": {"x": {"type": "choix", "defaut": "c", "choix": ["a", "b"]}}},
+            {"parametres": {"x": {"type": "couleur", "defaut": 1}}},
+            "type 'couleur' inconnu",
+        ),
+        (
+            {
+                "parametres": {
+                    "x": {"type": "choix", "defaut": "c", "choix": ["a", "b"]}
+                }
+            },
             "le défaut doit être dans choix",
         ),
         (
@@ -98,7 +107,9 @@ def test_valider_manifeste_refuse(casse, attendu):
         "dimensions_type": "x",
         "symetrique": None,
         "pieces_declarees": 1,
-        "parametres": {"largeur": {"type": "float", "defaut": 0.5, "min": 0.1, "max": 1.0}},
+        "parametres": {
+            "largeur": {"type": "float", "defaut": 0.5, "min": 0.1, "max": 1.0}
+        },
         "variantes": {"A": {"largeur": 0.5}, "B": {"largeur": 0.8}},
     }
     manifeste.update(casse)

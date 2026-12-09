@@ -23,7 +23,9 @@ def fichier_style(code: str, dossier: str, fichier: str) -> FileResponse:
 def modele_essai(essai_id: int) -> FileResponse:
     """Le fichier 3D d'un essai fini (LOD0, LOD1, LOD2 et collision dans un seul .glb), pour l'afficheur de la Validation."""
     try:
-        return FileResponse(validation.modele_public(essai_id), media_type="model/gltf-binary")
+        return FileResponse(
+            validation.modele_public(essai_id), media_type="model/gltf-binary"
+        )
     except FileNotFoundError as e:
         raise HTTPException(404, "fichier introuvable") from e
 

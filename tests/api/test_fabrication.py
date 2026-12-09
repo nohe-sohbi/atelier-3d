@@ -25,7 +25,9 @@ def _worker_tourne(cfg, timeout=120):
 @pytest.fixture
 def avec_scutum(atelier):
     """Le générateur scutum du dépôt, dans le dossier de générateurs du test (il importe generators._base du dépôt)."""
-    shutil.copy(chemins.racine() / "generators" / "scutum.py", atelier.generateurs / "scutum.py")
+    shutil.copy(
+        chemins.racine() / "generators" / "scutum.py", atelier.generateurs / "scutum.py"
+    )
 
 
 def _choisir_variante(client, conn, lid, oid, params=None):
@@ -77,7 +79,9 @@ def _lot_avec_scutum(client, cfg, garder_seulement_le_scutum=False):
     assert scutum["voie"] == "code" and scutum["generateur"] == "scutum"
     for o in objets:
         if garder_seulement_le_scutum and o["id"] != scutum["id"]:
-            client.patch(f"/api/lots/{lot['id']}/objets/{o['id']}", json={"retenu": False})
+            client.patch(
+                f"/api/lots/{lot['id']}/objets/{o['id']}", json={"retenu": False}
+            )
         elif o["voie"] == "a_creer":
             client.patch(f"/api/lots/{lot['id']}/objets/{o['id']}", json={"voie": "ia"})
     assert client.post(f"/api/lots/{lot['id']}/valider-brief").status_code == 200
@@ -87,7 +91,9 @@ def _lot_avec_scutum(client, cfg, garder_seulement_le_scutum=False):
 def test_refus_clairs(client, conn, cfg, avec_scutum):
     lot = client.post("/api/lots", json={"theme": "T", "besoin": BESOIN}).json()
     r = client.post(f"/api/lots/{lot['id']}/lancer")
-    assert r.status_code == 409 and "choisis d'abord une référence" in r.json()["erreur"]
+    assert (
+        r.status_code == 409 and "choisis d'abord une référence" in r.json()["erreur"]
+    )
     lid, scutum = _lot_avec_scutum(client, cfg)
     r = client.post(f"/api/lots/{lid}/fabriquer", json={"objet_id": scutum})
     assert r.status_code == 409 and "choisis d'abord sa référence" in r.json()["erreur"]
@@ -98,17 +104,25 @@ def test_refus_clairs(client, conn, cfg, avec_scutum):
     )
     r = client.post(f"/api/lots/{lid}/fabriquer", json={"objet_id": ia["id"]})
     assert r.status_code == 409 and "choisis d'abord sa référence" in r.json()["erreur"]
-    assert client.post(f"/api/lots/{lid}/fabriquer", json={"objet_id": 999}).status_code == 404
+    assert (
+        client.post(f"/api/lots/{lid}/fabriquer", json={"objet_id": 999}).status_code
+        == 404
+    )
     # La fabrication se lance depuis les Références : l'onglet Génération s'ouvre au lancement.
     etapes = {e["cle"]: e for e in client.get(f"/api/lots/{lid}").json()["etapes"]}
     assert etapes["generation"]["atteinte"] is False
     _choisir_variante(client, conn, lid, scutum)
     assert client.post(f"/api/lots/{lid}/lancer").status_code == 202
     etapes = {e["cle"]: e for e in client.get(f"/api/lots/{lid}").json()["etapes"]}
-    assert etapes["generation"]["atteinte"] is True and etapes["revue"]["atteinte"] is False
+    assert (
+        etapes["generation"]["atteinte"] is True
+        and etapes["revue"]["atteinte"] is False
+    )
 
 
-def test_sans_blender_echec_definitif_puis_nouvel_essai(client, conn, cfg, avec_scutum, atelier):
+def test_sans_blender_echec_definitif_puis_nouvel_essai(
+    client, conn, cfg, avec_scutum, atelier
+):
     lid, scutum = _lot_avec_scutum(client, cfg)
     code = [
         o["id"]
@@ -123,7 +137,9 @@ def test_sans_blender_echec_definitif_puis_nouvel_essai(client, conn, cfg, avec_
         code
     )  # une tâche Blender par objet code
     tid = next(
-        t for t in r.json()["taches"] if client.get(f"/api/taches/{t}").json()["objet_id"] == scutum
+        t
+        for t in r.json()["taches"]
+        if client.get(f"/api/taches/{t}").json()["objet_id"] == scutum
     )
     t = client.get(f"/api/taches/{tid}").json()
     assert t["file"] == "blender" and t["objet_id"] == scutum
@@ -137,13 +153,22 @@ def test_sans_blender_echec_definitif_puis_nouvel_essai(client, conn, cfg, avec_
 
     _worker_tourne(cfgmod.charger())
     t = client.get(f"/api/taches/{tid}").json()
-    assert t["etat"] == "echouee" and t["tentatives"] == 1 and "Blender est introuvable" in t["erreur"]
+    assert (
+        t["etat"] == "echouee"
+        and t["tentatives"] == 1
+        and "Blender est introuvable" in t["erreur"]
+    )
     g = client.get(f"/api/lots/{lid}/generation").json()
     o = next(x for x in g["objets"] if x["id"] == scutum)
-    assert o["essai"]["etat"] == "echec" and o["statut"].startswith("Échec à l'étape Génération")
-    assert [p["etat"] for p in o["etapes"]] == ["echec", "a_faire", "a_faire", "a_faire"] and o[
-        "peut_fabriquer"
-    ]
+    assert o["essai"]["etat"] == "echec" and o["statut"].startswith(
+        "Échec à l'étape Génération"
+    )
+    assert [p["etat"] for p in o["etapes"]] == [
+        "echec",
+        "a_faire",
+        "a_faire",
+        "a_faire",
+    ] and o["peut_fabriquer"]
     # Relancer = un nouvel essai (numéro 2), dans son propre dossier.
     client.post(f"/api/lots/{lid}/fabriquer", json={"objet_id": scutum})
     essais = db.toutes(
@@ -151,15 +176,22 @@ def test_sans_blender_echec_definitif_puis_nouvel_essai(client, conn, cfg, avec_
         "SELECT numero, dossier, etat FROM essais WHERE objet_id = ? ORDER BY numero",
         (scutum,),
     )
-    assert [(e["numero"], e["etat"]) for e in essais] == [(1, "echec"), (2, "en_attente")]
+    assert [(e["numero"], e["etat"]) for e in essais] == [
+        (1, "echec"),
+        (2, "en_attente"),
+    ]
     assert essais[1]["dossier"] == f"{lid}/{scutum}/essai-2"
 
 
 def test_identifiants_d_asset(conn):
     assert fabrication._mot("bouclier rond à umbo") == "BouclierRondAUmbo"
-    assert fabrication.identifiant(conn, "ROM", "prop_moyen", "scutum", 1) == "ROM_PROP_Scutum_A"
     assert (
-        fabrication.identifiant(conn, "ROM", "module_archi", "colonne", 2) == "ROM_ARCHI_Colonne_A"
+        fabrication.identifiant(conn, "ROM", "prop_moyen", "scutum", 1)
+        == "ROM_PROP_Scutum_A"
+    )
+    assert (
+        fabrication.identifiant(conn, "ROM", "module_archi", "colonne", 2)
+        == "ROM_ARCHI_Colonne_A"
     )
 
 
@@ -175,7 +207,9 @@ def cfg_blender(cfg, atelier):
 
 
 @pytest.mark.blender
-def test_scutum_fabrique_par_le_worker_jusqu_a_la_revue(client, conn, cfg_blender, avec_scutum):
+def test_scutum_fabrique_par_le_worker_jusqu_a_la_revue(
+    client, conn, cfg_blender, avec_scutum
+):
     lid, scutum, tid = _lancer_scutum(client, conn, cfg_blender)
     _worker_tourne(cfg_blender, timeout=300)
     t = client.get(f"/api/taches/{tid}").json()
@@ -195,16 +229,23 @@ def test_scutum_fabrique_par_le_worker_jusqu_a_la_revue(client, conn, cfg_blende
     )
     g = client.get(f"/api/lots/{lid}/generation").json()
     o = next(x for x in g["objets"] if x["id"] == scutum)
-    assert [p["etat"] for p in o["etapes"]] == ["fait"] * 4 and o["statut"] == "Prêt à valider"
+    assert [p["etat"] for p in o["etapes"]] == ["fait"] * 4 and o[
+        "statut"
+    ] == "Prêt à valider"
     assert o["asset_id"] == "ROM_PROP_Scutum_A" and g["tuiles"]["prets_revue"] == 1
     for url in (o["vignette"], o["planche"]):
         r = client.get(url)
         assert r.status_code == 200 and r.headers["content-type"] == "image/png"
-    assert client.get(f"/api/fichiers/essais/{o['essai']['id']}/..%2Fmeta.json").status_code == 404
+    assert (
+        client.get(
+            f"/api/fichiers/essais/{o['essai']['id']}/..%2Fmeta.json"
+        ).status_code
+        == 404
+    )
     rapport = json.loads(
-        db.une(conn, "SELECT rapport_tests_json FROM essais WHERE objet_id = ?", (scutum,))[
-            "rapport_tests_json"
-        ]
+        db.une(
+            conn, "SELECT rapport_tests_json FROM essais WHERE objet_id = ?", (scutum,)
+        )["rapport_tests_json"]
     )
     assert rapport["bloquants_ok"] is True
     # Le seul objet fabriqué du lot est prêt : le lot passe à la revue, une seule notification.
@@ -232,7 +273,9 @@ def test_reprise_apres_arret_sans_refaire_la_generation(
         return vrai(commande, *a, **k)
 
     monkeypatch.setattr(blender, "lancer", lancer)
-    _worker_tourne(cfg_blender, timeout=300)  # arrêté pendant la finition : remise en attente
+    _worker_tourne(
+        cfg_blender, timeout=300
+    )  # arrêté pendant la finition : remise en attente
     assert client.get(f"/api/taches/{tid}").json()["etat"] == "en_attente"
     _worker_tourne(cfg_blender, timeout=300)  # reprise
     assert client.get(f"/api/taches/{tid}").json()["etat"] == "terminee"

@@ -116,7 +116,9 @@ def _faire_tourner_le_worker() -> None:
     from worker.main import Worker
 
     cfg = cfgmod.charger()
-    w = Worker(verrou="contrat", tick_s=0.05, backoff_base_s=0, charger_config=lambda: cfg)
+    w = Worker(
+        verrou="contrat", tick_s=0.05, backoff_base_s=0, charger_config=lambda: cfg
+    )
     try:
         w.tour()
         assert w.attendre_fin(30)
@@ -150,8 +152,12 @@ def _planche_et_taches(client, contrat: dict, pilote: int) -> None:
     lance = client.post(f"/api/styles/{cree['id']}/planche").json()
     contrat["POST /api/styles/{id}/planche"] = lance
     _faire_tourner_le_worker()
-    contrat["GET /api/taches/{id}"] = client.get(f"/api/taches/{lance['tache_id']}").json()
-    contrat["GET /api/styles/{id}#planche"] = client.get(f"/api/styles/{cree['id']}").json()
+    contrat["GET /api/taches/{id}"] = client.get(
+        f"/api/taches/{lance['tache_id']}"
+    ).json()
+    contrat["GET /api/styles/{id}#planche"] = client.get(
+        f"/api/styles/{cree['id']}"
+    ).json()
     conn = db.connexion()
     try:
         echec = taches.creer_tache(
@@ -181,9 +187,13 @@ def _lots(client, contrat: dict, pilote: int) -> None:
             "besoin": "Un besoin de test : des contenants, du mobilier et un peu de décor.",
         },
     ).json()
-    contrat["GET /api/lots/{id}"] = client.get(f"/api/lots/{lid}", params={"etape": "brief"}).json()
+    contrat["GET /api/lots/{id}"] = client.get(
+        f"/api/lots/{lid}", params={"etape": "brief"}
+    ).json()
     contrat["GET /api/lots/{id}/objets"] = client.get(f"/api/lots/{lid}/objets").json()
-    contrat["POST /api/lots/{id}/proposition"] = client.post(f"/api/lots/{lid}/proposition").json()
+    contrat["POST /api/lots/{id}/proposition"] = client.post(
+        f"/api/lots/{lid}/proposition"
+    ).json()
     _faire_tourner_le_worker()
     objets = client.get(f"/api/lots/{lid}/objets").json()
     contrat["GET /api/lots/{id}/objets#propose"] = objets
@@ -192,7 +202,9 @@ def _lots(client, contrat: dict, pilote: int) -> None:
     ).json()
     a_creer = next(o for o in objets["objets"] if o["voie"] == "a_creer")
     autre = next(
-        o for o in objets["objets"] if o["voie"] in ("code", "ia", "mixte") and not o["retire"]
+        o
+        for o in objets["objets"]
+        if o["voie"] in ("code", "ia", "mixte") and not o["retire"]
     )
     contrat["GET /api/lots/{id}/objets/{oid}/demande"] = client.get(
         f"/api/lots/{lid}/objets/{a_creer['id']}/demande"
@@ -252,8 +264,12 @@ def _lots(client, contrat: dict, pilote: int) -> None:
     contrat["GET /api/lots/{id}#references"] = client.get(
         f"/api/lots/{lid}", params={"etape": "references"}
     ).json()
-    contrat["POST /api/lots/{id}/lancer"] = client.post(f"/api/lots/{lid}/lancer").json()
-    contrat["GET /api/lots/{id}/generation"] = client.get(f"/api/lots/{lid}/generation").json()
+    contrat["POST /api/lots/{id}/lancer"] = client.post(
+        f"/api/lots/{lid}/lancer"
+    ).json()
+    contrat["GET /api/lots/{id}/generation"] = client.get(
+        f"/api/lots/{lid}/generation"
+    ).json()
     proposition = next(
         t["id"]
         for t in contrat["GET /api/lots/{id}/generation"]["taches"]
@@ -265,8 +281,12 @@ def _lots(client, contrat: dict, pilote: int) -> None:
     contrat["GET /api/worker"] = client.get("/api/worker").json()
     contrat["GET /api/worker/taches"] = client.get("/api/worker/taches").json()
     contrat["GET /api/lots#rempli"] = client.get("/api/lots").json()
-    contrat["POST /api/lots/{id}/dupliquer"] = client.post(f"/api/lots/{lid}/dupliquer").json()
-    v1 = client.post(f"/api/styles/{pilote}/versions", json={"note": "Version de test"}).json()
+    contrat["POST /api/lots/{id}/dupliquer"] = client.post(
+        f"/api/lots/{lid}/dupliquer"
+    ).json()
+    v1 = client.post(
+        f"/api/styles/{pilote}/versions", json={"note": "Version de test"}
+    ).json()
     contrat["GET /api/lots/{id}#style_plus_recent"] = client.get(
         f"/api/lots/{lid}", params={"etape": "references"}
     ).json()
@@ -278,7 +298,9 @@ def _lots(client, contrat: dict, pilote: int) -> None:
 def _reglages_remplis(client, defaut: dict) -> dict:
     corps = copy.deepcopy({k: v for k, v in defaut.items() if k != "etat"})
     corps["services"]["meshy"]["cle_api"] = "msy-secret-ab12"
-    corps["services"]["itchio"].update({"cle_api": "itch-secret-zz99", "compte": "mon-compte"})
+    corps["services"]["itchio"].update(
+        {"cle_api": "itch-secret-zz99", "compte": "mon-compte"}
+    )
     corps["outils"]["blender"]["chemin"] = "/usr/bin/blender"
     r = client.put("/api/reglages", json=corps)
     assert r.status_code == 200, r.text
@@ -298,7 +320,8 @@ def generer() -> dict:
         (racine / "lots").mkdir()
         (racine / "generators").mkdir()
         shutil.copytree(
-            chemins.racine() / "style" / "rome-stylise-v0", racine / "style" / "rome-stylise-v0"
+            chemins.racine() / "style" / "rome-stylise-v0",
+            racine / "style" / "rome-stylise-v0",
         )
         env = {
             "ATELIER_DB": str(racine / "atelier.db"),
@@ -323,8 +346,12 @@ def generer() -> dict:
             with TestClient(create_app()) as client:
                 contrat["GET /api/sante"] = client.get("/api/sante").json()
                 contrat["GET /api/menu"] = client.get("/api/menu").json()
-                contrat["GET /api/notifications"] = client.get("/api/notifications").json()
-                contrat["GET /api/recherche?q="] = client.get("/api/recherche?q=").json()
+                contrat["GET /api/notifications"] = client.get(
+                    "/api/notifications"
+                ).json()
+                contrat["GET /api/recherche?q="] = client.get(
+                    "/api/recherche?q="
+                ).json()
                 contrat["GET /api/reglages"] = client.get("/api/reglages").json()
                 for service in SERVICES_TESTES:
                     contrat[f"POST /api/reglages/tester/{service}"] = client.post(
@@ -334,7 +361,9 @@ def generer() -> dict:
                 contrat["GET /api/lots"] = client.get("/api/lots").json()
                 contrat["GET /api/styles"] = client.get("/api/styles").json()
                 pilote = contrat["GET /api/styles"]["styles"][0]["id"]
-                contrat["GET /api/styles/{id}"] = client.get(f"/api/styles/{pilote}").json()
+                contrat["GET /api/styles/{id}"] = client.get(
+                    f"/api/styles/{pilote}"
+                ).json()
 
                 conn = db.connexion()
                 try:
@@ -342,7 +371,9 @@ def generer() -> dict:
                 finally:
                     conn.close()
                 contrat["GET /api/menu#rempli"] = client.get("/api/menu").json()
-                contrat["GET /api/notifications#rempli"] = client.get("/api/notifications").json()
+                contrat["GET /api/notifications#rempli"] = client.get(
+                    "/api/notifications"
+                ).json()
                 contrat["GET /api/reglages#rempli"] = _reglages_remplis(
                     client, contrat["GET /api/reglages"]
                 )
@@ -359,20 +390,27 @@ def _validation(client, contrat: dict, racine: Path) -> None:
     from pipeline import validate
 
     amphore = chemins.racine() / "docs" / "maquette" / "modeles" / "amphore-lod0.glb"
-    lot = client.post("/api/lots", json={"nom": "Projet validé", "besoin": "Des amphores."}).json()
+    lot = client.post(
+        "/api/lots", json={"nom": "Projet validé", "besoin": "Des amphores."}
+    ).json()
     lid = lot["id"]
     conn = db.connexion()
     try:
         for nom, controles in (
             (
                 "Amphore nette",
-                [validate.Controle(n, None, None, True, True) for n in validate.NOMS_CONTROLES[:8]],
+                [
+                    validate.Controle(n, None, None, True, True)
+                    for n in validate.NOMS_CONTROLES[:8]
+                ],
             ),
             (
                 "Amphore à regarder",
                 [
                     validate.Controle("Maillage fermé", None, None, True, True),
-                    validate.Controle("Normales", None, None, False, False, "12 faces inversées"),
+                    validate.Controle(
+                        "Normales", None, None, False, False, "12 faces inversées"
+                    ),
                 ],
             ),
         ):
@@ -389,9 +427,9 @@ def _validation(client, contrat: dict, racine: Path) -> None:
             (asset / f"ASSET_{oid}.blend").write_bytes(b"BLENDER")
             for vue in ("face", "dos", "planche"):
                 (asset / "rendus" / f"{vue}.png").write_bytes(b"png")
-            validate.Rapport(id=f"ASSET_{oid}", controles=controles, licence={"ok": True}).ecrire(
-                asset / "rapport.json"
-            )
+            validate.Rapport(
+                id=f"ASSET_{oid}", controles=controles, licence={"ok": True}
+            ).ecrire(asset / "rapport.json")
             (asset / "meta.json").write_text(
                 json.dumps(
                     {
@@ -414,8 +452,12 @@ def _validation(client, contrat: dict, racine: Path) -> None:
         conn.commit()
     finally:
         conn.close()
-    contrat["GET /api/lots/{id}/validation"] = client.get(f"/api/lots/{lid}/validation").json()
-    nette, a_regarder = (o["id"] for o in contrat["GET /api/lots/{id}/validation"]["objets"])
+    contrat["GET /api/lots/{id}/validation"] = client.get(
+        f"/api/lots/{lid}/validation"
+    ).json()
+    nette, a_regarder = (
+        o["id"] for o in contrat["GET /api/lots/{id}/validation"]["objets"]
+    )
     contrat["POST /api/lots/{id}/essai/accepter#409"] = client.post(
         f"/api/lots/{lid}/essai/accepter"
     ).json()
@@ -448,8 +490,11 @@ def _validation(client, contrat: dict, racine: Path) -> None:
 
 def _jeu(client, contrat: dict, lid: int) -> None:
     """Le Jeu : le pack se prépare dès l'essai accepté, le worker le range ; « Unity » échoue (pas de Blender sur la
-    machine figée) ; revenu au pack prêt, son téléchargement rend le projet « Terminé »."""
-    contrat["GET /api/lots/{id}/jeu#preparation"] = client.get(f"/api/lots/{lid}/jeu").json()
+    machine figée) ; revenu au pack prêt, son téléchargement rend le projet « Terminé ».
+    """
+    contrat["GET /api/lots/{id}/jeu#preparation"] = client.get(
+        f"/api/lots/{lid}/jeu"
+    ).json()
     _faire_tourner_le_worker()
     contrat["GET /api/lots/{id}/jeu"] = client.get(f"/api/lots/{lid}/jeu").json()
     contrat["GET /api/lots/{id}#jeu"] = client.get(
@@ -467,8 +512,12 @@ def _jeu(client, contrat: dict, lid: int) -> None:
     contrat["POST /api/lots/{id}/jeu/logiciel#pret"] = client.post(
         f"/api/lots/{lid}/jeu/logiciel", json={"logiciel": "aucun"}
     ).json()
-    assert client.get(contrat["GET /api/lots/{id}/jeu"]["pack"]["telecharger"]["url"]).is_success
-    contrat["GET /api/lots/{id}/jeu#termine"] = client.get(f"/api/lots/{lid}/jeu").json()
+    assert client.get(
+        contrat["GET /api/lots/{id}/jeu"]["pack"]["telecharger"]["url"]
+    ).is_success
+    contrat["GET /api/lots/{id}/jeu#termine"] = client.get(
+        f"/api/lots/{lid}/jeu"
+    ).json()
     contrat["GET /api/lots/{id}#termine"] = client.get(
         f"/api/lots/{lid}", params={"etape": "jeu"}
     ).json()
@@ -504,7 +553,9 @@ def normaliser(contrat: dict) -> dict:
 
 
 def ecrire(chemin: Path = CHEMIN_CONTRAT) -> Path:
-    chemin.write_text(json.dumps(generer(), ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    chemin.write_text(
+        json.dumps(generer(), ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+    )
     return chemin
 
 

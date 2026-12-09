@@ -39,8 +39,12 @@ def test_liste_vide(client):
 
 def test_nouveau_lot_vide_au_brief(client, atelier):
     lot = _creer(client)
-    assert lot["nom"] == "" and lot["etape_courante"] == 1 and lot["etat"] == "brouillon"
-    assert lot["style"]["code"] == "rome-stylise-v0"  # le seul style validé : pris par défaut
+    assert (
+        lot["nom"] == "" and lot["etape_courante"] == 1 and lot["etat"] == "brouillon"
+    )
+    assert (
+        lot["style"]["code"] == "rome-stylise-v0"
+    )  # le seul style validé : pris par défaut
     assert (
         lot["statut"] == "Brouillon"
         and lot["detail"] == "aucun objet pour l'instant"
@@ -63,13 +67,27 @@ def test_nouveau_lot_vide_au_brief(client, atelier):
         "essai",
         "jeu",
     ]
-    assert [e["atteinte"] for e in lot["etapes"]] == [True, False, False, False, False, False]
+    assert [e["atteinte"] for e in lot["etapes"]] == [
+        True,
+        False,
+        False,
+        False,
+        False,
+        False,
+    ]
     assert [e["faite"] for e in lot["etapes"]] == [False] * 6
     assert lot["ligne_etat"].startswith("0 objet · créé le ")
     assert (atelier.lots / str(lot["id"])).is_dir()
     liste = client.get("/api/lots").json()
-    assert liste["compteurs"] == {"tous": 1, "en_cours": 0, "termines": 0, "brouillons": 1}
-    assert liste["lots"][0]["nb_objets"] == 0 and liste["lots"][0]["action"] == "Reprendre"
+    assert liste["compteurs"] == {
+        "tous": 1,
+        "en_cours": 0,
+        "termines": 0,
+        "brouillons": 1,
+    }
+    assert (
+        liste["lots"][0]["nb_objets"] == 0 and liste["lots"][0]["action"] == "Reprendre"
+    )
     assert client.get("/api/lots?groupe=en_cours").json()["lots"] == []
     assert len(client.get("/api/lots?groupe=brouillons").json()["lots"]) == 1
 
@@ -86,11 +104,15 @@ def test_modifier_le_lot(client):
         and r.json()["nom"] == "Camp de légionnaires"
         and r.json()["besoin"] == "Armes et mobilier."
     )
-    assert client.patch(f"/api/lots/{lot['id']}", json={"style_id": 999}).status_code == 422
+    assert (
+        client.patch(f"/api/lots/{lot['id']}", json={"style_id": 999}).status_code
+        == 422
+    )
     assert client.patch("/api/lots/999", json={"nom": "x"}).status_code == 404
     # La recherche globale voit le lot
     assert (
-        client.get("/api/recherche?q=légion").json()["resultats"][0]["lien"] == f"/lots/{lot['id']}"
+        client.get("/api/recherche?q=légion").json()["resultats"][0]["lien"]
+        == f"/lots/{lot['id']}"
     )
 
 
@@ -99,8 +121,12 @@ def test_etape_calculee_depuis_l_objet_le_moins_avance(client, conn):
     lid = lot["id"]
     a = _objet(conn, lid, "Scutum", etape="references", voie="code")
     _objet(conn, lid, "Amphore", etape="generation", voie="ia")
-    _objet(conn, lid, "Tente", etape="garde", voie="reutilise")  # réutilisé : ne compte pas
-    _objet(conn, lid, "Oublié", etape="brief", voie="ia", retire=1)  # retiré : ne compte pas
+    _objet(
+        conn, lid, "Tente", etape="garde", voie="reutilise"
+    )  # réutilisé : ne compte pas
+    _objet(
+        conn, lid, "Oublié", etape="brief", voie="ia", retire=1
+    )  # retiré : ne compte pas
     lots_svc.synchroniser_etat(conn, lid)
     e = client.get(f"/api/lots/{lid}?etape=references").json()
     assert (
@@ -113,9 +139,14 @@ def test_etape_calculee_depuis_l_objet_le_moins_avance(client, conn):
         e["ligne_etat"]
         == "3 objets · 1 look choisi · 1 sans look à choisir (import, réutilisation)"
     )
-    assert [x["atteinte"] for x in e["etapes"]] == [True, True, False, False, False, False] and e[
-        "etapes"
-    ][0]["faite"] is True
+    assert [x["atteinte"] for x in e["etapes"]] == [
+        True,
+        True,
+        False,
+        False,
+        False,
+        False,
+    ] and e["etapes"][0]["faite"] is True
     assert client.get("/api/lots?groupe=en_cours").json()["compteurs"]["en_cours"] == 1
 
     conn.execute("UPDATE objets SET etape = 'rendus' WHERE id = ?", (a,))
@@ -154,7 +185,10 @@ def test_etape_calculee_depuis_l_objet_le_moins_avance(client, conn):
     assert e["ligne_etat"] == "3 objets · 0 gardé · 2 à décider · 1 réutilisé"
 
     conn.execute("UPDATE objets SET etape = 'garde' WHERE id = ?", (a,))
-    conn.execute("UPDATE objets SET etape = 'rejete' WHERE lot_id = ? AND etape = 'revue'", (lid,))
+    conn.execute(
+        "UPDATE objets SET etape = 'rejete' WHERE lot_id = ? AND etape = 'revue'",
+        (lid,),
+    )
     conn.commit()
     lots_svc.synchroniser_etat(conn, lid)
     # Tous les objets sont décidés : le projet passe à l'Essai, il n'est pas encore terminé.
@@ -211,7 +245,13 @@ def test_dupliquer_copie_le_brief_et_les_choix_sans_taches(client, conn):
     lot = _creer(client, nom="Camp", theme="Rome", besoin="Armes.")
     lid = lot["id"]
     _objet(
-        conn, lid, "Scutum", etape="revue", voie="code", generateur="scutum", description="Bouclier"
+        conn,
+        lid,
+        "Scutum",
+        etape="revue",
+        voie="code",
+        generateur="scutum",
+        description="Bouclier",
     )
     _objet(conn, lid, "Amphore", etape="generation", voie="ia", retire=1)
     oid = _objet(
@@ -242,13 +282,17 @@ def test_dupliquer_copie_le_brief_et_les_choix_sans_taches(client, conn):
     )
     objets = client.get(f"/api/lots/{copie['id']}/objets").json()["objets"]
     assert [o["nom"] for o in objets] == ["Scutum", "Amphore", "Ratelier"]
-    assert all(o["etape"] == "brief" for o in objets)  # les choix sont copiés, pas l'avancement
+    assert all(
+        o["etape"] == "brief" for o in objets
+    )  # les choix sont copiés, pas l'avancement
     assert (
         objets[1]["retire"] is True
         and objets[2]["voie_forcee"] is True
         and objets[2]["raison_voie"] == "Voie choisie à la main"
     )
-    assert objets[0]["generateur"] == "scutum" and objets[2]["pieces"][0]["nom"] == "Pied"
+    assert (
+        objets[0]["generateur"] == "scutum" and objets[2]["pieces"][0]["nom"] == "Pied"
+    )
     assert (
         conn.execute(
             "SELECT COUNT(*) AS n FROM taches WHERE lot_id = ?", (copie["id"],)
@@ -267,7 +311,9 @@ def test_valider_le_brief(client, conn):
     b = _objet(conn, lid, "Amphore", voie="ia")
     c = _objet(conn, lid, "Ratelier", voie="a_creer")
     d = _objet(conn, lid, "Legionnaire", voie="hors_perimetre")
-    e = _objet(conn, lid, "Tente", voie="reutilise", reutilise_asset_id="ROM_PROP_Tente_A")
+    e = _objet(
+        conn, lid, "Tente", voie="reutilise", reutilise_asset_id="ROM_PROP_Tente_A"
+    )
     f = _objet(conn, lid, "Colonne", voie="mixte", retire=1)
     r = client.post(f"/api/lots/{lid}/valider-brief")
     assert (
@@ -292,7 +338,9 @@ def test_valider_le_brief(client, conn):
     assert r.status_code == 200, r.text
     tete = r.json()
     assert (
-        tete["etape_courante"] == 2 and tete["etat"] == "en_cours" and tete["credits_prevus"] == 84
+        tete["etape_courante"] == 2
+        and tete["etat"] == "en_cours"
+        and tete["credits_prevus"] == 84
     )
     etapes = {
         o["id"]: (o["etape"], o["retire"])
@@ -322,7 +370,9 @@ def test_cocher_decocher_et_choisir_la_voie(client, conn):
         and r.json()["objets"][0]["retire"] is True
         and r.json()["resume"]["retenus"] == 0
     )
-    r = client.patch(f"/api/lots/{lid}/objets/{oid}", json={"retenu": True, "voie": "ia"})
+    r = client.patch(
+        f"/api/lots/{lid}/objets/{oid}", json={"retenu": True, "voie": "ia"}
+    )
     o = r.json()["objets"][0]
     assert (
         o["retire"] is False
@@ -331,8 +381,14 @@ def test_cocher_decocher_et_choisir_la_voie(client, conn):
         and o["generateur"] == "meshy"
     )
     assert r.json()["resume"]["credits_estimes"] == 42
-    assert client.patch(f"/api/lots/{lid}/objets/{oid}", json={"voie": "cc0"}).status_code == 422
-    assert client.patch(f"/api/lots/{lid}/objets/999", json={"retenu": True}).status_code == 404
+    assert (
+        client.patch(f"/api/lots/{lid}/objets/{oid}", json={"voie": "cc0"}).status_code
+        == 422
+    )
+    assert (
+        client.patch(f"/api/lots/{lid}/objets/999", json={"retenu": True}).status_code
+        == 404
+    )
 
 
 def test_appliquer_une_nouvelle_version_du_style_estimation_seulement(client, conn):
@@ -342,8 +398,12 @@ def test_appliquer_une_nouvelle_version_du_style_estimation_seulement(client, co
     _objet(conn, lid, "Scutum", etape="revue", voie="code")
     _objet(conn, lid, "Amphore", etape="revue", voie="ia")
     _objet(conn, lid, "Brasero", etape="garde", voie="mixte")
-    _objet(conn, lid, "Nouveau", etape="brief", voie="ia")  # pas encore fabriqué : rien à refaire
-    v1 = client.post(f"/api/styles/{lot['style']['id']}/versions", json={"note": "v1"}).json()
+    _objet(
+        conn, lid, "Nouveau", etape="brief", voie="ia"
+    )  # pas encore fabriqué : rien à refaire
+    v1 = client.post(
+        f"/api/styles/{lot['style']['id']}/versions", json={"note": "v1"}
+    ).json()
     assert client.get(f"/api/lots/{lid}").json()["style_plus_recent"] == {
         "id": v1["id"],
         "code": "rome-stylise-v1",
@@ -358,5 +418,7 @@ def test_appliquer_une_nouvelle_version_du_style_estimation_seulement(client, co
         "lancement_possible": False,
         "raison": "Refaire les objets arrive avec la fabrication (étapes 5 et 7 du plan)",
     }
-    assert client.get(f"/api/lots/{lid}/appliquer-style?style_id=999").status_code == 422
+    assert (
+        client.get(f"/api/lots/{lid}/appliquer-style?style_id=999").status_code == 422
+    )
     assert client.get(f"/api/lots/{lid}/appliquer-style").status_code == 422

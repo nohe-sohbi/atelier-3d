@@ -40,7 +40,9 @@ def charger_generateur(fichier: str):
     import importlib.util
 
     chemin = Path(fichier)
-    spec = importlib.util.spec_from_file_location(f"atelier_generateur_{chemin.stem}", chemin)
+    spec = importlib.util.spec_from_file_location(
+        f"atelier_generateur_{chemin.stem}", chemin
+    )
     if spec is None or spec.loader is None:
         raise ValueError(f"générateur illisible : {chemin}")
     module = importlib.util.module_from_spec(spec)
@@ -77,7 +79,11 @@ def generer(entree: dict, style) -> dict:
         "dimensions_m": [round(float(x), 4) for x in (maxi - mini)],
         "materiaux": [mat.name for mat in obj.data.materials if mat is not None],
         "generateur": {"nom": m["nom"], "version": m["version"]},
-        "params": {k: v for k, v in dict(obj.items()).items() if isinstance(v, int | float | str)},
+        "params": {
+            k: v
+            for k, v in dict(obj.items()).items()
+            if isinstance(v, int | float | str)
+        },
     }
 
 
@@ -156,7 +162,9 @@ def apercus(entree: dict, style) -> dict:
         P.scene_vide()
         try:
             obj = module.build(
-                {**dict(v.get("params") or {}), "id": "apercu"}, style, int(v.get("seed", 0))
+                {**dict(v.get("params") or {}), "id": "apercu"},
+                style,
+                int(v.get("seed", 0)),
             )
         # Un jeu de paramètres refusé n'empêche pas les autres.
         except Exception as e:  # noqa: BLE001
@@ -165,7 +173,10 @@ def apercus(entree: dict, style) -> dict:
         if isinstance(obj, list | tuple):
             obj = obj[0]
         rendu.apercu(
-            obj, v["sortie"], entree.get("moteur", "eevee"), int(entree.get("taille_px") or 384)
+            obj,
+            v["sortie"],
+            entree.get("moteur", "eevee"),
+            int(entree.get("taille_px") or 384),
         )
         mini, maxi = P.boite(obj)
         resultats.append(
@@ -183,11 +194,16 @@ def apercus(entree: dict, style) -> dict:
 def exporter(entree: dict, style) -> dict:
     """Le .fbx d'un objet fini pour un moteur de jeu (pack de l'écran Jeu) : entree = blend (de l'objet fini), sortie
     (le .fbx à écrire), moteur (unity | unreal), id, noms {lods : 3 noms, collision, groupe}, décidés par l'app.
-    Rend {fichier, mesures : dimensions_m, bas_m, centre_m, tris_lod0}, mesurées sur le .fbx rouvert."""
+    Rend {fichier, mesures : dimensions_m, bas_m, centre_m, tris_lod0}, mesurées sur le .fbx rouvert.
+    """
     from pipeline import export_moteur
 
     return export_moteur.exporter(
-        entree["blend"], entree["sortie"], entree["moteur"], entree["id"], entree["noms"]
+        entree["blend"],
+        entree["sortie"],
+        entree["moteur"],
+        entree["id"],
+        entree["noms"],
     )
 
 

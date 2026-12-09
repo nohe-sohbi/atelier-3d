@@ -36,8 +36,12 @@ def _glb_range_sous_un_parent():
     scene.add_geometry(_boite(0.5, 1.0), node_name=f"{ID}_COL", geom_name=f"{ID}_COL")
     gltf, binaire = pack_glb.lire(trimesh.exchange.gltf.export_glb(scene))
     # Les quatre nœuds passent sous un parent déplacé de 2 m en X.
-    enfants = [i for i, n in enumerate(gltf["nodes"]) if str(n.get("name", "")).startswith(ID)]
-    gltf["nodes"].append({"name": "racine", "translation": [2.0, 0.0, 0.0], "children": enfants})
+    enfants = [
+        i for i, n in enumerate(gltf["nodes"]) if str(n.get("name", "")).startswith(ID)
+    ]
+    gltf["nodes"].append(
+        {"name": "racine", "translation": [2.0, 0.0, 0.0], "children": enfants}
+    )
     gltf["scenes"] = [{"nodes": [len(gltf["nodes"]) - 1]}]
     gltf["scene"] = 0
     return pack_glb.ecrire(gltf, binaire)
@@ -73,7 +77,11 @@ def test_le_glb_pour_godot_ne_garde_que_le_niveau_le_plus_fin_et_sa_collision(tm
     assert gltf["scenes"] == [{"name": ID, "nodes": [0, 1]}] and gltf["scene"] == 0
     # Seul ce qui sert reste : la texture du niveau le plus fin, aucun octet des autres niveaux.
     assert len(gltf["images"]) == 1 and len(gltf["textures"]) == 1
-    assert gltf["buffers"][0]["byteLength"] <= len(binaire) < gltf["buffers"][0]["byteLength"] + 4
+    assert (
+        gltf["buffers"][0]["byteLength"]
+        <= len(binaire)
+        < gltf["buffers"][0]["byteLength"] + 4
+    )
     assert len(godot) < len(octets)
     chemin = tmp_path / "godot.glb"
     chemin.write_bytes(godot)
@@ -95,11 +103,17 @@ def test_sans_niveau_le_plus_fin_le_fichier_est_refuse():
 
 @pytest.mark.blender
 @pytest.mark.parametrize("moteur", ["unity", "unreal"])
-def test_exporter_pour_un_moteur_ecrit_un_fbx_et_le_mesure(moteur, cfg_blender, tmp_path):
+def test_exporter_pour_un_moteur_ecrit_un_fbx_et_le_mesure(
+    moteur, cfg_blender, tmp_path
+):
     """Le vrai Blender : l'amphore générée et finie, puis « exporter » ; le .fbx rouvert a la taille de l'objet fini,
     posé au sol."""
-    style = style_yaml.charger(chemins.racine() / "style" / "rome-stylise-v0" / "style.yaml")
-    m = generateurs_registre.charger("amphore", chemins.racine() / "generators").MANIFESTE
+    style = style_yaml.charger(
+        chemins.racine() / "style" / "rome-stylise-v0" / "style.yaml"
+    )
+    m = generateurs_registre.charger(
+        "amphore", chemins.racine() / "generators"
+    ).MANIFESTE
     g = blender.lancer(
         "generer",
         {
@@ -145,7 +159,9 @@ def test_exporter_pour_un_moteur_ecrit_un_fbx_et_le_mesure(moteur, cfg_blender, 
     if moteur == "unreal":
         assert b"LodGroup" in contenu
     mesures = r["mesures"]
-    assert mesures["dimensions_m"] == pytest.approx(f["normalisation"]["dimensions_m"], abs=2e-3)
+    assert mesures["dimensions_m"] == pytest.approx(
+        f["normalisation"]["dimensions_m"], abs=2e-3
+    )
     assert abs(mesures["bas_m"]) <= 0.003 and mesures["tris_lod0"] == f["tris_lod0"]
     # Les noms relus dans le .fbx rouvert, que la vérification finale juge : ceux de la règle.
     assert set(mesures["noeuds"]) >= {ID, *noms["lods"], noms["collision"]}

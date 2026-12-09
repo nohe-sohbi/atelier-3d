@@ -20,7 +20,14 @@ BANC_TERMINE = "banc_termine"
 CREDITS_ALERTE = "credits_alerte"
 PACK_PRET = "pack_pret"
 TYPES_NOTIFIES = frozenset(
-    {REFERENCES_PRETES, REVUE_PRETE, TACHE_ECHEC_FINAL, BANC_TERMINE, CREDITS_ALERTE, PACK_PRET}
+    {
+        REFERENCES_PRETES,
+        REVUE_PRETE,
+        TACHE_ECHEC_FINAL,
+        BANC_TERMINE,
+        CREDITS_ALERTE,
+        PACK_PRET,
+    }
 )
 
 NIVEAUX = ("debug", "info", "succes", "alerte", "erreur")
@@ -111,7 +118,8 @@ def lister(
 
 def marquer_lu(conn: sqlite3.Connection, evenement_id: int) -> bool:
     cur = conn.execute(
-        "UPDATE evenements SET lu = 1 WHERE id = ? AND notification = 1", (evenement_id,)
+        "UPDATE evenements SET lu = 1 WHERE id = ? AND notification = 1",
+        (evenement_id,),
     )
     return cur.rowcount > 0
 

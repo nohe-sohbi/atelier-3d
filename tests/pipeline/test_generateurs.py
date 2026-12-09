@@ -13,7 +13,9 @@ LIVRES = ["amphore", "caisse", "colonne", "gladius", "pilum", "scutum"]
 
 
 def _style():
-    return style_yaml.charger(chemins.racine() / "style" / "rome-stylise-v0" / "style.yaml")
+    return style_yaml.charger(
+        chemins.racine() / "style" / "rome-stylise-v0" / "style.yaml"
+    )
 
 
 def test_les_six_generateurs_livres_sont_valides_pour_le_theme_pilote():
@@ -21,7 +23,9 @@ def test_les_six_generateurs_livres_sont_valides_pour_le_theme_pilote():
     assert erreurs == {} and sorted(valides) == LIVRES
     style = _style()
     for nom, m in valides.items():
-        assert style.dimensions(m["dimensions_type"]), f"{nom} : dimensions absentes du style"
+        assert style.dimensions(
+            m["dimensions_type"]
+        ), f"{nom} : dimensions absentes du style"
         assert style.budget(m["categorie"]) > 0
         assert generateurs_registre.trouver_pour_type(nom, valides) == nom
 
@@ -37,7 +41,8 @@ def test_pieces_selon_les_reglages():
     )
     m = generateurs_registre.charger("scutum", racine).MANIFESTE
     assert (
-        fabrication.pieces_declarees(m, {"motif": "uni"}, racine) == m["pieces_declarees"]
+        fabrication.pieces_declarees(m, {"motif": "uni"}, racine)
+        == m["pieces_declarees"]
     )  # pas de pieces() : le MANIFESTE
 
 
@@ -117,9 +122,13 @@ def test_generateur_de_bout_en_bout(nom, params, cfg_blender, tmp_path):
         ),
         encoding="utf-8",
     )
-    validateur = outils.resoudre_chemin("gltf_validator") or validateur_factice(tmp_path)
+    validateur = outils.resoudre_chemin("gltf_validator") or validateur_factice(
+        tmp_path
+    )
     rapport = validate.valider(
         asset, style, {**m, "id": ident}, {"gltf_validator": {"chemin": validateur}}
     )
-    echecs = [f"{c.nom} : {c.detail}" for c in rapport.controles if c.bloquant and not c.ok]
+    echecs = [
+        f"{c.nom} : {c.detail}" for c in rapport.controles if c.bloquant and not c.ok
+    ]
     assert echecs == [] and rapport.statut == "accepte"

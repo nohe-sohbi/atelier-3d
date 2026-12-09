@@ -76,7 +76,9 @@ def finir(
     if (
         "reparation" in rapport["normalisation"]
     ):  # voie IA, import : les pièces sont celles gardées par la finition
-        rapport["pieces_declarees"] = int(rapport["normalisation"]["reparation"]["pieces"])
+        rapport["pieces_declarees"] = int(
+            rapport["normalisation"]["reparation"]["pieces"]
+        )
     rapport["materiaux"] = materials.appliquer_style(
         obj, style, voie, id_asset, taille_max=style.texture_px(infos["categorie"])
     )
@@ -86,7 +88,9 @@ def finir(
     supprimer_objet(obj)  # le LOD0 le remplace
     dossier = Path(dossier_asset)
     dossier.mkdir(parents=True, exist_ok=True)
-    glb, fbx, blend = (dossier / f"{id_asset}{ext}" for ext in (".glb", ".fbx", ".blend"))
+    glb, fbx, blend = (
+        dossier / f"{id_asset}{ext}" for ext in (".glb", ".fbx", ".blend")
+    )
     exporter([*lods, col], glb, fbx)
     bpy.ops.wm.save_as_mainfile(filepath=str(blend))
     rapport["fichiers"] = {"glb": glb.name, "fbx": fbx.name, "blend": blend.name}

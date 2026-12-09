@@ -98,7 +98,9 @@ def lire(lot_id: int, conn: Db, etape: Etape = "brief") -> dict:
 
 @router.patch("/{lot_id}")
 def modifier(lot_id: int, champs: LotModif, conn: Db) -> dict:
-    return _erreurs(lots_svc.modifier, conn, lot_id, champs.model_dump(exclude_none=True))
+    return _erreurs(
+        lots_svc.modifier, conn, lot_id, champs.model_dump(exclude_none=True)
+    )
 
 
 @router.post("/{lot_id}/dupliquer", status_code=201)
@@ -183,8 +185,14 @@ def fabriquer(lot_id: int, corps: FabricationIn, conn: Db, cfg: Config) -> dict:
             None,
         )
         if o is not None and o["voie"] == "ia":
-            return {"taches": [_erreurs(fabrication_ia.lancer, conn, cfg, lot_id, corps.objet_id)]}
-        return {"taches": _erreurs(fabrication.lancer, conn, cfg, lot_id, corps.objet_id)}
+            return {
+                "taches": [
+                    _erreurs(fabrication_ia.lancer, conn, cfg, lot_id, corps.objet_id)
+                ]
+            }
+        return {
+            "taches": _erreurs(fabrication.lancer, conn, cfg, lot_id, corps.objet_id)
+        }
     except fabrication.FabricationImpossible as e:
         raise HTTPException(409, str(e)) from e
 
@@ -243,7 +251,9 @@ def preparer_pack(lot_id: int, conn: Db, cfg: Config) -> dict:
 
 
 @router.post("/{lot_id}/objets/{objet_id}/decision")
-def decision(lot_id: int, objet_id: int, corps: DecisionIn, conn: Db, cfg: Config) -> dict:
+def decision(
+    lot_id: int, objet_id: int, corps: DecisionIn, conn: Db, cfg: Config
+) -> dict:
     """Garder, jeter, refaire, corriger (ou annuler la dernière décision). Renvoie l'objet relu."""
     return _erreurs(
         validation.decider,

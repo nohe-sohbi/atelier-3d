@@ -127,7 +127,14 @@ def _profil(p: dict) -> tuple[list[tuple[float, float]], dict[str, float]]:
         (0.6 * rc, z_col0 - 0.05 * H),
         (0.0, z_col0 - 0.08 * H),
     ]
-    reperes = {"rc": rc, "z_col0": z_col0, "z_levre": z_levre, "z_epaule": z_epaule, "R": R, "H": H}
+    reperes = {
+        "rc": rc,
+        "z_col0": z_col0,
+        "z_levre": z_levre,
+        "z_epaule": z_epaule,
+        "R": R,
+        "H": H,
+    }
     return exterieur + interieur, reperes
 
 
@@ -201,7 +208,9 @@ def _anse(profil, rep, style, signe: float):
     )
     M = (P0 + P1) / 2.0
     u = (P1 - P0).normalized()
-    w = Vector((math.cos(math.radians(angle / 2.0)), math.sin(math.radians(angle / 2.0)), 0.0))
+    w = Vector(
+        (math.cos(math.radians(angle / 2.0)), math.sin(math.radians(angle / 2.0)), 0.0)
+    )
     n = u.cross(w)
     local = Matrix((u, w, n)).transposed().to_4x4()
     local.translation = M

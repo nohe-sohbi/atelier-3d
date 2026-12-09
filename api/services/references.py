@@ -27,7 +27,14 @@ from api import chemins, db
 from api import config as cfgmod
 from api.adapters import get_meshy
 from api.adapters.meshy.base import IMAGES_REFERENCE_PAR_OBJET
-from api.services import couts, evenements, fabrication, generateurs_registre, images_meshy, taches
+from api.services import (
+    couts,
+    evenements,
+    fabrication,
+    generateurs_registre,
+    images_meshy,
+    taches,
+)
 from api.services import lots as lots_svc
 from api.services import styles as styles_svc
 from api.services.routage import VOIES_SANS_FABRICATION
@@ -36,9 +43,7 @@ from api.services.taches import TacheDefinitive
 TYPE_IMAGES = "references_images"
 TYPE_VARIANTES = "references_variantes"
 PAR_SERIE = IMAGES_REFERENCE_PAR_OBJET  # 4 propositions par série
-MAX_MODELES_STYLE = (
-    4  # images de la planche envoyées à Meshy avec la consigne (limite de l'API : 5 en tout)
-)
+MAX_MODELES_STYLE = 4  # images de la planche envoyées à Meshy avec la consigne (limite de l'API : 5 en tout)
 MAX_CONSIGNE = 1000
 MAX_IMAGE_OCTETS = 20 * 1024 * 1024  # limite de Meshy pour une image
 MIN_IMAGE_PX = 32  # Meshy refuse une image de référence sous 32 × 32 px
@@ -65,9 +70,13 @@ def genre_de(o: dict) -> str | None:
 
 
 def _objet(conn: sqlite3.Connection, lot_id: int, objet_id: int) -> dict:
-    o = next((x for x in lots_svc.objets_du_lot(conn, lot_id) if x["id"] == objet_id), None)
+    o = next(
+        (x for x in lots_svc.objets_du_lot(conn, lot_id) if x["id"] == objet_id), None
+    )
     if o is None:
-        raise lots_svc.LotIntrouvable(f"objet {objet_id} introuvable dans le lot {lot_id}")
+        raise lots_svc.LotIntrouvable(
+            f"objet {objet_id} introuvable dans le lot {lot_id}"
+        )
     return o
 
 
@@ -82,13 +91,17 @@ def _style_du_lot(conn: sqlite3.Connection, lot: dict):
         else None
     )
     if r is None:
-        raise ReferenceImpossible("le lot n'a pas de style : choisis-en un dans le Brief")
+        raise ReferenceImpossible(
+            "le lot n'a pas de style : choisis-en un dans le Brief"
+        )
     return r, styles_svc.charger_style(r["code"])
 
 
 def _piece_ia(o: dict) -> dict | None:
     return (
-        next((p for p in o["pieces"] if p["voie"] == "ia"), None) if o["voie"] == "mixte" else None
+        next((p for p in o["pieces"] if p["voie"] == "ia"), None)
+        if o["voie"] == "mixte"
+        else None
     )
 
 
@@ -108,9 +121,9 @@ def _tache_active(conn: sqlite3.Connection, objet_id: int) -> dict | None:
 def consigne_par_defaut(style, o: dict) -> str:
     """Le gabarit du style (prop ou archi) rempli avec l'objet (ou sa pièce IA) et sa description."""
     gabarits = style.prompts_reference
-    gabarit = gabarits.get("archi" if o["categorie"] == "module_archi" else "prop") or next(
-        iter(gabarits.values()), "{objet}, couleurs {palette}"
-    )
+    gabarit = gabarits.get(
+        "archi" if o["categorie"] == "module_archi" else "prop"
+    ) or next(iter(gabarits.values()), "{objet}, couleurs {palette}")
     piece = _piece_ia(o)
     sujet = f"{piece['nom']} ({o['nom']})" if piece else o["nom"]
     if o["description"]:
@@ -129,11 +142,17 @@ def modifier_consigne(
     """Ta consigne pour les prochaines images de cet objet ; vide : celle de l'app revient."""
     o = _objet(conn, lot_id, objet_id)
     if genre_de(o) != "images":
-        raise ReferenceImpossible("seuls les objets faits par IA ont une consigne d'image")
+        raise ReferenceImpossible(
+            "seuls les objets faits par IA ont une consigne d'image"
+        )
     texte = " ".join((texte or "").split())
     if len(texte) > MAX_CONSIGNE:
-        raise ValueError(f"consigne trop longue ({len(texte)} caractères, {MAX_CONSIGNE} au plus)")
-    conn.execute("UPDATE objets SET consigne = ? WHERE id = ?", (texte or None, objet_id))
+        raise ValueError(
+            f"consigne trop longue ({len(texte)} caractères, {MAX_CONSIGNE} au plus)"
+        )
+    conn.execute(
+        "UPDATE objets SET consigne = ? WHERE id = ?", (texte or None, objet_id)
+    )
     conn.commit()
     return objet_vue(conn, lot_id, objet_id)
 
@@ -151,16 +170,23 @@ def _libelle_param(nom: str) -> str:
 
 def legende(m: dict, params: dict) -> str:
     """Ce qui distingue le plus ces réglages de ceux par défaut du générateur, en deux éléments au plus : les choix
-    d'abord, puis les nombres qui s'écartent le plus de leur défaut (rapporté à leur plage)."""
+    d'abord, puis les nombres qui s'écartent le plus de leur défaut (rapporté à leur plage).
+    """
     diffs: list[tuple[float, str]] = []
     for nom, schema in m["parametres"].items():
-        if nom not in params or params[nom] == schema.get("defaut") or schema.get("style_dim"):
+        if (
+            nom not in params
+            or params[nom] == schema.get("defaut")
+            or schema.get("style_dim")
+        ):
             continue
         v = params[nom]
         if schema["type"] == "choix":
             diffs.append((2.0, f"{_libelle_param(nom)} {str(v).replace('_', ' ')}"))
         elif schema["type"] == "bool":
-            diffs.append((2.0, f"{'Avec' if v else 'Sans'} {_libelle_param(nom).lower()}"))
+            diffs.append(
+                (2.0, f"{'Avec' if v else 'Sans'} {_libelle_param(nom).lower()}")
+            )
         else:
             plage = float(schema.get("max", 1) or 1) - float(schema.get("min", 0) or 0)
             ecart = abs(float(v) - float(schema["defaut"])) / (plage or 1.0)
@@ -185,7 +211,11 @@ def _tirage(m: dict, rng: random.Random) -> dict:
             params[nom] = rng.choice(list(schema["choix"]))
         elif t == "bool":
             params[nom] = rng.random() < 0.5
-        elif t == "float" and schema.get("min") is not None and schema.get("max") is not None:
+        elif (
+            t == "float"
+            and schema.get("min") is not None
+            and schema.get("max") is not None
+        ):
             lo, hi = float(schema["min"]), float(schema["max"])
             d = float(schema["defaut"])
             ecart = (hi - lo) / 4
@@ -198,7 +228,8 @@ ECART_MIN = 0.2  # un tirage doit se voir : un choix différent, ou un décimal 
 
 def _ecart(m: dict, a: dict, b: dict) -> float:
     """Le plus grand écart entre deux réglages : 1 pour un choix ou une case différents, l'écart relatif à la plage pour
-    un décimal (plusieurs petits écarts invisibles ne font pas une différence visible)."""
+    un décimal (plusieurs petits écarts invisibles ne font pas une différence visible).
+    """
     ecart = 0.0
     for nom, schema in m["parametres"].items():
         va, vb = a.get(nom, schema.get("defaut")), b.get(nom, schema.get("defaut"))
@@ -209,17 +240,21 @@ def _ecart(m: dict, a: dict, b: dict) -> float:
         ):
             ecart = max(
                 ecart,
-                abs(float(va) - float(vb)) / max(1e-9, float(schema["max"]) - float(schema["min"])),
+                abs(float(va) - float(vb))
+                / max(1e-9, float(schema["max"]) - float(schema["min"])),
             )
         elif va != vb:
             ecart = max(ecart, 1.0)
     return ecart
 
 
-def variantes_candidates(m: dict, serie: int, n: int = 3 * PAR_SERIE) -> list[tuple[dict, str]]:
+def variantes_candidates(
+    m: dict, serie: int, n: int = 3 * PAR_SERIE
+) -> list[tuple[dict, str]]:
     """Jusqu'à n jeux de réglages qui se distinguent à l'œil : la 1re série commence par les variantes nommées du
     générateur (A, B, C…), puis des tirages assez éloignés de tout ce qui précède ; les séries suivantes ne sont
-    que des tirages (rejouables : ils dépendent du générateur, de la série et du rang)."""
+    que des tirages (rejouables : ils dépendent du générateur, de la série et du rang).
+    """
     out: list[tuple[dict, str]] = []
     if serie == 1:
         for lettre, params in (m.get("variantes") or {}).items():
@@ -249,7 +284,11 @@ def _serie_suivante(conn: sqlite3.Connection, objet_id: int) -> int:
 
 
 def preparer(
-    conn: sqlite3.Connection, cfg: dict, lot_id: int, objet_id: int, modele_id: int | None = None
+    conn: sqlite3.Connection,
+    cfg: dict,
+    lot_id: int,
+    objet_id: int,
+    modele_id: int | None = None,
 ) -> int:
     """Demande 4 propositions pour un objet (la série suivante) ; renvoie l'id de la tâche.
 
@@ -269,9 +308,14 @@ def preparer(
             else "déjà lancé : sa référence ne change plus"
         )
     if _tache_active(conn, objet_id):
-        raise ReferenceImpossible("des propositions sont déjà en préparation pour cet objet")
+        raise ReferenceImpossible(
+            "des propositions sont déjà en préparation pour cet objet"
+        )
     _, style = _style_du_lot(conn, lot)
-    params: dict[str, Any] = {"objet_id": objet_id, "serie": _serie_suivante(conn, objet_id)}
+    params: dict[str, Any] = {
+        "objet_id": objet_id,
+        "serie": _serie_suivante(conn, objet_id),
+    }
     if genre == "variantes":
         if modele_id is not None:
             raise ReferenceImpossible(
@@ -280,7 +324,13 @@ def preparer(
         if not o["generateur"]:
             raise ReferenceImpossible("aucun générateur pour cet objet")
         return taches.creer_tache(
-            conn, TYPE_VARIANTES, "blender", params, lot_id=lot_id, objet_id=objet_id, cfg=cfg
+            conn,
+            TYPE_VARIANTES,
+            "blender",
+            params,
+            lot_id=lot_id,
+            objet_id=objet_id,
+            cfg=cfg,
         )
     if modele_id is not None:
         p = db.une(
@@ -289,7 +339,9 @@ def preparer(
             (modele_id, objet_id),
         )
         if p is None:
-            raise lots_svc.LotIntrouvable(f"image {modele_id} introuvable pour cet objet")
+            raise lots_svc.LotIntrouvable(
+                f"image {modele_id} introuvable pour cet objet"
+            )
         params["modele_id"] = modele_id
     params["consigne"] = consigne(style, o)
     return taches.creer_tache(
@@ -301,9 +353,17 @@ def preparer_lot(conn: sqlite3.Connection, cfg: dict, lot_id: int) -> list[int]:
     """Après « Générer les références » : une première série pour chaque objet qui n'en a pas encore."""
     ids = []
     for o in lots_svc.objets_du_lot(conn, lot_id):
-        if o["etape"] != "references" or genre_de(o) is None or _tache_active(conn, o["id"]):
+        if (
+            o["etape"] != "references"
+            or genre_de(o) is None
+            or _tache_active(conn, o["id"])
+        ):
             continue
-        if db.une(conn, "SELECT 1 FROM propositions WHERE objet_id = ? AND serie > 0", (o["id"],)):
+        if db.une(
+            conn,
+            "SELECT 1 FROM propositions WHERE objet_id = ? AND serie > 0",
+            (o["id"],),
+        ):
             continue
         try:
             ids.append(preparer(conn, cfg, lot_id, o["id"]))
@@ -316,7 +376,9 @@ def preparer_lot(conn: sqlite3.Connection, cfg: dict, lot_id: int) -> list[int]:
 
 
 def _contexte(conn: sqlite3.Connection, params: dict) -> tuple[dict, dict, Any]:
-    objet = db.une(conn, "SELECT lot_id FROM objets WHERE id = ?", (int(params["objet_id"]),))
+    objet = db.une(
+        conn, "SELECT lot_id FROM objets WHERE id = ?", (int(params["objet_id"]),)
+    )
     if objet is None:
         raise TacheDefinitive(f"objet {params['objet_id']} introuvable")
     lot = lots_svc._ligne(conn, objet["lot_id"])
@@ -360,7 +422,10 @@ def _ranger(
     with db.transaction(conn):
         if tache_id is not None:
             conn.execute("DELETE FROM propositions WHERE tache_id = ?", (tache_id,))
-            conn.execute("DELETE FROM couts WHERE tache_id = ? AND service = 'meshy'", (tache_id,))
+            conn.execute(
+                "DELETE FROM couts WHERE tache_id = ? AND service = 'meshy'",
+                (tache_id,),
+            )
         ids = []
         for ligne in lignes:
             if ligne["credits"]:
@@ -464,23 +529,43 @@ def executer_images(
     ids = _ranger(conn, lot, o, tache_id, serie, lignes, credits_simules=simule)
     if progression:
         progression(100, "images rangées")
-    return {"propositions": ids, "credits": sum(x["credits"] for x in lignes), "simule": simule}
+    return {
+        "propositions": ids,
+        "credits": sum(x["credits"] for x in lignes),
+        "simule": simule,
+    }
 
 
-def _apercus(cfg: dict, fichier: Path, variantes: list[dict], style, travail: Path, arret) -> dict:
+def _apercus(
+    cfg: dict, fichier: Path, variantes: list[dict], style, travail: Path, arret
+) -> dict:
     """EEVEE d'abord ; Cycles sur le processeur si EEVEE n'a pas de carte graphique utilisable."""
     from pipeline import blender
 
-    entree = {"fichier": str(fichier), "variantes": variantes, "taille_px": TAILLE_APERCU_PX}
+    entree = {
+        "fichier": str(fichier),
+        "variantes": variantes,
+        "taille_px": TAILLE_APERCU_PX,
+    }
     try:
         return blender.lancer(
-            "apercus", {**entree, "moteur": "eevee"}, cfg, travail, style=style, arret=arret
+            "apercus",
+            {**entree, "moteur": "eevee"},
+            cfg,
+            travail,
+            style=style,
+            arret=arret,
         )
     except blender.EchecBlender as e:
         if "délai dépassé" in str(e):
             raise
         return blender.lancer(
-            "apercus", {**entree, "moteur": "cycles"}, cfg, travail, style=style, arret=arret
+            "apercus",
+            {**entree, "moteur": "cycles"},
+            cfg,
+            travail,
+            style=style,
+            arret=arret,
         )
 
 
@@ -561,7 +646,8 @@ def executer_variantes(
                 gardees.append((p, texte, Path(e["sortie"])))
         if not gardees:
             raise TacheDefinitive(
-                "aucune variante ne se construit : " + (erreurs[0] if erreurs else "motif inconnu")
+                "aucune variante ne se construit : "
+                + (erreurs[0] if erreurs else "motif inconnu")
             )
         lignes = []
         for rang, (p, texte, chemin) in enumerate(gardees[:PAR_SERIE]):
@@ -590,7 +676,9 @@ def executer_variantes(
     }
 
 
-def _signaler_si_pret(conn: sqlite3.Connection, lot: dict, tache_finie: int | None = None) -> None:
+def _signaler_si_pret(
+    conn: sqlite3.Connection, lot: dict, tache_finie: int | None = None
+) -> None:
     """« Références prêtes » quand chaque objet à choisir a ses propositions et que plus rien ne se prépare.
 
     Une tâche qui a déjà rangé ses propositions compte comme finie même si le worker ne l'a pas encore close : deux
@@ -603,13 +691,17 @@ def _signaler_si_pret(conn: sqlite3.Connection, lot: dict, tache_finie: int | No
     if not a_choisir:
         return
     for o in a_choisir:
-        if not db.une(conn, "SELECT 1 FROM propositions WHERE objet_id = ?", (o["id"],)):
+        if not db.une(
+            conn, "SELECT 1 FROM propositions WHERE objet_id = ?", (o["id"],)
+        ):
             return
         active = _tache_active(conn, o["id"])
         if (
             active
             and active["id"] != tache_finie
-            and not db.une(conn, "SELECT 1 FROM propositions WHERE tache_id = ?", (active["id"],))
+            and not db.une(
+                conn, "SELECT 1 FROM propositions WHERE tache_id = ?", (active["id"],)
+            )
         ):
             return
     if db.une(
@@ -634,21 +726,33 @@ def _signaler_si_pret(conn: sqlite3.Connection, lot: dict, tache_finie: int | No
 # --- choisir, donner son image -----------------------------------------------------------------------------
 
 
-def choisir(conn: sqlite3.Connection, lot_id: int, objet_id: int, proposition_id: int) -> dict:
+def choisir(
+    conn: sqlite3.Connection, lot_id: int, objet_id: int, proposition_id: int
+) -> dict:
     o = _objet(conn, lot_id, objet_id)
     if o["etape"] != "references":
         raise ReferenceImpossible("déjà lancé : sa référence ne change plus")
     if not db.une(
-        conn, "SELECT 1 FROM propositions WHERE id = ? AND objet_id = ?", (proposition_id, objet_id)
+        conn,
+        "SELECT 1 FROM propositions WHERE id = ? AND objet_id = ?",
+        (proposition_id, objet_id),
     ):
-        raise lots_svc.LotIntrouvable(f"proposition {proposition_id} introuvable pour cet objet")
-    conn.execute("UPDATE objets SET reference_id = ? WHERE id = ?", (proposition_id, objet_id))
+        raise lots_svc.LotIntrouvable(
+            f"proposition {proposition_id} introuvable pour cet objet"
+        )
+    conn.execute(
+        "UPDATE objets SET reference_id = ? WHERE id = ?", (proposition_id, objet_id)
+    )
     conn.commit()
     return objet_vue(conn, lot_id, objet_id)
 
 
 def ajouter_image(
-    conn: sqlite3.Connection, lot_id: int, objet_id: int, nom_fichier: str, contenu: bytes
+    conn: sqlite3.Connection,
+    lot_id: int,
+    objet_id: int,
+    nom_fichier: str,
+    contenu: bytes,
 ) -> dict:
     """Ton image pour cet objet : elle rejoint ses propositions et devient la référence choisie."""
     from PIL import Image, UnidentifiedImageError
@@ -671,7 +775,9 @@ def ajouter_image(
             im.verify()
     except (UnidentifiedImageError, OSError, SyntaxError) as e:
         raise ValueError("ce fichier n'est pas une image lisible") from e
-    if min(largeur, hauteur) < MIN_IMAGE_PX:  # Meshy refuse une image de référence plus petite
+    if (
+        min(largeur, hauteur) < MIN_IMAGE_PX
+    ):  # Meshy refuse une image de référence plus petite
         raise ValueError(
             f"image trop petite ({largeur} × {hauteur} px) : {MIN_IMAGE_PX} × {MIN_IMAGE_PX} px au moins"
         )
@@ -732,14 +838,19 @@ def fichier_public(proposition_id: int) -> Path:
 
 def rouvrir(conn: sqlite3.Connection, lot_id: int, objet_id: int) -> dict:
     """« Choisir une autre référence » depuis Génération : un objet dont la fabrication a échoué revient aux Références
-    (un générateur refait toujours le même objet ; pour l'IA, une autre image change tout)."""
+    (un générateur refait toujours le même objet ; pour l'IA, une autre image change tout).
+    """
     from api.services import fabrication_ia
 
     o = _objet(conn, lot_id, objet_id)
     if o["voie"] not in ("code", "ia") or o["etape"] not in fabrication.ETAPES:
-        raise ReferenceImpossible("seul un objet en échec de fabrication revient aux Références")
+        raise ReferenceImpossible(
+            "seul un objet en échec de fabrication revient aux Références"
+        )
     essai = db.une(
-        conn, "SELECT etat FROM essais WHERE objet_id = ? ORDER BY numero DESC LIMIT 1", (objet_id,)
+        conn,
+        "SELECT etat FROM essais WHERE objet_id = ? ORDER BY numero DESC LIMIT 1",
+        (objet_id,),
     )
     actif = fabrication._tache_active(conn, objet_id) or fabrication_ia._tache_active(
         conn, objet_id
@@ -748,7 +859,9 @@ def rouvrir(conn: sqlite3.Connection, lot_id: int, objet_id: int) -> dict:
         raise ReferenceImpossible("sa fabrication n'a pas échoué : rien à rechoisir")
     with db.transaction(conn):
         conn.execute("UPDATE objets SET etape = 'references' WHERE id = ?", (objet_id,))
-        conn.execute("UPDATE pieces SET etape = 'references' WHERE objet_id = ?", (objet_id,))
+        conn.execute(
+            "UPDATE pieces SET etape = 'references' WHERE objet_id = ?", (objet_id,)
+        )
     lots_svc.synchroniser_etat(conn, lot_id)
     conn.commit()
     return objet_vue(conn, lot_id, objet_id)
@@ -770,9 +883,13 @@ def lancer(conn: sqlite3.Connection, cfg: dict, lot_id: int) -> dict:
         and not o["retire"]
         and o["voie"] not in VOIES_SANS_FABRICATION
     ]
-    a_lancer = [o for o in objets if genre_de(o) is None or o["reference_id"] is not None]
+    a_lancer = [
+        o for o in objets if genre_de(o) is None or o["reference_id"] is not None
+    ]
     if not a_lancer:
-        raise ReferenceImpossible("choisis d'abord une référence pour au moins un objet")
+        raise ReferenceImpossible(
+            "choisis d'abord une référence pour au moins un objet"
+        )
     mis_de_cote = [o for o in objets if o not in a_lancer]
     from api.services import fabrication_ia
 
@@ -784,7 +901,11 @@ def lancer(conn: sqlite3.Connection, cfg: dict, lot_id: int) -> dict:
         for o in code
         if (motif := fabrication.motif_refus(conn, o, manifestes))
     ]
-    refus += [f"{o['nom']} ({motif})" for o in ia if (motif := fabrication_ia.motif_refus(conn, o))]
+    refus += [
+        f"{o['nom']} ({motif})"
+        for o in ia
+        if (motif := fabrication_ia.motif_refus(conn, o))
+    ]
     if refus:
         raise ReferenceImpossible(
             "rien n'est lancé, ces objets ne peuvent pas partir : " + " ; ".join(refus)
@@ -794,9 +915,12 @@ def lancer(conn: sqlite3.Connection, cfg: dict, lot_id: int) -> dict:
             conn.execute("UPDATE objets SET retire = 1 WHERE id = ?", (o["id"],))
         for o in a_lancer:
             if o["voie"] not in ("code", "ia"):
-                conn.execute("UPDATE objets SET etape = 'generation' WHERE id = ?", (o["id"],))
                 conn.execute(
-                    "UPDATE pieces SET etape = 'generation' WHERE objet_id = ?", (o["id"],)
+                    "UPDATE objets SET etape = 'generation' WHERE id = ?", (o["id"],)
+                )
+                conn.execute(
+                    "UPDATE pieces SET etape = 'generation' WHERE objet_id = ?",
+                    (o["id"],),
                 )
         if mis_de_cote:
             evenements.ecrire(
@@ -867,7 +991,9 @@ def objet_vue(conn: sqlite3.Connection, lot_id: int, objet_id: int, style=None) 
         _, style = _style_du_lot(conn, lot)
     genre = genre_de(o)
     toutes = db.toutes(
-        conn, "SELECT * FROM propositions WHERE objet_id = ? ORDER BY serie, rang, id", (objet_id,)
+        conn,
+        "SELECT * FROM propositions WHERE objet_id = ? ORDER BY serie, rang, id",
+        (objet_id,),
     )
     derniere = max((p["serie"] for p in toutes), default=0)
     visibles = [p for p in toutes if p["serie"] == derniere and derniere > 0]
@@ -941,7 +1067,9 @@ def vue(conn: sqlite3.Connection, cfg: dict, lot_id: int) -> dict:
             "nom": detail["nom"],
             "palette": detail["palette"],
             "materiaux": [m["nom"] for m in detail["materiaux"]],
-            "budgets": [{"libelle": b["libelle"], "tris": b["tris"]} for b in detail["budgets"]],
+            "budgets": [
+                {"libelle": b["libelle"], "tris": b["tris"]} for b in detail["budgets"]
+            ],
             "texel_density": detail["texel_density"],
             "unite": detail["unite"],
         },

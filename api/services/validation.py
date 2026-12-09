@@ -27,7 +27,13 @@ from api.services.routage import VOIES_SANS_FABRICATION
 from pipeline import validate
 
 DECISIONS = ("garder", "jeter", "refaire", "corriger", "annuler")
-MOTIFS_JET = ("proportions", "details_flous", "ne_ressemble_pas", "hors_style", "inutile")
+MOTIFS_JET = (
+    "proportions",
+    "details_flous",
+    "ne_ressemble_pas",
+    "hors_style",
+    "inutile",
+)
 PRECISION_M = 0.003  # un objet est « posé au sol » à 3 mm près
 RAISONS_REUSSIES = 4  # réussites montrées dans le verdict
 
@@ -172,11 +178,18 @@ def verdict(controles: list[dict], mesure: dict | None) -> dict:
                     ),
                 }
             )
-        if mesure["decalage"] <= tolerance_ancrage(mesure["largeur"], mesure["profondeur"]):
-            mesures_ok.append({"ok": True, "texte": "Bien centré sur son point d'ancrage"})
+        if mesure["decalage"] <= tolerance_ancrage(
+            mesure["largeur"], mesure["profondeur"]
+        ):
+            mesures_ok.append(
+                {"ok": True, "texte": "Bien centré sur son point d'ancrage"}
+            )
         else:
             pas_bien.append(
-                {"ok": False, "texte": f"Point d'ancrage décalé de {cm(mesure['decalage'])}"}
+                {
+                    "ok": False,
+                    "texte": f"Point d'ancrage décalé de {cm(mesure['decalage'])}",
+                }
             )
     bien = mesures_ok + reussites
     return {
@@ -210,7 +223,9 @@ def _objet_vue(conn: sqlite3.Connection, o: dict) -> dict:
         "etat": etat,
         "peut_annuler": etat in ("garde", "jete"),
         "peut_corriger": o["voie"] == "ia",
-        "credits_correction": CREDITS_IMAGE * references.PAR_SERIE if o["voie"] == "ia" else 0,
+        "credits_correction": (
+            CREDITS_IMAGE * references.PAR_SERIE if o["voie"] == "ia" else 0
+        ),
         "modele": None,
         "reference": None,
         "vues": [],
@@ -323,7 +338,9 @@ def _objet(conn: sqlite3.Connection, lot_id: int, objet_id: int) -> dict:
     for o in lots_svc.objets_du_lot(conn, lot_id):
         if o["id"] == objet_id:
             return o
-    raise lots_svc.LotIntrouvable(f"objet {objet_id} introuvable dans le projet {lot_id}")
+    raise lots_svc.LotIntrouvable(
+        f"objet {objet_id} introuvable dans le projet {lot_id}"
+    )
 
 
 def _asset(conn: sqlite3.Connection, objet_id: int) -> dict | None:
@@ -333,7 +350,11 @@ def _asset(conn: sqlite3.Connection, objet_id: int) -> dict | None:
 def _collection(conn: sqlite3.Connection, lot: dict) -> int:
     nom = _nom_collection(lot)
     existante = db.une(conn, "SELECT id FROM collections WHERE nom = ?", (nom,))
-    return int(existante["id"]) if existante else db.inserer(conn, "collections", {"nom": nom})
+    return (
+        int(existante["id"])
+        if existante
+        else db.inserer(conn, "collections", {"nom": nom})
+    )
 
 
 def _exiger(o: dict, *etapes: str, action: str) -> None:
@@ -354,7 +375,9 @@ def decider(
 ) -> dict:
     """Applique une décision et renvoie l'objet relu. DecisionImpossible (409) si elle ne convient pas à son état."""
     if decision not in DECISIONS:
-        raise ValueError(f"décision inconnue : {decision} (attendu : {', '.join(DECISIONS)})")
+        raise ValueError(
+            f"décision inconnue : {decision} (attendu : {', '.join(DECISIONS)})"
+        )
     lot = lots_svc._ligne(conn, lot_id)
     o = _objet(conn, lot_id, objet_id)
     maintenant = db.maintenant()
@@ -386,7 +409,9 @@ def decider(
     elif decision == "jeter":
         _exiger(o, "revue", action="Jeter")
         if motif is not None and motif not in MOTIFS_JET:
-            raise ValueError(f"motif inconnu : {motif} (attendu : {', '.join(MOTIFS_JET)})")
+            raise ValueError(
+                f"motif inconnu : {motif} (attendu : {', '.join(MOTIFS_JET)})"
+            )
         asset = _asset(conn, objet_id)
         with db.transaction(conn):
             conn.execute("UPDATE objets SET etape = 'rejete' WHERE id = ?", (objet_id,))
@@ -446,17 +471,21 @@ def decider(
                     "Corriger : dis ce qui ne va pas (pointe un défaut ou écris une phrase)"
                 )
             _, style = references._style_du_lot(conn, lot)
-            consigne = (
-                f"{references.consigne_par_defaut(style, o)} Corrections demandées : {remarques}"
-            )
+            consigne = f"{references.consigne_par_defaut(style, o)} Corrections demandées : {remarques}"
             if len(consigne) > references.MAX_CONSIGNE:
                 raise ValueError(
                     f"Corriger : tes remarques sont trop longues (reste sous {references.MAX_CONSIGNE - len(references.consigne_par_defaut(style, o)) - 30} caractères)"
                 )
-            conn.execute("UPDATE objets SET consigne = ? WHERE id = ?", (consigne, objet_id))
+            conn.execute(
+                "UPDATE objets SET consigne = ? WHERE id = ?", (consigne, objet_id)
+            )
         with db.transaction(conn):
-            conn.execute("UPDATE objets SET etape = 'references' WHERE id = ?", (objet_id,))
-            conn.execute("UPDATE pieces SET etape = 'references' WHERE objet_id = ?", (objet_id,))
+            conn.execute(
+                "UPDATE objets SET etape = 'references' WHERE id = ?", (objet_id,)
+            )
+            conn.execute(
+                "UPDATE pieces SET etape = 'references' WHERE objet_id = ?", (objet_id,)
+            )
             evenements.ecrire(
                 conn,
                 "objet_refait",

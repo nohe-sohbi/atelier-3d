@@ -110,7 +110,11 @@ def _locale(n: dict[str, Any]) -> np.ndarray:
 
 
 def _parents(gltf: dict[str, Any]) -> dict[int, int]:
-    return {c: p for p, n in enumerate(gltf.get("nodes") or []) for c in n.get("children") or []}
+    return {
+        c: p
+        for p, n in enumerate(gltf.get("nodes") or [])
+        for c in n.get("children") or []
+    }
 
 
 def _en_racine(gltf: dict[str, Any], indices: list[int]) -> None:
@@ -140,7 +144,8 @@ def _en_racine(gltf: dict[str, Any], indices: list[int]) -> None:
 
 def fichier_maitre(octets: bytes, id_asset: str) -> bytes:
     """Le fichier maître d'un objet : sa scène affichée ne montre que « <id>_LOD0 », chacun de ses autres niveaux et
-    sa collision est rangé dans une autre scène du même fichier. GlbIllisible sans niveau le plus fin."""
+    sa collision est rangé dans une autre scène du même fichier. GlbIllisible sans niveau le plus fin.
+    """
     gltf, binaire = lire(octets)
     trouves = {s: _noeud(gltf, id_asset, s) for s in (*NIVEAUX, COLLISION)}
     if trouves["_LOD0"] is None:
@@ -150,7 +155,9 @@ def fichier_maitre(octets: bytes, id_asset: str) -> bytes:
     for suffixe, i in presents.items():
         gltf["nodes"][i]["name"] = f"{id_asset}{suffixe}"
     gltf["scenes"] = [{"name": id_asset, "nodes": [presents["_LOD0"]]}] + [
-        {"name": f"{id_asset}{s}", "nodes": [i]} for s, i in presents.items() if s != "_LOD0"
+        {"name": f"{id_asset}{s}", "nodes": [i]}
+        for s, i in presents.items()
+        if s != "_LOD0"
     ]
     gltf["scene"] = 0
     return ecrire(gltf, binaire)
@@ -193,7 +200,8 @@ def _elaguer(
     gltf: dict[str, Any], binaire: bytes, noeuds: list[dict[str, Any]]
 ) -> tuple[dict[str, Any], bytes]:
     """Un glTF qui ne garde que ces nœuds et ce qu'ils servent : maillages, matériaux, textures, images,
-    échantillonneurs, accesseurs, vues et leurs octets, renumérotés dans l'ordre où ils servent."""
+    échantillonneurs, accesseurs, vues et leurs octets, renumérotés dans l'ordre où ils servent.
+    """
     listes = {
         k: gltf.get(k) or []
         for k in (
@@ -218,7 +226,9 @@ def _elaguer(
     for ancien in list(nums["meshes"]):
         m = copy.deepcopy(listes["meshes"][ancien])
         for p in m.get("primitives") or []:
-            p["attributes"] = {k: num("accessors", v) for k, v in p.get("attributes", {}).items()}
+            p["attributes"] = {
+                k: num("accessors", v) for k, v in p.get("attributes", {}).items()
+            }
             if "indices" in p:
                 p["indices"] = num("accessors", p["indices"])
             if "targets" in p:

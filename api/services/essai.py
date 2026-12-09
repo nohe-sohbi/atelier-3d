@@ -84,7 +84,9 @@ def _palette(gardes: list[dict], style: Any | None) -> tuple[list[dict], dict | 
             tout_mesure = False
             continue
         couleurs, aires = g["_couleurs"]
-        c = palette.comparer_a_la_palette(couleurs, aires, style.palette, tol["palette_delta_e"])
+        c = palette.comparer_a_la_palette(
+            couleurs, aires, style.palette, tol["palette_delta_e"]
+        )
         hors = c["hors"] * 100
         if hors > tol["palette_hors_pct"]:
             defauts.append(
@@ -102,7 +104,9 @@ def _palette(gardes: list[dict], style: Any | None) -> tuple[list[dict], dict | 
     # Les couleurs de la palette qui couvrent le plus de surface : au moins une, trois au plus, 10 % au moins chacune.
     total = sum(aires_par_couleur.values())
     rangees = sorted(aires_par_couleur, key=lambda n: -aires_par_couleur[n])
-    citees = [n for n in rangees if aires_par_couleur[n] >= 0.1 * total][:3] or rangees[:1]
+    citees = [n for n in rangees if aires_par_couleur[n] >= 0.1 * total][:3] or rangees[
+        :1
+    ]
     noms = [n.replace("_", " ") for n in citees]
     return [], {
         "ok": True,
@@ -129,7 +133,9 @@ def verdict(gardes: list[dict], style: Any | None = None) -> dict:
         if c is not None and not c.get("ok"):
             tailles_ok = False
             detail = f" ({c['detail']})" if c.get("detail") else ""
-            pas_bien.append({"ok": False, "texte": f"{g['nom']} n'a pas la taille prévue{detail}"})
+            pas_bien.append(
+                {"ok": False, "texte": f"{g['nom']} n'a pas la taille prévue{detail}"}
+            )
 
     hors_palette, meme_palette = _palette(lisibles, style)
     pas_bien += hors_palette
@@ -157,13 +163,17 @@ def verdict(gardes: list[dict], style: Any | None = None) -> dict:
             legers = False
             detail = f" ({c['detail']})" if c.get("detail") else ""
             pas_bien.append(
-                {"ok": False, "texte": f"{g['nom']} dépasse son budget de triangles{detail}"}
+                {
+                    "ok": False,
+                    "texte": f"{g['nom']} dépasse son budget de triangles{detail}",
+                }
             )
 
     bien: list[dict] = []
     if lisibles and tailles_ok:
         hauteurs = ", ".join(
-            f"{g['nom'].lower()} {validation.metre(g['_mesure']['hauteur'])} m" for g in lisibles
+            f"{g['nom'].lower()} {validation.metre(g['_mesure']['hauteur'])} m"
+            for g in lisibles
         )
         bien.append(
             {
@@ -188,14 +198,18 @@ def verdict(gardes: list[dict], style: Any | None = None) -> dict:
     attention = bool(pas_bien)
     return {
         "etat": "attention" if attention else "ok",
-        "titre": "À regarder avant de récupérer" if attention else "Ça tient bien ensemble",
+        "titre": (
+            "À regarder avant de récupérer" if attention else "Ça tient bien ensemble"
+        ),
         "raisons": pas_bien + bien,
     }
 
 
 def _refus(objets: list[dict], gardes: list[dict]) -> str | None:
     """Pourquoi l'essai ne peut pas être accepté maintenant, ou None."""
-    fab = [o for o in objets if not o["retire"] and o["voie"] not in VOIES_SANS_FABRICATION]
+    fab = [
+        o for o in objets if not o["retire"] and o["voie"] not in VOIES_SANS_FABRICATION
+    ]
     restants = [o for o in fab if o["etape"] not in ("garde", "rejete")]
     if restants:
         n = len(restants)
@@ -212,7 +226,9 @@ def vue(conn: sqlite3.Connection, lot_id: int) -> dict:
     refus = _refus(objets, gardes)
     return {
         "lot_id": lot_id,
-        "objets": [{k: v for k, v in g.items() if not k.startswith("_")} for g in gardes],
+        "objets": [
+            {k: v for k, v in g.items() if not k.startswith("_")} for g in gardes
+        ],
         # Sans style lisible, les couleurs ne sont pas vérifiées et rien ne s'affiche à leur sujet.
         "verdict": verdict(gardes, styles.style_du_lot(conn, lot)),
         "personnage_m": PERSONNAGE_M,
@@ -224,7 +240,8 @@ def vue(conn: sqlite3.Connection, lot_id: int) -> dict:
 
 def accepter(conn: sqlite3.Connection, cfg: dict, lot_id: int) -> dict:
     """« Récupérer pour mon jeu » : l'essai est accepté, le projet passe à l'étape Jeu, et le pack du logiciel choisi se
-    prépare (une tâche, gratuite). Quel que soit le verdict : la décision est à l'utilisateur."""
+    prépare (une tâche, gratuite). Quel que soit le verdict : la décision est à l'utilisateur.
+    """
     v = vue(conn, lot_id)
     if v["refus"]:
         raise EssaiImpossible(v["refus"])

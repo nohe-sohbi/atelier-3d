@@ -112,7 +112,9 @@ def _sections(p: dict) -> tuple[list[tuple], dict[str, float]]:
     zb0 = zg1 + 0.030
     Lb = L - zb0
     if Lb <= 0.1:
-        raise B.ParametresInvalides("gladius : longueur trop courte pour la poignée demandée")
+        raise B.ParametresInvalides(
+            "gladius : longueur trop courte pour la poignée demandée"
+        )
     if p["type"] == "pompeii":
         lame = [(0.0, 1.0, 1.0), (0.45, 1.0, 1.0), (0.82, 1.0, 0.9), (0.91, 0.55, 0.7)]
     else:

@@ -46,7 +46,9 @@ def _fin_du_journal(journal: Path) -> str:
     if not journal.is_file():
         return ""
     lignes = [
-        x for x in journal.read_text(encoding="utf-8", errors="replace").splitlines() if x.strip()
+        x
+        for x in journal.read_text(encoding="utf-8", errors="replace").splitlines()
+        if x.strip()
     ]
     return " | ".join(lignes[-LIGNES_JOURNAL:])[-1500:]
 
@@ -72,7 +74,11 @@ def lancer(
     fichier_sortie.unlink(missing_ok=True)
     ecrire_json(
         fichier_entree,
-        {"commande": commande, "style": style.brut if style is not None else None, **entree},
+        {
+            "commande": commande,
+            "style": style.brut if style is not None else None,
+            **entree,
+        },
     )
     env = dict(os.environ)
     env["PYTHONPATH"] = os.pathsep.join(
@@ -93,7 +99,11 @@ def lancer(
     debut = time.monotonic()
     with journal.open("w", encoding="utf-8") as sortie_journal:
         proc = subprocess.Popen(
-            cmd, stdout=sortie_journal, stderr=subprocess.STDOUT, cwd=str(racine_projet()), env=env
+            cmd,
+            stdout=sortie_journal,
+            stderr=subprocess.STDOUT,
+            cwd=str(racine_projet()),
+            env=env,
         )
         try:
             while proc.poll() is None:

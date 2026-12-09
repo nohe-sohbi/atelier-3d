@@ -30,7 +30,12 @@ def _objet(id_asset: str, suffixe: str) -> bpy.types.Object:
     obj = bpy.data.objects.get(f"{id_asset}{suffixe}")
     if obj is None:
         obj = next(
-            (o for o in bpy.data.objects if o.type == "MESH" and o.name.endswith(suffixe)), None
+            (
+                o
+                for o in bpy.data.objects
+                if o.type == "MESH" and o.name.endswith(suffixe)
+            ),
+            None,
         )
     if obj is None or obj.type != "MESH":
         raise ValueError(f"« {id_asset}{suffixe} » introuvable dans l'objet fini")
@@ -38,7 +43,11 @@ def _objet(id_asset: str, suffixe: str) -> bpy.types.Object:
 
 
 def exporter(
-    blend: str | Path, sortie: str | Path, moteur: str, id_asset: str, noms: dict[str, Any]
+    blend: str | Path,
+    sortie: str | Path,
+    moteur: str,
+    id_asset: str,
+    noms: dict[str, Any],
 ) -> dict[str, Any]:
     """noms : {"lods": [3 noms], "collision": nom, "groupe": nom}, décidés par l'app."""
     if moteur not in MOTEURS:
@@ -50,7 +59,9 @@ def exporter(
     mode_objet()
     lods = [_objet(id_asset, f"_LOD{i}") for i in range(3)]
     col = _objet(id_asset, "_COL")
-    for obj, nom in zip((*lods, col), (*noms_lods, str(noms["collision"])), strict=True):
+    for obj, nom in zip(
+        (*lods, col), (*noms_lods, str(noms["collision"])), strict=True
+    ):
         obj.name = nom
         obj.data.name = nom
     groupe = bpy.data.objects.new(str(noms["groupe"]), None)
@@ -91,7 +102,12 @@ def mesurer(fbx: str | Path, nom_lod0: str) -> dict[str, Any]:
     else:  # avant Blender 5 : l'ancien importeur
         bpy.ops.import_scene.fbx(filepath=str(fbx))
     obj = bpy.data.objects.get(nom_lod0) or next(
-        (o for o in bpy.data.objects if o.type == "MESH" and o.name.startswith(nom_lod0)), None
+        (
+            o
+            for o in bpy.data.objects
+            if o.type == "MESH" and o.name.startswith(nom_lod0)
+        ),
+        None,
     )
     if obj is None:
         raise ValueError(f"« {nom_lod0} » absent du .fbx rouvert")

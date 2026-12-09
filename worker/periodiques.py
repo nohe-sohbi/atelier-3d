@@ -36,7 +36,9 @@ class Periodiques:
     """Exécute chaque travail quand sa période est écoulée ; une erreur est journalisée, jamais propagée."""
 
     def __init__(
-        self, travaux: dict[str, tuple[float, Callable]] | None = None, horloge=time.monotonic
+        self,
+        travaux: dict[str, tuple[float, Callable]] | None = None,
+        horloge=time.monotonic,
     ) -> None:
         self.travaux = travaux if travaux is not None else PERIODIQUES
         self._horloge = horloge

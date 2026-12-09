@@ -125,7 +125,11 @@ def _nom_projet(lot: dict) -> str:
 
 def nom_de_dossier(nom: str) -> str:
     """« Port de pêche » → « port-de-peche » : minuscules, sans accents, mots reliés par des tirets ; « pack » sinon."""
-    ascii_ = unicodedata.normalize("NFKD", nom or "").encode("ascii", "ignore").decode("ascii")
+    ascii_ = (
+        unicodedata.normalize("NFKD", nom or "")
+        .encode("ascii", "ignore")
+        .decode("ascii")
+    )
     return re.sub(r"[^a-z0-9]+", "-", ascii_.lower()).strip("-") or "pack"
 
 
@@ -206,7 +210,11 @@ def _empreinte(logiciel: str, gardes: list[dict]) -> str:
 
 
 def _pack(conn: sqlite3.Connection, lot_id: int, logiciel: str) -> dict | None:
-    return db.une(conn, "SELECT * FROM packs WHERE lot_id = ? AND logiciel = ?", (lot_id, logiciel))
+    return db.une(
+        conn,
+        "SELECT * FROM packs WHERE lot_id = ? AND logiciel = ?",
+        (lot_id, logiciel),
+    )
 
 
 def _tache_active(conn: sqlite3.Connection, tache_id: int | None) -> bool:
@@ -230,9 +238,12 @@ def _servi(p: dict | None, empreinte: str) -> bool:
 # --- lancer la préparation --------------------------------------------------------------------------------------
 
 
-def preparer(conn: sqlite3.Connection, cfg: dict, lot_id: int, logiciel: str | None = None) -> int:
+def preparer(
+    conn: sqlite3.Connection, cfg: dict, lot_id: int, logiciel: str | None = None
+) -> int:
     """« Préparer le pack » ou « Réessayer » : lance la préparation du pack du logiciel (celui du projet d'office) et
-    renvoie l'id de sa tâche, ou de celle qui le prépare déjà. PackImpossible sans objet gardé."""
+    renvoie l'id de sa tâche, ou de celle qui le prépare déjà. PackImpossible sans objet gardé.
+    """
     lot = lots_svc._ligne(conn, lot_id)
     logiciel = _logiciel(logiciel or lot["logiciel"])
     gardes = lots_svc.objets_gardes(conn, lot_id)
@@ -242,7 +253,11 @@ def preparer(conn: sqlite3.Connection, cfg: dict, lot_id: int, logiciel: str | N
     # la fois (deux onglets, le téléphone et l'ordinateur) ne lancent qu'une préparation.
     with db.transaction(conn):
         p = _pack(conn, lot_id, logiciel)
-        if p is not None and p["etat"] == "preparation" and _tache_active(conn, p["tache_id"]):
+        if (
+            p is not None
+            and p["etat"] == "preparation"
+            and _tache_active(conn, p["tache_id"])
+        ):
             return int(p["tache_id"])
         tache_id = taches.inserer_tache(
             conn,
@@ -286,12 +301,16 @@ def preparer_si_besoin(
     lot = lots_svc._ligne(conn, lot_id)
     logiciel = _logiciel(logiciel or lot["logiciel"])
     gardes = lots_svc.objets_gardes(conn, lot_id)
-    if not gardes or _servi(_pack(conn, lot_id, logiciel), _empreinte(logiciel, gardes)):
+    if not gardes or _servi(
+        _pack(conn, lot_id, logiciel), _empreinte(logiciel, gardes)
+    ):
         return None
     return preparer(conn, cfg, lot_id, logiciel)
 
 
-def choisir_logiciel(conn: sqlite3.Connection, cfg: dict, lot_id: int, logiciel: str) -> int | None:
+def choisir_logiciel(
+    conn: sqlite3.Connection, cfg: dict, lot_id: int, logiciel: str
+) -> int | None:
     """« Pour quel logiciel ? » : le choix est gardé sur le projet. Son pack se prépare s'il n'est ni prêt et à jour,
     ni en échec sur les mêmes objets (l'écran montre alors l'échec et « Réessayer ») : l'id de la tâche qui le
     prépare, ou None."""
@@ -305,7 +324,9 @@ def choisir_logiciel(conn: sqlite3.Connection, cfg: dict, lot_id: int, logiciel:
     gardes = lots_svc.objets_gardes(conn, lot_id)
     p = _pack(conn, lot_id, logiciel)
     if not gardes or (
-        p is not None and p["etat"] == "echec" and p["empreinte"] == _empreinte(logiciel, gardes)
+        p is not None
+        and p["etat"] == "echec"
+        and p["empreinte"] == _empreinte(logiciel, gardes)
     ):
         return None
     return preparer_si_besoin(conn, cfg, lot_id, logiciel)
@@ -344,7 +365,12 @@ def _echouer(
     with db.transaction(conn):
         conn.execute(
             "UPDATE packs SET etat = 'echec', empreinte = ?, erreur_json = ?, maj_le = ? WHERE id = ?",
-            (empreinte, json.dumps(erreur, ensure_ascii=False), db.maintenant(), pack_id),
+            (
+                empreinte,
+                json.dumps(erreur, ensure_ascii=False),
+                db.maintenant(),
+                pack_id,
+            ),
         )
 
 
@@ -382,7 +408,9 @@ def _preparer_objet(
         if glb is None or not glb.is_file():
             raise FileNotFoundError("le fichier fini de cet objet est introuvable")
         octets = glb.read_bytes()
-        faire = pack_glb.fichier_maitre if logiciel == "aucun" else pack_glb.fichier_godot
+        faire = (
+            pack_glb.fichier_maitre if logiciel == "aucun" else pack_glb.fichier_godot
+        )
         sortie.write_bytes(faire(octets, id_asset))
         return _mesurer_glb(sortie, id_asset)
     blend = asset / f"{id_asset}.blend" if asset else None
@@ -392,7 +420,9 @@ def _preparer_objet(
         raise FileNotFoundError("le fichier .blend fini de cet objet est introuvable")
     noms = {
         "lods": [f"{id_asset}_LOD{i}" for i in range(3)],
-        "collision": f"UCX_{id_asset}_00" if logiciel == "unreal" else f"{id_asset}_COL",
+        "collision": (
+            f"UCX_{id_asset}_00" if logiciel == "unreal" else f"{id_asset}_COL"
+        ),
         "groupe": id_asset,
     }
     r = blender.lancer(
@@ -422,7 +452,8 @@ def executer(
     arret=None,
 ) -> dict[str, Any]:
     """Prépare le pack d'un projet pour un logiciel : un fichier par objet, les fichiers communs, le LISEZ-MOI, la
-    vérification finale, puis le .zip. Un échec laisse le pack en échec, avec l'objet en cause et quoi faire."""
+    vérification finale, puis le .zip. Un échec laisse le pack en échec, avec l'objet en cause et quoi faire.
+    """
     from pipeline import blender
 
     lot_id, logiciel = int(params["lot_id"]), _logiciel(params["logiciel"])
@@ -498,11 +529,15 @@ def executer(
             message = f"Le fichier de cet objet n'a pas pu être préparé : {e}"
             _echouer(conn, pack_id, empreinte, message, o, fichier)
             raise TacheDefinitive(message) from e
-        objets.append({**g, "id_asset": id_asset, "fichier": fichier, "mesures": mesures})
+        objets.append(
+            {**g, "id_asset": id_asset, "fichier": fichier, "mesures": mesures}
+        )
         _avancer(conn, pack_id, len(objets), len(gardes), progression)
 
     try:
-        resultat = _finir(conn, cfg, lot, logiciel, objets, fichiers, racine, empreinte, pack_id)
+        resultat = _finir(
+            conn, cfg, lot, logiciel, objets, fichiers, racine, empreinte, pack_id
+        )
     except Exception as e:  # le pack ne reste jamais « en préparation » après sa tâche
         message = f"Le pack n'a pas pu être préparé : {e}"
         _echouer(conn, pack_id, empreinte, message)
@@ -536,8 +571,12 @@ def _finir(
     if logiciel == "unity":
         script = fichiers / SCRIPT_UNITY
         script.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(chemins.racine() / "pipeline" / "modeles" / Path(SCRIPT_UNITY).name, script)
-    (fichiers / LISEZ_MOI).write_text(_lisez_moi(lot, logiciel, objets), encoding="utf-8")
+        shutil.copyfile(
+            chemins.racine() / "pipeline" / "modeles" / Path(SCRIPT_UNITY).name, script
+        )
+    (fichiers / LISEZ_MOI).write_text(
+        _lisez_moi(lot, logiciel, objets), encoding="utf-8"
+    )
     verification = _verifier(conn, cfg, lot, logiciel, objets, fichiers)
 
     contenu = []
@@ -662,7 +701,9 @@ def _lien_revue(conn: sqlite3.Connection, lot_id: int, x: dict) -> str | None:
     """« Revoir cet objet » : sa Validation ; pour un objet repris, celle du projet qui l'a fait."""
     if not x["repris"]:
         return f"/lots/{lot_id}/revue?objet={x['objet']['id']}"
-    a = db.une(conn, "SELECT lot_id, objet_id FROM assets WHERE id = ?", (x["asset_id"],))
+    a = db.une(
+        conn, "SELECT lot_id, objet_id FROM assets WHERE id = ?", (x["asset_id"],)
+    )
     if a is None or a["lot_id"] is None or a["objet_id"] is None:
         return None
     return f"/lots/{a['lot_id']}/revue?objet={a['objet_id']}"
@@ -703,7 +744,11 @@ def _noeud_conforme(nom: str, id_asset: str) -> bool:
 def _meta(x: dict) -> dict:
     asset = _dossier_asset(x)
     try:
-        return json.loads((asset / "meta.json").read_text(encoding="utf-8")) if asset else {}
+        return (
+            json.loads((asset / "meta.json").read_text(encoding="utf-8"))
+            if asset
+            else {}
+        )
     except (OSError, ValueError):
         return {}
 
@@ -736,7 +781,9 @@ def _verifier(
         and (
             not REGLE_DES_NOMS.match(x["id_asset"])
             or x["fichier"] != f"{x['id_asset']}{ext}"
-            or not all(_noeud_conforme(str(n), x["id_asset"]) for n in x["mesures"]["noeuds"])
+            or not all(
+                _noeud_conforme(str(n), x["id_asset"]) for n in x["mesures"]["noeuds"]
+            )
         )
     ]
     lignes = [
@@ -755,7 +802,9 @@ def _verifier(
     unite: list[tuple[dict | None, str]] = []
     mesure_unite = tolerance is not None
     if tolerance is None:
-        unite.append((None, "le style du projet ne se lit pas : la taille n'est pas vérifiée"))
+        unite.append(
+            (None, "le style du projet ne se lit pas : la taille n'est pas vérifiée")
+        )
     for x in objets:
         attendu = _meta(x).get("dimensions_m")
         lu = x["mesures"]["dimensions_m"]
@@ -767,7 +816,12 @@ def _verifier(
             abs(float(a) - float(b)) > float(a) * tolerance / 100 + 1e-4
             for a, b in zip(attendu, lu, strict=True)
         ):
-            unite.append((x, f"{x['fichier']} mesure {_metres(lu)} au lieu de {_metres(attendu)}"))
+            unite.append(
+                (
+                    x,
+                    f"{x['fichier']} mesure {_metres(lu)} au lieu de {_metres(attendu)}",
+                )
+            )
     lignes.append(
         _ligne_verif(
             conn,
@@ -789,16 +843,21 @@ def _verifier(
             sol.append(
                 (
                     x,
-                    f"{x['fichier']} flotte à {validation.cm(bas)} au-dessus du sol"
-                    if bas > 0
-                    else f"{x['fichier']} est enfoncé de {validation.cm(bas)} sous le sol",
+                    (
+                        f"{x['fichier']} flotte à {validation.cm(bas)} au-dessus du sol"
+                        if bas > 0
+                        else f"{x['fichier']} est enfoncé de {validation.cm(bas)} sous le sol"
+                    ),
                 )
             )
         largeur, profondeur = (float(v) for v in m["dimensions_m"][:2])
         decalage = math.hypot(*(float(v) for v in m["centre_m"]))
         if decalage > validation.tolerance_ancrage(largeur, profondeur):
             sol.append(
-                (x, f"{x['fichier']} a son point d'ancrage décalé de {validation.cm(decalage)}")
+                (
+                    x,
+                    f"{x['fichier']} a son point d'ancrage décalé de {validation.cm(decalage)}",
+                )
             )
     lignes.append(_ligne_verif(conn, lot_id, "sol", AU_SOL, sol, None))
 
@@ -808,11 +867,16 @@ def _verifier(
     mesure_budgets = style is not None
     if style is None:
         budgets.append(
-            (None, "le style du projet ne se lit pas : les budgets ne sont pas vérifiés")
+            (
+                None,
+                "le style du projet ne se lit pas : les budgets ne sont pas vérifiés",
+            )
         )
     for x in objets:
         categorie = _meta(x).get("categorie")
-        budget = (style.budgets_tris.get(categorie) if style and categorie else None) or None
+        budget = (
+            style.budgets_tris.get(categorie) if style and categorie else None
+        ) or None
         tris = int(x["mesures"]["tris_lod0"])
         if budget is None:
             mesure_budgets = False
@@ -863,7 +927,9 @@ def _verifier(
 # --- l'écran Jeu ------------------------------------------------------------------------------------------------
 
 
-def _vue_pack(conn: sqlite3.Connection, p: dict | None, empreinte: str) -> dict[str, Any]:
+def _vue_pack(
+    conn: sqlite3.Connection, p: dict | None, empreinte: str
+) -> dict[str, Any]:
     vue: dict[str, Any] = {
         "id": None,
         "etat": "a_preparer",
@@ -891,7 +957,9 @@ def _vue_pack(conn: sqlite3.Connection, p: dict | None, empreinte: str) -> dict[
     elif p["empreinte"] != empreinte:
         pass  # les objets ont changé depuis : le pack est à refaire
     elif p["etat"] == "echec":
-        vue.update(etat="echec", tache_id=p["tache_id"], erreur=_json(p["erreur_json"], None))
+        vue.update(
+            etat="echec", tache_id=p["tache_id"], erreur=_json(p["erreur_json"], None)
+        )
     elif _servi(p, empreinte):
         contenu = _json(p["contenu_json"], [])
         vue.update(
@@ -911,13 +979,15 @@ def _vue_pack(conn: sqlite3.Connection, p: dict | None, empreinte: str) -> dict[
 
 def vue(conn: sqlite3.Connection, lot_id: int) -> dict[str, Any]:
     """L'écran Jeu : le logiciel choisi, son pack (à préparer, en préparation, prêt ou en échec), les packs prêts des
-    autres logiciels, le mode d'emploi, et « Terminé » quand le pack a été téléchargé."""
+    autres logiciels, le mode d'emploi, et « Terminé » quand le pack a été téléchargé.
+    """
     lot = lots_svc._ligne(conn, lot_id)
     objets = lots_svc.objets_du_lot(conn, lot_id)
     gardes = lots_svc.objets_gardes(conn, lot_id, objets)
     logiciel = lot["logiciel"]
     packs = {
-        p["logiciel"]: p for p in db.toutes(conn, "SELECT * FROM packs WHERE lot_id = ?", (lot_id,))
+        p["logiciel"]: p
+        for p in db.toutes(conn, "SELECT * FROM packs WHERE lot_id = ?", (lot_id,))
     }
     empreintes = {code: _empreinte(code, gardes) for code in LIBELLES}
     autres = [
@@ -945,7 +1015,12 @@ def vue(conn: sqlite3.Connection, lot_id: int) -> dict[str, Any]:
         "lot_id": lot_id,
         "logiciel": logiciel,
         "logiciels": [
-            {"code": code, "libelle": libelle, "detail": DETAILS[code], "choisi": code == logiciel}
+            {
+                "code": code,
+                "libelle": libelle,
+                "detail": DETAILS[code],
+                "choisi": code == logiciel,
+            }
             for code, libelle in LOGICIELS
         ],
         "objets": len(gardes),
@@ -986,14 +1061,19 @@ def telecharger(conn: sqlite3.Connection, pack_id: int, nom: str) -> tuple[Path,
     if p is None or p["nom_zip"] != nom:
         raise FileNotFoundError(nom)
     lot = lots_svc._ligne(conn, p["lot_id"])
-    if not _servi(p, _empreinte(p["logiciel"], lots_svc.objets_gardes(conn, p["lot_id"]))):
+    if not _servi(
+        p, _empreinte(p["logiciel"], lots_svc.objets_gardes(conn, p["lot_id"]))
+    ):
         raise FileNotFoundError(nom)
     maintenant = db.maintenant()
     with db.transaction(conn):
-        conn.execute("UPDATE packs SET telecharge_le = ? WHERE id = ?", (maintenant, pack_id))
+        conn.execute(
+            "UPDATE packs SET telecharge_le = ? WHERE id = ?", (maintenant, pack_id)
+        )
         if lot["essai_fait"]:
             conn.execute(
-                "UPDATE lots SET jeu_fait = 1, maj_le = ? WHERE id = ?", (maintenant, lot["id"])
+                "UPDATE lots SET jeu_fait = 1, maj_le = ? WHERE id = ?",
+                (maintenant, lot["id"]),
             )
         evenements.ecrire(
             conn,

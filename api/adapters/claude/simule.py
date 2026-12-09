@@ -60,7 +60,9 @@ def _liste_du_prompt(system: str, cle: str) -> list[str]:
 def _dims(graine: int, base: tuple[float, float, float]) -> dict:
     """Dimensions plausibles, déterministes, autour d'une base (± 20 %)."""
     out = {}
-    for i, (cle, b) in enumerate(zip(("largeur", "profondeur", "hauteur"), base, strict=True)):
+    for i, (cle, b) in enumerate(
+        zip(("largeur", "profondeur", "hauteur"), base, strict=True)
+    ):
         facteur = 0.8 + ((graine >> (4 * i)) & 0xF) / 15 * 0.4
         out[cle] = round(b * facteur, 2)
     return out
@@ -79,7 +81,15 @@ def proposition_brief_simulee(system: str, user: str) -> dict:
     objets = []
 
     def ajouter(
-        nom, type_objet, nature, categorie, base, pieces=(), sym="X", famille="props", params=()
+        nom,
+        type_objet,
+        nature,
+        categorie,
+        base,
+        pieces=(),
+        sym="X",
+        famille="props",
+        params=(),
     ):
         objets.append(
             {
@@ -163,7 +173,10 @@ def proposition_brief_simulee(system: str, user: str) -> dict:
         (0.6, 0.4, 1.8),
         sym=None,
     )
-    return {"nom_lot": f"Lot simulé {_commun.empreinte(user, longueur=4)}", "objets": objets}
+    return {
+        "nom_lot": f"Lot simulé {_commun.empreinte(user, longueur=4)}",
+        "objets": objets,
+    }
 
 
 class ClaudeSimule(Claude):
@@ -171,7 +184,9 @@ class ClaudeSimule(Claude):
 
     def __init__(self, config: dict) -> None:
         self.modele = str(
-            config.get("services", {}).get("claude", {}).get("modele", MODELES_SIMULES[0])
+            config.get("services", {})
+            .get("claude", {})
+            .get("modele", MODELES_SIMULES[0])
         )
 
     def tester_connexion(self) -> dict:
@@ -207,4 +222,6 @@ class ClaudeSimule(Claude):
             "silhouette lisible, proportions cohérentes avec le style, matériaux plausibles. "
             "À vérifier en revue : la lecture de la face avant et l'usure des arêtes."
         )
-        return avis, self._usage(contexte + " ".join(noms) + " image" * len(noms) * 400, avis)
+        return avis, self._usage(
+            contexte + " ".join(noms) + " image" * len(noms) * 400, avis
+        )

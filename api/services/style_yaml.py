@@ -51,7 +51,9 @@ class Style:
 
     brut: dict[str, Any]
     chemin: Path | None = None
-    _rgb: dict[str, tuple[float, float, float]] = field(default_factory=dict, repr=False)
+    _rgb: dict[str, tuple[float, float, float]] = field(
+        default_factory=dict, repr=False
+    )
 
     # --- identité -------------------------------------------------------
     @property
@@ -163,7 +165,9 @@ class Style:
         try:
             return self.budgets_tris[categorie]
         except KeyError as e:
-            raise StyleInvalide(f"catégorie inconnue dans budgets_tris : {categorie}") from e
+            raise StyleInvalide(
+                f"catégorie inconnue dans budgets_tris : {categorie}"
+            ) from e
 
     def texture_px(self, categorie: str) -> int:
         return self.textures_px.get(categorie, 1024)
@@ -179,7 +183,8 @@ class Style:
                 raise StyleInvalide(f"couleur inconnue dans la palette : {nom}")
             srgb = tuple(int(hexa[i : i + 2], 16) / 255.0 for i in (1, 3, 5))
             self._rgb[nom] = tuple(
-                c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4 for c in srgb
+                c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4
+                for c in srgb
             )
         return self._rgb[nom]
 
@@ -193,7 +198,9 @@ class Style:
         return m
 
     def pivot_pour(self, categorie_objet: str | None) -> str:
-        return self.pivot.get(categorie_objet or "", self.pivot.get("defaut", "sol_centre"))
+        return self.pivot.get(
+            categorie_objet or "", self.pivot.get("defaut", "sol_centre")
+        )
 
 
 def valider(brut: dict[str, Any]) -> None:
@@ -212,13 +219,17 @@ def valider(brut: dict[str, Any]) -> None:
         raise StyleInvalide("conventions : haut doit être +Z et face_avant -Y")
     palette = brut["palette"]
     if not (8 <= len(palette) <= 12):
-        raise StyleInvalide(f"la palette doit avoir 8 à 12 couleurs (ici {len(palette)})")
+        raise StyleInvalide(
+            f"la palette doit avoir 8 à 12 couleurs (ici {len(palette)})"
+        )
     for nom, hexa in palette.items():
         if not isinstance(hexa, str) or not _HEX.match(hexa):
             raise StyleInvalide(f"couleur {nom} : attendu '#RRGGBB', reçu {hexa!r}")
     for nom, m in brut["materiaux"].items():
         if m.get("base") not in palette:
-            raise StyleInvalide(f"matériau {nom} : base {m.get('base')!r} absente de la palette")
+            raise StyleInvalide(
+                f"matériau {nom} : base {m.get('base')!r} absente de la palette"
+            )
         for champ in ("roughness", "metallic"):
             v = m.get(champ)
             if not isinstance(v, (int, float)) or not 0 <= v <= 1:
@@ -229,7 +240,11 @@ def valider(brut: dict[str, Any]) -> None:
         if int(brut["budgets_tris"][cat]) <= 0:
             raise StyleInvalide(f"budgets_tris : {cat} doit être positif")
     ratios = brut["lod_ratios"]
-    if len(ratios) != 3 or ratios[0] != 1.0 or any(ratios[i] <= ratios[i + 1] for i in range(2)):
+    if (
+        len(ratios) != 3
+        or ratios[0] != 1.0
+        or any(ratios[i] <= ratios[i + 1] for i in range(2))
+    ):
         raise StyleInvalide("lod_ratios doit être [1.0, r1, r2] décroissant")
     tol = brut["tolerances"]
     for champ in ("dimensions_pct", "texel_pct", "symetrie_m", "lod_pct"):
@@ -237,10 +252,14 @@ def valider(brut: dict[str, Any]) -> None:
             raise StyleInvalide(f"tolerances : {champ} manquant")
     for champ, v in tol.items():
         if isinstance(v, bool) or not isinstance(v, (int, float)) or v < 0:
-            raise StyleInvalide(f"tolerances : {champ} doit être un nombre positif ou nul")
+            raise StyleInvalide(
+                f"tolerances : {champ} doit être un nombre positif ou nul"
+            )
     for cat, px in (brut.get("textures_px") or {}).items():
         if isinstance(px, bool) or not isinstance(px, int) or px <= 0:
-            raise StyleInvalide(f"textures_px : {cat} doit être un nombre entier de pixels positif")
+            raise StyleInvalide(
+                f"textures_px : {cat} doit être un nombre entier de pixels positif"
+            )
     for t, dims in brut["dimensions_m"].items():
         if len(dims) != 3 or any(float(d) <= 0 for d in dims):
             raise StyleInvalide(f"dimensions_m.{t} : attendu [x, y, z] positifs")

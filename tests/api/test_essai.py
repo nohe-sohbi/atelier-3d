@@ -29,7 +29,9 @@ def test_un_fichier_3d_disparu_est_nomme_par_le_verdict(client, conn, atelier):
     ]
     assert vue["verdict"]["etat"] == "attention"
     assert vue["verdict"]["titre"] == "À regarder avant de récupérer"
-    assert [r["texte"] for r in vue["verdict"]["raisons"]] == ["Fichier 3D illisible : Amphore"]
+    assert [r["texte"] for r in vue["verdict"]["raisons"]] == [
+        "Fichier 3D illisible : Amphore"
+    ]
     # La décision reste la sienne.
     assert vue["peut_accepter"] is True
 
@@ -47,7 +49,9 @@ def test_voir_et_accepter_l_essai_ne_coute_rien(client, conn, atelier):
     assert _compte(conn, "couts") == couts
     taches = conn.execute("SELECT type, file FROM taches").fetchall()
     assert taches == [{"type": "preparer_pack", "file": "api"}]
-    assert client.get(f"/api/lots/{lid}").json()["libelle_etape"] == "Étape 6 sur 6 · Jeu"
+    assert (
+        client.get(f"/api/lots/{lid}").json()["libelle_etape"] == "Étape 6 sur 6 · Jeu"
+    )
 
 
 def test_un_controle_absent_n_est_pas_une_mesure(client, conn, atelier):
@@ -57,7 +61,8 @@ def test_un_controle_absent_n_est_pas_une_mesure(client, conn, atelier):
     assert _decider(client, lid, oid, "garder").status_code == 200
 
     raisons = [
-        r["texte"] for r in client.get(f"/api/lots/{lid}/essai").json()["verdict"]["raisons"]
+        r["texte"]
+        for r in client.get(f"/api/lots/{lid}/essai").json()["verdict"]["raisons"]
     ]
 
     assert raisons == [
@@ -66,9 +71,12 @@ def test_un_controle_absent_n_est_pas_une_mesure(client, conn, atelier):
     ]
 
 
-def test_un_objet_recoche_apres_l_essai_fait_repasser_par_l_essai(client, conn, atelier):
+def test_un_objet_recoche_apres_l_essai_fait_repasser_par_l_essai(
+    client, conn, atelier
+):
     """Projet au Jeu ; on recoche à l'écran Objets un objet retiré, puis on le fabrique et on le garde : le projet
-    revient à l'Essai, pas au Jeu (l'essai accepté valait pour les objets gardés d'alors)."""
+    revient à l'Essai, pas au Jeu (l'essai accepté valait pour les objets gardés d'alors).
+    """
     lid, oid, _ = _projet(client, conn, atelier)
     conn.execute(
         "INSERT INTO objets(lot_id, nom, type_objet, etape, voie, generateur, retire) "
@@ -79,31 +87,47 @@ def test_un_objet_recoche_apres_l_essai_fait_repasser_par_l_essai(client, conn, 
     conn.commit()
     assert _decider(client, lid, oid, "garder").status_code == 200
     assert client.post(f"/api/lots/{lid}/essai/accepter").status_code == 200
-    assert client.get(f"/api/lots/{lid}").json()["libelle_etape"] == "Étape 6 sur 6 · Jeu"
+    assert (
+        client.get(f"/api/lots/{lid}").json()["libelle_etape"] == "Étape 6 sur 6 · Jeu"
+    )
 
     assert (
-        client.patch(f"/api/lots/{lid}/objets/{caisse}", json={"retenu": True}).status_code == 200
+        client.patch(
+            f"/api/lots/{lid}/objets/{caisse}", json={"retenu": True}
+        ).status_code
+        == 200
     )
-    assert client.get(f"/api/lots/{lid}").json()["libelle_etape"] != "Étape 6 sur 6 · Jeu"
+    assert (
+        client.get(f"/api/lots/{lid}").json()["libelle_etape"] != "Étape 6 sur 6 · Jeu"
+    )
 
     conn.execute("UPDATE objets SET etape = 'garde' WHERE id = ?", (caisse,))
     conn.commit()
     lots_svc.synchroniser_etat(conn, lid)
     conn.commit()
-    assert client.get(f"/api/lots/{lid}").json()["libelle_etape"] == "Étape 5 sur 6 · Essai"
+    assert (
+        client.get(f"/api/lots/{lid}").json()["libelle_etape"]
+        == "Étape 5 sur 6 · Essai"
+    )
 
 
 def _raisons(client, lid):
-    return [r["texte"] for r in client.get(f"/api/lots/{lid}/essai").json()["verdict"]["raisons"]]
+    return [
+        r["texte"]
+        for r in client.get(f"/api/lots/{lid}/essai").json()["verdict"]["raisons"]
+    ]
 
 
-def test_la_vraie_amphore_de_la_maquette_est_dans_la_palette_du_style(client, conn, atelier):
+def test_la_vraie_amphore_de_la_maquette_est_dans_la_palette_du_style(
+    client, conn, atelier
+):
     """L'amphore de la maquette (couleur de base linéaire, vue #B5582E) : « terre cuite », la couleur du style."""
     lid, oid, _ = _projet(client, conn, atelier)
     assert _decider(client, lid, oid, "garder").status_code == 200
 
-    assert "Même palette : terre cuite, tirée du style Rome antique stylisée" in _raisons(
-        client, lid
+    assert (
+        "Même palette : terre cuite, tirée du style Rome antique stylisée"
+        in _raisons(client, lid)
     )
 
 

@@ -1,6 +1,7 @@
 """Menu de gauche : badges et collections épinglées (base), jauge de crédits Meshy (adaptateur).
 
-`credits` vaut None quand le solde n'a pas pu être lu : l'interface le dit, sans chiffre inventé."""
+`credits` vaut None quand le solde n'a pas pu être lu : l'interface le dit, sans chiffre inventé.
+"""
 
 from __future__ import annotations
 
@@ -55,7 +56,12 @@ def menu(conn: Db, cfg: Config) -> dict:
         ),
     }
     collections = [
-        {"id": r["id"], "nom": r["nom"], "couleur": r["couleur"], "nombre": int(r["nombre"])}
+        {
+            "id": r["id"],
+            "nom": r["nom"],
+            "couleur": r["couleur"],
+            "nombre": int(r["nombre"]),
+        }
         for r in db.toutes(
             conn,
             """
@@ -70,6 +76,9 @@ def menu(conn: Db, cfg: Config) -> dict:
     credits = (
         None
         if solde is None
-        else {**solde, "renouvellement": texte_renouvellement(jour) if jour in (1, 15) else None}
+        else {
+            **solde,
+            "renouvellement": texte_renouvellement(jour) if jour in (1, 15) else None,
+        }
     )
     return {"badges": badges, "collections": collections, "credits": credits}

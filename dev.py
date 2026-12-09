@@ -56,11 +56,17 @@ def _relancer_dans_venv() -> None:
     """Si .venv existe et qu'on n'y est pas, on relance dev.py avec son Python et on attend sa fin :
     `python dev.py` marche depuis n'importe quel Python, sur toutes les plateformes (pas d'execv, qui
     sous Windows rendrait la console avant la fin)."""
-    if PYTHON_VENV.exists() and not _dans_venv() and not os.environ.get("ATELIER_DEV_SANS_VENV"):
+    if (
+        PYTHON_VENV.exists()
+        and not _dans_venv()
+        and not os.environ.get("ATELIER_DEV_SANS_VENV")
+    ):
         env = {**os.environ, "ATELIER_DEV_SANS_VENV": "1"}
         raise SystemExit(
             subprocess.call(
-                [str(PYTHON_VENV), str(RACINE / "dev.py"), *sys.argv[1:]], cwd=RACINE, env=env
+                [str(PYTHON_VENV), str(RACINE / "dev.py"), *sys.argv[1:]],
+                cwd=RACINE,
+                env=env,
             )
         )
 
@@ -104,7 +110,9 @@ def installer() -> int:
 
 def _verifier_installation() -> bool:
     manquants = [
-        m for m in ("fastapi", "uvicorn", "yaml", "httpx") if importlib.util.find_spec(m) is None
+        m
+        for m in ("fastapi", "uvicorn", "yaml", "httpx")
+        if importlib.util.find_spec(m) is None
     ]
     if manquants:
         dire(
@@ -252,7 +260,9 @@ def _tuer_arbre(p: subprocess.Popen) -> None:
     """Arrêt forcé du processus et de ses enfants : sous Windows, `npm.cmd` n'est que cmd.exe, Vite (node) est dessous."""
     if os.name == "nt":
         subprocess.run(
-            ["taskkill", "/PID", str(p.pid), "/T", "/F"], capture_output=True, check=False
+            ["taskkill", "/PID", str(p.pid), "/T", "/F"],
+            capture_output=True,
+            check=False,
         )
     else:
         try:
@@ -301,10 +311,16 @@ def _attendre_sante(
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Lance Atelier 3D en développement")
     parser.add_argument(
-        "--installer", action="store_true", help="crée .venv et installe tout, puis quitte"
+        "--installer",
+        action="store_true",
+        help="crée .venv et installe tout, puis quitte",
     )
-    parser.add_argument("--sans-web", action="store_true", help="ne lance pas Vite (API seule)")
-    parser.add_argument("--sans-navigateur", action="store_true", help="n'ouvre pas le navigateur")
+    parser.add_argument(
+        "--sans-web", action="store_true", help="ne lance pas Vite (API seule)"
+    )
+    parser.add_argument(
+        "--sans-navigateur", action="store_true", help="n'ouvre pas le navigateur"
+    )
     parser.add_argument(
         "--port",
         type=int,
@@ -340,10 +356,14 @@ def main(argv: list[str] | None = None) -> int:
         )
         return 2
     if args.port is None and port_api != PORT_API:
-        dire(f"le port {PORT_API} sert déjà à un autre programme : l'API prend le port {port_api}")
+        dire(
+            f"le port {PORT_API} sert déjà à un autre programme : l'API prend le port {port_api}"
+        )
     hote_web = "0.0.0.0" if args.reseau else "127.0.0.1"
     if args.reseau and args.sans_web:
-        dire("--reseau ouvre l'interface Vite : sans elle, l'API reste sur cette machine")
+        dire(
+            "--reseau ouvre l'interface Vite : sans elle, l'API reste sur cette machine"
+        )
     port_web = PORT_WEB
     if not args.sans_web:
         port_web = choisir_port_web(args.port_web, hote_web)
@@ -368,7 +388,10 @@ def main(argv: list[str] | None = None) -> int:
 
     procs: dict[str, subprocess.Popen] = {}
     procs["api"] = _lancer(
-        "api", [sys.executable, "-m", "api", "--port", str(port_api), "--reload"], couleur, env
+        "api",
+        [sys.executable, "-m", "api", "--port", str(port_api), "--reload"],
+        couleur,
+        env,
     )
     commande_worker = [sys.executable, "-m", "worker"]
     procs["worker"] = _lancer("worker", commande_worker, couleur, env)
