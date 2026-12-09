@@ -18,7 +18,9 @@ def scene_vide() -> bpy.types.Scene:
     return bpy.context.scene
 
 
-def lier(obj: bpy.types.Object, scene: bpy.types.Scene | None = None) -> bpy.types.Object:
+def lier(
+    obj: bpy.types.Object, scene: bpy.types.Scene | None = None
+) -> bpy.types.Object:
     scene = scene or bpy.context.scene
     if obj.name not in scene.collection.objects:
         scene.collection.objects.link(obj)
@@ -26,7 +28,8 @@ def lier(obj: bpy.types.Object, scene: bpy.types.Scene | None = None) -> bpy.typ
 
 
 def selectionner(
-    objets: Iterable[bpy.types.Object] | bpy.types.Object, actif: bpy.types.Object | None = None
+    objets: Iterable[bpy.types.Object] | bpy.types.Object,
+    actif: bpy.types.Object | None = None,
 ) -> None:
     """Sélectionne exactement ces objets ; le premier (ou `actif`) devient l'objet actif."""
     if isinstance(objets, bpy.types.Object):
@@ -91,7 +94,9 @@ def maillage_evalue(obj: bpy.types.Object) -> bpy.types.Mesh:
     """Nouveau maillage = l'objet avec ses modificateurs appliqués."""
     deps = bpy.context.evaluated_depsgraph_get()
     ev = obj.evaluated_get(deps)
-    return bpy.data.meshes.new_from_object(ev, preserve_all_data_layers=True, depsgraph=deps)
+    return bpy.data.meshes.new_from_object(
+        ev, preserve_all_data_layers=True, depsgraph=deps
+    )
 
 
 def appliquer_modificateurs(obj: bpy.types.Object) -> None:
@@ -133,7 +138,9 @@ def principled(mat: bpy.types.Material) -> bpy.types.ShaderNodeBsdfPrincipled | 
     return None
 
 
-def sortie_materiau(mat: bpy.types.Material) -> bpy.types.ShaderNodeOutputMaterial | None:
+def sortie_materiau(
+    mat: bpy.types.Material,
+) -> bpy.types.ShaderNodeOutputMaterial | None:
     for n in mat.node_tree.nodes:
         if n.type == "OUTPUT_MATERIAL" and n.is_active_output:
             return n

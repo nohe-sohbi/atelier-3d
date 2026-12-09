@@ -94,7 +94,9 @@ def test_comfyui_simule(cfg, tmp_path):
         c.recuperer_fichiers(pid, tmp_path)
     assert c.etat(pid)["status"] == "termine"
     fichiers = c.recuperer_fichiers(pid, tmp_path)
-    assert [f.suffix for f in fichiers] == [".glb", ".png"] and all(f.exists() for f in fichiers)
+    assert [f.suffix for f in fichiers] == [".glb", ".png"] and all(
+        f.exists() for f in fichiers
+    )
 
 
 def test_itchio_simule(cfg, tmp_path, atelier):

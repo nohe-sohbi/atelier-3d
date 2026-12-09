@@ -88,7 +88,9 @@ def lire_params(
             try:
                 valeur = float(valeur) if typ == "float" else round(float(valeur))
             except (TypeError, ValueError) as e:
-                raise ParametresInvalides(f"{nom} : nombre attendu, reçu {valeur!r}") from e
+                raise ParametresInvalides(
+                    f"{nom} : nombre attendu, reçu {valeur!r}"
+                ) from e
             if schema.get("min") is not None:
                 valeur = max(schema["min"], valeur)
             if schema.get("max") is not None:
@@ -148,7 +150,9 @@ def slot_materiau(obj, mat) -> int:
     return len(obj.data.materials) - 1
 
 
-def assigner_materiaux(obj, style: Style, choix: Callable[[Vector, Vector], str | None]) -> None:
+def assigner_materiaux(
+    obj, style: Style, choix: Callable[[Vector, Vector], str | None]
+) -> None:
     """Pour chaque face, `choix(centre, normale)` renvoie un nom de matériau du style (ou None
     pour laisser la face telle quelle). Les slots sont créés à la demande."""
     exiger_bpy()
@@ -166,7 +170,9 @@ def assigner_materiaux(obj, style: Style, choix: Callable[[Vector, Vector], str 
 # ---------------------------------------------------------------------------
 # Objets et bmesh
 # ---------------------------------------------------------------------------
-def objet_depuis_bmesh(bm, nom: str, materiaux: Sequence[Any] = (), lisser: bool = False):
+def objet_depuis_bmesh(
+    bm, nom: str, materiaux: Sequence[Any] = (), lisser: bool = False
+):
     """Crée un objet maillage dans la scène courante à partir d'un bmesh (qui est libéré)."""
     exiger_bpy()
     if lisser:
@@ -257,12 +263,16 @@ def section_polaire(
             r = 1.0 / (abs(c) / a + abs(s) / b)
         elif forme == "octogone":
             k8 = math.sqrt(2.0) - 1.0
-            r = 1.0 / max(abs(c) / a, abs(s) / b, (abs(c) / a + abs(s) / b) / (1.0 + k8))
+            r = 1.0 / max(
+                abs(c) / a, abs(s) / b, (abs(c) / a + abs(s) / b) / (1.0 + k8)
+            )
         else:
             raise ValueError(f"forme de section inconnue : {forme}")
         x, y = r * c, r * s
         if rot:
-            x, y = x * math.cos(rot) - y * math.sin(rot), x * math.sin(rot) + y * math.cos(rot)
+            x, y = x * math.cos(rot) - y * math.sin(rot), x * math.sin(
+                rot
+            ) + y * math.cos(rot)
         pts.append((centre[0] + x, centre[1] + y, z))
     return pts
 
@@ -286,7 +296,9 @@ def loft(
     exiger_bpy()
     n = len(anneaux[0])
     if any(len(a) != n for a in anneaux):
-        raise ValueError("loft : tous les anneaux doivent avoir le même nombre de points")
+        raise ValueError(
+            "loft : tous les anneaux doivent avoir le même nombre de points"
+        )
     bm = bmesh.new()
     rings = [[bm.verts.new(p) for p in anneau] for anneau in anneaux]
     paires = list(itertools.pairwise(rings))
@@ -340,7 +352,12 @@ def revolution(
         raise ValueError("revolution : rayon nul au milieu du profil")
     anneaux = [section_polaire("cercle", segments, r, r, z) for r, z in pts]
     return loft(
-        anneaux, lisser=lisser, nom=nom, materiau=materiau, pole_bas=pole_bas, pole_haut=pole_haut
+        anneaux,
+        lisser=lisser,
+        nom=nom,
+        materiau=materiau,
+        pole_bas=pole_bas,
+        pole_haut=pole_haut,
     )
 
 
@@ -387,7 +404,12 @@ def boite(
     """Pavé de dimensions (x, y, z) centré sur `centre`, arêtes biseautées si biseau > 0."""
     dx, dy, dz = (d / 2.0 for d in dims)
     cx, cy, cz = centre
-    poly = [(cx - dx, cy - dy), (cx + dx, cy - dy), (cx + dx, cy + dy), (cx - dx, cy + dy)]
+    poly = [
+        (cx - dx, cy - dy),
+        (cx + dx, cy - dy),
+        (cx + dx, cy + dy),
+        (cx - dx, cy + dy),
+    ]
     return extrusion(poly, dims[2], biseau, segments_biseau, nom, materiau, z0=cz - dz)
 
 
@@ -403,7 +425,9 @@ def cylindre(
 ):
     """Cylindre (ou tronc de cône) d'axe Z, base en z0."""
     rh = rayon if rayon_haut is None else rayon_haut
-    return revolution([(rayon, z0), (rh, z0 + hauteur)], segments, lisser, nom, materiau)
+    return revolution(
+        [(rayon, z0), (rh, z0 + hauteur)], segments, lisser, nom, materiau
+    )
 
 
 def tore(
@@ -445,7 +469,8 @@ def arc(
     materiau=None,
 ):
     """Arc (voûte) dans le plan XZ : secteur d'anneau de rayon extérieur `rayon`, épais de
-    `epaisseur` vers l'intérieur, extrudé sur `profondeur` le long de Y. Part de +X vers +Z."""
+    `epaisseur` vers l'intérieur, extrudé sur `profondeur` le long de Y. Part de +X vers +Z.
+    """
     r_int = rayon - epaisseur
     p = profondeur / 2.0
     anneaux = []
@@ -502,7 +527,12 @@ def cannelures(
     me = obj.data
     for v in me.vertices:
         x, y, z = v.co
-        if z_min is not None and z < z_min - 1e-9 or z_max is not None and z > z_max + 1e-9:
+        if (
+            z_min is not None
+            and z < z_min - 1e-9
+            or z_max is not None
+            and z > z_max + 1e-9
+        ):
             continue
         r = math.hypot(x, y)
         if r < 1e-9:
@@ -541,7 +571,8 @@ def biseauter(obj, largeur: float, segments: int = 1) -> None:
 # ---------------------------------------------------------------------------
 def joindre(objets: Sequence[Any], nom: str | None = None):
     """Fusionne plusieurs objets en un seul maillage (slots de matériaux réunis, transformations
-    des objets appliquées). Les objets sources sont supprimés ; renvoie le premier, agrandi."""
+    des objets appliquées). Les objets sources sont supprimés ; renvoie le premier, agrandi.
+    """
     exiger_bpy()
     objets = [o for o in objets if o is not None]
     if not objets:
@@ -593,7 +624,9 @@ def nettoyer(obj, distance_fusion: float = 1e-5) -> int:
         bmesh.ops.delete(bm, geom=isoles, context="VERTS")
     ngones = [f for f in bm.faces if len(f.verts) > 4]
     if ngones:
-        bmesh.ops.triangulate(bm, faces=ngones, quad_method="BEAUTY", ngon_method="BEAUTY")
+        bmesh.ops.triangulate(
+            bm, faces=ngones, quad_method="BEAUTY", ngon_method="BEAUTY"
+        )
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
     ecrire_bmesh(obj, bm)
     return compter_tris(obj)
@@ -695,7 +728,9 @@ def finaliser(
     obj["categorie"] = manifeste["categorie"]
     obj["famille"] = manifeste["famille"]
     obj["symetrique"] = manifeste["symetrique"] or ""
-    obj["pieces_declarees"] = int(manifeste["pieces_declarees"] if pieces is None else pieces)
+    obj["pieces_declarees"] = int(
+        manifeste["pieces_declarees"] if pieces is None else pieces
+    )
     obj["pivot"] = mode
     return obj
 
@@ -840,7 +875,11 @@ def distance_point_segment(
     px, py = p
     dx, dy = bx - ax, by - ay
     l2 = dx * dx + dy * dy
-    t = 0.0 if l2 < 1e-18 else max(0.0, min(1.0, ((px - ax) * dx + (py - ay) * dy) / l2))
+    t = (
+        0.0
+        if l2 < 1e-18
+        else max(0.0, min(1.0, ((px - ax) * dx + (py - ay) * dy) / l2))
+    )
     return math.hypot(px - (ax + t * dx), py - (ay + t * dy))
 
 

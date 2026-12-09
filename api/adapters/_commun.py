@@ -21,7 +21,9 @@ _cadenas = threading.RLock()
 
 def empreinte(*parties: Any, longueur: int = 12) -> str:
     """Identifiant déterministe à partir de ses entrées."""
-    h = hashlib.sha1(json.dumps(parties, sort_keys=True, default=str).encode("utf-8")).hexdigest()
+    h = hashlib.sha1(
+        json.dumps(parties, sort_keys=True, default=str).encode("utf-8")
+    ).hexdigest()
     return h[:longueur]
 
 
@@ -44,7 +46,9 @@ class EtatSimule:
         with _cadenas:
             self.chemin.parent.mkdir(parents=True, exist_ok=True)
             tmp = self.chemin.with_suffix(".json.tmp")
-            tmp.write_text(json.dumps(etat, ensure_ascii=False, indent=1), encoding="utf-8")
+            tmp.write_text(
+                json.dumps(etat, ensure_ascii=False, indent=1), encoding="utf-8"
+            )
             tmp.replace(self.chemin)
 
     @contextmanager
@@ -81,7 +85,12 @@ def _boite_uv(dims, centre, case: int, cases: int = 4, n: int = 1):
                 s_, t_ = i / n, j / n
                 x, y, z = (o[c] + a[c] * s_ + b[c] * t_ for c in range(3))
                 sommets.append((cx + x * dx, cy + y * dy, cz + z * dz))
-                uv.append((u0 + m + s_ * (1 / cases - 2 * m), v0 + m + t_ * (1 / cases - 2 * m)))
+                uv.append(
+                    (
+                        u0 + m + s_ * (1 / cases - 2 * m),
+                        v0 + m + t_ * (1 / cases - 2 * m),
+                    )
+                )
         for j in range(n):
             for i in range(n):
                 q = base + j * (n + 1) + i
@@ -121,7 +130,10 @@ def ecrire_glb_simule(chemin: Path, graine: str) -> Path:
     maillage.visual = trimesh.visual.TextureVisuals(
         uv=uv,
         material=trimesh.visual.material.PBRMaterial(
-            baseColorTexture=texture, metallicFactor=0.0, roughnessFactor=0.8, name="simule"
+            baseColorTexture=texture,
+            metallicFactor=0.0,
+            roughnessFactor=0.8,
+            name="simule",
         ),
     )
     chemin.parent.mkdir(parents=True, exist_ok=True)

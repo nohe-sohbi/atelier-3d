@@ -33,7 +33,9 @@ def glb_avec_niveaux(nom: str, modele: str, destination) -> None:
         for g in trimesh.load(
             str(MAQUETTE / "modeles" / f"{modele}-lod{i}.glb"), force="scene"
         ).geometry.values():
-            scene.add_geometry(g.copy(), node_name=f"{nom}_LOD{i}", geom_name=f"{nom}_LOD{i}")
+            scene.add_geometry(
+                g.copy(), node_name=f"{nom}_LOD{i}", geom_name=f"{nom}_LOD{i}"
+            )
     boite = trimesh.creation.box(
         extents=(0.5, 0.5, 0.95)
     )  # collision : plus grande, elle ne doit jamais s'afficher
@@ -63,7 +65,9 @@ def _objet_pret(
     glb_avec_niveaux(id_asset, modele, asset / f"{id_asset}.glb")
     for vue in (*validate.VUES, "planche"):
         shutil.copy(
-            MAQUETTE / "img" / f"vue-amphore-{'trois_quarts' if vue == 'planche' else vue}.png",
+            MAQUETTE
+            / "img"
+            / f"vue-amphore-{'trois_quarts' if vue == 'planche' else vue}.png",
             asset / "rendus" / f"{vue}.png",
         )
     validate.Rapport(id=id_asset, controles=controles, licence={"ok": True}).ecrire(
@@ -87,7 +91,9 @@ def _objet_pret(
         "INSERT INTO propositions(objet_id, serie, rang, genre, fichier, cree_le) VALUES (?, 1, 0, 'image', 'look.png', ?)",
         (oid, db.maintenant()),
     )
-    conn.execute("UPDATE objets SET reference_id = last_insert_rowid() WHERE id = ?", (oid,))
+    conn.execute(
+        "UPDATE objets SET reference_id = last_insert_rowid() WHERE id = ?", (oid,)
+    )
     conn.execute(
         "INSERT INTO essais(objet_id, numero, generateur, etat, dossier, cout_credits) VALUES (?, 1, 'meshy', 'pret', ?, 42)",
         (oid, dossier),
@@ -112,14 +118,19 @@ def semer_validation(
         besoin="Des amphores, des caisses et une lanterne pour un petit port de pêche.",
     )
     lid = lot["id"]
-    net = [validate.Controle(n, None, None, True, True) for n in validate.NOMS_CONTROLES[:8]]
+    net = [
+        validate.Controle(n, None, None, True, True)
+        for n in validate.NOMS_CONTROLES[:8]
+    ]
     # Comme la vraie chaîne, le rapport a toujours « Dimensions » et « Polycount » : l'Essai ne cite que ce qui est contrôlé.
     a_regarder = [
         validate.Controle("Maillage fermé", None, None, True, True),
         validate.Controle("Dimensions", None, None, True, True),
         validate.Controle("Normales", None, None, False, False, "12 faces inversées"),
         validate.Controle("Polycount", None, None, True, True),
-        validate.Controle("Densité de texels", None, None, False, False, "netteté inégale"),
+        validate.Controle(
+            "Densité de texels", None, None, False, False, "netteté inégale"
+        ),
     ]
     amphore = _objet_pret(
         conn,
@@ -159,7 +170,9 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("--lots", help="dossier des projets (défaut : celui de l'app)")
     p.add_argument("--nom", default="Port de pêche (démo validation)")
     p.add_argument(
-        "--sans-lanterne", action="store_true", help="aucun objet en fabrication (vers l'Essai)"
+        "--sans-lanterne",
+        action="store_true",
+        help="aucun objet en fabrication (vers l'Essai)",
     )
     a = p.parse_args(argv)
     if a.db:
@@ -168,7 +181,11 @@ def main(argv: list[str] | None = None) -> None:
         os.environ["ATELIER_LOTS"] = a.lots
     conn = db.connexion()
     try:
-        print(json.dumps(semer_validation(conn, a.nom, en_fabrication=not a.sans_lanterne)))
+        print(
+            json.dumps(
+                semer_validation(conn, a.nom, en_fabrication=not a.sans_lanterne)
+            )
+        )
     finally:
         conn.close()
 

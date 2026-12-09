@@ -110,7 +110,8 @@ def lister(
 
 def marquer_lu(conn: sqlite3.Connection, evenement_id: int) -> bool:
     cur = conn.execute(
-        "UPDATE evenements SET lu = 1 WHERE id = ? AND notification = 1", (evenement_id,)
+        "UPDATE evenements SET lu = 1 WHERE id = ? AND notification = 1",
+        (evenement_id,),
     )
     return cur.rowcount > 0
 

@@ -26,7 +26,12 @@ VUES = {
 }
 TAILLE_PX = 512
 OBJECTIF_MM = 50.0
-FOND = (0.62, 0.62, 0.60, 1.0)  # gris neutre de la planche de revue (pas une couleur du style)
+FOND = (
+    0.62,
+    0.62,
+    0.60,
+    1.0,
+)  # gris neutre de la planche de revue (pas une couleur du style)
 
 
 def _lumieres(scene: bpy.types.Scene) -> None:
@@ -71,7 +76,9 @@ def _photographier(
     _lumieres(scene)
     _moteur(scene, moteur, taille_px)
     mini, maxi = boite(obj)
-    centre = Vector(((mini[0] + maxi[0]) / 2, (mini[1] + maxi[1]) / 2, (mini[2] + maxi[2]) / 2))
+    centre = Vector(
+        ((mini[0] + maxi[0]) / 2, (mini[1] + maxi[1]) / 2, (mini[2] + maxi[2]) / 2)
+    )
     rayon = max(0.05, (Vector(maxi) - Vector(mini)).length / 2)
     camera = bpy.data.objects.new("camera", bpy.data.cameras.new("camera"))
     camera.data.lens = OBJECTIF_MM
@@ -100,12 +107,20 @@ def rendre(
     scene = bpy.context.scene
     lod0 = bpy.data.objects.get(f"{id_asset}_LOD0")
     if lod0 is None:
-        raise ValueError(f"{id_asset}_LOD0 absent du fichier : la finition n'a pas été faite")
+        raise ValueError(
+            f"{id_asset}_LOD0 absent du fichier : la finition n'a pas été faite"
+        )
     for o in scene.objects:
         o.hide_render = o is not lod0
     sortie = Path(dossier)
-    _photographier(scene, lod0, {nom: sortie / f"{nom}.png" for nom in VUES}, moteur, taille_px)
-    return {"moteur": moteur, "vues": {nom: f"{nom}.png" for nom in VUES}, "taille_px": taille_px}
+    _photographier(
+        scene, lod0, {nom: sortie / f"{nom}.png" for nom in VUES}, moteur, taille_px
+    )
+    return {
+        "moteur": moteur,
+        "vues": {nom: f"{nom}.png" for nom in VUES},
+        "taille_px": taille_px,
+    }
 
 
 def apercu(

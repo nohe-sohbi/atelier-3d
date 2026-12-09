@@ -109,46 +109,76 @@ def test_la_bibliotheque_passe_avant_le_code(conn, generateurs):
         and d["regle_id"] == 1
         and d["reutilise_asset_id"] == "ROM_PROP_Caisse_A"
     )
-    assert d["raison"] == "Déjà dans ta bibliothèque (lot Vie du camp) : réutilisée telle quelle"
+    assert (
+        d["raison"]
+        == "Déjà dans ta bibliothèque (lot Vie du camp) : réutilisée telle quelle"
+    )
     # un asset seulement en revue ne compte pas
-    assert routage.router(conn, _objet("ornemental", "tente"), generateurs)["voie"] == "ia"
+    assert (
+        routage.router(conn, _objet("ornemental", "tente"), generateurs)["voie"] == "ia"
+    )
 
 
 def test_regle_cc0_sans_catalogue_ne_s_applique_pas(conn, generateurs):
     assert routage.catalogue_cc0(conn, "caisse") is None
-    assert routage.router(conn, _objet("geometrique", "coffre"), generateurs)["voie"] == "code"
+    assert (
+        routage.router(conn, _objet("geometrique", "coffre"), generateurs)["voie"]
+        == "code"
+    )
 
 
 def test_regle_desactivee_est_sautee(conn, generateurs):
     conn.execute("UPDATE regles_routage SET actif = 0 WHERE condition = 'ornemental'")
     conn.commit()
     d = routage.router(conn, _objet("ornemental", "amphore"), generateurs)
-    assert d["voie"] == "a_creer" and d["regle_id"] is None and "Aucune règle" in d["raison"]
+    assert (
+        d["voie"] == "a_creer"
+        and d["regle_id"] is None
+        and "Aucune règle" in d["raison"]
+    )
     # Les autres règles marchent toujours
-    assert routage.router(conn, _objet("geometrique", "coffre"), generateurs)["voie"] == "code"
+    assert (
+        routage.router(conn, _objet("geometrique", "coffre"), generateurs)["voie"]
+        == "code"
+    )
 
 
 def test_aucune_regle_applicable_reste_honnete(conn, generateurs):
     conn.execute("UPDATE regles_routage SET actif = 0")
     conn.commit()
     d = routage.router(conn, _objet("ornemental", "amphore"), generateurs)
-    assert d["voie"] == "a_creer" and d["regle_id"] is None and "Aucune règle" in d["raison"]
+    assert (
+        d["voie"] == "a_creer"
+        and d["regle_id"] is None
+        and "Aucune règle" in d["raison"]
+    )
 
 
 def test_voie_forcee_jamais_ecrasee(conn, generateurs):
-    forcee = {"voie": "ia", "generateur": "meshy", "raison_voie": "Voie choisie à la main"}
+    forcee = {
+        "voie": "ia",
+        "generateur": "meshy",
+        "raison_voie": "Voie choisie à la main",
+    }
     d = brief.router_objet(conn, _objet("geometrique", "coffre"), generateurs, forcee)
     assert d["voie"] == "ia" and d["forcee"] is True and d["regle_id"] is None
-    assert brief.router_objet(conn, _objet("geometrique", "coffre"), generateurs)["voie"] == "code"
+    assert (
+        brief.router_objet(conn, _objet("geometrique", "coffre"), generateurs)["voie"]
+        == "code"
+    )
 
 
 def test_route_regles_lecture(client, atelier):
     ecrire_generateur(atelier.generateurs, "caisse")
     r = client.get("/api/routage/regles").json()
     assert [x["ordre"] for x in r["regles"]] == [1, 2, 3, 4, 5, 6, 7]
-    assert r["regles"][1]["operationnelle"] is False and r["regles"][2]["operationnelle"] is True
+    assert (
+        r["regles"][1]["operationnelle"] is False
+        and r["regles"][2]["operationnelle"] is True
+    )
     assert r["regles"][5]["generateur_secours"] == "meshy"
     assert (
-        r["generateurs_code"] == [{"nom": "caisse", "titre": "Caisse", "types": ["caisse"]}]
+        r["generateurs_code"]
+        == [{"nom": "caisse", "titre": "Caisse", "types": ["caisse"]}]
         and r["generateurs_invalides"] == {}
     )

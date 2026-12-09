@@ -20,9 +20,13 @@ def test_recherche_fts(client, conn):
             "lien": "/assets/ROM_PROP_Scutum_A",
         }
     ]
-    types = {x["type"] for x in client.get("/api/recherche?q=bouclier").json()["resultats"]}
+    types = {
+        x["type"] for x in client.get("/api/recherche?q=bouclier").json()["resultats"]
+    }
     assert types == {"asset", "etiquette"}
-    assert client.get("/api/recherche?q=forum").json()["resultats"][0]["lien"] == "/lots/1"
+    assert (
+        client.get("/api/recherche?q=forum").json()["resultats"][0]["lien"] == "/lots/1"
+    )
     assert (
         client.get("/api/recherche?q=marche").json()["resultats"][0]["type"] == "lot"
     )  # sans accent
@@ -32,7 +36,9 @@ def test_recherche_fts(client, conn):
     )
     assert client.get('/api/recherche?q="(').json()["resultats"] == []
 
-    conn.execute("UPDATE assets SET nom = 'Grand bouclier' WHERE id = 'ROM_PROP_Scutum_A'")
+    conn.execute(
+        "UPDATE assets SET nom = 'Grand bouclier' WHERE id = 'ROM_PROP_Scutum_A'"
+    )
     r = client.get("/api/recherche?q=scutum").json()["resultats"][0]
     assert (
         r["id"] == "ROM_PROP_Scutum_A" and r["titre"] == "Grand bouclier"

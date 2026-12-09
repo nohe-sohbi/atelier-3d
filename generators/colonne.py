@@ -146,7 +146,9 @@ def build(params: dict, style, seed: int = 0):
         n = max(16, round(p["segments"] / 8.0) * 8)
     sections, rep = _sections(p)
     anneaux = B.anneaux_depuis_sections(sections, n)
-    obj = B.loft(anneaux, lisser=True, nom="colonne", materiau=B.materiau(style, p["materiau"]))
+    obj = B.loft(
+        anneaux, lisser=True, nom="colonne", materiau=B.materiau(style, p["materiau"])
+    )
     if n_can:
         fondu = 0.08 * (rep["z_f1"] - rep["z_f0"])
         B.cannelures(

@@ -102,7 +102,9 @@ def _sections(p: dict) -> tuple[list[tuple], dict[str, float]]:
         zc = z_l0 + al
         for lat in (-70.0, -40.0, -10.0, 20.0, 50.0, 75.0):
             a = math.radians(lat)
-            S.append((zc + al * math.sin(a), "cercle", al * math.cos(a), al * math.cos(a)))
+            S.append(
+                (zc + al * math.sin(a), "cercle", al * math.cos(a), al * math.cos(a))
+            )
         S.append((z_l0 + h_lest, "cercle", rf * 1.3, rf * 1.3))
     z_fer0 = z_l0 + h_lest
     # tige de fer puis pointe pyramidale
@@ -127,7 +129,11 @@ def build(params: dict, style, seed: int = 0):
     sections, rep = _sections(p)
     anneaux = B.anneaux_depuis_sections(sections, n)
     obj = B.loft(
-        anneaux, lisser=True, nom="pilum", pole_bas=(0.0, 0.0, 0.0), pole_haut=(0.0, 0.0, rep["L"])
+        anneaux,
+        lisser=True,
+        nom="pilum",
+        pole_bas=(0.0, 0.0, 0.0),
+        pole_haut=(0.0, 0.0, rep["L"]),
     )
 
     def choix(centre, normale):

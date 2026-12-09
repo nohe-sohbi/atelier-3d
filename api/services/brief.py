@@ -71,8 +71,14 @@ SCHEMA: dict[str, Any] = {
                         "description": "geometrique : formes simples, symétriques ou fines ; ornemental : organique, sculpté ; "
                         "mixte : une partie géométrique et une partie ornementale ; personnage : être vivant.",
                     },
-                    "symetrique": {"type": ["string", "null"], "enum": ["X", "Y", None]},
-                    "famille": {"type": "string", "enum": list(generateurs_registre.FAMILLES)},
+                    "symetrique": {
+                        "type": ["string", "null"],
+                        "enum": ["X", "Y", None],
+                    },
+                    "famille": {
+                        "type": "string",
+                        "enum": list(generateurs_registre.FAMILLES),
+                    },
                     "dimensions_m": {
                         "type": "object",
                         "additionalProperties": False,
@@ -97,7 +103,10 @@ SCHEMA: dict[str, Any] = {
                             "required": ["nom", "nature", "type_objet"],
                             "properties": {
                                 "nom": {"type": "string"},
-                                "nature": {"type": "string", "enum": ["geometrique", "ornemental"]},
+                                "nature": {
+                                    "type": "string",
+                                    "enum": ["geometrique", "ornemental"],
+                                },
                                 "type_objet": {"type": "string"},
                             },
                         },
@@ -122,8 +131,12 @@ class PropositionInvalide(ValueError):
 
 
 def prompt_systeme(style, types_connus: list[str]) -> str:
-    cats = ", ".join(f"{c} (≤ {style.budgets_tris.get(c, '?')} tris)" for c in CATEGORIES)
-    dims = "; ".join(f"{t} {d[0]}×{d[1]}×{d[2]} m" for t, d in style.dimensions_m.items())
+    cats = ", ".join(
+        f"{c} (≤ {style.budgets_tris.get(c, '?')} tris)" for c in CATEGORIES
+    )
+    dims = "; ".join(
+        f"{t} {d[0]}×{d[1]}×{d[2]} m" for t, d in style.dimensions_m.items()
+    )
     return (
         "Tu es l'assistant d'un atelier qui fabrique des assets 3D de jeu vidéo. À partir d'un besoin, tu proposes "
         "la liste des objets à fabriquer, chacun classé. Tu ne choisis jamais la voie de fabrication : tu décris et "
@@ -209,11 +222,17 @@ def valider_reponse(reponse: Any) -> dict:
             raise PropositionInvalide(f"objet {i} : nom manquant")
         nature = str(o.get("nature", "")).strip()
         if nature not in NATURES:
-            raise PropositionInvalide(f"objet {i} ({o['nom']}) : nature {nature!r} inconnue")
+            raise PropositionInvalide(
+                f"objet {i} ({o['nom']}) : nature {nature!r} inconnue"
+            )
         categorie = str(o.get("categorie", "")).strip()
         if categorie not in CATEGORIES:
-            raise PropositionInvalide(f"objet {i} ({o['nom']}) : catégorie {categorie!r} inconnue")
-        type_objet = generateurs_registre.normaliser_type(o.get("type_objet") or o["nom"])
+            raise PropositionInvalide(
+                f"objet {i} ({o['nom']}) : catégorie {categorie!r} inconnue"
+            )
+        type_objet = generateurs_registre.normaliser_type(
+            o.get("type_objet") or o["nom"]
+        )
         if type_objet in vus:
             continue  # doublon : on garde le premier
         vus.add(type_objet)
@@ -223,12 +242,18 @@ def valider_reponse(reponse: Any) -> dict:
         pieces = []
         for j, p in enumerate(o.get("pieces") or [], start=1):
             if not isinstance(p, dict) or not str(p.get("nom", "")).strip():
-                raise PropositionInvalide(f"objet {i} ({o['nom']}) : pièce {j} sans nom")
+                raise PropositionInvalide(
+                    f"objet {i} ({o['nom']}) : pièce {j} sans nom"
+                )
             pieces.append(
                 {
                     "ordre": j,
                     "nom": str(p["nom"]).strip(),
-                    "nature": "ornemental" if p.get("nature") == "ornemental" else "geometrique",
+                    "nature": (
+                        "ornemental"
+                        if p.get("nature") == "ornemental"
+                        else "geometrique"
+                    ),
                     "type_objet": generateurs_registre.normaliser_type(
                         p.get("type_objet") or p["nom"]
                     ),
@@ -257,10 +282,14 @@ def valider_reponse(reponse: Any) -> dict:
                     "profondeur": _nombre(dims.get("profondeur")),
                     "hauteur": _nombre(dims.get("hauteur")),
                 },
-                "materiaux": [str(m) for m in (o.get("materiaux") or []) if str(m).strip()][:8],
+                "materiaux": [
+                    str(m) for m in (o.get("materiaux") or []) if str(m).strip()
+                ][:8],
                 "pieces": pieces,
                 "parametres": [
-                    str(p) for p in (o.get("parametres_suggeres") or []) if str(p).strip()
+                    str(p)
+                    for p in (o.get("parametres_suggeres") or [])
+                    if str(p).strip()
                 ][:12],
             }
         )
@@ -273,12 +302,20 @@ def _dimensions_du_style(style, type_objet: str, proposees: dict) -> dict:
     """Celles du style quand le type y figure (source des tests), sinon celles proposées par Claude."""
     for t, d in style.dimensions_m.items():
         if generateurs_registre.normaliser_type(t) == type_objet:
-            return {"largeur": d[0], "profondeur": d[1], "hauteur": d[2], "source": "style"}
+            return {
+                "largeur": d[0],
+                "profondeur": d[1],
+                "hauteur": d[2],
+                "source": "style",
+            }
     return {**proposees, "source": "claude"}
 
 
 def router_objet(
-    conn: sqlite3.Connection, objet: dict, generateurs: dict, voie_forcee: dict | None = None
+    conn: sqlite3.Connection,
+    objet: dict,
+    generateurs: dict,
+    voie_forcee: dict | None = None,
 ) -> dict:
     """Décision de voie : celle choisie à la main pour ce type, sinon les règles."""
     if voie_forcee:
@@ -312,12 +349,17 @@ def appliquer(
     generateurs, _ = generateurs_registre.manifestes()
     anciens = {o["type_objet"]: o for o in lots_svc.objets_du_lot(conn, lot_id)}
     with db.transaction(conn):
-        conn.execute("DELETE FROM objets WHERE lot_id = ? AND etape = 'brief'", (lot_id,))
+        conn.execute(
+            "DELETE FROM objets WHERE lot_id = ? AND etape = 'brief'", (lot_id,)
+        )
         ids = []
         for ordre, o in enumerate(proposition["objets"], start=1):
             ancien = anciens.get(o["type_objet"])
             decision = router_objet(
-                conn, o, generateurs, ancien if ancien and ancien["voie_forcee"] else None
+                conn,
+                o,
+                generateurs,
+                ancien if ancien and ancien["voie_forcee"] else None,
             )
             dims = _dimensions_du_style(style, o["type_objet"], o["dimensions"])
             oid = db.inserer(
@@ -339,7 +381,8 @@ def appliquer(
                     "etape": "brief",
                     "retire": (
                         1
-                        if (ancien and ancien["retire"]) or decision["voie"] == "hors_perimetre"
+                        if (ancien and ancien["retire"])
+                        or decision["voie"] == "hors_perimetre"
                         else 0
                     ),
                     "reutilise_asset_id": decision["reutilise_asset_id"],
@@ -436,7 +479,9 @@ def executer_proposition(
     except PropositionInvalide as e:
         raise RuntimeError(f"réponse de Claude inexploitable : {e}") from e
     simule = getattr(claude, "mode", "") == "simule"
-    return appliquer(conn, lot_id, proposition, usage, simule, tache_id=tache_id, cfg=cfg)
+    return appliquer(
+        conn, lot_id, proposition, usage, simule, tache_id=tache_id, cfg=cfg
+    )
 
 
 def rerouter_lot(
@@ -447,10 +492,16 @@ def rerouter_lot(
         generateurs, _ = generateurs_registre.manifestes()
     changes = []
     for o in lots_svc.objets_du_lot(conn, lot_id):
-        if o["voie_forcee"] or o["etape"] != "brief" or o["voie"] not in ("a_creer", "mixte"):
+        if (
+            o["voie_forcee"]
+            or o["etape"] != "brief"
+            or o["voie"] not in ("a_creer", "mixte")
+        ):
             continue
         decision = routage.router(conn, o, generateurs)
-        pieces_changees = [p for p in decision["pieces"]] if o["voie"] == "mixte" else []
+        pieces_changees = (
+            [p for p in decision["pieces"]] if o["voie"] == "mixte" else []
+        )
         if (
             decision["voie"] == o["voie"]
             and decision["generateur"] == o["generateur"]

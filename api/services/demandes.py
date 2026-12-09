@@ -32,7 +32,9 @@ def nom_module(type_objet: str) -> str:
     nom = generateurs_registre.normaliser_type(type_objet).replace(" ", "_")
     nom = re.sub(r"[^a-z0-9_]+", "", nom).strip("_")
     if not nom or not _NOM.match(nom):
-        raise ValueError(f"type d'objet inutilisable pour un nom de script : {type_objet!r}")
+        raise ValueError(
+            f"type d'objet inutilisable pour un nom de script : {type_objet!r}"
+        )
     return nom
 
 
@@ -63,9 +65,9 @@ def texte_dimensions(d: dict | None) -> str:
 def markdown(lot: dict, objet: dict, style: style_yaml.Style, code_style: str) -> str:
     cat = objet.get("categorie") or "prop_moyen"
     budget = style.budgets_tris.get(cat)
-    materiaux = [m for m in objet.get("materiaux") or [] if m in style.materiaux] or list(
-        style.materiaux
-    )[:2]
+    materiaux = [
+        m for m in objet.get("materiaux") or [] if m in style.materiaux
+    ] or list(style.materiaux)[:2]
     pivot = style.pivot_pour(objet.get("famille"))
     parametres = objet.get("parametres") or ["hauteur", "largeur", "usure"]
     lignes = [
@@ -110,9 +112,13 @@ def _ligne(conn: sqlite3.Connection, type_objet: str) -> dict | None:
 def etat(conn: sqlite3.Connection, lot_id: int, objet_id: int) -> dict:
     """Ce que la fenêtre affiche : chemin, Markdown, texte à coller, état et script attendu."""
     lot = lots_svc._ligne(conn, lot_id)
-    objet = next((o for o in lots_svc.objets_du_lot(conn, lot_id) if o["id"] == objet_id), None)
+    objet = next(
+        (o for o in lots_svc.objets_du_lot(conn, lot_id) if o["id"] == objet_id), None
+    )
     if objet is None:
-        raise lots_svc.LotIntrouvable(f"objet {objet_id} introuvable dans le lot {lot_id}")
+        raise lots_svc.LotIntrouvable(
+            f"objet {objet_id} introuvable dans le lot {lot_id}"
+        )
     style_row = db.une(conn, "SELECT code FROM styles WHERE id = ?", (lot["style_id"],))
     if style_row is None:
         raise lots_svc.BriefIncomplet("le lot n'a pas de style")
@@ -120,7 +126,9 @@ def etat(conn: sqlite3.Connection, lot_id: int, objet_id: int) -> dict:
     ligne = _ligne(conn, objet["type_objet"])
     nom = nom_module(objet["type_objet"])
     e = ligne["etat"] if ligne else "a_ecrire"
-    if e != "script_detecte" and generateurs_registre.trouver_pour_type(objet["type_objet"]):
+    if e != "script_detecte" and generateurs_registre.trouver_pour_type(
+        objet["type_objet"]
+    ):
         e = "script_detecte"
     return {
         "lot_id": lot_id,
@@ -171,7 +179,14 @@ def ecrire(conn: sqlite3.Connection, lot_id: int, objet_id: int) -> dict:
             conn.execute(
                 "UPDATE demandes_generateurs SET lot_id = ?, objet_id = ?, chemin_md = ?, ecrite_le = COALESCE(ecrite_le, ?), "
                 "etat = CASE WHEN etat = 'script_detecte' THEN etat ELSE ? END WHERE id = ?",
-                (lot_id, objet_id, info["chemin_md"], maintenant, nouvel_etat, ligne["id"]),
+                (
+                    lot_id,
+                    objet_id,
+                    info["chemin_md"],
+                    maintenant,
+                    nouvel_etat,
+                    ligne["id"],
+                ),
             )
         if ligne is None or ligne["ecrite_le"] is None:
             evenements.ecrire(
@@ -188,7 +203,9 @@ def ecrire(conn: sqlite3.Connection, lot_id: int, objet_id: int) -> dict:
 
 
 def lister(conn: sqlite3.Connection) -> list[dict]:
-    rows = db.toutes(conn, "SELECT * FROM demandes_generateurs ORDER BY ecrite_le DESC, id DESC")
+    rows = db.toutes(
+        conn, "SELECT * FROM demandes_generateurs ORDER BY ecrite_le DESC, id DESC"
+    )
     for r in rows:
         r["libelle_etat"] = LIBELLES_ETATS.get(r["etat"], r["etat"])
     return rows
@@ -200,7 +217,9 @@ def scanner(conn: sqlite3.Connection) -> list[str]:
     if not generateurs:
         return []
     detectes = []
-    for d in db.toutes(conn, "SELECT * FROM demandes_generateurs WHERE etat != 'script_detecte'"):
+    for d in db.toutes(
+        conn, "SELECT * FROM demandes_generateurs WHERE etat != 'script_detecte'"
+    ):
         g = generateurs_registre.trouver_pour_type(d["type_objet"], generateurs)
         if not g:
             continue

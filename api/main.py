@@ -28,7 +28,9 @@ log = logging.getLogger("api")
 
 def decouvrir_routeurs() -> list:
     routeurs = []
-    for info in sorted(pkgutil.iter_modules(paquet_routes.__path__), key=lambda i: i.name):
+    for info in sorted(
+        pkgutil.iter_modules(paquet_routes.__path__), key=lambda i: i.name
+    ):
         if info.name.startswith("_"):
             continue
         mod = importlib.import_module(f"{paquet_routes.__name__}.{info.name}")
@@ -89,7 +91,9 @@ def create_app() -> FastAPI:
     async def _validation(request: Request, exc: RequestValidationError):
         # Seulement type, loc et msg : `input` répéterait le corps envoyé, clés d'API comprises.
         detail = [{k: e.get(k) for k in ("type", "loc", "msg")} for e in exc.errors()]
-        return JSONResponse({"erreur": "Valeurs invalides", "detail": detail}, status_code=422)
+        return JSONResponse(
+            {"erreur": "Valeurs invalides", "detail": detail}, status_code=422
+        )
 
     @app.exception_handler(Exception)
     async def _interne(request: Request, exc: Exception):
@@ -107,7 +111,9 @@ def create_app() -> FastAPI:
     index = dist / "index.html"
     if index.exists():
         if (dist / "statique").is_dir():
-            app.mount("/statique", StaticFiles(directory=dist / "statique"), name="statique")
+            app.mount(
+                "/statique", StaticFiles(directory=dist / "statique"), name="statique"
+            )
 
         @app.get("/{chemin:path}", include_in_schema=False)
         async def spa(chemin: str):
