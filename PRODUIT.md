@@ -85,7 +85,7 @@ Validée par Nohé le 4 déc. 2026.
 | Changer de façon après un échec | Un objet en échec ou jeté repart « Par script » quand un script existe (gratuit), ou « Par IA » (avec son prix) : il repasse par le Look et la Fabrication | à prouver (`fiches/refonte-maturite.md`, jalon 2) |
 | Ajouter ou retirer un objet après le lancement | Un objet ajouté suit seul le Look et la Fabrication ; retirer un objet lancé dit d'abord ce qui est perdu ; rien n'est défait en silence | à prouver (`fiches/refonte-maturite.md`, jalon 4) |
 | Changer un objet avant son lancement | Sa taille et sa façon d'être fabriqué se changent sur sa ligne, et son look suit | à prouver (`fiches/refonte-maturite.md`, jalon 4) |
-| Archiver un projet sans objet gardé | « Archiver ce projet » le range sous « Archivés », hors de « À toi de jouer » et des autres filtres ; « Désarchiver » le remet à son étape ; refusé tant qu'un travail du projet tourne | V-06 ; le reste de l'archivage à prouver (`fiches/refonte-maturite.md`, jalon 6) |
+| Archiver un projet sans objet gardé | « Archiver ce projet » le range sous « Archivés », hors de « À toi de jouer » et des autres filtres ; « Désarchiver » le remet à son étape ; refusé tant qu'un travail du projet tourne ou qu'il garde un objet | V-06 ; le refus quand un objet est gardé, les tests de l'API ; le reste de l'archivage à prouver (`fiches/refonte-maturite.md`, jalon 6) |
 | Reprendre un objet de sa bibliothèque | Il n'est pas refabriqué ; il compte dans l'Essai, le pack et le « Terminé » du projet qui le reprend | J-12, J-13 ; le reste à prouver (`fiches/refonte-maturite.md`, jalon 5) |
 
 ## Les règles
@@ -134,8 +134,8 @@ Validée par Nohé le 4 déc. 2026.
 | 9 déc. 2026 | La scène de l'Essai place chaque objet gardé à sa taille prévue, 40 cm entre deux voisins ; le verdict y mesure ce qui flotte et ce qui se chevauche (décidé pour Nohé) | E-02, E-03, E-12 |
 | 9 déc. 2026 | Le verdict de la Validation compte les mêmes lignes que l'onglet « Vérifications » ; l'avis de l'IA a son onglet et n'est pas une vérification (décidé pour Nohé) | V-07 |
 | 9 déc. 2026 | Le motif d'un objet jeté part avec les demandes de liste à Claude des projets du même style, toutes versions, les 20 plus récents ; « Revenir dessus » l'efface (décidé pour Nohé) | V-08, O-03 |
-| 9 déc. 2026 | L'avis de l'IA se demande objet par objet, une fois par fabrication, sans relance automatique ; en réel, le bouton annonce un prix au plus, et la demande est refusée avant tout appel si elle pouvait franchir le plafond (décidé pour Nohé) | V-09 ; en réel, les tests de l'API |
-| 9 déc. 2026 | « Archiver ce projet », proposé pour l'instant quand aucun objet n'est gardé, le range sous « Archivés » et hors de toute autre liste ; « Désarchiver » le remet ; refusé tant qu'un travail du projet tourne (décidé pour Nohé) | V-06 ; vigilance humaine, jusqu'au jalon 6 |
+| 9 déc. 2026 | L'avis de l'IA se demande objet par objet, une fois par fabrication, sans relance automatique ; en réel, le bouton annonce un prix au plus, et la demande est refusée avant tout appel si elle pouvait franchir le plafond ; ce prix est réservé tant que la demande attend, et un appel parti sans réponse le compte comme une estimation (décidé pour Nohé) | V-09 ; en réel, les tests de l'API |
+| 9 déc. 2026 | « Archiver ce projet », proposé pour l'instant quand aucun objet n'est gardé, le range sous « Archivés » et hors de toute autre liste ; « Désarchiver » le remet ; refusé tant qu'un travail du projet tourne ou qu'il garde un objet (décidé pour Nohé) | V-06 et les tests de l'API ; vigilance humaine, jusqu'au jalon 6 |
 | 7 déc. 2026 | Le style livré « Rome antique stylisée » arrive avec sa planche validée, les 4 images Rome de la maquette (décidé pour Nohé) | vigilance humaine, jusqu'au jalon 7 |
 
 ## Les chantiers
