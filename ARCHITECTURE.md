@@ -38,7 +38,7 @@ qui choisit selon config.local.yaml (modèle : `config.local.example.yaml`).
 | Service | Ce que l'app lui demande | Ce qu'on en sait |
 |---|---|---|
 | Meshy | Des images de référence (texte ou images vers image) et un objet 3D texturé depuis une image | 3 crédits l'image, 30 l'objet 3D (`CREDITS_IMAGE`, `CREDITS_3D`, tarif du cahier des charges) ; refus définitif sur crédits insuffisants ou clé refusée (`RefusMeshy`) |
-| API Claude | La liste d'objets d'un besoin, en JSON (`proposer_liste`) | Plafond mensuel : atteint, l'action est refusée avec sa raison, jamais de bascule en simulé |
+| API Claude | La liste d'objets d'un besoin, en JSON (`proposer_liste`, par `completer_json`) ; l'avis sur un objet d'après ses 5 vues (`avis_rendus`) | Plafond mensuel : atteint, l'action est refusée avec sa raison, jamais de bascule en simulé. L'avis répond en JSON contraint par un schéma (`SCHEMA_AVIS`), effort bas, 4 000 jetons au plus (`AVIS_MAX_TOKENS`) : son prix au plus (une vue de 512 px compte 361 jetons) s'affiche avant la demande et le plafond le compte, vérifié avant la file puis juste avant l'appel ; une réponse illisible, refusée ou coupée est payée et notée quand même (`ReponseIllisible`) |
 | ComfyUI | La voie locale sur carte graphique | Simulé seulement dans ce parcours |
 | itch.io | La publication, par `butler` | Simulé ; la publication n'est pas dans l'objectif en cours |
 | Blender, glTF-Validator | Des outils locaux, pas des adaptateurs : un chemin de fichier ou un nom de commande dans Réglages | Les scénarios les remplacent par des doublures (`tests/acceptance/acceptance_doublures.py`) |
@@ -69,7 +69,11 @@ api/            API FastAPI. Point d'entrée : api/main.py (app = create_app()).
                 couts.py (coûts Meshy et Claude, dépense du mois, plafond), workers.py (battement du worker),
                 generation.py (écran Génération d'un lot, tâches récentes de Réglages), references.py (écran
                 Références : propositions, consigne, image donnée, lancement), images_meshy.py (demander des
-                images à Meshy sans jamais payer deux fois), fabrication.py (voie code), pack.py (écran Jeu : le
+                images à Meshy sans jamais payer deux fois), fabrication.py (voie code), lots.py (écran Projets :
+                étape de chaque projet, filtres, archivage), validation.py (écran Validation : vérifications,
+                garder ou jeter avec son motif, revenir dessus), avis.py (l'avis de l'IA, une fois par
+                fabrication, son prix au plus et le plafond), essai.py (écran Essai : la scène, ses
+                chevauchements, l'essai accepté), pack.py (écran Jeu : le
                 pack selon le logiciel, sa vérification finale, son .zip, et « Terminé » à son téléchargement).
   adapters/     Services externes : meshy/, claude/, comfyui/, itchio/. Chaque dossier a
                 base.py (interface), simule.py, reel.py et __init__.py avec `get_<service>(config)`.
