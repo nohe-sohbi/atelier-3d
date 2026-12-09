@@ -147,3 +147,5 @@ def test_exporter_pour_un_moteur_ecrit_un_fbx_et_le_mesure(moteur, cfg_blender, 
     mesures = r["mesures"]
     assert mesures["dimensions_m"] == pytest.approx(f["normalisation"]["dimensions_m"], abs=2e-3)
     assert abs(mesures["bas_m"]) <= 0.003 and mesures["tris_lod0"] == f["tris_lod0"]
+    # Les noms relus dans le .fbx rouvert, que la vérification finale juge : ceux de la règle.
+    assert set(mesures["noeuds"]) >= {ID, *noms["lods"], noms["collision"]}
