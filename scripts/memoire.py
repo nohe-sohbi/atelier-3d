@@ -36,9 +36,7 @@ LITTERAL = r'"""[\s\S]*?"""|\'\'\'[\s\S]*?\'\'\'|"(?:[^"\\\n]|\\.)*"|\'(?:[^\'\\
 
 # --- Réglages : la seule partie qui change d'un projet à l'autre ------------------------------------------------
 
-PRODUIT = (
-    "PRODUIT.md"  # à la racine : docs/ est en lecture seule (régénéré depuis le cahier)
-)
+PRODUIT = "PRODUIT.md"  # à la racine : docs/ est en lecture seule (régénéré depuis le cahier)
 ARCHITECTURE = "ARCHITECTURE.md"
 FICHES = "fiches"  # une fiche par idée cadrée avant son code
 SCENARIOS = (

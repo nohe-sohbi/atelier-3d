@@ -5,7 +5,8 @@ from __future__ import annotations
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import FileResponse
 
-from api.services import fabrication, references, styles, validation
+from api.dependances import Db
+from api.services import fabrication, pack, references, styles, validation
 
 router = APIRouter(prefix="/fichiers", tags=["fichiers"])
 
@@ -45,3 +46,13 @@ def fichier_reference(proposition_id: int) -> FileResponse:
         return FileResponse(references.fichier_public(proposition_id))
     except FileNotFoundError as e:
         raise HTTPException(404, "fichier introuvable") from e
+
+
+@router.get("/packs/{pack_id}/{nom}")
+def zip_du_pack(pack_id: int, nom: str, conn: Db) -> FileResponse:
+    """Le .zip d'un pack prêt et à jour (404 sinon) ; le télécharger rend « Terminé » le projet qui est au Jeu."""
+    try:
+        chemin, nom_zip = pack.telecharger(conn, pack_id, nom)
+    except FileNotFoundError as e:
+        raise HTTPException(404, "fichier introuvable") from e
+    return FileResponse(chemin, media_type="application/zip", filename=nom_zip)

@@ -107,7 +107,7 @@ def test_lancer_envoie_l_image_choisie_a_meshy_avec_le_budget_du_style(
     assert (
         essai["cout_credits"] == 30
         and essai["etat"] == "echec"
-        and "Blender introuvable" in essai["erreur"]
+        and "Blender est introuvable" in essai["erreur"]
     )
     cout = db.une(conn, "SELECT * FROM couts WHERE type = 'generation_3d'")
     assert cout["credits"] == 30 and cout["simule"] and cout["lot_id"] == lid

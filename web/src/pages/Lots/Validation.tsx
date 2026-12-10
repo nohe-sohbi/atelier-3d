@@ -6,16 +6,19 @@ import {
   useRef,
   useState,
 } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { api, messageErreur } from "../../api/client";
 import { signalerChangement } from "../../api/rafraichissement";
 import type {
+  AvisObjet,
   DecisionObjet,
   MotifJet,
   ObjetValidation,
   ValidationVue,
 } from "../../api/types";
 import { Chargement, Erreur, EtatVide } from "../../components/Etats";
+import { Fenetre } from "../../components/Fenetre";
+import { BoutonAction } from "./BoutonAction";
 import type { OutilsScene } from "./Scene3D";
 import { pluriel } from "./commun";
 import "./Validation.css";
@@ -57,6 +60,16 @@ type Reponse = "oui" | "non";
 type Question = "look" | "tour" | "taille";
 type Panneau = "corriger" | "refaire" | "jeter" | null;
 type Onglet = "vues" | "comparer" | "verifs" | "avis";
+type CorpsDecision = {
+  motif?: MotifJet;
+  notes?: string[];
+  texte?: string;
+  /** « Revenir dessus » confirmé, quand l'essai accepté sera à refaire. */
+  confirme?: boolean;
+};
+
+/** Pendant que l'IA regarde les vues, l'écran se relit à ce rythme. */
+const AVIS_RAPIDE_MS = 2000;
 
 interface Notification {
   texte: string;
@@ -72,12 +85,20 @@ const decimales = new Intl.NumberFormat("fr-FR", {
 
 /** Étape 4 · Validation : pour chaque objet fabriqué, un verdict en mots simples, trois questions, et quatre décisions. */
 export function Validation({ lotId, onChangement }: Props) {
+  // « Revoir cet objet » (Essai, Jeu) ouvre la Validation sur l'objet donné par ?objet=, même déjà décidé.
+  const [params, setParams] = useSearchParams();
+  const objetDemande = Number(params.get("objet")) || null;
+  // « Changer les looks » (Essai) l'ouvre sur les objets gardés seulement (?gardes=1), chacun avec « Revenir dessus ».
+  const gardesDemandes = params.get("gardes") === "1";
   const [donnees, setDonnees] = useState<ValidationVue | null>(null);
   const [erreur, setErreur] = useState<string | null>(null);
   const [courantId, setCourantId] = useState<number | null>(null);
   const [notification, setNotification] = useState<Notification | null>(null);
   const [occupe, setOccupe] = useState(false);
   const [alerte, setAlerte] = useState<string | null>(null);
+  // « Revenir dessus » sur un projet dont l'essai est accepté : l'objet attend la confirmation.
+  const [retour, setRetour] = useState<ObjetValidation | null>(null);
+  const fermerRetour = useCallback(() => setRetour(null), []);
   const minuteur = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const charger = useCallback(async () => {
@@ -85,20 +106,37 @@ export function Validation({ lotId, onChangement }: Props) {
       const v = await api<ValidationVue>(`/lots/${lotId}/validation`);
       setDonnees(v);
       setCourantId((id) =>
-        id !== null && v.objets.some((o) => o.id === id)
-          ? id
-          : (v.objets.find((o) => o.etat === "a_valider") ?? v.objets[0])?.id ??
-            null,
+        objetDemande !== null && v.objets.some((o) => o.id === objetDemande)
+          ? objetDemande
+          : id !== null && v.objets.some((o) => o.id === id)
+            ? id
+            : ((
+                (gardesDemandes
+                  ? v.objets.find((o) => o.etat === "garde")
+                  : undefined) ??
+                v.objets.find((o) => o.etat === "a_valider") ??
+                v.objets[0]
+              )?.id ?? null),
       );
       setErreur(null);
     } catch (e) {
       setErreur(messageErreur(e));
     }
-  }, [lotId]);
+  }, [lotId, objetDemande, gardesDemandes]);
 
   useEffect(() => {
     charger();
   }, [charger]);
+
+  // Un avis de l'IA est demandé : l'écran suit jusqu'à ce qu'il arrive (ou échoue).
+  const avisEnCours = Boolean(
+    donnees?.objets.some((o) => o.avis?.etat === "en_cours"),
+  );
+  useEffect(() => {
+    if (!avisEnCours) return;
+    const t = window.setTimeout(charger, AVIS_RAPIDE_MS);
+    return () => window.clearTimeout(t);
+  }, [donnees, avisEnCours, charger]);
 
   useEffect(
     () => () => {
@@ -116,8 +154,17 @@ export function Validation({ lotId, onChangement }: Props) {
   const decider = async (
     objet: ObjetValidation,
     decision: DecisionObjet,
-    corps: { motif?: MotifJet; notes?: string[]; texte?: string } = {},
+    corps: CorpsDecision = {},
   ) => {
+    // L'essai accepté sera à refaire : rien ne part avant la confirmation.
+    if (
+      decision === "annuler" &&
+      donnees?.confirmation_retour &&
+      !corps.confirme
+    ) {
+      setRetour(objet);
+      return;
+    }
     setOccupe(true);
     setAlerte(null);
     try {
@@ -129,6 +176,9 @@ export function Validation({ lotId, onChangement }: Props) {
       onChangement();
       const v = await api<ValidationVue>(`/lots/${lotId}/validation`);
       setDonnees(v);
+      // Une décision prise, l'écran reprend son cours : tous les objets, et la fin de la Validation quand tout est décidé.
+      if (objetDemande !== null || gardesDemandes)
+        setParams({}, { replace: true });
       const prochain =
         v.objets.find((o) => o.etat === "a_valider" && o.id !== objet.id) ??
         v.objets.find((o) => o.etat === "a_valider");
@@ -139,12 +189,12 @@ export function Validation({ lotId, onChangement }: Props) {
         setCourantId(prochain?.id ?? objet.id);
         if (decision === "garder")
           annoncer({
-            texte: `${objet.nom} gardé dans ${v.collection}`,
+            texte: `${objet.nom} est dans ta collection « ${v.collection} »`,
             annuler: () => void decider(objet, "annuler"),
           });
         else if (decision === "jeter")
           annoncer({
-            texte: `${objet.nom} jeté`,
+            texte: `Objet jeté : ${objet.nom}`,
             annuler: () => void decider(objet, "annuler"),
           });
         else
@@ -165,6 +215,35 @@ export function Validation({ lotId, onChangement }: Props) {
 
   if (erreur) return <Erreur message={erreur} onReessayer={charger} />;
   if (!donnees) return <Chargement />;
+  const confirmation = (
+    <Fenetre
+      ouverte={retour !== null}
+      titre={`Revenir sur « ${retour?.nom ?? ""} »`}
+      onFermer={fermerRetour}
+    >
+      <div className="fenetre-lot__corps">
+        <p>{donnees.confirmation_retour}</p>
+      </div>
+      <div className="fenetre-lot__pied">
+        <span className="fenetre-lot__espace" />
+        <button type="button" className="bouton" onClick={fermerRetour}>
+          Annuler
+        </button>
+        <button
+          type="button"
+          className="bouton bouton--primaire"
+          disabled={occupe}
+          onClick={() => {
+            const o = retour;
+            setRetour(null);
+            if (o) void decider(o, "annuler", { confirme: true });
+          }}
+        >
+          Revenir dessus
+        </button>
+      </div>
+    </Fenetre>
+  );
   if (donnees.objets.length === 0) {
     return (
       <EtatVide
@@ -179,22 +258,37 @@ export function Validation({ lotId, onChangement }: Props) {
     );
   }
 
-  const courant =
-    donnees.objets.find((o) => o.id === courantId) ?? donnees.objets[0]!;
-  const dansLaFile = donnees.objets.filter((o) => o.etat !== "en_fabrication");
+  const gardes = donnees.objets.filter((o) => o.etat === "garde");
+  // « Changer les looks » : les objets gardés seulement (s'il en reste), sans la fin de la Validation.
+  const gardesSeuls = gardesDemandes && gardes.length > 0;
+  const montres = gardesSeuls ? gardes : donnees.objets;
+  const courant = montres.find((o) => o.id === courantId) ?? montres[0]!;
+  const dansLaFile = montres.filter((o) => o.etat !== "en_fabrication");
 
-  if (donnees.termine) {
+  if (donnees.fin && objetDemande === null && !gardesSeuls) {
     return (
       <div className="validation">
         <FinValidation
           donnees={donnees}
-          lotId={lotId}
+          fin={donnees.fin}
           onAnnuler={(o) => decider(o, "annuler")}
+          onFait={() => {
+            setAlerte(null);
+            onChangement();
+            charger();
+          }}
+          onErreur={setAlerte}
           occupe={occupe}
         />
+        {alerte ? (
+          <p role="alert" className="entete-lot__message">
+            {alerte}
+          </p>
+        ) : null}
         {notification ? (
           <Toast n={notification} onFermer={() => setNotification(null)} />
         ) : null}
+        {confirmation}
       </div>
     );
   }
@@ -211,10 +305,10 @@ export function Validation({ lotId, onChangement }: Props) {
       <div className="validation__file">
         <ul
           role="list"
-          aria-label="Objets à valider"
+          aria-label={gardesSeuls ? "Objets gardés" : "Objets à valider"}
           className="validation__vignettes"
         >
-          {donnees.objets.map((o) => (
+          {montres.map((o) => (
             <li key={o.id}>
               <button
                 type="button"
@@ -243,12 +337,9 @@ export function Validation({ lotId, onChangement }: Props) {
           ))}
         </ul>
         <p className="validation__restant" aria-live="polite">
-          {donnees.resume.a_valider > 0
-            ? `${donnees.resume.a_valider} à valider`
-            : "Rien d'autre à valider"}
-          {donnees.resume.pas_prets > 0
-            ? ` · ${donnees.resume.pas_prets} pas encore prêt${donnees.resume.pas_prets > 1 ? "s" : ""}`
-            : ""}
+          {gardesSeuls
+            ? "Tes objets gardés : reviens sur l'un d'eux pour changer son look."
+            : (donnees.resume.texte ?? "Rien d'autre à valider")}
         </p>
         {dansLaFile.length > 1 ? (
           <div className="validation__navigation">
@@ -272,15 +363,18 @@ export function Validation({ lotId, onChangement }: Props) {
 
       <FicheObjet
         key={courant.id}
+        lotId={lotId}
         objet={courant}
         collection={donnees.collection}
         occupe={occupe}
         alerte={alerte}
         onDecider={(d, c) => decider(courant, d, c)}
+        onRelire={charger}
       />
       {notification ? (
         <Toast n={notification} onFermer={() => setNotification(null)} />
       ) : null}
+      {confirmation}
     </div>
   );
 }
@@ -293,9 +387,14 @@ function vignette(o: ObjetValidation): string | null {
   );
 }
 
+/** « Gardé », « Jeté · Proportions », « Retourné au Look »… : la décision prise, motif compris. */
+function decisionTexte(o: ObjetValidation): string | undefined {
+  return o.decision_texte ?? DEJA_FAIT[o.etat];
+}
+
 function etatTexte(o: ObjetValidation): string {
   return (
-    DEJA_FAIT[o.etat] ??
+    decisionTexte(o) ??
     (o.etat === "en_fabrication" ? "en fabrication" : "à valider")
   );
 }
@@ -325,28 +424,35 @@ function Toast({ n, onFermer }: { n: Notification; onFermer: () => void }) {
   );
 }
 
-/** Tout est décidé : le résumé, et la suite du parcours. */
+/** Tout est décidé : le résumé, et la suite que donne l'API (essayer les objets gardés, ou archiver un projet qui
+ *  n'en garde aucun). */
 function FinValidation({
   donnees,
-  lotId,
+  fin,
   onAnnuler,
+  onFait,
+  onErreur,
   occupe,
 }: {
   donnees: ValidationVue;
-  lotId: number;
+  fin: NonNullable<ValidationVue["fin"]>;
   onAnnuler: (o: ObjetValidation) => void;
+  onFait: () => void;
+  onErreur: (message: string) => void;
   occupe: boolean;
 }) {
   const { gardes, jetes, total } = donnees.resume;
   return (
     <section aria-labelledby="fin-valid" className="validation__fin">
       <h2 id="fin-valid" className="brief__titre">
-        Tout est validé
+        {fin.titre}
       </h2>
       <p className="secondaire">
-        {gardes === total
-          ? `Les ${pluriel(total, "objet", "objets")} sont dans ta collection « ${donnees.collection} ».`
-          : `${pluriel(gardes, "objet gardé", "objets gardés")}, ${pluriel(jetes, "jeté", "jetés")}.`}
+        {gardes === 0
+          ? `${pluriel(jetes, "objet jeté", "objets jetés")} : reviens sur l'un d'eux pour le garder.`
+          : gardes === total
+            ? `Les ${pluriel(total, "objet", "objets")} sont dans ta collection « ${donnees.collection} ».`
+            : `${pluriel(gardes, "objet gardé", "objets gardés")}, ${pluriel(jetes, "jeté", "jetés")}.`}
       </p>
       <ul role="list" className="validation__bilan">
         {donnees.objets.map((o) => (
@@ -354,7 +460,7 @@ function FinValidation({
             {vignette(o) ? <img src={vignette(o)!} alt="" /> : null}
             <span>
               {o.nom}
-              <b>{DEJA_FAIT[o.etat]}</b>
+              <b>{decisionTexte(o)}</b>
             </span>
             <button
               type="button"
@@ -369,32 +475,40 @@ function FinValidation({
         ))}
       </ul>
       <div className="validation__fin-actions">
-        <Link to={`/lots/${lotId}/essai`} className="bouton bouton--primaire">
-          Essayer les objets ensemble →
-        </Link>
+        {fin.actions.map((a) => (
+          <BoutonAction
+            key={a.texte}
+            action={a}
+            className="bouton bouton--primaire"
+            onFait={onFait}
+            onErreur={onErreur}
+          />
+        ))}
       </div>
     </section>
   );
 }
 
 interface FicheProps {
+  lotId: number;
   objet: ObjetValidation;
   collection: string;
   occupe: boolean;
   alerte: string | null;
-  onDecider: (
-    d: DecisionObjet,
-    corps?: { motif?: MotifJet; notes?: string[]; texte?: string },
-  ) => void;
+  onDecider: (d: DecisionObjet, corps?: CorpsDecision) => void;
+  /** L'écran se relit (un avis de l'IA demandé). */
+  onRelire: () => void;
 }
 
 /** Un objet : la 3D à gauche, le verdict et les décisions à droite. */
 function FicheObjet({
+  lotId,
   objet,
   collection,
   occupe,
   alerte,
   onDecider,
+  onRelire,
 }: FicheProps) {
   const [outils, setOutils] = useState<OutilsScene>({
     reperes: false,
@@ -415,9 +529,7 @@ function FicheObjet({
 
   const decide = objet.etat !== "a_valider";
   const verdict = objet.verdict;
-  const executes = objet.controles.filter(
-    (c) => c.etat !== "non exécuté" && c.etat !== "non demandée",
-  );
+  const verifs = objet.verifications;
   const tousOui = (["look", "tour", "taille"] as Question[]).every(
     (q) => reponses[q] === "oui",
   );
@@ -532,7 +644,9 @@ function FicheObjet({
                 ["comparer", "Comparer à ton look"],
                 [
                   "verifs",
-                  `Vérifications ${executes.filter((c) => c.ok).length}/${executes.length}`,
+                  verifs
+                    ? `Vérifications ${verifs.reussies}/${verifs.total}`
+                    : "Vérifications",
                 ],
                 ["avis", "Avis de l'IA"],
               ] as Array<[Onglet, string]>
@@ -600,23 +714,34 @@ function FicheObjet({
               </div>
             ) : null}
             {onglet === "verifs" ? (
-              <ul role="list" className="validation__verifs">
-                {executes.map((c) => (
-                  <li key={c.nom} className={c.ok ? "est-ok" : "est-ko"}>
-                    <i aria-hidden="true">{c.ok ? "✓" : "!"}</i>
-                    <span>
-                      {c.nom}
-                      {c.detail ? <small> · {c.detail}</small> : null}
-                    </span>
-                  </li>
-                ))}
-              </ul>
+              verifs ? (
+                <>
+                  <p className="validation__compte">{verifs.compte}</p>
+                  <ul role="list" className="validation__verifs">
+                    {verifs.lignes.map((l) => (
+                      <li key={l.texte} className={l.ok ? "est-ok" : "est-ko"}>
+                        <i aria-hidden="true">{l.ok ? "✓" : "!"}</i>
+                        <span>
+                          {l.texte}
+                          {l.detail ? <small> · {l.detail}</small> : null}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                </>
+              ) : (
+                <p className="secondaire">
+                  Aucune vérification : cet objet n'a pas de fabrication prête.
+                </p>
+              )
             ) : null}
             {onglet === "avis" ? (
-              <p className="validation__avis">
-                {objet.avis_ia ??
-                  "Aucun avis de l'IA pour cet objet : tu es le seul juge, avec les vérifications automatiques."}
-              </p>
+              <OngletAvis
+                lotId={lotId}
+                objetId={objet.id}
+                avis={objet.avis}
+                onRelire={onRelire}
+              />
             ) : null}
           </div>
         </div>
@@ -642,41 +767,37 @@ function FicheObjet({
                 ? "Prêt à garder"
                 : "À regarder avant de garder"}
             </p>
-            <ul role="list" className="verdict__raisons">
-              {verdict.raisons.map((r) => (
-                <li key={r.texte} className={r.ok ? "" : "est-ko"}>
-                  {r.texte}
-                </li>
-              ))}
-            </ul>
-            {verdict.autres_ok > 0 ? (
-              <p className="verdict__autres">
-                +{" "}
-                {pluriel(
-                  verdict.autres_ok,
-                  "autre vérification réussie",
-                  "autres vérifications réussies",
-                )}
-              </p>
+            {verdict.raisons.length > 0 ? (
+              <ul role="list" className="verdict__raisons">
+                {verdict.raisons.map((r) => (
+                  <li key={r.texte} className={r.ok ? "" : "est-ko"}>
+                    {r.texte}
+                  </li>
+                ))}
+              </ul>
             ) : null}
+            {/* Le même compte que l'onglet « Vérifications », où chaque ligne a son détail. */}
+            <p className="verdict__autres">{verdict.compte}</p>
           </div>
         ) : null}
 
         {decide ? (
           <div className="validation__deja">
             <p>
-              <b>{DEJA_FAIT[objet.etat]}.</b>{" "}
-              {objet.peut_annuler ? "Tu peux revenir sur ta décision." : ""}
+              <b>{decisionTexte(objet)}</b>
             </p>
             {objet.peut_annuler ? (
-              <button
-                type="button"
-                className="bouton"
-                disabled={occupe}
-                onClick={() => onDecider("annuler")}
-              >
-                Revenir sur ma décision
-              </button>
+              <>
+                <p className="secondaire">Tu peux revenir sur ta décision.</p>
+                <button
+                  type="button"
+                  className="bouton"
+                  disabled={occupe}
+                  onClick={() => onDecider("annuler")}
+                >
+                  Revenir dessus
+                </button>
+              </>
             ) : null}
           </div>
         ) : (
@@ -1013,6 +1134,126 @@ function FicheObjet({
             ✓ Garder
           </button>
         </div>
+      ) : null}
+    </div>
+  );
+}
+
+function majuscule(texte: string): string {
+  return texte.charAt(0).toUpperCase() + texte.slice(1);
+}
+
+/** L'onglet « Avis de l'IA » : le bouton avec son prix, l'attente, l'avis (ce qui va, ce qui cloche, le conseil),
+ *  ou la raison d'un échec avec « Réessayer ». */
+function OngletAvis({
+  lotId,
+  objetId,
+  avis,
+  onRelire,
+}: {
+  lotId: number;
+  objetId: number;
+  avis: AvisObjet | null;
+  onRelire: () => void;
+}) {
+  const [envoi, setEnvoi] = useState(false);
+  const [refus, setRefus] = useState<string | null>(null);
+
+  if (!avis)
+    return (
+      <p className="validation__avis secondaire">
+        L'avis de l'IA se demande sur un objet fabriqué.
+      </p>
+    );
+
+  const demander = async () => {
+    setEnvoi(true);
+    setRefus(null);
+    try {
+      await api<{ tache_id: number }>(`/lots/${lotId}/objets/${objetId}/avis`, {
+        method: "POST",
+      });
+      onRelire();
+    } catch (e) {
+      setRefus(messageErreur(e));
+    } finally {
+      setEnvoi(false);
+    }
+  };
+
+  if (avis.etat === "en_cours")
+    return (
+      <p className="validation__avis" role="status">
+        L'IA regarde les 5 vues de l'objet…
+      </p>
+    );
+
+  if (avis.etat === "pret")
+    return (
+      <div className="validation__avis avis">
+        <p className="avis__conseil">
+          {avis.conseil}
+          {avis.simule ? (
+            <span className="pastille pastille--neutre">simulé</span>
+          ) : null}
+        </p>
+        {avis.phrase ? <p>{avis.phrase}</p> : null}
+        {avis.va.length > 0 ? (
+          <>
+            <p className="avis__titre">Ce qui va</p>
+            <ul role="list" aria-label="Ce qui va" className="avis__liste">
+              {avis.va.map((t) => (
+                <li key={t} className="est-ok">
+                  {t}
+                </li>
+              ))}
+            </ul>
+          </>
+        ) : null}
+        {avis.cloche.length > 0 ? (
+          <>
+            <p className="avis__titre">Ce qui cloche</p>
+            <ul role="list" aria-label="Ce qui cloche" className="avis__liste">
+              {avis.cloche.map((t) => (
+                <li key={t} className="est-ko">
+                  {t}
+                </li>
+              ))}
+            </ul>
+          </>
+        ) : null}
+        <p className="secondaire avis__prix">
+          Avis indicatif, c'est toi qui décides · {avis.prix}
+        </p>
+      </div>
+    );
+
+  return (
+    <div className="validation__avis avis">
+      <p className="secondaire">
+        L'IA regarde les 5 vues de l'objet et dit ce qui va, ce qui cloche, et
+        s'il vaut mieux le garder. C'est toi qui décides.
+      </p>
+      {/* Un échec, ou ce qui empêche de demander (des vues manquent, pas de tarif pour le modèle réglé). */}
+      {avis.erreur ? (
+        <p role="alert" className="avis__erreur">
+          {majuscule(avis.erreur)}
+        </p>
+      ) : null}
+      {avis.bouton ? (
+        <button
+          type="button"
+          className="bouton"
+          disabled={envoi}
+          onClick={demander}
+        >
+          {avis.bouton}
+        </button>
+      ) : null}
+      {refus ? (
+        <p role="alert" className="avis__erreur">
+          {refus}
+        </p>
       ) : null}
     </div>
   );

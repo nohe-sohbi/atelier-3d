@@ -11,11 +11,19 @@ import mimetypes
 from pathlib import Path
 
 from api.adapters import _commun
-from api.adapters.claude.base import Claude
+from api.adapters.claude.base import (
+    AVIS_MAX_TOKENS,
+    SCHEMA_AVIS,
+    Claude,
+    ReponseIllisible,
+)
 
 BASE_URL = "https://api.anthropic.com"
 VERSION_API = "2023-06-01"
 MAX_TOKENS = 16000
+# Un avis sur 5 images demande peu de réflexion. Jamais de « thinking » désactivé : les modèles récents le refusent
+# (400) ; la profondeur se règle par l'effort.
+AVIS_EFFORT = "low"
 
 
 class ClaudeReel(Claude):
@@ -69,14 +77,16 @@ class ClaudeReel(Claude):
             )
             r.raise_for_status()
             data = r.json()
-        if data.get("stop_reason") == "refusal":
-            raise RuntimeError("l'API Claude a refusé la demande")
-        usage = data.get("usage", {})
-        return data, {
-            "tokens_entree": int(usage.get("input_tokens", 0)),
-            "tokens_sortie": int(usage.get("output_tokens", 0)),
+        consomme = data.get("usage", {})
+        usage = {
+            "tokens_entree": int(consomme.get("input_tokens", 0)),
+            "tokens_sortie": int(consomme.get("output_tokens", 0)),
             "modele": data.get("model", self.modele),
         }
+        if data.get("stop_reason") == "refusal":
+            # Un refus se paie aussi : l'usage part avec l'erreur.
+            raise ReponseIllisible("l'API Claude a refusé la demande", usage)
+        return data, usage
 
     @staticmethod
     def _texte(data: dict) -> str:
@@ -96,8 +106,8 @@ class ClaudeReel(Claude):
         )
         return json.loads(self._texte(data)), usage
 
-    def avis_rendus(self, images: list[str | Path], contexte: str) -> tuple[str, dict]:
-        contenu = []
+    def avis_rendus(self, images: list[str | Path], contexte: str) -> tuple[dict, dict]:
+        contenu: list[dict] = []
         for img in images:
             p = Path(str(img))
             mime = mimetypes.guess_type(p.name)[0] or "image/png"
@@ -113,6 +123,28 @@ class ClaudeReel(Claude):
             )
         contenu.append({"type": "text", "text": contexte})
         data, usage = self._messages(
-            {"messages": [{"role": "user", "content": contenu}]}
+            {
+                "max_tokens": AVIS_MAX_TOKENS,
+                "messages": [{"role": "user", "content": contenu}],
+                "output_config": {
+                    "format": {"type": "json_schema", "schema": SCHEMA_AVIS},
+                    "effort": AVIS_EFFORT,
+                },
+            }
         )
-        return self._texte(data), usage
+        if data.get("stop_reason") == "max_tokens":
+            raise ReponseIllisible(
+                f"la réponse de Claude a été coupée ({AVIS_MAX_TOKENS} jetons au plus)",
+                usage,
+            )
+        try:
+            avis = json.loads(self._texte(data))
+        except ValueError as e:
+            raise ReponseIllisible(
+                "la réponse de Claude n'est pas le JSON demandé", usage
+            ) from e
+        if not isinstance(avis, dict):
+            raise ReponseIllisible(
+                "la réponse de Claude n'est pas le JSON demandé", usage
+            )
+        return avis, usage

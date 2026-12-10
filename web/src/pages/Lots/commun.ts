@@ -13,16 +13,6 @@ export const LIBELLES_VOIES: Record<Voie, string> = {
   hors_perimetre: "Hors périmètre",
 };
 
-/** Étape du plan qui construit chaque écran de projet (la Validation, l'Essai et le Jeu ne sont pas encore construits). */
-export const ETAPE_DU_PLAN: Record<CleEtapeLot, number> = {
-  brief: 3,
-  references: 6,
-  generation: 4,
-  revue: 8,
-  essai: 8,
-  jeu: 10,
-};
-
 /** Les six étapes d'un projet, dans l'ordre. Les clés sont techniques : « brief » s'affiche « Objets », « revue » « Validation ». */
 export const CLES_ETAPES: CleEtapeLot[] = [
   "brief",
@@ -32,6 +22,11 @@ export const CLES_ETAPES: CleEtapeLot[] = [
   "essai",
   "jeu",
 ];
+
+/** Une adresse /api/… (le .zip d'un pack) est un fichier à télécharger, pas un écran de l'app. */
+export function estUnFichier(lien: string): boolean {
+  return lien.startsWith("/api/");
+}
 
 export function nomDuLot(nom: string): string {
   return nom.trim() || "Projet sans nom";

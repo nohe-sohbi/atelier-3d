@@ -14,7 +14,7 @@ export function EtatVide({
     <div className="etat etat--vide">
       <p className="etat__titre">{titre}</p>
       {texte ? <p className="etat__texte">{texte}</p> : null}
-      {enfants}
+      {enfants ? <div className="etat__actions">{enfants}</div> : null}
     </div>
   );
 }

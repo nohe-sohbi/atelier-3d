@@ -2,14 +2,13 @@ import { useCallback, useState } from "react";
 import { useParams } from "react-router-dom";
 import type { CleEtapeLot } from "../../api/types";
 import { Aide } from "../../components/Aide";
-import { EtatVide } from "../../components/Etats";
 import { Brief } from "./Brief";
 import { EnTeteLot } from "./EnTeteLot";
 import { Essai } from "./Essai";
 import { Generation } from "./Generation";
+import { Jeu } from "./Jeu";
 import { Validation } from "./Validation";
 import { References } from "./References";
-import { ETAPE_DU_PLAN } from "./commun";
 import "./Lots.css";
 
 /** Ce que l'utilisateur fait à chaque étape, en une phrase : l'encadré d'aide en haut de l'écran. */
@@ -34,13 +33,14 @@ const AIDES: Partial<Record<CleEtapeLot, { titre: string; texte: string }>> = {
     texte:
       "C'est le moment de vérifier que l'ensemble tient la route : les tailles entre elles, les couleurs, l'ambiance. Clique sur un objet pour le désigner.",
   },
+  jeu: {
+    titre: "Dernière étape : récupérer tes objets pour ton jeu.",
+    texte:
+      "Choisis ton logiciel : l'app prépare le pack pour lui et vérifie ses fichiers. Puis télécharge-le.",
+  },
 };
 
-const A_VENIR: Partial<Record<CleEtapeLot, string>> = {
-  jeu: "La récupération du pack arrive",
-};
-
-/** Un écran de projet : l'en-tête commun, l'aide de l'étape, puis l'écran (Objets, Look, Fabrication, Validation, Essai) ou « arrive à l'étape N » pour la suite. */
+/** Un écran de projet : l'en-tête commun, l'aide de l'étape, puis l'écran (Objets, Look, Fabrication, Validation, Essai, Jeu). */
 export function PageLot({ etape }: { etape: CleEtapeLot }) {
   const { id } = useParams();
   const lotId = Number(id);
@@ -67,9 +67,7 @@ export function PageLot({ etape }: { etape: CleEtapeLot }) {
       ) : etape === "essai" ? (
         <Essai lotId={lotId} onChangement={changement} />
       ) : (
-        <EtatVide
-          titre={`${A_VENIR[etape]} à l'étape ${ETAPE_DU_PLAN[etape]} du plan`}
-        />
+        <Jeu lotId={lotId} onChangement={changement} />
       )}
     </div>
   );

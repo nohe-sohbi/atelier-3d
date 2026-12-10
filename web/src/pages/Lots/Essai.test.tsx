@@ -1,10 +1,12 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { EssaiVue } from "../../api/types";
 import {
   ESSAI,
   ESSAI_ACCEPTE,
+  ESSAI_PAS_PRET,
+  JEU_PREPARATION,
   LOT_ENTETE_ESSAI,
   MENU_VIDE,
   NOTIFICATIONS_VIDES,
@@ -80,12 +82,34 @@ describe("Essai", () => {
         screen.getByText(r.texte, { normalizer: (s) => s }),
       ).toBeInTheDocument();
     const s = await scene();
+    // Chaque objet à la place que l'API a calculée, celle où le verdict mesure les chevauchements.
     expect(s.charger).toHaveBeenCalledWith(
-      ESSAI.objets.map((o) => ({ id: o.id, nom: o.nom, url: o.modele })),
+      ESSAI.objets.map((o) => ({
+        id: o.id,
+        nom: o.nom,
+        url: o.modele,
+        position: o.position,
+      })),
     );
     expect(
       screen.getByText("Ici, tu vois tous tes objets ensemble."),
     ).toBeInTheDocument();
+  });
+
+  it("la scène place les objets là où l'API les met, pas ailleurs", async () => {
+    const [premier] = ESSAI.objets;
+    const ailleurs = { ...premier!, position: { x: 1.2, y: -0.3, z: 0 } };
+    servir({ ...ESSAI, objets: [ailleurs] });
+    rendreApp(`/lots/${LID}/essai`);
+    const s = await scene();
+    await waitFor(() =>
+      expect(s.charger).toHaveBeenCalledWith([
+        expect.objectContaining({
+          id: ailleurs.id,
+          position: { x: 1.2, y: -0.3, z: 0 },
+        }),
+      ]),
+    );
   });
 
   it("change de vue et de lumière, et les questions y mènent", async () => {
@@ -139,21 +163,59 @@ describe("Essai", () => {
     ).toBeInTheDocument();
   });
 
-  it("toucher un objet le désigne, avec « Revoir cet objet »", async () => {
+  it("un « Non » à l'ambiance : « Changer les looks » ouvre la Validation sur les objets gardés seulement", async () => {
+    servir();
+    rendreApp(`/lots/${LID}/essai`);
+    const ambiance = within(
+      await screen.findByRole("group", { name: "L'ambiance te plaît ?" }),
+    );
+    await userEvent.click(ambiance.getByRole("button", { name: "Non" }));
+    expect(
+      screen.getByRole("link", { name: "Changer les looks" }),
+    ).toHaveAttribute("href", `/lots/${LID}/revue?gardes=1`);
+  });
+
+  it("toucher un objet le désigne, avec « Revoir cet objet » qui ouvre la Validation sur lui", async () => {
     servir();
     rendreApp(`/lots/${LID}/essai`);
     const s = await scene();
     const o = ESSAI.objets[0]!;
-    s.surSelection!({ id: o.id, nom: o.nom });
-    expect(await screen.findByText(`${o.nom} sélectionné`)).toBeInTheDocument();
+    act(() => s.surSelection!({ id: o.id, nom: o.nom }));
+    expect(await screen.findByText(`Sélection : ${o.nom}`)).toBeInTheDocument();
     expect(
       screen.getByRole("link", { name: "Revoir cet objet" }),
-    ).toHaveAttribute("href", `/lots/${LID}/revue`);
+    ).toHaveAttribute("href", `/lots/${LID}/revue?objet=${o.id}`);
+  });
+
+  it("un objet repris se revoit dans la Validation du projet qui l'a fait ; sans Validation, pas de lien", async () => {
+    const o = ESSAI.objets[0]!;
+    const marque = "Déjà dans ta bibliothèque";
+    const repris = { ...o, marque, revoir: "/lots/3/revue?objet=30" };
+    const importe = {
+      ...o,
+      id: o.id + 1,
+      nom: "Tonneau",
+      marque,
+      revoir: null,
+    };
+    servir({ ...ESSAI, objets: [repris, importe] });
+    rendreApp(`/lots/${LID}/essai`);
+    const s = await scene();
+    act(() => s.surSelection!({ id: repris.id, nom: repris.nom }));
+    expect(
+      await screen.findByRole("link", { name: "Revoir cet objet" }),
+    ).toHaveAttribute("href", "/lots/3/revue?objet=30");
+    act(() => s.surSelection!({ id: importe.id, nom: importe.nom }));
+    expect(await screen.findByText("Sélection : Tonneau")).toBeInTheDocument();
+    expect(
+      screen.queryByRole("link", { name: "Revoir cet objet" }),
+    ).not.toBeInTheDocument();
   });
 
   it("« Récupérer pour mon jeu » accepte l'essai et ouvre l'étape Jeu", async () => {
     const api = servir(ESSAI, {
       [`POST /api/lots/${LID}/essai/accepter`]: ESSAI_ACCEPTE,
+      [`GET /api/lots/${LID}/jeu`]: JEU_PREPARATION,
     });
     rendreApp(`/lots/${LID}/essai`);
     await userEvent.click(
@@ -168,9 +230,39 @@ describe("Essai", () => {
         ),
       ).toBe(true),
     );
+    // Le pack se prépare dès l'essai accepté : l'écran Jeu le montre en préparation.
     expect(
-      await screen.findByText(/La récupération du pack arrive/),
+      await screen.findByText(JEU_PREPARATION.pack.progression!),
     ).toBeInTheDocument();
+  });
+
+  it("un objet repris de la bibliothèque est dans la scène, marqué « Déjà dans ta bibliothèque »", async () => {
+    const repris = { ...ESSAI.objets[0]!, marque: "Déjà dans ta bibliothèque" };
+    servir({ ...ESSAI, objets: [repris] });
+    rendreApp(`/lots/${LID}/essai`);
+    const liste = await screen.findByRole("list", { name: "Objets repris" });
+    expect(liste).toHaveTextContent(`${repris.nom} Déjà dans ta bibliothèque`);
+    const s = await scene();
+    expect(s.charger).toHaveBeenCalledWith([
+      {
+        id: repris.id,
+        nom: repris.nom,
+        url: repris.modele,
+        position: repris.position,
+      },
+    ]);
+  });
+
+  it("un objet fabriqué dans le projet ne porte pas de marque", async () => {
+    servir();
+    rendreApp(`/lots/${LID}/essai`);
+    expect(
+      await screen.findByRole("heading", { name: "Tes objets ensemble" }),
+    ).toBeInTheDocument();
+    expect(ESSAI.objets.every((o) => o.marque === null)).toBe(true);
+    expect(
+      screen.queryByRole("list", { name: "Objets repris" }),
+    ).not.toBeInTheDocument();
   });
 
   it("un refus du serveur s'affiche avec sa raison", async () => {
@@ -190,19 +282,39 @@ describe("Essai", () => {
     );
   });
 
-  it("tant que tout n'est pas décidé, « Récupérer pour mon jeu » est désactivé et dit pourquoi", async () => {
-    servir({
-      ...ESSAI,
-      peut_accepter: false,
-      refus: "Décide d'abord chaque objet à la Validation (1 reste à décider).",
-    });
+  it("tant qu'un objet reste à valider : le compte de la Validation en un seul message, avec « Aller à la Validation »", async () => {
+    servir(ESSAI_PAS_PRET);
     rendreApp(`/lots/${LID}/essai`);
     expect(
       await screen.findByRole("button", { name: "Récupérer pour mon jeu →" }),
     ).toBeDisabled();
-    expect(screen.getByRole("alert")).toHaveTextContent(
-      "Décide d'abord chaque objet à la Validation",
+    const pasPret = ESSAI_PAS_PRET.pas_pret!;
+    expect(pasPret.texte).toBe("1 objet à valider");
+    const message = screen
+      .getAllByRole("status")
+      .find((m) => m.textContent?.startsWith(pasPret.texte))!;
+    expect(message).toHaveTextContent(
+      `${pasPret.texte} · ${pasPret.lien.texte}`,
     );
+    expect(
+      within(message).getByRole("link", { name: "Aller à la Validation" }),
+    ).toHaveAttribute("href", `/lots/${LID}/revue`);
+    // Un seul message : pas d'autre refus à côté.
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("de retour à l'Essai d'un projet dont l'essai est accepté : sa date, et « Aller au Jeu → »", async () => {
+    servir(ESSAI_ACCEPTE);
+    rendreApp(`/lots/${LID}/essai`);
+    const acceptation = ESSAI_ACCEPTE.acceptation!;
+    expect(acceptation.texte).toMatch(/^Essai accepté le \d+ \S+$/);
+    expect(await screen.findByText(acceptation.texte)).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: "Aller au Jeu →" }),
+    ).toHaveAttribute("href", `/lots/${LID}/jeu`);
+    expect(
+      screen.queryByRole("button", { name: "Récupérer pour mon jeu →" }),
+    ).not.toBeInTheDocument();
   });
 
   it("sans objet gardé : pas de scène, le chemin vers la validation", async () => {
@@ -266,7 +378,12 @@ describe("Essai", () => {
     const s = await scene();
     await waitFor(() =>
       expect(s.charger).toHaveBeenCalledWith(
-        autres.map((o) => ({ id: o.id, nom: o.nom, url: o.modele })),
+        autres.map((o) => ({
+          id: o.id,
+          nom: o.nom,
+          url: o.modele,
+          position: o.position,
+        })),
       ),
     );
   });

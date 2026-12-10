@@ -25,6 +25,7 @@ RACINE = Path(__file__).resolve().parents[2]
 CHEMIN_CONTRAT = RACINE / "web" / "src" / "test" / "contrat.json"
 DATE_FIGEE = "2026-10-18T08:00:00Z"
 RENOUVELLEMENT_FIGE = "Renouvelés le 1er novembre"
+POIDS_ZIP_FIGE = 54_000
 SERVICES_TESTES = ("meshy", "claude", "comfyui", "itchio", "blender", "gltf_validator")
 
 
@@ -422,6 +423,8 @@ def _validation(client, contrat: dict, racine: Path) -> None:
             asset = racine / "lots" / dossier / "asset"
             (asset / "rendus").mkdir(parents=True)
             shutil.copy(amphore, asset / f"ASSET_{oid}.glb")
+            # L'objet fini, que Blender rouvre pour un pack Unity ou Unreal.
+            (asset / f"ASSET_{oid}.blend").write_bytes(b"BLENDER")
             for vue in ("face", "dos", "planche"):
                 (asset / "rendus" / f"{vue}.png").write_bytes(b"png")
             validate.Rapport(
@@ -464,6 +467,10 @@ def _validation(client, contrat: dict, racine: Path) -> None:
     contrat["POST /api/lots/{id}/objets/{oid}/decision#409"] = client.post(
         f"/api/lots/{lid}/objets/{nette}/decision", json={"decision": "garder"}
     ).json()
+    # L'Essai tant qu'un objet reste à valider : l'objet gardé, et le compte de la Validation.
+    contrat["GET /api/lots/{id}/essai#pas_pret"] = client.get(
+        f"/api/lots/{lid}/essai"
+    ).json()
     contrat["POST /api/lots/{id}/objets/{oid}/decision#jeter"] = client.post(
         f"/api/lots/{lid}/objets/{a_regarder}/decision",
         json={"decision": "jeter", "motif": "proportions"},
@@ -482,12 +489,119 @@ def _validation(client, contrat: dict, racine: Path) -> None:
     contrat["POST /api/lots/{id}/essai/accepter"] = client.post(
         f"/api/lots/{lid}/essai/accepter"
     ).json()
+    _jeu(client, contrat, lid)
+    _avis_et_archivage(client, contrat, racine, lid, nette, a_regarder)
+
+
+def _avis_et_archivage(
+    client, contrat: dict, racine: Path, lid: int, nette: int, a_regarder: int
+) -> None:
+    """Le même projet, terminé : l'avis de l'IA demandé (simulé) sur l'objet gardé, puis en échec sur l'objet jeté ;
+    « Revenir dessus » confirmé puis tout jeté : « Aucun objet gardé », et le projet archivé.
+    """
+    from api.adapters.claude.simule import ClaudeSimule
+    from pipeline import validate
+
+    # Les 5 vues de chaque objet, que l'avis lit.
+    for oid in (nette, a_regarder):
+        rendus = racine / "lots" / f"{lid}/{oid}/essai-1" / "asset" / "rendus"
+        for vue in validate.VUES:
+            if not (rendus / f"{vue}.png").exists():
+                (rendus / f"{vue}.png").write_bytes(b"png")
+    contrat["GET /api/lots/{id}/validation#jeu"] = client.get(
+        f"/api/lots/{lid}/validation"
+    ).json()
+    contrat["POST /api/lots/{id}/objets/{oid}/avis"] = client.post(
+        f"/api/lots/{lid}/objets/{nette}/avis"
+    ).json()
+    contrat["GET /api/lots/{id}/validation#avis_en_cours"] = client.get(
+        f"/api/lots/{lid}/validation"
+    ).json()
+    _faire_tourner_le_worker()
+    contrat["GET /api/lots/{id}/validation#avis"] = client.get(
+        f"/api/lots/{lid}/validation"
+    ).json()
+    contrat["POST /api/lots/{id}/objets/{oid}/avis#409"] = client.post(
+        f"/api/lots/{lid}/objets/{nette}/avis"
+    ).json()
+    assert client.post(f"/api/lots/{lid}/objets/{a_regarder}/avis").is_success
+    with mock.patch.object(
+        ClaudeSimule, "avis_rendus", side_effect=RuntimeError("Claude ne répond pas")
+    ):
+        _faire_tourner_le_worker()
+    contrat["GET /api/lots/{id}/validation#avis_echec"] = client.get(
+        f"/api/lots/{lid}/validation"
+    ).json()
+    # « Revenir dessus » sur l'objet gardé, confirmé (l'essai accepté sera à refaire), puis jeté : rien n'est gardé.
+    assert client.post(
+        f"/api/lots/{lid}/objets/{nette}/decision",
+        json={"decision": "annuler", "confirme": True},
+    ).is_success
+    assert client.post(
+        f"/api/lots/{lid}/objets/{nette}/decision",
+        json={"decision": "jeter", "motif": "hors_style"},
+    ).is_success
+    contrat["GET /api/lots/{id}/validation#aucun_garde"] = client.get(
+        f"/api/lots/{lid}/validation"
+    ).json()
+    contrat["GET /api/lots#aucun_garde"] = client.get("/api/lots").json()
+    contrat["POST /api/lots/{id}/archiver"] = client.post(
+        f"/api/lots/{lid}/archiver"
+    ).json()
+    contrat["GET /api/lots#archives"] = client.get(
+        "/api/lots", params={"groupe": "archives"}
+    ).json()
+
+
+def _jeu(client, contrat: dict, lid: int) -> None:
+    """Le Jeu : le pack se prépare dès l'essai accepté, le worker le range ; « Unity » échoue (pas de Blender sur la
+    machine figée) ; revenu au pack prêt, son téléchargement rend le projet « Terminé ».
+    """
+    contrat["GET /api/lots/{id}/jeu#preparation"] = client.get(
+        f"/api/lots/{lid}/jeu"
+    ).json()
+    _faire_tourner_le_worker()
+    contrat["GET /api/lots/{id}/jeu"] = client.get(f"/api/lots/{lid}/jeu").json()
+    contrat["GET /api/lots/{id}#jeu"] = client.get(
+        f"/api/lots/{lid}", params={"etape": "jeu"}
+    ).json()
+    contrat["POST /api/lots/{id}/jeu/logiciel"] = client.post(
+        f"/api/lots/{lid}/jeu/logiciel", json={"logiciel": "unity"}
+    ).json()
+    _faire_tourner_le_worker()
+    contrat["GET /api/lots/{id}/jeu#echec"] = client.get(f"/api/lots/{lid}/jeu").json()
+    contrat["POST /api/lots/{id}/jeu/preparer"] = client.post(
+        f"/api/lots/{lid}/jeu/preparer"
+    ).json()
+    _faire_tourner_le_worker()
+    contrat["POST /api/lots/{id}/jeu/logiciel#pret"] = client.post(
+        f"/api/lots/{lid}/jeu/logiciel", json={"logiciel": "aucun"}
+    ).json()
+    assert client.get(
+        contrat["GET /api/lots/{id}/jeu"]["pack"]["telecharger"]["url"]
+    ).is_success
+    contrat["GET /api/lots/{id}/jeu#termine"] = client.get(
+        f"/api/lots/{lid}/jeu"
+    ).json()
+    contrat["GET /api/lots/{id}#termine"] = client.get(
+        f"/api/lots/{lid}", params={"etape": "jeu"}
+    ).json()
+    contrat["GET /api/lots#termine"] = client.get("/api/lots").json()
 
 
 def normaliser(contrat: dict) -> dict:
-    """Fige ce qui dépend du jour (texte de renouvellement de la jauge) et de la machine (durée d'une tâche)."""
+    """Fige ce qui dépend du jour (texte de renouvellement de la jauge) et de la machine (durée d'une tâche, poids
+    d'un .zip : sa compression dépend de la zlib de la machine)."""
+    from api.services import pack
+
     contrat = copy.deepcopy(contrat)
     for cle, valeur in contrat.items():
+        if isinstance(valeur, dict) and isinstance(valeur.get("pack"), dict):
+            if valeur["pack"].get("poids_octets"):
+                valeur["pack"]["poids_octets"] = POIDS_ZIP_FIGE
+                valeur["pack"]["poids"] = pack.poids(POIDS_ZIP_FIGE)
+            for autre in valeur.get("autres_packs") or []:
+                autre["poids"] = pack.poids(POIDS_ZIP_FIGE)
         if (
             cle.startswith("GET /api/taches/")
             and isinstance(valeur.get("resultat"), dict)

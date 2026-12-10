@@ -4,16 +4,18 @@ from __future__ import annotations
 
 from typing import Literal
 
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, HTTPException, Query, Response
 from pydantic import BaseModel, ConfigDict, Field
 
 from api.dependances import Config, Db
 from api.services import (
+    avis,
     brief,
     demandes,
     essai,
     fabrication,
     fabrication_ia,
+    pack,
     references,
     validation,
 )
@@ -21,7 +23,7 @@ from api.services import generation as generation_svc
 from api.services import lots as lots_svc
 
 router = APIRouter(prefix="/lots", tags=["lots"])
-Groupe = Literal["tous", "en_cours", "termines", "brouillons"]
+Groupe = Literal["tous", "en_cours", "termines", "brouillons", "archives"]
 Etape = Literal["brief", "references", "generation", "revue", "essai", "jeu"]
 
 
@@ -52,11 +54,17 @@ class DecisionIn(_Modele):
     motif: str | None = Field(None, max_length=40)
     notes: list[str] = Field(default_factory=list, max_length=20)
     texte: str | None = Field(None, max_length=600)
+    # « Revenir dessus » sur un projet dont l'essai est accepté : la confirmation de la question de l'écran.
+    confirme: bool = False
 
 
 class ObjetModif(_Modele):
     retenu: bool | None = None
     voie: Literal["ia", "code", "a_creer"] | None = None
+
+
+class LogicielIn(_Modele):
+    logiciel: Literal["aucun", "godot", "unity", "unreal"]
 
 
 def _erreurs(fn, *args, **kwargs):
@@ -66,9 +74,12 @@ def _erreurs(fn, *args, **kwargs):
         raise HTTPException(404, str(e)) from e
     except (
         lots_svc.BriefIncomplet,
+        lots_svc.ArchivageImpossible,
+        avis.AvisImpossible,
         validation.DecisionImpossible,
         references.ReferenceImpossible,
         essai.EssaiImpossible,
+        pack.PackImpossible,
     ) as e:
         raise HTTPException(409, str(e)) from e
     except ValueError as e:
@@ -100,6 +111,19 @@ def modifier(lot_id: int, champs: LotModif, conn: Db) -> dict:
 @router.post("/{lot_id}/dupliquer", status_code=201)
 def dupliquer(lot_id: int, conn: Db) -> dict:
     return _erreurs(lots_svc.dupliquer, conn, lot_id)
+
+
+@router.post("/{lot_id}/archiver")
+def archiver(lot_id: int, conn: Db) -> dict:
+    """« Archiver ce projet » : sous le filtre « Archivés » seulement (409 tant qu'un travail du projet tourne, ou
+    quand il garde un objet)."""
+    return _erreurs(lots_svc.archiver, conn, lot_id)
+
+
+@router.post("/{lot_id}/desarchiver")
+def desarchiver(lot_id: int, conn: Db) -> dict:
+    """« Désarchiver » : le projet revient à l'étape où il en était."""
+    return _erreurs(lots_svc.desarchiver, conn, lot_id)
 
 
 @router.post("/{lot_id}/proposition", status_code=202)
@@ -202,9 +226,10 @@ def appliquer_style(lot_id: int, conn: Db, style_id: int = Query(...)) -> dict:
 
 
 @router.get("/{lot_id}/validation")
-def valider(lot_id: int, conn: Db) -> dict:
-    """Validation : les objets fabriqués, leur verdict, leurs fichiers, et ce qui reste à décider."""
-    return _erreurs(validation.vue, conn, lot_id)
+def valider(lot_id: int, conn: Db, cfg: Config) -> dict:
+    """Validation : les objets fabriqués, leurs vérifications et leur verdict, leurs fichiers, l'avis de l'IA, et ce
+    qui reste à décider."""
+    return _erreurs(validation.vue, conn, lot_id, cfg)
 
 
 @router.get("/{lot_id}/essai")
@@ -214,9 +239,34 @@ def voir_essai(lot_id: int, conn: Db) -> dict:
 
 
 @router.post("/{lot_id}/essai/accepter")
-def accepter_essai(lot_id: int, conn: Db) -> dict:
-    """« Récupérer pour mon jeu » : l'essai est accepté, le projet passe à l'étape Jeu (409 avec la raison sinon)."""
-    return _erreurs(essai.accepter, conn, lot_id)
+def accepter_essai(lot_id: int, conn: Db, cfg: Config) -> dict:
+    """« Récupérer pour mon jeu » : l'essai est accepté, le projet passe à l'étape Jeu et son pack se prépare (409 avec
+    la raison sinon)."""
+    return _erreurs(essai.accepter, conn, cfg, lot_id)
+
+
+@router.get("/{lot_id}/jeu")
+def jeu(lot_id: int, conn: Db) -> dict:
+    """Jeu : le logiciel choisi, son pack (contenu, vérification finale, téléchargement), les autres packs prêts."""
+    return _erreurs(pack.vue, conn, lot_id)
+
+
+@router.post("/{lot_id}/jeu/logiciel")
+def choisir_logiciel(
+    lot_id: int, corps: LogicielIn, conn: Db, cfg: Config, response: Response
+) -> dict:
+    """« Pour quel logiciel ? » : 202 avec la tâche quand son pack se prépare, 200 avec l'écran sinon."""
+    tache_id = _erreurs(pack.choisir_logiciel, conn, cfg, lot_id, corps.logiciel)
+    if tache_id is None:
+        return _erreurs(pack.vue, conn, lot_id)
+    response.status_code = 202
+    return {"tache_id": tache_id}
+
+
+@router.post("/{lot_id}/jeu/preparer", status_code=202)
+def preparer_pack(lot_id: int, conn: Db, cfg: Config) -> dict:
+    """« Préparer le pack » ou « Réessayer » : la préparation du pack du logiciel choisi."""
+    return {"tache_id": _erreurs(pack.preparer, conn, cfg, lot_id)}
 
 
 @router.post("/{lot_id}/objets/{objet_id}/decision")
@@ -234,4 +284,12 @@ def decision(
         motif=corps.motif,
         notes=corps.notes,
         texte=corps.texte,
+        confirme=corps.confirme,
     )
+
+
+@router.post("/{lot_id}/objets/{objet_id}/avis", status_code=202)
+def demander_avis(lot_id: int, objet_id: int, conn: Db, cfg: Config) -> dict:
+    """« Demander l'avis de l'IA » sur la fabrication montrée : 202 avec la tâche (la même si une demande tourne déjà),
+    409 avec la raison (avis déjà là, prix inconnu ou plafond franchi en réel)."""
+    return {"tache_id": _erreurs(avis.demander, conn, cfg, lot_id, objet_id)}

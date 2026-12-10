@@ -79,6 +79,49 @@
   margin: 0;
   color: var(--erreur);
 }
+/* Un objet reste à décider : le compte de la Validation et son lien, en un seul message. */
+.essai__pas-pret {
+  margin: 0;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: var(--alerte-fond);
+  color: var(--alerte);
+  font-size: 13.5px;
+  font-weight: 600;
+}
+.essai__pas-pret a {
+  color: inherit;
+}
+/* L'essai accepté : sa date ; le bouton mène au Jeu. */
+.essai__accepte {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: var(--succes-fond);
+  color: var(--succes);
+  font-size: 13.5px;
+  font-weight: 600;
+}
+.essai__repris {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+}
+.essai__marque {
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--neutre);
+  color: var(--texte-secondaire);
+  font-size: 12px;
+  font-weight: 500;
+}
 .essai__actions {
   display: grid;
   gap: 10px;

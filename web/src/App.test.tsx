@@ -148,19 +148,5 @@ describe("Navigation", () => {
     ).toBeInTheDocument();
   });
 
-  // L'écran Essai a ses propres tests (pages/Lots/Essai.test.tsx).
-  it.each([["jeu", "La récupération du pack arrive à l'étape 10 du plan"]])(
-    "/lots/:id/%s : l'en-tête du projet, puis « %s »",
-    async (etape, texte) => {
-      mockApi(API);
-      rendreApp(`/lots/${LOT_ENTETE_PROPOSE.id}/${etape}`);
-      expect(
-        await screen.findByRole("heading", {
-          level: 1,
-          name: LOT_ENTETE_PROPOSE.nom,
-        }),
-      ).toBeInTheDocument();
-      expect(screen.getByText(texte)).toBeInTheDocument();
-    },
-  );
+  // Les écrans Essai et Jeu ont leurs propres tests (pages/Lots/Essai.test.tsx, pages/Lots/Jeu.test.tsx).
 });

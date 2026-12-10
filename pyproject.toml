@@ -43,3 +43,8 @@ target-version = "py312"
 [tool.ruff.format]
 # Copie à l'identique du contrôle de la méthode : la reformater la ferait diverger de l'original.
 exclude = ["scripts/memoire.py"]
+
+[tool.black]
+# Le nettoyage automatique de main passe black (88 colonnes) : il laisse la copie du contrôle de la méthode,
+# et les scénarios verrouillés, que seul un commit « Acceptance-Lock » peut changer.
+force-exclude = "scripts/memoire\\.py|tests/acceptance/"

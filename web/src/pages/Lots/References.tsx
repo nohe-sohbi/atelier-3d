@@ -529,7 +529,7 @@ export function References({ lotId, onChangement }: Props) {
           </div>
         ) : null}
 
-        <div className="references__pied">
+        <div className="references__pied barre-etape">
           <Link to={`/lots/${lotId}/brief`} className="bouton">
             Retour au brief
           </Link>

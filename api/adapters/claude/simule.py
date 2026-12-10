@@ -10,6 +10,26 @@ from api.adapters import _commun
 from api.adapters.claude.base import Claude
 
 MODELES_SIMULES = ["claude-sonnet-5-5", "claude-haiku-5-5"]
+JETONS_IMAGE_SIMULEE = 361  # une vue de 512 × 512 px, comme l'API Claude la compte
+# L'avis simulé, tiré de la graine (le contexte, qui nomme l'objet) : chaque point dit qu'il est simulé.
+_VA_SIMULE = (
+    "Silhouette lisible sur les 5 vues",
+    "Proportions cohérentes avec le style",
+    "Matériaux plausibles pour l'objet",
+    "Face avant bien marquée",
+)
+# Ce qui cloche suit le conseil : un défaut mineur quand il vaut mieux garder l'objet, un défaut qui justifie de ne
+# pas le garder sinon.
+_CLOCHE_SIMULE = (
+    "Arêtes trop nettes pour un objet usé",
+    "Détails fins peu lisibles de loin",
+    "Couleurs un peu uniformes",
+)
+_CLOCHE_GRAVE_SIMULE = (
+    "Surfaces trouées, visibles sur plusieurs vues",
+    "Pièces détachées du corps, qui flottent",
+    "Base de travers : l'objet ne tient pas debout",
+)
 _LISTE = re.compile(
     r"^(Types connus|Palette|Matériaux disponibles)\s*:\s*(.*?)\.?\s*$", re.MULTILINE
 )
@@ -214,14 +234,23 @@ class ClaudeSimule(Claude):
         texte = json.dumps(reponse, ensure_ascii=False)
         return reponse, self._usage(system + user + json.dumps(schema), texte)
 
-    def avis_rendus(self, images: list[str | Path], contexte: str) -> tuple[str, dict]:
+    def avis_rendus(self, images: list[str | Path], contexte: str) -> tuple[dict, dict]:
         noms = [Path(str(i)).name for i in images]
-        graine = _commun.empreinte(noms, contexte, longueur=6)
-        avis = (
-            f"Avis simulé ({graine}) sur {len(noms)} rendu{'s' if len(noms) > 1 else ''} : "
-            "silhouette lisible, proportions cohérentes avec le style, matériaux plausibles. "
-            "À vérifier en revue : la lecture de la face avant et l'usure des arêtes."
-        )
-        return avis, self._usage(
-            contexte + " ".join(noms) + " image" * len(noms) * 400, avis
-        )
+        graine = int(_commun.empreinte(contexte, longueur=8), 16)
+        garder = graine % 5 != 0
+        cloche = _CLOCHE_SIMULE if garder else _CLOCHE_GRAVE_SIMULE
+        avis = {
+            "va": [
+                f"{_VA_SIMULE[(graine + k) % len(_VA_SIMULE)]} (simulé)"
+                for k in range(2)
+            ],
+            "cloche": [f"{cloche[graine % len(cloche)]} (simulé)"],
+            "garder": garder,
+            "phrase": f"Avis simulé sur {len(noms)} vue{'s' if len(noms) > 1 else ''} : en réel, Claude "
+            "les regarde et dit ce qu'il en pense.",
+        }
+        return avis, {
+            "tokens_entree": JETONS_IMAGE_SIMULEE * len(noms) + _tokens(contexte),
+            "tokens_sortie": _tokens(json.dumps(avis, ensure_ascii=False)),
+            "modele": self.modele,
+        }

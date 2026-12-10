@@ -440,7 +440,7 @@ export function Brief({ lotId, onChangement }: Props) {
         )}
 
         {aDesObjets ? (
-          <div className="brief__pied">
+          <div className="brief__pied barre-etape">
             <p className="brief__resume">{texteResume(resume)}</p>
             <button
               type="button"

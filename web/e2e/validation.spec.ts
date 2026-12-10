@@ -25,15 +25,17 @@ test.describe("Validation · décisions sur de vrais objets", () => {
       etapes.getByRole("link", { name: /Validation/ }),
     ).toBeVisible();
 
-    // Premier objet : net. Verdict, raisons mesurées sur le fichier, questions.
+    // Premier objet : net. Le verdict dit le compte de l'onglet « Vérifications », où la pose au sol, mesurée sur le
+    // fichier, est une ligne ; puis les questions.
     await expect(
       page.getByRole("heading", { level: 2, name: "Amphore" }),
     ).toBeVisible();
     await expect(page.getByText("Prêt à garder")).toBeVisible();
+    const compte = page.getByText(/^(\d+) réussies sur \1$/);
+    await expect(compte).toBeVisible();
+    const n = (await compte.textContent())!.split(" ")[0];
+    await page.getByRole("tab", { name: `Vérifications ${n}/${n}` }).click();
     await expect(page.getByText("Posé au sol")).toBeVisible();
-    await expect(
-      page.getByText(/^\+ 7 autres vérifications réussies$/),
-    ).toBeVisible();
     const guide = page.getByRole("group", {
       name: "Regarde l'objet en 3 questions",
     });
@@ -55,7 +57,7 @@ test.describe("Validation · décisions sur de vrais objets", () => {
       .getByRole("button", { name: /^✓ Garder dans/ })
       .click();
     await expect(page.getByRole("status")).toContainText(
-      "Amphore gardé dans Validation e2e",
+      "Amphore est dans ta collection « Validation e2e »",
     );
     await expect(
       page.getByRole("heading", { level: 2, name: "Caisse ferrée" }),
@@ -82,8 +84,11 @@ test.describe("Validation · décisions sur de vrais objets", () => {
     await page.getByRole("button", { name: "Caisse ferrée" }).click();
     await expect(page.getByText("À regarder avant de garder")).toBeVisible();
     await expect(page.locator(".verdict__raisons li").first()).toContainText(
-      "Des surfaces sont à l'envers (12 faces inversées)",
+      "Des surfaces sont à l'envers",
     );
+    // Le détail de chaque ligne est dans l'onglet « Vérifications ».
+    await page.getByRole("tab", { name: /^Vérifications \d+\/\d+$/ }).click();
+    await expect(page.getByText("12 faces inversées")).toBeVisible();
 
     // Jeter avec un motif.
     const caisse = page.getByRole("region", { name: "Caisse ferrée" });
@@ -91,13 +96,15 @@ test.describe("Validation · décisions sur de vrais objets", () => {
     await caisse.getByRole("button", { name: "Proportions" }).click();
     await caisse.getByRole("button", { name: "Jeter l'objet" }).click();
     await expect.poll(etat).toContain("Caisse ferrée:jete");
-    await expect(page.getByRole("status")).toContainText("Caisse ferrée jeté");
+    await expect(page.getByRole("status")).toContainText(
+      "Objet jeté : Caisse ferrée",
+    );
     await page
       .getByRole("status")
       .getByRole("button", { name: "Annuler" })
       .click();
     await expect.poll(etat).toContain("Caisse ferrée:a_valider");
-    // Depuis la file, un objet décidé se rouvre aussi : « Revenir sur ma décision ».
+    // Depuis la file, un objet décidé se rouvre aussi : « Revenir dessus ».
     await page.getByRole("button", { name: "Amphore", exact: true }).click();
     await expect(
       page.getByRole("heading", { level: 2, name: "Amphore" }),
@@ -109,9 +116,9 @@ test.describe("Validation · décisions sur de vrais objets", () => {
     await expect.poll(etat).toContain("Amphore:garde");
     await page.getByRole("button", { name: "Amphore : Gardé" }).click();
     await expect(
-      page.getByRole("button", { name: "Revenir sur ma décision" }),
+      page.getByRole("button", { name: "Revenir dessus" }),
     ).toBeVisible();
-    await page.getByRole("button", { name: "Revenir sur ma décision" }).click();
+    await page.getByRole("button", { name: "Revenir dessus" }).click();
     await expect.poll(etat).toContain("Amphore:a_valider");
     await page.getByRole("button", { name: "Caisse ferrée" }).click();
 

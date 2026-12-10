@@ -154,6 +154,10 @@
 .lots__action {
   text-align: right;
 }
+/* « Revenir dessus » et « Archiver ce projet » côte à côte, ou l'un sous l'autre quand la place manque. */
+.lots__action > * + * {
+  margin-left: 6px;
+}
 
 /* --- page de lot et en-tête --- */
 .page-lot {
@@ -1077,4 +1081,24 @@ textarea.brief__saisie {
 .references__budgets dd {
   margin: 0;
   font-size: 12.5px;
+}
+
+/* Téléphone et tablette : le bouton qui fait avancer l'étape (« Choisir les looks », « Lancer la fabrication 3D »,
+   « Récupérer pour mon jeu », « Télécharger le pack ») reste visible en bas, au-dessus de la barre d'onglets. */
+@media (max-width: 1000px) {
+  .barre-etape {
+    position: fixed;
+    right: 0;
+    bottom: calc(62px + env(safe-area-inset-bottom));
+    left: 0;
+    z-index: 44;
+    margin: 0;
+    padding: 10px 16px;
+    border-top: 1px solid var(--bordure);
+    background: color-mix(in srgb, var(--fond) 94%, transparent);
+    backdrop-filter: blur(10px);
+  }
+  .page-lot:has(.barre-etape) {
+    padding-bottom: 100px;
+  }
 }

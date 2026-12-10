@@ -24,6 +24,10 @@ def test_un_fichier_3d_disparu_est_nomme_par_le_verdict(client, conn, atelier):
             "modele": None,
             "hauteur_m": None,
             "triangles": None,
+            "marque": None,
+            # Sa place dans la scène tient même sans fichier : le premier du rang.
+            "position": {"x": 0.0, "y": 0.0, "z": 0.0},
+            "revoir": f"/lots/{lid}/revue?objet={oid}",
         }
     ]
     assert vue["verdict"]["etat"] == "attention"
@@ -35,15 +39,45 @@ def test_un_fichier_3d_disparu_est_nomme_par_le_verdict(client, conn, atelier):
     assert vue["peut_accepter"] is True
 
 
+def test_revoir_cet_objet_ouvre_la_validation_sur_lui_meme_repris(
+    client, conn, atelier
+):
+    """« Revoir cet objet » ouvre la Validation sur l'objet touché ; un objet repris d'un autre projet se revoit dans la
+    Validation du projet qui l'a fait, comme au Jeu."""
+    origine, oid, _ = _projet(client, conn, atelier)
+    assert _decider(client, origine, oid, "garder").status_code == 200
+    lid = client.post("/api/lots", json={"besoin": "Un camp.", "nom": "Camp 2"}).json()[
+        "id"
+    ]
+    conn.execute(
+        "INSERT INTO objets(lot_id, nom, type_objet, etape, voie, reutilise_asset_id) "
+        "VALUES (?, 'Amphore', 'amphore', 'garde', 'reutilise', 'ROM_PROP_Amphore_A')",
+        (lid,),
+    )
+    repris = conn.execute("SELECT last_insert_rowid() AS id").fetchone()["id"]
+    conn.commit()
+
+    ici = client.get(f"/api/lots/{origine}/essai").json()["objets"]
+    assert [o["revoir"] for o in ici] == [f"/lots/{origine}/revue?objet={oid}"]
+    ailleurs = client.get(f"/api/lots/{lid}/essai").json()["objets"]
+    assert [(o["id"], o["marque"], o["revoir"]) for o in ailleurs] == [
+        (repris, lots_svc.DEJA_BIBLIOTHEQUE, f"/lots/{origine}/revue?objet={oid}")
+    ]
+
+
 def test_voir_et_accepter_l_essai_ne_coute_rien(client, conn, atelier):
+    """Accepter l'essai ne coûte rien : la seule tâche lancée prépare le pack (gratuite), une fois."""
     lid, oid, _ = _projet(client, conn, atelier)
     assert _decider(client, lid, oid, "garder").status_code == 200
-    avant = {t: _compte(conn, t) for t in ("couts", "taches")}
+    couts = _compte(conn, "couts")
 
     assert client.get(f"/api/lots/{lid}/essai").status_code == 200
     assert client.post(f"/api/lots/{lid}/essai/accepter").status_code == 200
+    assert client.post(f"/api/lots/{lid}/essai/accepter").status_code == 200
 
-    assert {t: _compte(conn, t) for t in ("couts", "taches")} == avant
+    assert _compte(conn, "couts") == couts
+    taches = conn.execute("SELECT type, file FROM taches").fetchall()
+    assert taches == [{"type": "preparer_pack", "file": "api"}]
     assert (
         client.get(f"/api/lots/{lid}").json()["libelle_etape"] == "Étape 6 sur 6 · Jeu"
     )

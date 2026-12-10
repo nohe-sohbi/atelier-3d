@@ -11,6 +11,8 @@ Chargé par le lanceur (acceptance_lanceur.py) comme greffon pytest, à la place
   l'app, et celui de l'objectif en cours. Leurs adaptateurs réels ne sont pas joués ici.
 - Meshy simulé est observé sans être changé : pour un objet 3D, l'image envoyée et l'objet livré sont notés avec
   l'empreinte de leur contenu, dans le journal des doublures.
+- Claude simulé aussi : pour une réponse JSON (la demande de liste), ses messages système et utilisateur ; pour un
+  avis sur des images, les images reçues, avec leur nom et l'empreinte de leur contenu.
 - Les programmes que l'app lance (Blender, glTF-Validator) sont doublés au bout du PATH : acceptance_doublures.py.
 - Aucun réseau : toute connexion vers une autre machine pendant un scénario est refusée, avec son adresse.
 
@@ -211,8 +213,9 @@ class Atelier:
 
     # --- les doublures -------------------------------------------------------------------------------
     def appels(self, outil: str, commande: str | None = None) -> list[dict]:
-        """Ce que l'app a demandé à une doublure (blender, gltf_validator), ou à Meshy simulé sous l'œil du banc
-        (meshy : image_vers_3d avec l'image envoyée, telecharger avec l'objet 3D livré, chacun avec son empreinte).
+        """Ce que l'app a demandé à une doublure (blender, gltf_validator), ou à Meshy et Claude simulés sous l'œil du
+        banc (meshy : image_vers_3d avec l'image envoyée, telecharger avec l'objet 3D livré, chacun avec son
+        empreinte ; claude : voir demandes_claude).
         """
         journal = self.doublures / "appels.jsonl"
         if not journal.is_file():
@@ -229,7 +232,9 @@ class Atelier:
     def programmer(self, outil: str, commande: str, **reponse) -> None:
         """La prochaine fois que l'app lance `commande`, la doublure répond ceci (erreur=…, plante=True, erreurs=[…] ;
         pour « finir », pied=0.03 : l'objet fini flotte à 3 cm du sol ; couleur="#3C78C4" : il est peint de cette
-        couleur, tous ses niveaux de détail)."""
+        couleur, tous ses niveaux de détail ; proportions=[1, 0.5, 1] : il est fini aussi large que haut, à sa plus
+        grande dimension prévue ; pour « exporter », pied=0.03 : le .fbx sort 3 cm au-dessus du sol ; echelle=100 :
+        il sort 100 fois trop grand)."""
         # Le dossier des doublures n'existe qu'après leur premier appel : un scénario programme souvent avant.
         self.doublures.mkdir(parents=True, exist_ok=True)
         fichier = self.doublures / f"file_{outil}.json"
@@ -253,6 +258,15 @@ class Atelier:
             for t in taches.values()
             if genre is None or t["genre"] == genre
         ]
+
+    def demandes_claude(self, commande: str | None = None) -> list[dict]:
+        """Ce que Claude simulé a reçu, dans l'ordre des demandes (journal des doublures, outil « claude ») :
+        completer_json (une réponse JSON, comme la demande de liste) avec system, user et le titre de son schéma ;
+        avis_rendus (un avis sur des images) avec nombre, images (les noms de fichiers) et empreintes (celle du
+        contenu de chaque image, dans le même ordre).
+
+        Noté par le banc au moment où l'adaptateur simulé reçoit la demande : c'est ce que le vrai Claude recevrait."""
+        return self.appels("claude", commande)
 
     # --- Créer -------------------------------------------------------------------------------------
     def creer_projet(
@@ -398,6 +412,47 @@ def _espionner_meshy(monkeypatch) -> None:
     monkeypatch.setattr(MeshySimule, "telecharger", telecharger)
 
 
+def _espionner_claude(monkeypatch) -> None:
+    """Note, sans rien changer à ses réponses, ce que Claude simulé reçoit (journal des doublures, outil « claude ») :
+    pour une réponse JSON, ses messages système et utilisateur (un scénario lit ce que la demande de liste dit à
+    Claude) ; pour un avis, les images reçues, avec leur nom et l'empreinte de leur contenu (un scénario prouve quelles
+    images partent). Noté avant de répondre : une demande compte même si la réponse échoue. L'app et le worker tournent
+    dans ce processus : l'adaptateur simulé qu'ils créent est celui-ci.
+    """
+    from api.adapters.claude.simule import ClaudeSimule
+    from tests.acceptance.acceptance_doublures import empreinte, noter
+
+    vrai_completer_json, vrai_avis_rendus = ClaudeSimule.completer_json, ClaudeSimule.avis_rendus
+
+    def completer_json(self, system, user, schema, *args, **kwargs):
+        noter(
+            "claude",
+            {
+                "commande": "completer_json",
+                "system": str(system),
+                "user": str(user),
+                "schema": schema.get("title") if isinstance(schema, dict) else None,
+            },
+        )
+        return vrai_completer_json(self, system, user, schema, *args, **kwargs)
+
+    def avis_rendus(self, images, *args, **kwargs):
+        recues = list(images or [])
+        noter(
+            "claude",
+            {
+                "commande": "avis_rendus",
+                "nombre": len(recues),
+                "images": [Path(str(i)).name for i in recues],
+                "empreintes": [empreinte(str(i)) for i in recues],
+            },
+        )
+        return vrai_avis_rendus(self, recues, *args, **kwargs)
+
+    monkeypatch.setattr(ClaudeSimule, "completer_json", completer_json)
+    monkeypatch.setattr(ClaudeSimule, "avis_rendus", avis_rendus)
+
+
 def _commande(bin_: Path, nom: str) -> None:
     """Une commande `nom` en tête du PATH qui lance la doublure avec le Python du banc."""
     chemin = bin_ / nom
@@ -432,6 +487,7 @@ def atelier(tmp_path, monkeypatch):
     monkeypatch.setenv("ATELIER_GENERATEURS", str(tmp_path / "generators"))
     monkeypatch.chdir(tmp_path)
     _espionner_meshy(monkeypatch)
+    _espionner_claude(monkeypatch)
 
     from fastapi.testclient import TestClient
 

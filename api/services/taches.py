@@ -101,40 +101,67 @@ def creer_tache(
     cfg: dict | None = None,
 ) -> int:
     """Crée une tâche en attente ; renvoie son id. max_tentatives = 1 + relances_max par défaut."""
+    with db.transaction(conn):
+        return inserer_tache(
+            conn,
+            type,
+            file,
+            params,
+            lot_id,
+            objet_id,
+            essai_id,
+            priorite,
+            max_tentatives,
+            cfg,
+        )
+
+
+def inserer_tache(
+    conn: sqlite3.Connection,
+    type: str,
+    file: str,
+    params: dict | None = None,
+    lot_id: int | None = None,
+    objet_id: int | None = None,
+    essai_id: int | None = None,
+    priorite: int = 0,
+    max_tentatives: int | None = None,
+    cfg: dict | None = None,
+) -> int:
+    """Comme creer_tache, dans une transaction que l'appelant a déjà ouverte (pour réserver autre chose avec)."""
     if file not in FILES:
         raise ValueError(f"file inconnue : {file} (attendu {', '.join(FILES)})")
     if max_tentatives is None:
         max_tentatives = 1 + cfgmod.relances_max(
             cfg if cfg is not None else cfgmod.charger()
         )
-    with db.transaction(conn):
-        tache_id = db.inserer(
-            conn,
-            "taches",
-            {
-                "type": type,
-                "file": file,
-                "etat": "en_attente",
-                "params_json": json.dumps(params or {}, ensure_ascii=False),
-                "tentatives": 0,
-                "max_tentatives": max(1, int(max_tentatives)),
-                "priorite": int(priorite),
-                "lot_id": lot_id,
-                "objet_id": objet_id,
-                "essai_id": essai_id,
-                "cree_le": db.maintenant(),
-            },
-        )
-        evenements.ecrire(
-            conn,
-            "tache_creee",
-            f"Tâche {type} créée",
-            f"File {file}.",
-            niveau="debug",
-            lot_id=lot_id,
-            objet_id=objet_id,
-            tache_id=tache_id,
-        )
+    tache_id = db.inserer(
+        conn,
+        "taches",
+        {
+            "type": type,
+            "file": file,
+            "etat": "en_attente",
+            "params_json": json.dumps(params or {}, ensure_ascii=False),
+            "tentatives": 0,
+            "max_tentatives": max(1, int(max_tentatives)),
+            "priorite": int(priorite),
+            "lot_id": lot_id,
+            "objet_id": objet_id,
+            "essai_id": essai_id,
+            "cree_le": db.maintenant(),
+        },
+    )
+    evenements.ecrire(
+        conn,
+        "tache_creee",
+        f"Tâche {type} créée",
+        f"File {file}.",
+        niveau="debug",
+        lot_id=lot_id,
+        objet_id=objet_id,
+        tache_id=tache_id,
+    )
     return tache_id
 
 
@@ -232,13 +259,18 @@ def noter_reprise(conn: sqlite3.Connection, tache_id: int, reprise: dict) -> Non
     Meshy lancées, par exemple). Survit à une coupure, à un arrêt du worker et à une relance à la main.
     """
     with db.transaction(conn):
-        t = lire_tache(conn, tache_id)
-        resultat = t["resultat"] if isinstance(t["resultat"], dict) else {}
-        resultat["reprise"] = reprise
-        conn.execute(
-            "UPDATE taches SET resultat_json = ? WHERE id = ?",
-            (json.dumps(resultat, ensure_ascii=False), tache_id),
-        )
+        ecrire_reprise(conn, tache_id, reprise)
+
+
+def ecrire_reprise(conn: sqlite3.Connection, tache_id: int, reprise: dict) -> None:
+    """Comme noter_reprise, dans une transaction que l'appelant a déjà ouverte (pour noter autre chose avec)."""
+    t = lire_tache(conn, tache_id)
+    resultat = t["resultat"] if isinstance(t["resultat"], dict) else {}
+    resultat["reprise"] = reprise
+    conn.execute(
+        "UPDATE taches SET resultat_json = ? WHERE id = ?",
+        (json.dumps(resultat, ensure_ascii=False), tache_id),
+    )
 
 
 def lire_reprise(conn: sqlite3.Connection, tache_id: int) -> dict:

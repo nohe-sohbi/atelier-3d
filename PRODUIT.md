@@ -20,12 +20,13 @@ Validée par Nohé le 4 déc. 2026.
 
 ## L'objectif
 
-- But : un objet de bout en bout. Je décris un projet, je garde un objet, je l'essaie dans la scène (Essai), puis je
-  télécharge le pack .zip pour mon jeu (Jeu). Services simulés, sans dépenser ; le lien de partage attend la connexion.
+- But : « un truc ultra mature », sans incohérence ni manque (Nohé, 7 déc. 2026) : la refonte « maturité »
+  (`fiches/refonte-maturite.md`), en 7 jalons ; le pack .zip, l'objectif précédent, en est le premier.
+  Services simulés, sans dépenser ; le lien de partage attend la connexion.
 - Pour le : pas de date donnée.
-- Fini quand : depuis un besoin, je garde un objet en Validation, je le vois dans la scène d'essai (vue d'ensemble,
-  vue du joueur, jour, soir, intérieur), je l'accepte, puis je télécharge un .zip qui contient son fichier maître (3
-  niveaux de détail et la collision).
+- Fini quand : je fais un projet de bout en bout, sur ordinateur puis sur mon téléphone, sans un mot retiré ni une page
+  « Arrive à l'étape N » ; je télécharge le pack pour Godot et le projet passe « Terminé » ; une panne me dit quoi
+  faire et se répare d'un geste ; un objet gardé est dans la Bibliothèque et se reprend dans un autre projet.
 - Rythme : je regarde une fois par jour.
 
 ## Les mots
@@ -58,11 +59,13 @@ Validée par Nohé le 4 déc. 2026.
 ### P1 · Fabriquer un objet pour son jeu
 
 - But : partir d'un besoin et finir avec un objet gardé, prêt à essayer puis à récupérer pour son jeu.
+- Touche : `api/routes`, `api/services`, `api/adapters`, `worker`, `pipeline`, `generators`, `web`
+- Dehors : Meshy, l'API Claude ; sur la machine, Blender et glTF-Validator
 
 | Cas d'usage | Ce qui doit rester vrai | Phrases |
 |---|---|---|
 | Ouvrir l'app | Elle dit si sa base se lit et si Blender est trouvé | D-01 |
-| Décrire un besoin | Claude propose la liste d'objets ; ce qui vient d'un service simulé est marqué « simulé » | O-01 |
+| Décrire un besoin | Claude propose la liste d'objets ; ce qui vient d'un service simulé est marqué « simulé » ; les objets jetés avec un motif dans ce style partent avec la demande | O-01, O-03 |
 | Valider la liste d'objets | Refusée tant qu'un objet coché est « à créer », avec le nom de ces objets | O-02 |
 | Choisir le look d'un objet fait par IA | 4 images par Meshy, 3 crédits l'image | L-01 |
 | Choisir le look d'un objet fait par script | 4 versions dessinées par Blender, sans crédit | L-02 |
@@ -70,16 +73,26 @@ Validée par Nohé le 4 déc. 2026.
 | Fabriquer un objet par IA | Meshy (30 crédits) puis Blender : import, finition, contrôles, rendus | F-01 |
 | Fabriquer un objet par script | Le générateur puis Blender, sans crédit | F-02 |
 | Reprendre après un échec | Contrôles ratés : un nouvel objet chez Meshy (30 crédits), 3 fois au plus, puis l'objet reste en échec ; « Refaire » après une panne de Blender reprend l'objet déjà reçu, sans crédit, tant que l'image choisie n'a pas changé | F-03 à F-08 |
-| Garder ou jeter | Tous les objets décidés, le projet passe à l'Essai ; annuler une décision le ramène à la Validation | V-01 |
+| Garder ou jeter | Tous les objets décidés, le projet passe à l'Essai ; annuler une décision le ramène à la Validation ; un objet jeté montre son motif (« Jeté · Proportions ») ; sans aucun objet gardé, « Revenir dessus » ou « Archiver ce projet », et rien n'invite à essayer | V-01, V-05, V-08 |
+| Lire le verdict d'un objet | Le verdict et l'onglet « Vérifications » disent le même compte ; la taille, la pose au sol et le centrage sont des lignes de l'onglet, comptées une fois | V-07 |
 | Corriger un objet fait par IA | Retour au Look avec 4 nouvelles images (12 crédits) dessinées d'après tes remarques ; le projet entier revient au Look | V-02, V-03 |
-| Essayer ses objets ensemble | Les objets gardés dans une scène, avec un personnage de 1,75 m, deux vues et trois lumières ; un verdict tiré des mesures : taille, pose au sol, triangles, couleurs face à la palette du style (`fiches/essai.md`) | E-01, E-02, E-03, E-08, E-09, E-10 |
-| Accepter l'essai | « Récupérer pour mon jeu » fait passer le projet au Jeu, quel que soit le verdict ; refusé tant qu'un objet reste à valider ou quand aucun n'est gardé ; revenir ensuite sur une décision ramène le projet à l'Essai | E-04 à E-07 |
+| Essayer ses objets ensemble | Les objets gardés dans une scène, avec un personnage de 1,75 m, deux vues et trois lumières ; chaque objet à sa taille prévue, 40 cm entre deux voisins ; un verdict tiré des mesures : taille, pose au sol, chevauchements, triangles, couleurs face à la palette du style (`fiches/essai.md`) | E-01, E-02, E-03, E-08, E-09, E-10, E-12 |
+| Accepter l'essai | « Récupérer pour mon jeu » fait passer le projet au Jeu, quel que soit le verdict ; tant qu'un objet n'est pas décidé, l'Essai dit le compte de la Validation avec « Aller à la Validation » ; refusé quand aucun n'est gardé ; accepté, l'Essai dit « Essai accepté le 9 déc. » et mène au Jeu ; revenir ensuite sur une décision ramène le projet à l'Essai | E-04 à E-07, E-11 |
+| Récupérer son pack | « Pour quel logiciel ? » : « Je ne sais pas encore » donne le fichier maître (3 niveaux de détail et la collision), Godot, Unity et Unreal leurs fichiers ; la vérification finale ne coche que ce qu'elle a mesuré ; le .zip contient ce que l'écran annonce | J-01 à J-08, J-11, J-14, J-15 |
+| Finir son projet | « Terminé » quand le pack est téléchargé ; revenir ensuite sur un objet se confirme et refait passer par l'Essai et le Jeu | J-09, J-10, V-04 |
+| Lire l'avis de l'IA | D'après les 5 vues : ce qui va, ce qui cloche, s'il vaut mieux garder ; « simulé » et gratuit en simulé ; en réel, dans le plafond Claude, prix affiché avant | V-09 ; en réel, les tests de l'API |
+| Retirer un objet en échec | « Retirer du projet », gratuit et confirmé : le projet avance sans lui | à prouver (`fiches/refonte-maturite.md`, jalon 2) |
+| Changer de façon après un échec | Un objet en échec ou jeté repart « Par script » quand un script existe (gratuit), ou « Par IA » (avec son prix) : il repasse par le Look et la Fabrication | à prouver (`fiches/refonte-maturite.md`, jalon 2) |
+| Ajouter ou retirer un objet après le lancement | Un objet ajouté suit seul le Look et la Fabrication ; retirer un objet lancé dit d'abord ce qui est perdu ; rien n'est défait en silence | à prouver (`fiches/refonte-maturite.md`, jalon 4) |
+| Changer un objet avant son lancement | Sa taille et sa façon d'être fabriqué se changent sur sa ligne, et son look suit | à prouver (`fiches/refonte-maturite.md`, jalon 4) |
+| Archiver un projet sans objet gardé | « Archiver ce projet » le range sous « Archivés », hors de « À toi de jouer » et des autres filtres ; « Désarchiver » le remet à son étape ; refusé tant qu'un travail du projet tourne ou qu'il garde un objet | V-06 ; le refus quand un objet est gardé, les tests de l'API ; le reste de l'archivage à prouver (`fiches/refonte-maturite.md`, jalon 6) |
+| Reprendre un objet de sa bibliothèque | Il n'est pas refabriqué ; il compte dans l'Essai, le pack et le « Terminé » du projet qui le reprend | J-12, J-13 ; le reste à prouver (`fiches/refonte-maturite.md`, jalon 5) |
 
 ## Les règles
 
 | ID | Règle | Prouvée par | Décision |
 |---|---|---|---|
-| IN-01 | Un projet est à l'étape de son objet fabriqué le moins avancé ; les objets retirés, réutilisés ou hors périmètre ne comptent pas. Tous décidés : Essai, puis Jeu, puis terminé | V-01, V-03, E-04, E-05 | Cahier des charges, correction 6 |
+| IN-01 | Un projet est à l'étape de son objet fabriqué le moins avancé ; les objets retirés, repris de la Bibliothèque ou hors périmètre ne comptent pas. Tous décidés : Essai, puis Jeu (essai accepté), puis « Terminé » (pack téléchargé). Un projet fait seulement d'objets repris est à l'Essai dès sa liste validée | V-01, V-03, E-04, E-05, J-09, J-13 | Cahier des charges, correction 6 |
 | IN-02 | Une liste d'objets ne se valide pas tant qu'un objet coché n'a aucun moyen d'être fabriqué | O-02 | |
 | IN-03 | Rien n'est fabriqué sans look choisi | L-03, L-04 | |
 | IN-04 | Couleurs, matériaux, budgets et tolérances viennent du style du projet, jamais du code | | CLAUDE.md |
@@ -93,7 +106,7 @@ Validée par Nohé le 4 déc. 2026.
 |---|---|---|
 | 9 oct. 2026 | Relance automatique après des contrôles ratés sur un objet fait par IA : un nouvel objet chez Meshy, 3 au plus (cahier des charges) | F-03, F-05 |
 | 28 oct. 2026 | Le parcours d'un projet a 6 étapes : Objets, Look, Fabrication, Validation, Essai, Jeu | O-01, V-01 |
-| 28 oct. 2026 | Pack : un fichier maître par objet (3 niveaux de détail et la collision) ; exports dédiés par moteur ; « Je ne sais pas encore », le choix par défaut, donne le fichier maître | vigilance humaine, jusqu'à l'écran Jeu |
+| 28 oct. 2026 | Pack : un fichier maître par objet (3 niveaux de détail et la collision) ; exports dédiés par moteur ; « Je ne sais pas encore », le choix par défaut, donne le fichier maître | J-03 à J-06 |
 | 28 oct. 2026 | Plafond Claude atteint : l'action est refusée avec sa raison, jamais de bascule silencieuse en simulé | `tests/api/test_file_couts.py` |
 | 28 oct. 2026 | L'app sera en ligne avec connexion ; les liens de partage sont publics, impossibles à deviner et expirants | vigilance humaine |
 | 28 oct. 2026 | Licence de publication : CC0 par défaut | vigilance humaine |
@@ -106,20 +119,45 @@ Validée par Nohé le 4 déc. 2026.
 | 5 déc. 2026 | « Essai » ne désigne que l'étape ; une fabrication d'un objet se compte « fabrication n° 2 » (décidé pour Nohé, confirmé par sa fusion) | F-04 |
 | 5 déc. 2026 | « Assez léger » vérifie chaque objet dans son propre budget de triangles ; pas de budget pour toute la scène d'essai (Nohé) | E-02 |
 | 5 déc. 2026 | Le verdict de l'Essai vérifie les couleurs des objets gardés contre la palette du style, avant le pack (Nohé) ; l'écart et la part tolérés viennent du style (décidé pour Nohé, confirmé par sa fusion) | E-08, E-09, E-10 |
+| 7 déc. 2026 | Pack selon le logiciel : « Je ne sais pas encore » donne le fichier maître (.glb, 3 niveaux de détail et la collision) ; Godot, un .glb avec le niveau le plus fin et une collision « -colonly » ; Unity, un .fbx par objet avec ses 3 niveaux et un script d'import qui pose la collision ; Unreal, un .fbx avec un groupe de niveaux et une collision « UCX_ » (décidé pour Nohé, `fiches/refonte-maturite.md`) | J-03 à J-06 |
+| 7 déc. 2026 | Un projet est « Terminé » quand son pack a été téléchargé ; revenir ensuite sur un objet le fait repasser par l'Essai et le Jeu (décidé pour Nohé) | J-09, J-10 |
+| 7 déc. 2026 | Un objet repris de la Bibliothèque compte dans l'Essai, le pack et le « Terminé » du projet qui le reprend ; l'étape du projet ne l'attend pas (décidé pour Nohé) | J-12, J-13 ; vigilance humaine, jusqu'au jalon 5 |
+| 7 déc. 2026 | L'écran Jeu ne montre ni le lien de partage ni « Publier sur itch.io » tant qu'ils ne marchent pas (décidé pour Nohé) | `web/src/pages/Lots/Jeu.test.tsx` |
+| 7 déc. 2026 | Les adresses passent de /lots/… à /projets/… ; les anciennes mènent à la même page (décidé pour Nohé) | vigilance humaine, jusqu'au jalon 3 |
+| 7 déc. 2026 | Après le lancement, on peut encore ajouter un objet, ou en retirer un en confirmant ce qui est perdu ; « Reproposer la liste » n'existe qu'avant (décidé pour Nohé) | vigilance humaine, jusqu'au jalon 4 |
+| 7 déc. 2026 | Le plafond Meshy vaut d'office les crédits mensuels, et se baisse ; aucune dépense ne le franchit, relances comprises ; « Relances automatiques » ne dépasse pas 3 (décidé pour Nohé) | vigilance humaine, jusqu'au jalon 4 |
+| 7 déc. 2026 | L'app garde une copie de ses données par jour sur 14 jours et une avant chaque mise à jour ; Réglages les montre et sait revenir à l'une d'elles, sans oublier l'argent dépensé ni effacer les fichiers reçus depuis (décidé pour Nohé) | vigilance humaine, jusqu'au jalon 4 |
+| 7 déc. 2026 | Ouverte au réseau pour le téléphone, l'app ne sert que les appareils acceptés depuis l'ordinateur où elle tourne ; le chemin d'un outil ne se change que sur cet ordinateur (décidé pour Nohé) | vigilance humaine, jusqu'au jalon 4 |
+| 7 déc. 2026 | Les fichiers des objets jetés s'effacent 30 jours après le jet ; pour ceux jetés avant la refonte, les 30 jours partent de son arrivée (décidé pour Nohé) | vigilance humaine, jusqu'au jalon 5 |
+| 7 déc. 2026 | Supprimer un projet efface ses fichiers de fabrication, jamais ses objets gardés, qui restent dans la Bibliothèque (décidé pour Nohé) | vigilance humaine, jusqu'au jalon 6 |
+| 9 déc. 2026 | Revenir sur un objet d'un projet dont l'essai est accepté (au Jeu ou « Terminé ») se confirme d'abord : « L'essai accepté sera à refaire. Revenir dessus ? » ; sans confirmation, rien ne change (décidé pour Nohé) | V-04 |
+| 9 déc. 2026 | La scène de l'Essai place chaque objet gardé à sa taille prévue, 40 cm entre deux voisins ; le verdict y mesure ce qui flotte et ce qui se chevauche (décidé pour Nohé) | E-02, E-03, E-12 |
+| 9 déc. 2026 | Le verdict de la Validation compte les mêmes lignes que l'onglet « Vérifications » ; l'avis de l'IA a son onglet et n'est pas une vérification (décidé pour Nohé) | V-07 |
+| 9 déc. 2026 | Le motif d'un objet jeté part avec les demandes de liste à Claude des projets du même style, toutes versions, les 20 plus récents ; « Revenir dessus » l'efface (décidé pour Nohé) | V-08, O-03 |
+| 9 déc. 2026 | L'avis de l'IA se demande objet par objet, une fois par fabrication, sans relance automatique ; en réel, le bouton annonce un prix au plus, et la demande est refusée avant tout appel si elle pouvait franchir le plafond ; ce prix est réservé tant que la demande attend, et un appel parti sans réponse le compte comme une estimation (décidé pour Nohé) | V-09 ; en réel, les tests de l'API |
+| 9 déc. 2026 | « Archiver ce projet », proposé pour l'instant quand aucun objet n'est gardé, le range sous « Archivés » et hors de toute autre liste ; « Désarchiver » le remet ; refusé tant qu'un travail du projet tourne ou qu'il garde un objet (décidé pour Nohé) | V-06 et les tests de l'API ; vigilance humaine, jusqu'au jalon 6 |
+| 7 déc. 2026 | Le style livré « Rome antique stylisée » arrive avec sa planche validée, les 4 images Rome de la maquette (décidé pour Nohé) | vigilance humaine, jusqu'au jalon 7 |
 
 ## Les chantiers
 
-**Suivant**, dans l'ordre :
+**Suivant**, dans l'ordre : les jalons de la refonte « maturité » (`fiches/refonte-maturite.md`).
 
-- Essai : l'objet gardé s'essaie dans la scène d'essai de la maquette (vue d'ensemble, vue du joueur, jour, soir,
-  intérieur), avec un verdict, des questions et « Récupérer pour mon jeu ». Séparer d'abord les deux sens du mot
-  « essai ».
-- Jeu : le contenu du pack, le choix du logiciel (fichier maître par objet ; exports dédiés par moteur ; « Je ne sais
-  pas encore » donne le fichier maître), une vérification finale, puis le .zip fabriqué par le serveur et téléchargé.
-- Les messages de l'app disent encore « lot », « brief » et « revue » (par exemple « valide d'abord le brief ») : les
-  dire avec les mots du jour.
-- Après une panne de Blender par délai dépassé, abandonnée par la file, l'écran Fabrication affiche encore
-  « Finition en cours » alors que la tâche a échoué : la fabrication doit passer en échec.
+- Jalon 1, récupérer son pack et finir son projet : le pack selon le logiciel, téléchargé, et le projet « Terminé ».
+- Jalon 2, une panne se voit, se comprend et se répare : chaque écran dit quel objet a échoué et quoi faire, et
+  l'objet repart d'un geste.
+- Jalon 3, les mêmes mots partout : aucun mot retiré ni mot technique, une erreur dit quoi faire à côté du champ, et
+  chaque écran marche au doigt sur un téléphone.
+- Jalon 4, rien ne se paie deux fois, rien ne se perd : un double clic ou deux onglets ne dépensent qu'une fois, le
+  passage en réel se confirme avec son prix, et l'app sait revenir à une copie de ses données.
+- Jalon 5, ma bibliothèque : chaque objet gardé y est, se regarde en 3D, se télécharge seul et se reprend dans un
+  autre projet.
+- Jalon 6, mes projets d'un coup d'œil : ce qui attend en haut, archiver, supprimer, et l'histoire de chaque projet.
+- Jalon 7, des styles et des réglages qu'on comprend : créer, voir et modifier un style, appliquer sa nouvelle
+  version avec son prix, et l'état de chaque service dans Réglages.
+- Seconde refonte « Fabriquer plus finement », à cadrer dès que la refonte « maturité » est fusionnée : ce que la
+  maquette ajoute (Kit modulaire, Décor complet, images jointes, réglages par objet, séries et favoris, collections,
+  versions comparées, Générateurs, fabrication en deux temps), la fabrication réelle des objets mixtes et importés
+  (CC0) et la carte graphique du PC (`fiches/refonte-maturite.md`, « Hors de la refonte » et « Plus tard »).
 
 **À décider** : rien pour l'instant.
 
@@ -127,4 +165,5 @@ Validée par Nohé le 4 déc. 2026.
 
 - Lien de partage privé du pack, après la connexion et la mise en ligne.
 - Publication sur itch.io.
-- Objets mixtes et importés (CC0) : lancés, ils restent à la Fabrication sans qu'aucun travail ne parte.
+- Les tolérances de la pose au sol (3 mm) et du point d'ancrage sont écrites dans le code de la Validation, que
+  l'Essai et le pack reprennent ; la règle veut qu'elles viennent du style : à remanier.

@@ -1,7 +1,9 @@
 """Essai : les objets gardés vus ensemble, le verdict de l'app sur l'ensemble, et « Récupérer pour mon jeu »."""
 
 import json
+import re
 import struct
+from datetime import datetime
 
 import yaml
 
@@ -17,7 +19,32 @@ BESOIN = "Des contenants et un peu de décor pour un port romain."
 TOUT_VA_BIEN = "Ça tient bien ensemble"
 A_REGARDER = "À regarder avant de récupérer"
 AUCUN_GARDE = "Aucun objet gardé : rien à essayer ni à récupérer"
-A_DECIDER = "Décide d'abord chaque objet à la Validation"
+# Le compte commun de la Validation et de l'Essai quand 2 objets sont à valider et 1 encore en fabrication.
+PAS_PRET = "2 objets à valider, 1 encore en fabrication"
+ALLER_A_LA_VALIDATION = "Aller à la Validation"
+ALLER_AU_JEU = "Aller au Jeu →"
+POSE = "Rien ne flotte et rien ne se chevauche"
+# Fini à ces proportions (largeur × profondeur × hauteur), un objet garde sa plus grande dimension prévue mais devient
+# aussi large que haut : bien plus large que la liste ne le prévoit (doublure de Blender, « finir »).
+AUSSI_LARGE_QUE_HAUT = [1.0, 0.5, 1.0]
+# L'amphore (0,35 m de large prévus, finie à 0,90 m) et le 3e objet du besoin (0,42 m prévus, fini à 1,06 m), voisins
+# dans la scène à 0,40 m d'écart prévu : 0,45 + 0,53 - (0,175 + 0,40 + 0,21) = 0,195 m.
+CHEVAUCHEMENT_M = 0.195
+CHEVAUCHEMENT = "19,5 cm"
+MOIS = (
+    "janv.",
+    "févr.",
+    "mars",
+    "avr.",
+    "mai",
+    "juin",
+    "juil.",
+    "août",
+    "sept.",
+    "oct.",
+    "nov.",
+    "déc.",
+)
 # Les milliers d'un nombre (1 820) se séparent par une espace : normale, ou l'une de ces insécables.
 ESPACES = ("\u00a0", "\u202f")
 
@@ -108,6 +135,19 @@ def _sans_insecables(texte: str) -> str:
     for espace in ESPACES:
         texte = texte.replace(espace, " ")
     return texte
+
+
+def _date_courte(d: datetime) -> str:
+    """Une date en français court, comme l'app l'écrit : « 7 déc. », « 1er janv. »."""
+    return f"{d.day}{'er' if d.day == 1 else ''} {MOIS[d.month - 1]}"
+
+
+def _taille(o: dict) -> str | None:
+    """La ligne « Taille : l × p × h m » de l'onglet « Vérifications » d'un objet de la Validation, ou None."""
+    lignes = (o.get("verifications") or {}).get("lignes") or []
+    return next(
+        (str(x["texte"]) for x in lignes if str(x.get("texte") or "").startswith("Taille : ")), None
+    )
 
 
 def _dit(verdict: dict, texte: str, ok: bool) -> bool:
@@ -256,10 +296,16 @@ def test_des_objets_gardes_au_sol_tiennent_bien_ensemble(atelier):
             f"« {o['nom']} » devrait arriver à la Validation posé au sol, à sa taille et dans son "
             f"budget (verdict ok) : {_textes(o['verdict'] or {})}",
         )
-        taille = _raison(o["verdict"], "Taille : ")
-        attendu(taille, f"la Validation devrait donner la taille de « {o['nom']} »")
-        # « Taille : l × p × h m » : la hauteur est la dernière valeur.
-        hauteurs.append((o["nom"], taille["texte"].removesuffix(" m").split(" × ")[-1]))
+        # La taille que la Validation mesure, dans son onglet « Vérifications » : « Taille : l × p × h m », la hauteur
+        # est la troisième valeur.
+        taille = _taille(o) or ""
+        valeurs = re.findall(r"\d+,\d+", taille)
+        attendu(
+            len(valeurs) >= 3,
+            f"l'onglet « Vérifications » de la Validation devrait donner la taille de « {o['nom']} » (« Taille : "
+            f"l × p × h m ») : {taille or None!r}",
+        )
+        hauteurs.append((o["nom"], valeurs[2]))
         triangles += int(o["faits"]["tris"]["lod0"])
         _decider(atelier, lot_id, o, "garder")
 
@@ -387,8 +433,8 @@ def test_revenir_sur_une_decision_apres_l_essai_ramene_a_l_essai(atelier):
     attendu(r.code == 200, f"« Récupérer pour mon jeu » devrait être accepté : {r!r}")
     _etape(atelier, lot_id, 6, "Étape 6 sur 6 · Jeu")
 
-    # « Revenir dessus » à la Validation, puis garder de nouveau.
-    _decider(atelier, lot_id, objet, "annuler")
+    # « Revenir dessus » à la Validation, confirmé (l'essai accepté sera à refaire), puis garder de nouveau.
+    _decider(atelier, lot_id, objet, "annuler", confirme=True)
     _etape(atelier, lot_id, 4, "Étape 4 sur 6 · Validation")
     _decider(atelier, lot_id, objet, "garder")
     _etape(atelier, lot_id, 5, "Étape 5 sur 6 · Essai")
@@ -436,21 +482,65 @@ def test_tous_jetes_rien_a_essayer_ni_a_recuperer(atelier):
 
 @phrase(
     "E-07",
-    "Tant qu'un objet fabriqué reste à valider, « Récupérer pour mon jeu » est refusé avec "
-    "« Décide d'abord chaque objet à la Validation » et le projet reste à la Validation.",
+    "Tant qu'un objet fabriqué n'est pas décidé, l'Essai dit le même compte que la Validation, en un seul message "
+    "avec « Aller à la Validation » (« 2 objets à valider, 1 encore en fabrication »), et refuse « Récupérer pour "
+    "mon jeu » ; le projet ne change pas d'étape.",
     statut="validated",
 )
-def test_un_objet_a_valider_bloque_recuperer_pour_mon_jeu(atelier):
-    lot_id, objets = atelier.projet_a_valider(BESOIN, 2)
-    _decider(atelier, lot_id, objets[0], "garder")
+def test_un_objet_pas_decide_l_essai_dit_le_compte_de_la_validation(atelier):
+    lot_id, objets = atelier.projet_a_valider(BESOIN, 3)
+    # « Refaire » le 3e à la Validation : il revient au Look ; une autre image choisie, sa fabrication est lancée, et le
+    # travail de fond n'est pas poussé : il est encore en fabrication.
+    refait = objets[2]
+    _decider(atelier, lot_id, refait, "refaire")
+    look = next((o for o in atelier.look(lot_id)["objets"] if o["id"] == refait["id"]), None)
+    autre = next(
+        (p for p in (look or {}).get("propositions") or [] if p["id"] != look.get("choix_id")), None
+    )
+    attendu(autre, f"le Look devrait proposer une autre image pour « {refait['nom']} » : {look!r}")
+    r = atelier.choisir_look(lot_id, refait["id"], autre["id"])
+    attendu(
+        r.code == 200,
+        f"choisir une autre image pour « {refait['nom']} » devrait être accepté : {r!r}",
+    )
+    r = atelier.appeler("POST", f"/lots/{lot_id}/lancer")
+    attendu(r.code == 202, f"la fabrication de « {refait['nom']} » devrait se lancer : {r!r}")
+    etat = _a_la_validation(atelier, lot_id, refait)["etat"]
+    attendu(
+        etat == "en_fabrication",
+        f"« {refait['nom']} » devrait être encore en fabrication : il est « {etat} »",
+    )
+    etape = atelier.projet(lot_id)["libelle_etape"]
 
+    compte = (atelier.validation(lot_id).get("resume") or {}).get("texte")
+    vue = _essai(atelier, lot_id)
+    pas_pret = vue.get("pas_pret") or {}
+    attendu(
+        pas_pret.get("texte") == compte == PAS_PRET and vue.get("refus") == PAS_PRET,
+        f"l'Essai devrait dire le même compte que la Validation, « {PAS_PRET} », en un seul message : l'Essai "
+        f"dit {pas_pret.get('texte')!r} (refus {vue.get('refus')!r}), la Validation {compte!r}",
+    )
+    lien = pas_pret.get("lien") or {}
+    attendu(
+        lien.get("texte") == ALLER_A_LA_VALIDATION and lien.get("vers") == f"/lots/{lot_id}/revue",
+        f"le message de l'Essai devrait mener à la Validation (« {ALLER_A_LA_VALIDATION} », "
+        f"/lots/{lot_id}/revue) : {lien or None!r}",
+    )
+
+    attendu(
+        vue["peut_accepter"] is False,
+        f"l'Essai ne devrait pas proposer « Récupérer pour mon jeu » : peut_accepter {vue['peut_accepter']!r}",
+    )
     r = _recuperer(atelier, lot_id)
     attendu(
-        r.code == 409 and A_DECIDER in _refus(r),
-        f"« Récupérer pour mon jeu » devrait être refusé (409) avec « {A_DECIDER} », "
-        f"« {objets[1]['nom']} » restant à valider : {r!r}",
+        r.code == 409 and _refus(r) == PAS_PRET,
+        f"« Récupérer pour mon jeu » devrait être refusé (409) avec « {PAS_PRET} » : {r!r}",
     )
-    _etape(atelier, lot_id, 4, "Étape 4 sur 6 · Validation")
+    apres = atelier.projet(lot_id)["libelle_etape"]
+    attendu(
+        apres == etape,
+        f"le projet {lot_id} ne devrait pas changer d'étape : « {etape} » avant, « {apres} » après",
+    )
 
 
 @phrase(
@@ -532,4 +622,101 @@ def test_un_ecart_tolere_de_50_garde_le_bleu_dans_la_palette(atelier):
         ),
         f"le verdict ne devrait pas dire que « {objet['nom']} » sort de la palette, l'écart toléré "
         f"étant de 50 : {_textes(verdict)}",
+    )
+
+
+@phrase(
+    "E-11",
+    "De retour à l'Essai d'un projet dont l'essai est accepté, l'écran dit « Essai accepté le <date du jour> » et "
+    "son bouton devient « Aller au Jeu → », qui mène au Jeu.",
+    statut="validated",
+)
+def test_de_retour_a_l_essai_accepte_l_ecran_dit_sa_date_et_mene_au_jeu(atelier):
+    lot_id, objets = atelier.projet_a_valider(BESOIN, 1)
+    _decider(atelier, lot_id, objets[0], "garder")
+    jours = {_date_courte(datetime.now())}
+    r = _recuperer(atelier, lot_id)
+    jours.add(_date_courte(datetime.now()))
+    attendu(r.code == 200, f"« Récupérer pour mon jeu » devrait être accepté : {r!r}")
+    atelier.travailler()
+    _etape(atelier, lot_id, 6, "Étape 6 sur 6 · Jeu")
+
+    # De retour à l'Essai.
+    acceptation = _essai(atelier, lot_id).get("acceptation") or {}
+    textes = sorted(f"Essai accepté le {j}" for j in jours)
+    attendu(
+        _sans_insecables(str(acceptation.get("texte"))) in textes,
+        f"de retour à l'Essai, l'écran devrait dire « {textes[-1]} », l'essai accepté aujourd'hui : "
+        f"acceptation {acceptation or None!r}",
+    )
+    bouton = acceptation.get("bouton") or {}
+    jeu = f"/lots/{lot_id}/jeu"
+    attendu(
+        bouton.get("texte") == ALLER_AU_JEU and bouton.get("vers") == jeu,
+        f"le bouton de l'Essai devrait devenir « {ALLER_AU_JEU} », vers le Jeu ({jeu}) : {bouton or None!r}",
+    )
+    atelier.lire(f"/lots/{lot_id}/jeu")  # l'écran Jeu s'ouvre
+
+
+@phrase(
+    "E-12",
+    "Deux objets gardés qui mordent l'un sur l'autre dans la scène de l'Essai font dire au verdict « À regarder "
+    "avant de récupérer », avec « <nom> et <nom> se chevauchent de 19,5 cm », et plus « Rien ne flotte et rien ne "
+    "se chevauche ».",
+    statut="validated",
+)
+def test_deux_objets_gardes_qui_se_chevauchent_sont_a_regarder(atelier):
+    # Blender finit chacun des 3 objets aussi large que haut : l'amphore à 0,90 m de large, le 3e objet à 1,06 m.
+    # Le 2e jeté, ces deux-là sont voisins dans la scène et mordent l'un sur l'autre.
+    for _ in range(3):
+        atelier.programmer("blender", "finir", proportions=AUSSI_LARGE_QUE_HAUT)
+    lot_id, objets = atelier.projet_a_valider(BESOIN, 3)
+    prevues = {
+        o["id"]: (o["dimensions"] or {}).get("largeur") for o in atelier.objets(lot_id)["objets"]
+    }
+    gauche, jete, droite = objets
+    largeurs = {}
+    for o in (gauche, droite):
+        largeurs[o["id"]] = ((o["faits"] or {}).get("dimensions_m") or [0.0])[0]
+        attendu(
+            o["etat"] == "a_valider" and largeurs[o["id"]] > prevues[o["id"]],
+            f"« {o['nom']} » devrait arriver à la Validation fini plus large que prévu ({prevues[o['id']]} m) : il "
+            f"est « {o['etat']} », {largeurs[o['id']]} m de large",
+        )
+    _decider(atelier, lot_id, gauche, "garder")
+    _decider(atelier, lot_id, jete, "jeter", motif="hors_style")
+    _decider(atelier, lot_id, droite, "garder")
+    _etape(atelier, lot_id, 5, "Étape 5 sur 6 · Essai")
+
+    vue = _essai(atelier, lot_id)
+    verdict = vue["verdict"] or {}
+    chevauchent = f"{gauche['nom']} et {droite['nom']} se chevauchent de {CHEVAUCHEMENT}"
+    attendu(
+        verdict.get("etat") == "attention" and verdict.get("titre") == A_REGARDER,
+        f"le verdict de l'Essai devrait être « {A_REGARDER} » (attention), « {gauche['nom']} » et "
+        f"« {droite['nom']} » mordant l'un sur l'autre : « {verdict.get('titre')} » ({verdict.get('etat')!r}), "
+        f"raisons {_textes(verdict)}",
+    )
+    attendu(
+        _dit(verdict, chevauchent, ok=False),
+        f"le verdict devrait relever « {chevauchent} » : {_textes(verdict)}",
+    )
+    attendu(
+        not any(_sans_insecables(r["texte"]) == POSE for r in verdict.get("raisons") or []),
+        f"le verdict ne devrait plus dire « {POSE} » : {_textes(verdict)}",
+    )
+
+    # La scène de l'Essai place bien ces deux objets côte à côte, mordant de 19,5 cm l'un sur l'autre.
+    places = {o["id"]: o.get("position") or {} for o in vue["objets"]}
+    pg, pd = places.get(gauche["id"]) or {}, places.get(droite["id"]) or {}
+    attendu(
+        all(isinstance(p.get(k), int | float) for p in (pg, pd) for k in "xyz"),
+        f"la scène de l'Essai devrait placer chaque objet gardé (position x, y, z) : {places}",
+    )
+    lg, ld = largeurs[gauche["id"]], largeurs[droite["id"]]
+    mord = (pg["x"] + lg / 2) - (pd["x"] - ld / 2)
+    attendu(
+        pg["y"] == pd["y"] and pg["z"] == pd["z"] and abs(mord - CHEVAUCHEMENT_M) <= 0.0005,
+        f"dans la scène, « {gauche['nom']} » ({lg} m de large, en {pg}) et « {droite['nom']} » ({ld} m, en "
+        f"{pd}) devraient mordre de {CHEVAUCHEMENT} l'un sur l'autre, sur une même ligne : {mord * 100:.1f} cm",
     )

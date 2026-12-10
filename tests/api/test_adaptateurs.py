@@ -2,7 +2,13 @@ import pytest
 
 from api import config as cfgmod
 from api.adapters import get_claude, get_comfyui, get_itchio, get_meshy
-from api.adapters.claude.simule import _exemple
+from api.adapters.claude.base import SCHEMA_AVIS
+from api.adapters.claude.simule import (
+    _CLOCHE_GRAVE_SIMULE,
+    _CLOCHE_SIMULE,
+    JETONS_IMAGE_SIMULEE,
+    _exemple,
+)
 
 
 def test_meshy_simule_solde_et_3d(atelier, cfg, tmp_path):
@@ -79,9 +85,35 @@ def test_claude_simule_json_et_usage(cfg):
     )
     assert c.completer_json("a", "b", schema)[0] == rep  # déterministe
     avis, usage2 = c.avis_rendus(["face.png", "trois-quarts.png"], "Scutum, style ROM")
-    assert "2 rendus" in avis and usage2["tokens_entree"] > usage["tokens_entree"]
+    # L'avis simulé a la forme de l'avis réel (SCHEMA_AVIS), chaque point marqué « simulé ».
+    assert set(avis) == set(SCHEMA_AVIS["required"]) and isinstance(
+        avis["garder"], bool
+    )
+    assert avis["va"] and avis["cloche"]
+    assert all(t.endswith("(simulé)") for t in avis["va"] + avis["cloche"])
+    assert "2 vues" in avis["phrase"]
+    # Chaque vue compte comme une image de 512 × 512 px lue par l'API.
+    assert (
+        usage2["tokens_entree"] > 2 * JETONS_IMAGE_SIMULEE
+        and usage2["tokens_sortie"] > 0
+    )
+    assert (
+        c.avis_rendus(["face.png", "trois-quarts.png"], "Scutum, style ROM")[0] == avis
+    )
     assert c.tester_connexion()["etat"] == "Connecté"
     assert _exemple({"type": "number", "minimum": 2}) == 2.0
+
+
+def test_l_avis_simule_dit_un_defaut_qui_va_avec_son_conseil(cfg):
+    c = get_claude(cfg)
+    defauts: dict[bool, set[str]] = {True: set(), False: set()}
+    for k in range(40):
+        avis, _ = c.avis_rendus(["face.png"], f"Objet {k}, style ROM")
+        (defaut,) = avis["cloche"]
+        defauts[avis["garder"]].add(defaut.removesuffix(" (simulé)"))
+    # « Mieux vaut le garder » : un défaut mineur ; « Mieux vaut ne pas le garder » : un défaut qui le justifie.
+    assert defauts[True] and defauts[True] <= set(_CLOCHE_SIMULE)
+    assert defauts[False] and defauts[False] <= set(_CLOCHE_GRAVE_SIMULE)
 
 
 def test_comfyui_simule(cfg, tmp_path):

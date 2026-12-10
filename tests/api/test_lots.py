@@ -1,6 +1,8 @@
 """Lots (B1) : création, liste par groupe, étape calculée, en-tête, duplication, validation du brief."""
 
+from api import db
 from api.services import lots as lots_svc
+from api.services import taches
 
 
 def _creer(client, **corps):
@@ -30,7 +32,13 @@ def _objet(conn, lot_id, nom, etape="brief", voie="ia", retire=0, **extra):
 
 def test_liste_vide(client):
     assert client.get("/api/lots").json() == {
-        "compteurs": {"tous": 0, "en_cours": 0, "termines": 0, "brouillons": 0},
+        "compteurs": {
+            "tous": 0,
+            "en_cours": 0,
+            "termines": 0,
+            "brouillons": 0,
+            "archives": 0,
+        },
         "lots": [],
     }
     assert client.get("/api/lots/42").status_code == 404
@@ -84,6 +92,7 @@ def test_nouveau_lot_vide_au_brief(client, atelier):
         "en_cours": 0,
         "termines": 0,
         "brouillons": 1,
+        "archives": 0,
     }
     assert (
         liste["lots"][0]["nb_objets"] == 0 and liste["lots"][0]["action"] == "Reprendre"
@@ -223,13 +232,14 @@ def test_etape_calculee_depuis_l_objet_le_moins_avance(client, conn):
     assert (
         e["etape_courante"] == 7
         and e["statut"] == "Terminé"
-        and e["detail"] == "1 gardé, 1 jeté"
+        and e["detail"] == "pack téléchargé"
         and e["etat"] == "termine"
     )
+    # Sans téléchargement noté (le pack se télécharge dans tests/api/test_pack.py), la ligne mène à l'écran Jeu.
     assert (
         e["libelle_etape"] == "Terminé"
-        and e["lien"] == f"/bibliotheque?lot={lid}"
-        and e["action"] == "Voir les objets"
+        and e["lien"] == f"/lots/{lid}/jeu"
+        and e["action"] == "Voir le pack"
     )
     assert all(x["atteinte"] and x["faite"] for x in e["etapes"])
     assert client.get("/api/lots?groupe=termines").json()["compteurs"] == {
@@ -237,6 +247,7 @@ def test_etape_calculee_depuis_l_objet_le_moins_avance(client, conn):
         "en_cours": 0,
         "termines": 1,
         "brouillons": 0,
+        "archives": 0,
     }
 
 
@@ -421,3 +432,55 @@ def test_appliquer_une_nouvelle_version_du_style_estimation_seulement(client, co
         client.get(f"/api/lots/{lid}/appliquer-style?style_id=999").status_code == 422
     )
     assert client.get(f"/api/lots/{lid}/appliquer-style").status_code == 422
+
+
+# --- archiver un projet ---------------------------------------------------------------------------------------
+
+
+def test_archiver_est_refuse_pendant_un_travail_du_projet_puis_range_le_projet(
+    client, conn
+):
+    lid = _creer(client, nom="Camp", besoin="Des amphores.")["id"]
+    _objet(conn, lid, "Amphore", etape="rejete")
+    with db.transaction(conn):
+        tache = taches.inserer_tache(conn, "avis_ia", "api", {}, lot_id=lid)
+    r = client.post(f"/api/lots/{lid}/archiver")
+    assert r.status_code == 409 and "travail du projet" in r.json()["erreur"]
+    assert client.get(f"/api/lots/{lid}").json()["statut"] != "Archivé"
+
+    conn.execute("UPDATE taches SET etat = 'terminee' WHERE id = ?", (tache,))
+    conn.commit()
+    r = client.post(f"/api/lots/{lid}/archiver")
+    assert r.status_code == 200
+    ligne = r.json()
+    assert (ligne["statut"], ligne["ton"], ligne["etat"]) == (
+        "Archivé",
+        "idle",
+        "archive",
+    )
+    assert ligne["actions"] == [
+        {"texte": "Désarchiver", "post": f"/api/lots/{lid}/desarchiver"}
+    ]
+    assert client.get(f"/api/lots/{lid}").json()["statut"] == "Archivé"
+    # Archiver de nouveau ne change rien.
+    assert client.post(f"/api/lots/{lid}/archiver").json()["statut"] == "Archivé"
+    assert client.post("/api/lots/999/archiver").status_code == 404
+
+    r = client.post(f"/api/lots/{lid}/desarchiver")
+    assert r.status_code == 200 and r.json()["statut"] != "Archivé"
+    assert r.json()["etat"] != "archive"
+
+
+def test_un_projet_qui_garde_un_objet_ne_s_archive_pas(client, conn):
+    lid = _creer(client, nom="Camp", besoin="Des amphores.")["id"]
+    _objet(conn, lid, "Amphore", etape="garde")
+    _objet(conn, lid, "Lanterne", etape="rejete")
+    avant = client.get(f"/api/lots/{lid}").json()
+    r = client.post(f"/api/lots/{lid}/archiver")
+    assert r.status_code == 409
+    assert r.json()["erreur"] == (
+        "ce projet garde 1 objet : pour l'instant, seul un projet sans objet gardé s'archive"
+    )
+    apres = client.get(f"/api/lots/{lid}").json()
+    assert apres["statut"] == avant["statut"] != "Archivé"
+    assert all(a["texte"] != "Archiver ce projet" for a in apres["actions"])

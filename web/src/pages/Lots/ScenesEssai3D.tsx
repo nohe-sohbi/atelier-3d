@@ -46,7 +46,11 @@ export function ScenesEssai3D({
   );
   const rappels = useRef({ onSelection, onManquants });
   rappels.current = { onSelection, onManquants };
-  const cle = objets.map((o) => `${o.id}:${o.url}`).join("|");
+  const cle = objets
+    .map(
+      (o) => `${o.id}:${o.url}:${o.position.x},${o.position.y},${o.position.z}`,
+    )
+    .join("|");
 
   useEffect(() => {
     if (!racine.current) return;
@@ -75,7 +79,7 @@ export function ScenesEssai3D({
       s.detruire();
       scene.current = null;
     };
-    // `cle` résume la liste : la scène ne se recharge que si les objets changent.
+    // `cle` résume la liste : la scène ne se recharge que si les objets ou leurs places changent.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cle]);
   useEffect(() => {

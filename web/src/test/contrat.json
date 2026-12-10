@@ -187,7 +187,8 @@
       "tous": 0,
       "en_cours": 0,
       "termines": 0,
-      "brouillons": 0
+      "brouillons": 0,
+      "archives": 0
     },
     "lots": []
   },
@@ -1501,6 +1502,12 @@
     "detail": "aucun objet pour l'instant",
     "lien": "/lots/5/brief",
     "action": "Reprendre",
+    "actions": [
+      {
+        "texte": "Reprendre",
+        "vers": "/lots/5/brief"
+      }
+    ],
     "compteurs": {
       "total": 0,
       "fabriques": 0,
@@ -1596,6 +1603,12 @@
     "detail": "aucun objet pour l'instant",
     "lien": "/lots/5/brief",
     "action": "Reprendre",
+    "actions": [
+      {
+        "texte": "Reprendre",
+        "vers": "/lots/5/brief"
+      }
+    ],
     "compteurs": {
       "total": 0,
       "fabriques": 0,
@@ -1691,6 +1704,12 @@
     "detail": "aucun objet pour l'instant",
     "lien": "/lots/5/brief",
     "action": "Reprendre",
+    "actions": [
+      {
+        "texte": "Reprendre",
+        "vers": "/lots/5/brief"
+      }
+    ],
     "compteurs": {
       "total": 0,
       "fabriques": 0,
@@ -1751,6 +1770,8 @@
         "ordre": 1,
         "reference_id": null,
         "consigne": null,
+        "motif_jet": null,
+        "jete_le": null,
         "dimensions": {
           "largeur": 0.65,
           "profondeur": 0.2,
@@ -1789,6 +1810,8 @@
         "ordre": 2,
         "reference_id": null,
         "consigne": null,
+        "motif_jet": null,
+        "jete_le": null,
         "dimensions": {
           "largeur": 0.99,
           "profondeur": 0.47,
@@ -1827,6 +1850,8 @@
         "ordre": 3,
         "reference_id": null,
         "consigne": null,
+        "motif_jet": null,
+        "jete_le": null,
         "dimensions": {
           "largeur": 0.45,
           "profondeur": 0.33,
@@ -1861,6 +1886,8 @@
         "ordre": 4,
         "reference_id": null,
         "consigne": null,
+        "motif_jet": null,
+        "jete_le": null,
         "dimensions": {
           "largeur": 0.53,
           "profondeur": 0.54,
@@ -1919,6 +1946,8 @@
         "ordre": 5,
         "reference_id": null,
         "consigne": null,
+        "motif_jet": null,
+        "jete_le": null,
         "dimensions": {
           "largeur": 0.61,
           "profondeur": 0.38,
@@ -2028,6 +2057,12 @@
     "detail": "liste à valider",
     "lien": "/lots/5/brief",
     "action": "Reprendre",
+    "actions": [
+      {
+        "texte": "Reprendre",
+        "vers": "/lots/5/brief"
+      }
+    ],
     "compteurs": {
       "total": 4,
       "fabriques": 4,
@@ -2107,6 +2142,8 @@
         "ordre": 1,
         "reference_id": null,
         "consigne": null,
+        "motif_jet": null,
+        "jete_le": null,
         "dimensions": {
           "largeur": 0.65,
           "profondeur": 0.2,
@@ -2145,6 +2182,8 @@
         "ordre": 2,
         "reference_id": null,
         "consigne": null,
+        "motif_jet": null,
+        "jete_le": null,
         "dimensions": {
           "largeur": 0.99,
           "profondeur": 0.47,
@@ -2183,6 +2222,8 @@
         "ordre": 3,
         "reference_id": null,
         "consigne": null,
+        "motif_jet": null,
+        "jete_le": null,
         "dimensions": {
           "largeur": 0.45,
           "profondeur": 0.33,
@@ -2217,6 +2258,8 @@
         "ordre": 4,
         "reference_id": null,
         "consigne": null,
+        "motif_jet": null,
+        "jete_le": null,
         "dimensions": {
           "largeur": 0.53,
           "profondeur": 0.54,
@@ -2275,6 +2318,8 @@
         "ordre": 5,
         "reference_id": null,
         "consigne": null,
+        "motif_jet": null,
+        "jete_le": null,
         "dimensions": {
           "largeur": 0.61,
           "profondeur": 0.38,
@@ -2424,6 +2469,8 @@
         "ordre": 1,
         "reference_id": null,
         "consigne": null,
+        "motif_jet": null,
+        "jete_le": null,
         "dimensions": {
           "largeur": 0.65,
           "profondeur": 0.2,
@@ -2462,6 +2509,8 @@
         "ordre": 2,
         "reference_id": null,
         "consigne": null,
+        "motif_jet": null,
+        "jete_le": null,
         "dimensions": {
           "largeur": 0.99,
           "profondeur": 0.47,
@@ -2500,6 +2549,8 @@
         "ordre": 3,
         "reference_id": null,
         "consigne": null,
+        "motif_jet": null,
+        "jete_le": null,
         "dimensions": {
           "largeur": 0.45,
           "profondeur": 0.33,
@@ -2534,6 +2585,8 @@
         "ordre": 4,
         "reference_id": null,
         "consigne": null,
+        "motif_jet": null,
+        "jete_le": null,
         "dimensions": {
           "largeur": 0.53,
           "profondeur": 0.54,
@@ -2592,6 +2645,8 @@
         "ordre": 5,
         "reference_id": null,
         "consigne": null,
+        "motif_jet": null,
+        "jete_le": null,
         "dimensions": {
           "largeur": 0.61,
           "profondeur": 0.38,
@@ -2701,6 +2756,12 @@
     "detail": "3 looks à choisir",
     "lien": "/lots/5/references",
     "action": "Reprendre",
+    "actions": [
+      {
+        "texte": "Reprendre",
+        "vers": "/lots/5/references"
+      }
+    ],
     "compteurs": {
       "total": 3,
       "fabriques": 3,
@@ -3752,6 +3813,12 @@
     "detail": "1 look à choisir",
     "lien": "/lots/5/references",
     "action": "Reprendre",
+    "actions": [
+      {
+        "texte": "Reprendre",
+        "vers": "/lots/5/references"
+      }
+    ],
     "compteurs": {
       "total": 3,
       "fabriques": 3,
@@ -4353,7 +4420,8 @@
       "tous": 5,
       "en_cours": 4,
       "termines": 1,
-      "brouillons": 0
+      "brouillons": 0,
+      "archives": 0
     },
     "lots": [
       {
@@ -4378,6 +4446,12 @@
         "detail": "0 sur 2 fabriqués",
         "lien": "/lots/5/generation",
         "action": "Suivre",
+        "actions": [
+          {
+            "texte": "Suivre",
+            "vers": "/lots/5/generation"
+          }
+        ],
         "compteurs": {
           "total": 2,
           "fabriques": 2,
@@ -4410,6 +4484,12 @@
         "detail": "aucun objet pour l'instant",
         "lien": "/lots/4/brief",
         "action": "Reprendre",
+        "actions": [
+          {
+            "texte": "Reprendre",
+            "vers": "/lots/4/brief"
+          }
+        ],
         "compteurs": {
           "total": 0,
           "fabriques": 0,
@@ -4442,6 +4522,12 @@
         "detail": "aucun objet pour l'instant",
         "lien": "/lots/3/brief",
         "action": "Reprendre",
+        "actions": [
+          {
+            "texte": "Reprendre",
+            "vers": "/lots/3/brief"
+          }
+        ],
         "compteurs": {
           "total": 0,
           "fabriques": 0,
@@ -4474,6 +4560,12 @@
         "detail": "aucun objet pour l'instant",
         "lien": "/lots/2/brief",
         "action": "Reprendre",
+        "actions": [
+          {
+            "texte": "Reprendre",
+            "vers": "/lots/2/brief"
+          }
+        ],
         "compteurs": {
           "total": 0,
           "fabriques": 0,
@@ -4506,6 +4598,12 @@
         "detail": "aucun objet pour l'instant",
         "lien": "/lots/1/brief",
         "action": "Reprendre",
+        "actions": [
+          {
+            "texte": "Reprendre",
+            "vers": "/lots/1/brief"
+          }
+        ],
         "compteurs": {
           "total": 0,
           "fabriques": 0,
@@ -4603,6 +4701,12 @@
     "detail": "liste à valider",
     "lien": "/lots/6/brief",
     "action": "Reprendre",
+    "actions": [
+      {
+        "texte": "Reprendre",
+        "vers": "/lots/6/brief"
+      }
+    ],
     "compteurs": {
       "total": 2,
       "fabriques": 2,
@@ -4702,6 +4806,12 @@
     "detail": "0 sur 2 fabriqués",
     "lien": "/lots/5/generation",
     "action": "Suivre",
+    "actions": [
+      {
+        "texte": "Suivre",
+        "vers": "/lots/5/generation"
+      }
+    ],
     "compteurs": {
       "total": 2,
       "fabriques": 2,
@@ -4736,6 +4846,8 @@
         "nom": "Amphore nette",
         "voie": "ia",
         "etat": "a_valider",
+        "decision_texte": null,
+        "motif": null,
         "peut_annuler": false,
         "peut_corriger": true,
         "credits_correction": 12,
@@ -4752,86 +4864,68 @@
           }
         ],
         "planche": "/api/fichiers/essais/3/planche.png",
+        "verifications": {
+          "compte": "10 réussies sur 10",
+          "reussies": 10,
+          "total": 10,
+          "lignes": [
+            {
+              "texte": "Forme fermée, sans trou",
+              "ok": true,
+              "detail": ""
+            },
+            {
+              "texte": "Aucune pièce détachée",
+              "ok": true,
+              "detail": ""
+            },
+            {
+              "texte": "Surfaces bien orientées",
+              "ok": true,
+              "detail": ""
+            },
+            {
+              "texte": "Assez léger pour un jeu",
+              "ok": true,
+              "detail": ""
+            },
+            {
+              "texte": "Symétrie respectée",
+              "ok": true,
+              "detail": ""
+            },
+            {
+              "texte": "Texture bien dépliée",
+              "ok": true,
+              "detail": ""
+            },
+            {
+              "texte": "Texture d'une netteté régulière",
+              "ok": true,
+              "detail": ""
+            },
+            {
+              "texte": "Taille : 0,35 × 0,35 × 0,90 m",
+              "ok": true,
+              "detail": ""
+            },
+            {
+              "texte": "Posé au sol",
+              "ok": true,
+              "detail": "à 0,3 cm près"
+            },
+            {
+              "texte": "Centré sur son point d'ancrage",
+              "ok": true,
+              "detail": "écart toléré : 1,1 cm"
+            }
+          ]
+        },
         "verdict": {
           "etat": "ok",
-          "raisons": [
-            {
-              "ok": true,
-              "texte": "Taille : 0,35 × 0,35 × 0,90 m"
-            },
-            {
-              "ok": true,
-              "texte": "Posé au sol"
-            },
-            {
-              "ok": true,
-              "texte": "Bien centré sur son point d'ancrage"
-            },
-            {
-              "ok": true,
-              "texte": "Forme fermée, sans trou"
-            }
-          ],
-          "autres_ok": 7
+          "compte": "10 réussies sur 10",
+          "raisons": []
         },
-        "controles": [
-          {
-            "nom": "Maillage fermé",
-            "ok": true,
-            "etat": "ok",
-            "detail": "",
-            "bloquant": true
-          },
-          {
-            "nom": "Pièces flottantes",
-            "ok": true,
-            "etat": "ok",
-            "detail": "",
-            "bloquant": true
-          },
-          {
-            "nom": "Normales",
-            "ok": true,
-            "etat": "ok",
-            "detail": "",
-            "bloquant": true
-          },
-          {
-            "nom": "Dimensions",
-            "ok": true,
-            "etat": "ok",
-            "detail": "",
-            "bloquant": true
-          },
-          {
-            "nom": "Polycount",
-            "ok": true,
-            "etat": "ok",
-            "detail": "",
-            "bloquant": true
-          },
-          {
-            "nom": "Symétrie",
-            "ok": true,
-            "etat": "ok",
-            "detail": "",
-            "bloquant": true
-          },
-          {
-            "nom": "UV",
-            "ok": true,
-            "etat": "ok",
-            "detail": "",
-            "bloquant": true
-          },
-          {
-            "nom": "Densité de texels",
-            "ok": true,
-            "etat": "ok",
-            "detail": "",
-            "bloquant": true
-          }
-        ],
         "faits": {
           "dimensions_m": [
             0.35,
@@ -4847,7 +4941,17 @@
           "nombre_essais": 1
         },
         "source": "Faite par Meshy d'après ton look · fabrication n° 1",
-        "avis_ia": null,
+        "avis": {
+          "etat": "a_demander",
+          "bouton": null,
+          "simule": true,
+          "va": [],
+          "cloche": [],
+          "conseil": null,
+          "phrase": null,
+          "prix": null,
+          "erreur": "il manque des vues de l'objet : profil, trois_quarts, dessus"
+        },
         "essai_id": 3
       },
       {
@@ -4855,6 +4959,8 @@
         "nom": "Amphore à regarder",
         "voie": "ia",
         "etat": "a_valider",
+        "decision_texte": null,
+        "motif": null,
         "peut_annuler": false,
         "peut_corriger": true,
         "credits_correction": 12,
@@ -4871,48 +4977,49 @@
           }
         ],
         "planche": "/api/fichiers/essais/4/planche.png",
+        "verifications": {
+          "compte": "4 réussies sur 5",
+          "reussies": 4,
+          "total": 5,
+          "lignes": [
+            {
+              "texte": "Forme fermée, sans trou",
+              "ok": true,
+              "detail": ""
+            },
+            {
+              "texte": "Des surfaces sont à l'envers",
+              "ok": false,
+              "detail": "12 faces inversées"
+            },
+            {
+              "texte": "Taille : 0,35 × 0,35 × 0,90 m",
+              "ok": true,
+              "detail": ""
+            },
+            {
+              "texte": "Posé au sol",
+              "ok": true,
+              "detail": "à 0,3 cm près"
+            },
+            {
+              "texte": "Centré sur son point d'ancrage",
+              "ok": true,
+              "detail": "écart toléré : 1,1 cm"
+            }
+          ]
+        },
         "verdict": {
           "etat": "attention",
+          "compte": "4 réussies sur 5",
           "raisons": [
             {
+              "texte": "Des surfaces sont à l'envers",
               "ok": false,
-              "texte": "Des surfaces sont à l'envers (12 faces inversées)"
-            },
-            {
-              "ok": true,
-              "texte": "Taille : 0,35 × 0,35 × 0,90 m"
-            },
-            {
-              "ok": true,
-              "texte": "Posé au sol"
-            },
-            {
-              "ok": true,
-              "texte": "Bien centré sur son point d'ancrage"
-            },
-            {
-              "ok": true,
-              "texte": "Forme fermée, sans trou"
+              "detail": "12 faces inversées"
             }
-          ],
-          "autres_ok": 0
+          ]
         },
-        "controles": [
-          {
-            "nom": "Maillage fermé",
-            "ok": true,
-            "etat": "ok",
-            "detail": "",
-            "bloquant": true
-          },
-          {
-            "nom": "Normales",
-            "ok": false,
-            "etat": "alerte",
-            "detail": "12 faces inversées",
-            "bloquant": false
-          }
-        ],
         "faits": {
           "dimensions_m": [
             0.35,
@@ -4928,7 +5035,17 @@
           "nombre_essais": 1
         },
         "source": "Faite par Meshy d'après ton look · fabrication n° 1",
-        "avis_ia": null,
+        "avis": {
+          "etat": "a_demander",
+          "bouton": null,
+          "simule": true,
+          "va": [],
+          "cloche": [],
+          "conseil": null,
+          "phrase": null,
+          "prix": null,
+          "erreur": "il manque des vues de l'objet : profil, trois_quarts, dessus"
+        },
         "essai_id": 4
       }
     ],
@@ -4937,13 +5054,16 @@
       "a_valider": 2,
       "gardes": 0,
       "jetes": 0,
-      "pas_prets": 0
+      "pas_prets": 0,
+      "texte": "2 objets à valider"
     },
     "termine": false,
+    "fin": null,
+    "confirmation_retour": null,
     "collection": "Projet validé"
   },
   "POST /api/lots/{id}/essai/accepter#409": {
-    "erreur": "Décide d'abord chaque objet à la Validation (2 restent à décider).",
+    "erreur": "2 objets à valider",
     "detail": null
   },
   "POST /api/lots/{id}/objets/{oid}/decision#garder": {
@@ -4951,6 +5071,8 @@
     "nom": "Amphore nette",
     "voie": "ia",
     "etat": "garde",
+    "decision_texte": "Gardé",
+    "motif": null,
     "peut_annuler": true,
     "peut_corriger": true,
     "credits_correction": 12,
@@ -4967,86 +5089,68 @@
       }
     ],
     "planche": "/api/fichiers/essais/3/planche.png",
+    "verifications": {
+      "compte": "10 réussies sur 10",
+      "reussies": 10,
+      "total": 10,
+      "lignes": [
+        {
+          "texte": "Forme fermée, sans trou",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "texte": "Aucune pièce détachée",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "texte": "Surfaces bien orientées",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "texte": "Assez léger pour un jeu",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "texte": "Symétrie respectée",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "texte": "Texture bien dépliée",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "texte": "Texture d'une netteté régulière",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "texte": "Taille : 0,35 × 0,35 × 0,90 m",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "texte": "Posé au sol",
+          "ok": true,
+          "detail": "à 0,3 cm près"
+        },
+        {
+          "texte": "Centré sur son point d'ancrage",
+          "ok": true,
+          "detail": "écart toléré : 1,1 cm"
+        }
+      ]
+    },
     "verdict": {
       "etat": "ok",
-      "raisons": [
-        {
-          "ok": true,
-          "texte": "Taille : 0,35 × 0,35 × 0,90 m"
-        },
-        {
-          "ok": true,
-          "texte": "Posé au sol"
-        },
-        {
-          "ok": true,
-          "texte": "Bien centré sur son point d'ancrage"
-        },
-        {
-          "ok": true,
-          "texte": "Forme fermée, sans trou"
-        }
-      ],
-      "autres_ok": 7
+      "compte": "10 réussies sur 10",
+      "raisons": []
     },
-    "controles": [
-      {
-        "nom": "Maillage fermé",
-        "ok": true,
-        "etat": "ok",
-        "detail": "",
-        "bloquant": true
-      },
-      {
-        "nom": "Pièces flottantes",
-        "ok": true,
-        "etat": "ok",
-        "detail": "",
-        "bloquant": true
-      },
-      {
-        "nom": "Normales",
-        "ok": true,
-        "etat": "ok",
-        "detail": "",
-        "bloquant": true
-      },
-      {
-        "nom": "Dimensions",
-        "ok": true,
-        "etat": "ok",
-        "detail": "",
-        "bloquant": true
-      },
-      {
-        "nom": "Polycount",
-        "ok": true,
-        "etat": "ok",
-        "detail": "",
-        "bloquant": true
-      },
-      {
-        "nom": "Symétrie",
-        "ok": true,
-        "etat": "ok",
-        "detail": "",
-        "bloquant": true
-      },
-      {
-        "nom": "UV",
-        "ok": true,
-        "etat": "ok",
-        "detail": "",
-        "bloquant": true
-      },
-      {
-        "nom": "Densité de texels",
-        "ok": true,
-        "etat": "ok",
-        "detail": "",
-        "bloquant": true
-      }
-    ],
     "faits": {
       "dimensions_m": [
         0.35,
@@ -5062,18 +5166,83 @@
       "nombre_essais": 1
     },
     "source": "Faite par Meshy d'après ton look · fabrication n° 1",
-    "avis_ia": null,
+    "avis": {
+      "etat": "a_demander",
+      "bouton": null,
+      "simule": true,
+      "va": [],
+      "cloche": [],
+      "conseil": null,
+      "phrase": null,
+      "prix": null,
+      "erreur": "il manque des vues de l'objet : profil, trois_quarts, dessus"
+    },
     "essai_id": 3
   },
   "POST /api/lots/{id}/objets/{oid}/decision#409": {
     "erreur": "Garder : cet objet n'est pas à valider",
     "detail": null
   },
+  "GET /api/lots/{id}/essai#pas_pret": {
+    "lot_id": 7,
+    "objets": [
+      {
+        "id": 11,
+        "nom": "Amphore nette",
+        "modele": "/api/fichiers/essais/3/modele.glb",
+        "hauteur_m": 0.9,
+        "triangles": 3816,
+        "marque": null,
+        "position": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0
+        },
+        "revoir": "/lots/7/revue?objet=11"
+      }
+    ],
+    "verdict": {
+      "etat": "ok",
+      "titre": "Ça tient bien ensemble",
+      "raisons": [
+        {
+          "ok": true,
+          "texte": "Proportions réalistes : amphore nette 0,90 m, personnage 1,75 m"
+        },
+        {
+          "ok": true,
+          "texte": "Même palette : terre cuite, tirée du style Rome antique stylisée"
+        },
+        {
+          "ok": true,
+          "texte": "Rien ne flotte et rien ne se chevauche"
+        },
+        {
+          "ok": true,
+          "texte": "Assez léger : 3 816 triangles pour 1 objet, chacun dans son budget"
+        }
+      ]
+    },
+    "personnage_m": 1.75,
+    "accepte": false,
+    "acceptation": null,
+    "pas_pret": {
+      "texte": "1 objet à valider",
+      "lien": {
+        "texte": "Aller à la Validation",
+        "vers": "/lots/7/revue"
+      }
+    },
+    "peut_accepter": false,
+    "refus": "1 objet à valider"
+  },
   "POST /api/lots/{id}/objets/{oid}/decision#jeter": {
     "id": 12,
     "nom": "Amphore à regarder",
     "voie": "ia",
     "etat": "jete",
+    "decision_texte": "Jeté · Proportions",
+    "motif": "proportions",
     "peut_annuler": true,
     "peut_corriger": true,
     "credits_correction": 12,
@@ -5090,48 +5259,49 @@
       }
     ],
     "planche": "/api/fichiers/essais/4/planche.png",
+    "verifications": {
+      "compte": "4 réussies sur 5",
+      "reussies": 4,
+      "total": 5,
+      "lignes": [
+        {
+          "texte": "Forme fermée, sans trou",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "texte": "Des surfaces sont à l'envers",
+          "ok": false,
+          "detail": "12 faces inversées"
+        },
+        {
+          "texte": "Taille : 0,35 × 0,35 × 0,90 m",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "texte": "Posé au sol",
+          "ok": true,
+          "detail": "à 0,3 cm près"
+        },
+        {
+          "texte": "Centré sur son point d'ancrage",
+          "ok": true,
+          "detail": "écart toléré : 1,1 cm"
+        }
+      ]
+    },
     "verdict": {
       "etat": "attention",
+      "compte": "4 réussies sur 5",
       "raisons": [
         {
+          "texte": "Des surfaces sont à l'envers",
           "ok": false,
-          "texte": "Des surfaces sont à l'envers (12 faces inversées)"
-        },
-        {
-          "ok": true,
-          "texte": "Taille : 0,35 × 0,35 × 0,90 m"
-        },
-        {
-          "ok": true,
-          "texte": "Posé au sol"
-        },
-        {
-          "ok": true,
-          "texte": "Bien centré sur son point d'ancrage"
-        },
-        {
-          "ok": true,
-          "texte": "Forme fermée, sans trou"
+          "detail": "12 faces inversées"
         }
-      ],
-      "autres_ok": 0
+      ]
     },
-    "controles": [
-      {
-        "nom": "Maillage fermé",
-        "ok": true,
-        "etat": "ok",
-        "detail": "",
-        "bloquant": true
-      },
-      {
-        "nom": "Normales",
-        "ok": false,
-        "etat": "alerte",
-        "detail": "12 faces inversées",
-        "bloquant": false
-      }
-    ],
     "faits": {
       "dimensions_m": [
         0.35,
@@ -5147,7 +5317,17 @@
       "nombre_essais": 1
     },
     "source": "Faite par Meshy d'après ton look · fabrication n° 1",
-    "avis_ia": null,
+    "avis": {
+      "etat": "a_demander",
+      "bouton": null,
+      "simule": true,
+      "va": [],
+      "cloche": [],
+      "conseil": null,
+      "phrase": null,
+      "prix": null,
+      "erreur": "il manque des vues de l'objet : profil, trois_quarts, dessus"
+    },
     "essai_id": 4
   },
   "GET /api/lots/{id}/validation#termine": {
@@ -5158,6 +5338,8 @@
         "nom": "Amphore nette",
         "voie": "ia",
         "etat": "garde",
+        "decision_texte": "Gardé",
+        "motif": null,
         "peut_annuler": true,
         "peut_corriger": true,
         "credits_correction": 12,
@@ -5174,86 +5356,68 @@
           }
         ],
         "planche": "/api/fichiers/essais/3/planche.png",
+        "verifications": {
+          "compte": "10 réussies sur 10",
+          "reussies": 10,
+          "total": 10,
+          "lignes": [
+            {
+              "texte": "Forme fermée, sans trou",
+              "ok": true,
+              "detail": ""
+            },
+            {
+              "texte": "Aucune pièce détachée",
+              "ok": true,
+              "detail": ""
+            },
+            {
+              "texte": "Surfaces bien orientées",
+              "ok": true,
+              "detail": ""
+            },
+            {
+              "texte": "Assez léger pour un jeu",
+              "ok": true,
+              "detail": ""
+            },
+            {
+              "texte": "Symétrie respectée",
+              "ok": true,
+              "detail": ""
+            },
+            {
+              "texte": "Texture bien dépliée",
+              "ok": true,
+              "detail": ""
+            },
+            {
+              "texte": "Texture d'une netteté régulière",
+              "ok": true,
+              "detail": ""
+            },
+            {
+              "texte": "Taille : 0,35 × 0,35 × 0,90 m",
+              "ok": true,
+              "detail": ""
+            },
+            {
+              "texte": "Posé au sol",
+              "ok": true,
+              "detail": "à 0,3 cm près"
+            },
+            {
+              "texte": "Centré sur son point d'ancrage",
+              "ok": true,
+              "detail": "écart toléré : 1,1 cm"
+            }
+          ]
+        },
         "verdict": {
           "etat": "ok",
-          "raisons": [
-            {
-              "ok": true,
-              "texte": "Taille : 0,35 × 0,35 × 0,90 m"
-            },
-            {
-              "ok": true,
-              "texte": "Posé au sol"
-            },
-            {
-              "ok": true,
-              "texte": "Bien centré sur son point d'ancrage"
-            },
-            {
-              "ok": true,
-              "texte": "Forme fermée, sans trou"
-            }
-          ],
-          "autres_ok": 7
+          "compte": "10 réussies sur 10",
+          "raisons": []
         },
-        "controles": [
-          {
-            "nom": "Maillage fermé",
-            "ok": true,
-            "etat": "ok",
-            "detail": "",
-            "bloquant": true
-          },
-          {
-            "nom": "Pièces flottantes",
-            "ok": true,
-            "etat": "ok",
-            "detail": "",
-            "bloquant": true
-          },
-          {
-            "nom": "Normales",
-            "ok": true,
-            "etat": "ok",
-            "detail": "",
-            "bloquant": true
-          },
-          {
-            "nom": "Dimensions",
-            "ok": true,
-            "etat": "ok",
-            "detail": "",
-            "bloquant": true
-          },
-          {
-            "nom": "Polycount",
-            "ok": true,
-            "etat": "ok",
-            "detail": "",
-            "bloquant": true
-          },
-          {
-            "nom": "Symétrie",
-            "ok": true,
-            "etat": "ok",
-            "detail": "",
-            "bloquant": true
-          },
-          {
-            "nom": "UV",
-            "ok": true,
-            "etat": "ok",
-            "detail": "",
-            "bloquant": true
-          },
-          {
-            "nom": "Densité de texels",
-            "ok": true,
-            "etat": "ok",
-            "detail": "",
-            "bloquant": true
-          }
-        ],
         "faits": {
           "dimensions_m": [
             0.35,
@@ -5269,7 +5433,17 @@
           "nombre_essais": 1
         },
         "source": "Faite par Meshy d'après ton look · fabrication n° 1",
-        "avis_ia": null,
+        "avis": {
+          "etat": "a_demander",
+          "bouton": null,
+          "simule": true,
+          "va": [],
+          "cloche": [],
+          "conseil": null,
+          "phrase": null,
+          "prix": null,
+          "erreur": "il manque des vues de l'objet : profil, trois_quarts, dessus"
+        },
         "essai_id": 3
       },
       {
@@ -5277,6 +5451,8 @@
         "nom": "Amphore à regarder",
         "voie": "ia",
         "etat": "jete",
+        "decision_texte": "Jeté · Proportions",
+        "motif": "proportions",
         "peut_annuler": true,
         "peut_corriger": true,
         "credits_correction": 12,
@@ -5293,48 +5469,49 @@
           }
         ],
         "planche": "/api/fichiers/essais/4/planche.png",
+        "verifications": {
+          "compte": "4 réussies sur 5",
+          "reussies": 4,
+          "total": 5,
+          "lignes": [
+            {
+              "texte": "Forme fermée, sans trou",
+              "ok": true,
+              "detail": ""
+            },
+            {
+              "texte": "Des surfaces sont à l'envers",
+              "ok": false,
+              "detail": "12 faces inversées"
+            },
+            {
+              "texte": "Taille : 0,35 × 0,35 × 0,90 m",
+              "ok": true,
+              "detail": ""
+            },
+            {
+              "texte": "Posé au sol",
+              "ok": true,
+              "detail": "à 0,3 cm près"
+            },
+            {
+              "texte": "Centré sur son point d'ancrage",
+              "ok": true,
+              "detail": "écart toléré : 1,1 cm"
+            }
+          ]
+        },
         "verdict": {
           "etat": "attention",
+          "compte": "4 réussies sur 5",
           "raisons": [
             {
+              "texte": "Des surfaces sont à l'envers",
               "ok": false,
-              "texte": "Des surfaces sont à l'envers (12 faces inversées)"
-            },
-            {
-              "ok": true,
-              "texte": "Taille : 0,35 × 0,35 × 0,90 m"
-            },
-            {
-              "ok": true,
-              "texte": "Posé au sol"
-            },
-            {
-              "ok": true,
-              "texte": "Bien centré sur son point d'ancrage"
-            },
-            {
-              "ok": true,
-              "texte": "Forme fermée, sans trou"
+              "detail": "12 faces inversées"
             }
-          ],
-          "autres_ok": 0
+          ]
         },
-        "controles": [
-          {
-            "nom": "Maillage fermé",
-            "ok": true,
-            "etat": "ok",
-            "detail": "",
-            "bloquant": true
-          },
-          {
-            "nom": "Normales",
-            "ok": false,
-            "etat": "alerte",
-            "detail": "12 faces inversées",
-            "bloquant": false
-          }
-        ],
         "faits": {
           "dimensions_m": [
             0.35,
@@ -5350,7 +5527,17 @@
           "nombre_essais": 1
         },
         "source": "Faite par Meshy d'après ton look · fabrication n° 1",
-        "avis_ia": null,
+        "avis": {
+          "etat": "a_demander",
+          "bouton": null,
+          "simule": true,
+          "va": [],
+          "cloche": [],
+          "conseil": null,
+          "phrase": null,
+          "prix": null,
+          "erreur": "il manque des vues de l'objet : profil, trois_quarts, dessus"
+        },
         "essai_id": 4
       }
     ],
@@ -5359,9 +5546,20 @@
       "a_valider": 0,
       "gardes": 1,
       "jetes": 1,
-      "pas_prets": 0
+      "pas_prets": 0,
+      "texte": null
     },
     "termine": true,
+    "fin": {
+      "titre": "Tout est validé",
+      "actions": [
+        {
+          "texte": "Essayer les objets ensemble →",
+          "vers": "/lots/7/essai"
+        }
+      ]
+    },
+    "confirmation_retour": null,
     "collection": "Projet validé"
   },
   "GET /api/lots/{id}#validation": {
@@ -5447,6 +5645,12 @@
     "detail": "regarde tes objets ensemble avant de les récupérer",
     "lien": "/lots/7/essai",
     "action": "Essayer",
+    "actions": [
+      {
+        "texte": "Essayer",
+        "vers": "/lots/7/essai"
+      }
+    ],
     "compteurs": {
       "total": 2,
       "fabriques": 2,
@@ -5471,7 +5675,14 @@
         "nom": "Amphore nette",
         "modele": "/api/fichiers/essais/3/modele.glb",
         "hauteur_m": 0.9,
-        "triangles": 3816
+        "triangles": 3816,
+        "marque": null,
+        "position": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0
+        },
+        "revoir": "/lots/7/revue?objet=11"
       }
     ],
     "verdict": {
@@ -5498,6 +5709,8 @@
     },
     "personnage_m": 1.75,
     "accepte": false,
+    "acceptation": null,
+    "pas_pret": null,
     "peut_accepter": true,
     "refus": null
   },
@@ -5584,6 +5797,12 @@
     "detail": "regarde tes objets ensemble avant de les récupérer",
     "lien": "/lots/7/essai",
     "action": "Essayer",
+    "actions": [
+      {
+        "texte": "Essayer",
+        "vers": "/lots/7/essai"
+      }
+    ],
     "compteurs": {
       "total": 2,
       "fabriques": 2,
@@ -5608,7 +5827,14 @@
         "nom": "Amphore nette",
         "modele": "/api/fichiers/essais/3/modele.glb",
         "hauteur_m": 0.9,
-        "triangles": 3816
+        "triangles": 3816,
+        "marque": null,
+        "position": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0
+        },
+        "revoir": "/lots/7/revue?objet=11"
       }
     ],
     "verdict": {
@@ -5635,7 +5861,2754 @@
     },
     "personnage_m": 1.75,
     "accepte": true,
+    "acceptation": {
+      "texte": "Essai accepté le 18 oct.",
+      "bouton": {
+        "texte": "Aller au Jeu →",
+        "vers": "/lots/7/jeu"
+      }
+    },
+    "pas_pret": null,
     "peut_accepter": true,
     "refus": null
+  },
+  "GET /api/lots/{id}/jeu#preparation": {
+    "lot_id": 7,
+    "logiciel": "aucun",
+    "logiciels": [
+      {
+        "code": "aucun",
+        "libelle": "Je ne sais pas encore",
+        "detail": "Un fichier maître .glb par objet : il s'ouvre partout",
+        "choisi": true
+      },
+      {
+        "code": "godot",
+        "libelle": "Godot",
+        "detail": "Un .glb par objet, avec sa collision",
+        "choisi": false
+      },
+      {
+        "code": "unity",
+        "libelle": "Unity",
+        "detail": "Un .fbx par objet, et le script qui pose sa collision",
+        "choisi": false
+      },
+      {
+        "code": "unreal",
+        "libelle": "Unreal",
+        "detail": "Un .fbx par objet, niveaux de détail et collision",
+        "choisi": false
+      }
+    ],
+    "objets": 1,
+    "pack": {
+      "id": 1,
+      "etat": "preparation",
+      "progression": "Préparation du pack · 0 objet sur 1",
+      "tache_id": 10,
+      "contenu": [],
+      "nom_zip": null,
+      "nb_fichiers": 0,
+      "nb_objets": 0,
+      "poids_octets": 0,
+      "poids": null,
+      "telecharger": null,
+      "verification": [],
+      "erreur": null
+    },
+    "autres_packs": [],
+    "emploi": {
+      "logiciel": "ton logiciel",
+      "etapes": [
+        "Dézippe le pack.",
+        "Ouvre ou importe un fichier .glb dans ton logiciel : c'est le format standard de la 3D, que les moteurs de jeu récents savent lire.",
+        "Pour des fichiers prêts pour Godot, Unity ou Unreal, choisis ton logiciel à l'étape Jeu de l'app : le pack se prépare pour lui."
+      ]
+    },
+    "termine": null
+  },
+  "GET /api/lots/{id}/jeu": {
+    "lot_id": 7,
+    "logiciel": "aucun",
+    "logiciels": [
+      {
+        "code": "aucun",
+        "libelle": "Je ne sais pas encore",
+        "detail": "Un fichier maître .glb par objet : il s'ouvre partout",
+        "choisi": true
+      },
+      {
+        "code": "godot",
+        "libelle": "Godot",
+        "detail": "Un .glb par objet, avec sa collision",
+        "choisi": false
+      },
+      {
+        "code": "unity",
+        "libelle": "Unity",
+        "detail": "Un .fbx par objet, et le script qui pose sa collision",
+        "choisi": false
+      },
+      {
+        "code": "unreal",
+        "libelle": "Unreal",
+        "detail": "Un .fbx par objet, niveaux de détail et collision",
+        "choisi": false
+      }
+    ],
+    "objets": 1,
+    "pack": {
+      "id": 1,
+      "etat": "pret",
+      "progression": null,
+      "tache_id": 10,
+      "contenu": [
+        {
+          "fichier": "ASSET_11.glb",
+          "role": "objet",
+          "objet": "Amphore nette",
+          "objet_id": 11,
+          "image": null,
+          "poids_octets": 128452,
+          "poids": "125 Ko",
+          "deja_bibliotheque": false,
+          "marque": null
+        },
+        {
+          "fichier": "LISEZ-MOI.txt",
+          "role": "lisez_moi",
+          "objet": null,
+          "objet_id": null,
+          "image": null,
+          "poids_octets": 924,
+          "poids": "1 Ko",
+          "deja_bibliotheque": false,
+          "marque": null
+        }
+      ],
+      "nom_zip": "projet-valide.zip",
+      "nb_fichiers": 2,
+      "nb_objets": 1,
+      "poids_octets": 54000,
+      "poids": "53 Ko",
+      "telecharger": {
+        "libelle": "Télécharger le pack (.zip)",
+        "url": "/api/fichiers/packs/1/projet-valide.zip"
+      },
+      "verification": [
+        {
+          "code": "noms",
+          "libelle": "Noms conformes à la règle du projet",
+          "ok": false,
+          "detail": "ASSET_11.glb ne suit pas la règle <THEME>_<CATEGORIE>_<Nom>_<Variante>",
+          "objet": 11,
+          "action": {
+            "libelle": "Revoir cet objet",
+            "lien": "/lots/7/revue?objet=11"
+          }
+        },
+        {
+          "code": "unite",
+          "libelle": "1 unité = 1 mètre",
+          "ok": true,
+          "detail": "la taille de chaque objet, lue dans son fichier",
+          "objet": null,
+          "action": null
+        },
+        {
+          "code": "sol",
+          "libelle": "Tous posés au sol, point d'ancrage au pied",
+          "ok": true,
+          "detail": null,
+          "objet": null,
+          "action": null
+        },
+        {
+          "code": "triangles",
+          "libelle": "3 816 triangles au total",
+          "ok": false,
+          "detail": "ASSET_11.glb : son budget de triangles est inconnu",
+          "objet": 11,
+          "action": {
+            "libelle": "Revoir cet objet",
+            "lien": "/lots/7/revue?objet=11"
+          }
+        },
+        {
+          "code": "fichiers",
+          "libelle": "Fichiers valides",
+          "ok": false,
+          "detail": "glTF-Validator introuvable : renseigne son chemin dans Réglages (Outils sur ta machine)",
+          "objet": null,
+          "action": {
+            "libelle": "Ouvrir les Réglages",
+            "lien": "/reglages"
+          }
+        }
+      ],
+      "erreur": null
+    },
+    "autres_packs": [],
+    "emploi": {
+      "logiciel": "ton logiciel",
+      "etapes": [
+        "Dézippe le pack.",
+        "Ouvre ou importe un fichier .glb dans ton logiciel : c'est le format standard de la 3D, que les moteurs de jeu récents savent lire.",
+        "Pour des fichiers prêts pour Godot, Unity ou Unreal, choisis ton logiciel à l'étape Jeu de l'app : le pack se prépare pour lui."
+      ]
+    },
+    "termine": null
+  },
+  "GET /api/lots/{id}#jeu": {
+    "id": 7,
+    "nom": "Projet validé",
+    "theme": "",
+    "besoin": "Des amphores.",
+    "style": {
+      "id": 1,
+      "code": "rome-stylise-v0",
+      "nom": "Rome antique stylisée",
+      "version": 0,
+      "racine_id": 1
+    },
+    "style_plus_recent": {
+      "id": 3,
+      "code": "rome-stylise-v1",
+      "version": 1
+    },
+    "etat": "en_cours",
+    "cree_le": "2026-10-18T08:00:00Z",
+    "maj_le": "2026-10-18T08:00:00Z",
+    "duplique_de_id": null,
+    "credits_prevus": 0,
+    "proposition_tache_id": null,
+    "nom_propose": "",
+    "etape_courante": 6,
+    "etapes": [
+      {
+        "cle": "brief",
+        "libelle": "Objets",
+        "numero": 1,
+        "lien": "/lots/7/brief",
+        "atteinte": true,
+        "faite": true
+      },
+      {
+        "cle": "references",
+        "libelle": "Look",
+        "numero": 2,
+        "lien": "/lots/7/references",
+        "atteinte": true,
+        "faite": true
+      },
+      {
+        "cle": "generation",
+        "libelle": "Fabrication",
+        "numero": 3,
+        "lien": "/lots/7/generation",
+        "atteinte": true,
+        "faite": true
+      },
+      {
+        "cle": "revue",
+        "libelle": "Validation",
+        "numero": 4,
+        "lien": "/lots/7/revue",
+        "atteinte": true,
+        "faite": true
+      },
+      {
+        "cle": "essai",
+        "libelle": "Essai",
+        "numero": 5,
+        "lien": "/lots/7/essai",
+        "atteinte": true,
+        "faite": true
+      },
+      {
+        "cle": "jeu",
+        "libelle": "Jeu",
+        "numero": 6,
+        "lien": "/lots/7/jeu",
+        "atteinte": true,
+        "faite": false
+      }
+    ],
+    "ligne_etat": "2 objets · 1 gardé · 1 jeté",
+    "etape": 6,
+    "libelle_etape": "Étape 6 sur 6 · Jeu",
+    "statut": "Jeu",
+    "ton": "accent",
+    "detail": "récupère le pack pour ton jeu",
+    "lien": "/lots/7/jeu",
+    "action": "Récupérer",
+    "actions": [
+      {
+        "texte": "Récupérer",
+        "vers": "/lots/7/jeu"
+      }
+    ],
+    "compteurs": {
+      "total": 2,
+      "fabriques": 2,
+      "reutilises": 0,
+      "hors_perimetre": 0,
+      "a_creer": 0,
+      "references_a_choisir": 0,
+      "references_choisies": 2,
+      "cc0": 0,
+      "en_generation": 0,
+      "prets_revue": 0,
+      "gardes": 1,
+      "rejetes": 1,
+      "finis": 2
+    }
+  },
+  "POST /api/lots/{id}/jeu/logiciel": {
+    "tache_id": 12
+  },
+  "GET /api/lots/{id}/jeu#echec": {
+    "lot_id": 7,
+    "logiciel": "unity",
+    "logiciels": [
+      {
+        "code": "aucun",
+        "libelle": "Je ne sais pas encore",
+        "detail": "Un fichier maître .glb par objet : il s'ouvre partout",
+        "choisi": false
+      },
+      {
+        "code": "godot",
+        "libelle": "Godot",
+        "detail": "Un .glb par objet, avec sa collision",
+        "choisi": false
+      },
+      {
+        "code": "unity",
+        "libelle": "Unity",
+        "detail": "Un .fbx par objet, et le script qui pose sa collision",
+        "choisi": true
+      },
+      {
+        "code": "unreal",
+        "libelle": "Unreal",
+        "detail": "Un .fbx par objet, niveaux de détail et collision",
+        "choisi": false
+      }
+    ],
+    "objets": 1,
+    "pack": {
+      "id": 2,
+      "etat": "echec",
+      "progression": null,
+      "tache_id": 12,
+      "contenu": [],
+      "nom_zip": null,
+      "nb_fichiers": 0,
+      "nb_objets": 0,
+      "poids_octets": 0,
+      "poids": null,
+      "telecharger": null,
+      "verification": [],
+      "erreur": {
+        "objet": "Amphore nette",
+        "objet_id": 11,
+        "fichier": "ASSET_11.fbx",
+        "message": "Blender est introuvable : règle-le dans Réglages",
+        "action": {
+          "libelle": "Réessayer"
+        }
+      }
+    },
+    "autres_packs": [
+      {
+        "logiciel": "aucun",
+        "libelle": "Je ne sais pas encore",
+        "nom_zip": "projet-valide.zip",
+        "poids": "53 Ko",
+        "url": "/api/fichiers/packs/1/projet-valide.zip"
+      }
+    ],
+    "emploi": {
+      "logiciel": "Unity",
+      "etapes": [
+        "Dézippe le pack dans le dossier « Assets » de ton projet Unity, avec son dossier « Editor ».",
+        "Unity importe chaque .fbx : ses niveaux de détail forment un LOD Group, et le script « AtelierCollisions » pose sa collision.",
+        "Glisse un objet dans ta scène."
+      ]
+    },
+    "termine": null
+  },
+  "POST /api/lots/{id}/jeu/preparer": {
+    "tache_id": 14
+  },
+  "POST /api/lots/{id}/jeu/logiciel#pret": {
+    "lot_id": 7,
+    "logiciel": "aucun",
+    "logiciels": [
+      {
+        "code": "aucun",
+        "libelle": "Je ne sais pas encore",
+        "detail": "Un fichier maître .glb par objet : il s'ouvre partout",
+        "choisi": true
+      },
+      {
+        "code": "godot",
+        "libelle": "Godot",
+        "detail": "Un .glb par objet, avec sa collision",
+        "choisi": false
+      },
+      {
+        "code": "unity",
+        "libelle": "Unity",
+        "detail": "Un .fbx par objet, et le script qui pose sa collision",
+        "choisi": false
+      },
+      {
+        "code": "unreal",
+        "libelle": "Unreal",
+        "detail": "Un .fbx par objet, niveaux de détail et collision",
+        "choisi": false
+      }
+    ],
+    "objets": 1,
+    "pack": {
+      "id": 1,
+      "etat": "pret",
+      "progression": null,
+      "tache_id": 10,
+      "contenu": [
+        {
+          "fichier": "ASSET_11.glb",
+          "role": "objet",
+          "objet": "Amphore nette",
+          "objet_id": 11,
+          "image": null,
+          "poids_octets": 128452,
+          "poids": "125 Ko",
+          "deja_bibliotheque": false,
+          "marque": null
+        },
+        {
+          "fichier": "LISEZ-MOI.txt",
+          "role": "lisez_moi",
+          "objet": null,
+          "objet_id": null,
+          "image": null,
+          "poids_octets": 924,
+          "poids": "1 Ko",
+          "deja_bibliotheque": false,
+          "marque": null
+        }
+      ],
+      "nom_zip": "projet-valide.zip",
+      "nb_fichiers": 2,
+      "nb_objets": 1,
+      "poids_octets": 54000,
+      "poids": "53 Ko",
+      "telecharger": {
+        "libelle": "Télécharger le pack (.zip)",
+        "url": "/api/fichiers/packs/1/projet-valide.zip"
+      },
+      "verification": [
+        {
+          "code": "noms",
+          "libelle": "Noms conformes à la règle du projet",
+          "ok": false,
+          "detail": "ASSET_11.glb ne suit pas la règle <THEME>_<CATEGORIE>_<Nom>_<Variante>",
+          "objet": 11,
+          "action": {
+            "libelle": "Revoir cet objet",
+            "lien": "/lots/7/revue?objet=11"
+          }
+        },
+        {
+          "code": "unite",
+          "libelle": "1 unité = 1 mètre",
+          "ok": true,
+          "detail": "la taille de chaque objet, lue dans son fichier",
+          "objet": null,
+          "action": null
+        },
+        {
+          "code": "sol",
+          "libelle": "Tous posés au sol, point d'ancrage au pied",
+          "ok": true,
+          "detail": null,
+          "objet": null,
+          "action": null
+        },
+        {
+          "code": "triangles",
+          "libelle": "3 816 triangles au total",
+          "ok": false,
+          "detail": "ASSET_11.glb : son budget de triangles est inconnu",
+          "objet": 11,
+          "action": {
+            "libelle": "Revoir cet objet",
+            "lien": "/lots/7/revue?objet=11"
+          }
+        },
+        {
+          "code": "fichiers",
+          "libelle": "Fichiers valides",
+          "ok": false,
+          "detail": "glTF-Validator introuvable : renseigne son chemin dans Réglages (Outils sur ta machine)",
+          "objet": null,
+          "action": {
+            "libelle": "Ouvrir les Réglages",
+            "lien": "/reglages"
+          }
+        }
+      ],
+      "erreur": null
+    },
+    "autres_packs": [],
+    "emploi": {
+      "logiciel": "ton logiciel",
+      "etapes": [
+        "Dézippe le pack.",
+        "Ouvre ou importe un fichier .glb dans ton logiciel : c'est le format standard de la 3D, que les moteurs de jeu récents savent lire.",
+        "Pour des fichiers prêts pour Godot, Unity ou Unreal, choisis ton logiciel à l'étape Jeu de l'app : le pack se prépare pour lui."
+      ]
+    },
+    "termine": null
+  },
+  "GET /api/lots/{id}/jeu#termine": {
+    "lot_id": 7,
+    "logiciel": "aucun",
+    "logiciels": [
+      {
+        "code": "aucun",
+        "libelle": "Je ne sais pas encore",
+        "detail": "Un fichier maître .glb par objet : il s'ouvre partout",
+        "choisi": true
+      },
+      {
+        "code": "godot",
+        "libelle": "Godot",
+        "detail": "Un .glb par objet, avec sa collision",
+        "choisi": false
+      },
+      {
+        "code": "unity",
+        "libelle": "Unity",
+        "detail": "Un .fbx par objet, et le script qui pose sa collision",
+        "choisi": false
+      },
+      {
+        "code": "unreal",
+        "libelle": "Unreal",
+        "detail": "Un .fbx par objet, niveaux de détail et collision",
+        "choisi": false
+      }
+    ],
+    "objets": 1,
+    "pack": {
+      "id": 1,
+      "etat": "pret",
+      "progression": null,
+      "tache_id": 10,
+      "contenu": [
+        {
+          "fichier": "ASSET_11.glb",
+          "role": "objet",
+          "objet": "Amphore nette",
+          "objet_id": 11,
+          "image": null,
+          "poids_octets": 128452,
+          "poids": "125 Ko",
+          "deja_bibliotheque": false,
+          "marque": null
+        },
+        {
+          "fichier": "LISEZ-MOI.txt",
+          "role": "lisez_moi",
+          "objet": null,
+          "objet_id": null,
+          "image": null,
+          "poids_octets": 924,
+          "poids": "1 Ko",
+          "deja_bibliotheque": false,
+          "marque": null
+        }
+      ],
+      "nom_zip": "projet-valide.zip",
+      "nb_fichiers": 2,
+      "nb_objets": 1,
+      "poids_octets": 54000,
+      "poids": "53 Ko",
+      "telecharger": {
+        "libelle": "Télécharger le pack (.zip)",
+        "url": "/api/fichiers/packs/1/projet-valide.zip"
+      },
+      "verification": [
+        {
+          "code": "noms",
+          "libelle": "Noms conformes à la règle du projet",
+          "ok": false,
+          "detail": "ASSET_11.glb ne suit pas la règle <THEME>_<CATEGORIE>_<Nom>_<Variante>",
+          "objet": 11,
+          "action": {
+            "libelle": "Revoir cet objet",
+            "lien": "/lots/7/revue?objet=11"
+          }
+        },
+        {
+          "code": "unite",
+          "libelle": "1 unité = 1 mètre",
+          "ok": true,
+          "detail": "la taille de chaque objet, lue dans son fichier",
+          "objet": null,
+          "action": null
+        },
+        {
+          "code": "sol",
+          "libelle": "Tous posés au sol, point d'ancrage au pied",
+          "ok": true,
+          "detail": null,
+          "objet": null,
+          "action": null
+        },
+        {
+          "code": "triangles",
+          "libelle": "3 816 triangles au total",
+          "ok": false,
+          "detail": "ASSET_11.glb : son budget de triangles est inconnu",
+          "objet": 11,
+          "action": {
+            "libelle": "Revoir cet objet",
+            "lien": "/lots/7/revue?objet=11"
+          }
+        },
+        {
+          "code": "fichiers",
+          "libelle": "Fichiers valides",
+          "ok": false,
+          "detail": "glTF-Validator introuvable : renseigne son chemin dans Réglages (Outils sur ta machine)",
+          "objet": null,
+          "action": {
+            "libelle": "Ouvrir les Réglages",
+            "lien": "/reglages"
+          }
+        }
+      ],
+      "erreur": null
+    },
+    "autres_packs": [],
+    "emploi": {
+      "logiciel": "ton logiciel",
+      "etapes": [
+        "Dézippe le pack.",
+        "Ouvre ou importe un fichier .glb dans ton logiciel : c'est le format standard de la 3D, que les moteurs de jeu récents savent lire.",
+        "Pour des fichiers prêts pour Godot, Unity ou Unreal, choisis ton logiciel à l'étape Jeu de l'app : le pack se prépare pour lui."
+      ]
+    },
+    "termine": {
+      "date": "2026-10-18T08:00:00Z",
+      "texte": "Terminé · pack téléchargé le 18 oct.",
+      "url": "/api/fichiers/packs/1/projet-valide.zip"
+    }
+  },
+  "GET /api/lots/{id}#termine": {
+    "id": 7,
+    "nom": "Projet validé",
+    "theme": "",
+    "besoin": "Des amphores.",
+    "style": {
+      "id": 1,
+      "code": "rome-stylise-v0",
+      "nom": "Rome antique stylisée",
+      "version": 0,
+      "racine_id": 1
+    },
+    "style_plus_recent": {
+      "id": 3,
+      "code": "rome-stylise-v1",
+      "version": 1
+    },
+    "etat": "termine",
+    "cree_le": "2026-10-18T08:00:00Z",
+    "maj_le": "2026-10-18T08:00:00Z",
+    "duplique_de_id": null,
+    "credits_prevus": 0,
+    "proposition_tache_id": null,
+    "nom_propose": "",
+    "etape_courante": 7,
+    "etapes": [
+      {
+        "cle": "brief",
+        "libelle": "Objets",
+        "numero": 1,
+        "lien": "/lots/7/brief",
+        "atteinte": true,
+        "faite": true
+      },
+      {
+        "cle": "references",
+        "libelle": "Look",
+        "numero": 2,
+        "lien": "/lots/7/references",
+        "atteinte": true,
+        "faite": true
+      },
+      {
+        "cle": "generation",
+        "libelle": "Fabrication",
+        "numero": 3,
+        "lien": "/lots/7/generation",
+        "atteinte": true,
+        "faite": true
+      },
+      {
+        "cle": "revue",
+        "libelle": "Validation",
+        "numero": 4,
+        "lien": "/lots/7/revue",
+        "atteinte": true,
+        "faite": true
+      },
+      {
+        "cle": "essai",
+        "libelle": "Essai",
+        "numero": 5,
+        "lien": "/lots/7/essai",
+        "atteinte": true,
+        "faite": true
+      },
+      {
+        "cle": "jeu",
+        "libelle": "Jeu",
+        "numero": 6,
+        "lien": "/lots/7/jeu",
+        "atteinte": true,
+        "faite": true
+      }
+    ],
+    "ligne_etat": "2 objets · 1 gardé · 1 jeté",
+    "etape": 7,
+    "libelle_etape": "Terminé",
+    "statut": "Terminé",
+    "ton": "good",
+    "detail": "pack téléchargé le 18 oct.",
+    "lien": "/api/fichiers/packs/1/projet-valide.zip",
+    "action": "Télécharger à nouveau",
+    "actions": [
+      {
+        "texte": "Télécharger à nouveau",
+        "vers": "/api/fichiers/packs/1/projet-valide.zip"
+      }
+    ],
+    "compteurs": {
+      "total": 2,
+      "fabriques": 2,
+      "reutilises": 0,
+      "hors_perimetre": 0,
+      "a_creer": 0,
+      "references_a_choisir": 0,
+      "references_choisies": 2,
+      "cc0": 0,
+      "en_generation": 0,
+      "prets_revue": 0,
+      "gardes": 1,
+      "rejetes": 1,
+      "finis": 2
+    }
+  },
+  "GET /api/lots#termine": {
+    "compteurs": {
+      "tous": 7,
+      "en_cours": 4,
+      "termines": 2,
+      "brouillons": 1,
+      "archives": 0
+    },
+    "lots": [
+      {
+        "id": 7,
+        "nom": "Projet validé",
+        "theme": "",
+        "nb_objets": 2,
+        "style": {
+          "id": 1,
+          "code": "rome-stylise-v0",
+          "nom": "Rome antique stylisée",
+          "version": 0,
+          "racine_id": 1
+        },
+        "etat": "termine",
+        "cree_le": "2026-10-18T08:00:00Z",
+        "maj_le": "2026-10-18T08:00:00Z",
+        "etape": 7,
+        "libelle_etape": "Terminé",
+        "statut": "Terminé",
+        "ton": "good",
+        "detail": "pack téléchargé le 18 oct.",
+        "lien": "/api/fichiers/packs/1/projet-valide.zip",
+        "action": "Télécharger à nouveau",
+        "actions": [
+          {
+            "texte": "Télécharger à nouveau",
+            "vers": "/api/fichiers/packs/1/projet-valide.zip"
+          }
+        ],
+        "compteurs": {
+          "total": 2,
+          "fabriques": 2,
+          "reutilises": 0,
+          "hors_perimetre": 0,
+          "a_creer": 0,
+          "references_a_choisir": 0,
+          "references_choisies": 2,
+          "cc0": 0,
+          "en_generation": 0,
+          "prets_revue": 0,
+          "gardes": 1,
+          "rejetes": 1,
+          "finis": 2
+        }
+      },
+      {
+        "id": 6,
+        "nom": "Lot simulé e1a6 (copie)",
+        "theme": "Thème de test",
+        "nb_objets": 2,
+        "style": {
+          "id": 1,
+          "code": "rome-stylise-v0",
+          "nom": "Rome antique stylisée",
+          "version": 0,
+          "racine_id": 1
+        },
+        "etat": "brouillon",
+        "cree_le": "2026-10-18T08:00:00Z",
+        "maj_le": "2026-10-18T08:00:00Z",
+        "etape": 1,
+        "libelle_etape": "Étape 1 sur 6 · Objets",
+        "statut": "Brouillon",
+        "ton": "idle",
+        "detail": "liste à valider",
+        "lien": "/lots/6/brief",
+        "action": "Reprendre",
+        "actions": [
+          {
+            "texte": "Reprendre",
+            "vers": "/lots/6/brief"
+          }
+        ],
+        "compteurs": {
+          "total": 2,
+          "fabriques": 2,
+          "reutilises": 0,
+          "hors_perimetre": 0,
+          "a_creer": 0,
+          "references_a_choisir": 0,
+          "references_choisies": 0,
+          "cc0": 0,
+          "en_generation": 0,
+          "prets_revue": 0,
+          "gardes": 0,
+          "rejetes": 0,
+          "finis": 0
+        }
+      },
+      {
+        "id": 5,
+        "nom": "Lot simulé e1a6",
+        "theme": "Thème de test",
+        "nb_objets": 2,
+        "style": {
+          "id": 1,
+          "code": "rome-stylise-v0",
+          "nom": "Rome antique stylisée",
+          "version": 0,
+          "racine_id": 1
+        },
+        "etat": "en_cours",
+        "cree_le": "2026-10-18T08:00:00Z",
+        "maj_le": "2026-10-18T08:00:00Z",
+        "etape": 3,
+        "libelle_etape": "Étape 3 sur 6 · Fabrication",
+        "statut": "En fabrication",
+        "ton": "run",
+        "detail": "0 sur 2 fabriqués",
+        "lien": "/lots/5/generation",
+        "action": "Suivre",
+        "actions": [
+          {
+            "texte": "Suivre",
+            "vers": "/lots/5/generation"
+          }
+        ],
+        "compteurs": {
+          "total": 2,
+          "fabriques": 2,
+          "reutilises": 0,
+          "hors_perimetre": 0,
+          "a_creer": 0,
+          "references_a_choisir": 0,
+          "references_choisies": 2,
+          "cc0": 0,
+          "en_generation": 2,
+          "prets_revue": 0,
+          "gardes": 0,
+          "rejetes": 0,
+          "finis": 0
+        }
+      },
+      {
+        "id": 4,
+        "nom": "Lot D",
+        "theme": "TST",
+        "nb_objets": 0,
+        "style": null,
+        "etat": "termine",
+        "cree_le": "2026-10-18T08:00:00Z",
+        "maj_le": "2026-10-18T08:00:00Z",
+        "etape": 1,
+        "libelle_etape": "Étape 1 sur 6 · Objets",
+        "statut": "Brouillon",
+        "ton": "idle",
+        "detail": "aucun objet pour l'instant",
+        "lien": "/lots/4/brief",
+        "action": "Reprendre",
+        "actions": [
+          {
+            "texte": "Reprendre",
+            "vers": "/lots/4/brief"
+          }
+        ],
+        "compteurs": {
+          "total": 0,
+          "fabriques": 0,
+          "reutilises": 0,
+          "hors_perimetre": 0,
+          "a_creer": 0,
+          "references_a_choisir": 0,
+          "references_choisies": 0,
+          "cc0": 0,
+          "en_generation": 0,
+          "prets_revue": 0,
+          "gardes": 0,
+          "rejetes": 0,
+          "finis": 0
+        }
+      },
+      {
+        "id": 3,
+        "nom": "Lot C",
+        "theme": "TST",
+        "nb_objets": 0,
+        "style": null,
+        "etat": "en_cours",
+        "cree_le": "2026-10-18T08:00:00Z",
+        "maj_le": "2026-10-18T08:00:00Z",
+        "etape": 1,
+        "libelle_etape": "Étape 1 sur 6 · Objets",
+        "statut": "Brouillon",
+        "ton": "idle",
+        "detail": "aucun objet pour l'instant",
+        "lien": "/lots/3/brief",
+        "action": "Reprendre",
+        "actions": [
+          {
+            "texte": "Reprendre",
+            "vers": "/lots/3/brief"
+          }
+        ],
+        "compteurs": {
+          "total": 0,
+          "fabriques": 0,
+          "reutilises": 0,
+          "hors_perimetre": 0,
+          "a_creer": 0,
+          "references_a_choisir": 0,
+          "references_choisies": 0,
+          "cc0": 0,
+          "en_generation": 0,
+          "prets_revue": 0,
+          "gardes": 0,
+          "rejetes": 0,
+          "finis": 0
+        }
+      },
+      {
+        "id": 2,
+        "nom": "Lot B",
+        "theme": "TST",
+        "nb_objets": 0,
+        "style": null,
+        "etat": "en_cours",
+        "cree_le": "2026-10-18T08:00:00Z",
+        "maj_le": "2026-10-18T08:00:00Z",
+        "etape": 1,
+        "libelle_etape": "Étape 1 sur 6 · Objets",
+        "statut": "Brouillon",
+        "ton": "idle",
+        "detail": "aucun objet pour l'instant",
+        "lien": "/lots/2/brief",
+        "action": "Reprendre",
+        "actions": [
+          {
+            "texte": "Reprendre",
+            "vers": "/lots/2/brief"
+          }
+        ],
+        "compteurs": {
+          "total": 0,
+          "fabriques": 0,
+          "reutilises": 0,
+          "hors_perimetre": 0,
+          "a_creer": 0,
+          "references_a_choisir": 0,
+          "references_choisies": 0,
+          "cc0": 0,
+          "en_generation": 0,
+          "prets_revue": 0,
+          "gardes": 0,
+          "rejetes": 0,
+          "finis": 0
+        }
+      },
+      {
+        "id": 1,
+        "nom": "Lot A",
+        "theme": "TST",
+        "nb_objets": 0,
+        "style": null,
+        "etat": "en_cours",
+        "cree_le": "2026-10-18T08:00:00Z",
+        "maj_le": "2026-10-18T08:00:00Z",
+        "etape": 1,
+        "libelle_etape": "Étape 1 sur 6 · Objets",
+        "statut": "Brouillon",
+        "ton": "idle",
+        "detail": "aucun objet pour l'instant",
+        "lien": "/lots/1/brief",
+        "action": "Reprendre",
+        "actions": [
+          {
+            "texte": "Reprendre",
+            "vers": "/lots/1/brief"
+          }
+        ],
+        "compteurs": {
+          "total": 0,
+          "fabriques": 0,
+          "reutilises": 0,
+          "hors_perimetre": 0,
+          "a_creer": 0,
+          "references_a_choisir": 0,
+          "references_choisies": 0,
+          "cc0": 0,
+          "en_generation": 0,
+          "prets_revue": 0,
+          "gardes": 0,
+          "rejetes": 0,
+          "finis": 0
+        }
+      }
+    ]
+  },
+  "GET /api/lots/{id}/validation#jeu": {
+    "lot_id": 7,
+    "objets": [
+      {
+        "id": 11,
+        "nom": "Amphore nette",
+        "voie": "ia",
+        "etat": "garde",
+        "decision_texte": "Gardé",
+        "motif": null,
+        "peut_annuler": true,
+        "peut_corriger": true,
+        "credits_correction": 12,
+        "modele": "/api/fichiers/essais/3/modele.glb",
+        "reference": null,
+        "vues": [
+          {
+            "nom": "face",
+            "url": "/api/fichiers/essais/3/face.png"
+          },
+          {
+            "nom": "dos",
+            "url": "/api/fichiers/essais/3/dos.png"
+          },
+          {
+            "nom": "profil",
+            "url": "/api/fichiers/essais/3/profil.png"
+          },
+          {
+            "nom": "trois_quarts",
+            "url": "/api/fichiers/essais/3/trois_quarts.png"
+          },
+          {
+            "nom": "dessus",
+            "url": "/api/fichiers/essais/3/dessus.png"
+          }
+        ],
+        "planche": "/api/fichiers/essais/3/planche.png",
+        "verifications": {
+          "compte": "10 réussies sur 10",
+          "reussies": 10,
+          "total": 10,
+          "lignes": [
+            {
+              "texte": "Forme fermée, sans trou",
+              "ok": true,
+              "detail": ""
+            },
+            {
+              "texte": "Aucune pièce détachée",
+              "ok": true,
+              "detail": ""
+            },
+            {
+              "texte": "Surfaces bien orientées",
+              "ok": true,
+              "detail": ""
+            },
+            {
+              "texte": "Assez léger pour un jeu",
+              "ok": true,
+              "detail": ""
+            },
+            {
+              "texte": "Symétrie respectée",
+              "ok": true,
+              "detail": ""
+            },
+            {
+              "texte": "Texture bien dépliée",
+              "ok": true,
+              "detail": ""
+            },
+            {
+              "texte": "Texture d'une netteté régulière",
+              "ok": true,
+              "detail": ""
+            },
+            {
+              "texte": "Taille : 0,35 × 0,35 × 0,90 m",
+              "ok": true,
+              "detail": ""
+            },
+            {
+              "texte": "Posé au sol",
+              "ok": true,
+              "detail": "à 0,3 cm près"
+            },
+            {
+              "texte": "Centré sur son point d'ancrage",
+              "ok": true,
+              "detail": "écart toléré : 1,1 cm"
+            }
+          ]
+        },
+        "verdict": {
+          "etat": "ok",
+          "compte": "10 réussies sur 10",
+          "raisons": []
+        },
+        "faits": {
+          "dimensions_m": [
+            0.35,
+            0.35,
+            0.9
+          ],
+          "tris": {
+            "lod0": 3816,
+            "lod1": 1908,
+            "lod2": 954
+          },
+          "credits": 42,
+          "nombre_essais": 1
+        },
+        "source": "Faite par Meshy d'après ton look · fabrication n° 1",
+        "avis": {
+          "etat": "a_demander",
+          "bouton": "Demander l'avis de l'IA · simulé, gratuit",
+          "simule": true,
+          "va": [],
+          "cloche": [],
+          "conseil": null,
+          "phrase": null,
+          "prix": null,
+          "erreur": null
+        },
+        "essai_id": 3
+      },
+      {
+        "id": 12,
+        "nom": "Amphore à regarder",
+        "voie": "ia",
+        "etat": "jete",
+        "decision_texte": "Jeté · Proportions",
+        "motif": "proportions",
+        "peut_annuler": true,
+        "peut_corriger": true,
+        "credits_correction": 12,
+        "modele": "/api/fichiers/essais/4/modele.glb",
+        "reference": null,
+        "vues": [
+          {
+            "nom": "face",
+            "url": "/api/fichiers/essais/4/face.png"
+          },
+          {
+            "nom": "dos",
+            "url": "/api/fichiers/essais/4/dos.png"
+          },
+          {
+            "nom": "profil",
+            "url": "/api/fichiers/essais/4/profil.png"
+          },
+          {
+            "nom": "trois_quarts",
+            "url": "/api/fichiers/essais/4/trois_quarts.png"
+          },
+          {
+            "nom": "dessus",
+            "url": "/api/fichiers/essais/4/dessus.png"
+          }
+        ],
+        "planche": "/api/fichiers/essais/4/planche.png",
+        "verifications": {
+          "compte": "4 réussies sur 5",
+          "reussies": 4,
+          "total": 5,
+          "lignes": [
+            {
+              "texte": "Forme fermée, sans trou",
+              "ok": true,
+              "detail": ""
+            },
+            {
+              "texte": "Des surfaces sont à l'envers",
+              "ok": false,
+              "detail": "12 faces inversées"
+            },
+            {
+              "texte": "Taille : 0,35 × 0,35 × 0,90 m",
+              "ok": true,
+              "detail": ""
+            },
+            {
+              "texte": "Posé au sol",
+              "ok": true,
+              "detail": "à 0,3 cm près"
+            },
+            {
+              "texte": "Centré sur son point d'ancrage",
+              "ok": true,
+              "detail": "écart toléré : 1,1 cm"
+            }
+          ]
+        },
+        "verdict": {
+          "etat": "attention",
+          "compte": "4 réussies sur 5",
+          "raisons": [
+            {
+              "texte": "Des surfaces sont à l'envers",
+              "ok": false,
+              "detail": "12 faces inversées"
+            }
+          ]
+        },
+        "faits": {
+          "dimensions_m": [
+            0.35,
+            0.35,
+            0.9
+          ],
+          "tris": {
+            "lod0": 3816,
+            "lod1": 1908,
+            "lod2": 954
+          },
+          "credits": 42,
+          "nombre_essais": 1
+        },
+        "source": "Faite par Meshy d'après ton look · fabrication n° 1",
+        "avis": {
+          "etat": "a_demander",
+          "bouton": "Demander l'avis de l'IA · simulé, gratuit",
+          "simule": true,
+          "va": [],
+          "cloche": [],
+          "conseil": null,
+          "phrase": null,
+          "prix": null,
+          "erreur": null
+        },
+        "essai_id": 4
+      }
+    ],
+    "resume": {
+      "total": 2,
+      "a_valider": 0,
+      "gardes": 1,
+      "jetes": 1,
+      "pas_prets": 0,
+      "texte": null
+    },
+    "termine": true,
+    "fin": {
+      "titre": "Tout est validé",
+      "actions": [
+        {
+          "texte": "Essayer les objets ensemble →",
+          "vers": "/lots/7/essai"
+        }
+      ]
+    },
+    "confirmation_retour": "L'essai accepté sera à refaire. Revenir dessus ?",
+    "collection": "Projet validé"
+  },
+  "POST /api/lots/{id}/objets/{oid}/avis": {
+    "tache_id": 15
+  },
+  "GET /api/lots/{id}/validation#avis_en_cours": {
+    "lot_id": 7,
+    "objets": [
+      {
+        "id": 11,
+        "nom": "Amphore nette",
+        "voie": "ia",
+        "etat": "garde",
+        "decision_texte": "Gardé",
+        "motif": null,
+        "peut_annuler": true,
+        "peut_corriger": true,
+        "credits_correction": 12,
+        "modele": "/api/fichiers/essais/3/modele.glb",
+        "reference": null,
+        "vues": [
+          {
+            "nom": "face",
+            "url": "/api/fichiers/essais/3/face.png"
+          },
+          {
+            "nom": "dos",
+            "url": "/api/fichiers/essais/3/dos.png"
+          },
+          {
+            "nom": "profil",
+            "url": "/api/fichiers/essais/3/profil.png"
+          },
+          {
+            "nom": "trois_quarts",
+            "url": "/api/fichiers/essais/3/trois_quarts.png"
+          },
+          {
+            "nom": "dessus",
+            "url": "/api/fichiers/essais/3/dessus.png"
+          }
+        ],
+        "planche": "/api/fichiers/essais/3/planche.png",
+        "verifications": {
+          "compte": "10 réussies sur 10",
+          "reussies": 10,
+          "total": 10,
+          "lignes": [
+            {
+              "texte": "Forme fermée, sans trou",
+              "ok": true,
+              "detail": ""
+            },
+            {
+              "texte": "Aucune pièce détachée",
+              "ok": true,
+              "detail": ""
+            },
+            {
+              "texte": "Surfaces bien orientées",
+              "ok": true,
+              "detail": ""
+            },
+            {
+              "texte": "Assez léger pour un jeu",
+              "ok": true,
+              "detail": ""
+            },
+            {
+              "texte": "Symétrie respectée",
+              "ok": true,
+              "detail": ""
+            },
+            {
+              "texte": "Texture bien dépliée",
+              "ok": true,
+              "detail": ""
+            },
+            {
+              "texte": "Texture d'une netteté régulière",
+              "ok": true,
+              "detail": ""
+            },
+            {
+              "texte": "Taille : 0,35 × 0,35 × 0,90 m",
+              "ok": true,
+              "detail": ""
+            },
+            {
+              "texte": "Posé au sol",
+              "ok": true,
+              "detail": "à 0,3 cm près"
+            },
+            {
+              "texte": "Centré sur son point d'ancrage",
+              "ok": true,
+              "detail": "écart toléré : 1,1 cm"
+            }
+          ]
+        },
+        "verdict": {
+          "etat": "ok",
+          "compte": "10 réussies sur 10",
+          "raisons": []
+        },
+        "faits": {
+          "dimensions_m": [
+            0.35,
+            0.35,
+            0.9
+          ],
+          "tris": {
+            "lod0": 3816,
+            "lod1": 1908,
+            "lod2": 954
+          },
+          "credits": 42,
+          "nombre_essais": 1
+        },
+        "source": "Faite par Meshy d'après ton look · fabrication n° 1",
+        "avis": {
+          "etat": "en_cours",
+          "bouton": null,
+          "simule": true,
+          "va": [],
+          "cloche": [],
+          "conseil": null,
+          "phrase": null,
+          "prix": null,
+          "erreur": null
+        },
+        "essai_id": 3
+      },
+      {
+        "id": 12,
+        "nom": "Amphore à regarder",
+        "voie": "ia",
+        "etat": "jete",
+        "decision_texte": "Jeté · Proportions",
+        "motif": "proportions",
+        "peut_annuler": true,
+        "peut_corriger": true,
+        "credits_correction": 12,
+        "modele": "/api/fichiers/essais/4/modele.glb",
+        "reference": null,
+        "vues": [
+          {
+            "nom": "face",
+            "url": "/api/fichiers/essais/4/face.png"
+          },
+          {
+            "nom": "dos",
+            "url": "/api/fichiers/essais/4/dos.png"
+          },
+          {
+            "nom": "profil",
+            "url": "/api/fichiers/essais/4/profil.png"
+          },
+          {
+            "nom": "trois_quarts",
+            "url": "/api/fichiers/essais/4/trois_quarts.png"
+          },
+          {
+            "nom": "dessus",
+            "url": "/api/fichiers/essais/4/dessus.png"
+          }
+        ],
+        "planche": "/api/fichiers/essais/4/planche.png",
+        "verifications": {
+          "compte": "4 réussies sur 5",
+          "reussies": 4,
+          "total": 5,
+          "lignes": [
+            {
+              "texte": "Forme fermée, sans trou",
+              "ok": true,
+              "detail": ""
+            },
+            {
+              "texte": "Des surfaces sont à l'envers",
+              "ok": false,
+              "detail": "12 faces inversées"
+            },
+            {
+              "texte": "Taille : 0,35 × 0,35 × 0,90 m",
+              "ok": true,
+              "detail": ""
+            },
+            {
+              "texte": "Posé au sol",
+              "ok": true,
+              "detail": "à 0,3 cm près"
+            },
+            {
+              "texte": "Centré sur son point d'ancrage",
+              "ok": true,
+              "detail": "écart toléré : 1,1 cm"
+            }
+          ]
+        },
+        "verdict": {
+          "etat": "attention",
+          "compte": "4 réussies sur 5",
+          "raisons": [
+            {
+              "texte": "Des surfaces sont à l'envers",
+              "ok": false,
+              "detail": "12 faces inversées"
+            }
+          ]
+        },
+        "faits": {
+          "dimensions_m": [
+            0.35,
+            0.35,
+            0.9
+          ],
+          "tris": {
+            "lod0": 3816,
+            "lod1": 1908,
+            "lod2": 954
+          },
+          "credits": 42,
+          "nombre_essais": 1
+        },
+        "source": "Faite par Meshy d'après ton look · fabrication n° 1",
+        "avis": {
+          "etat": "a_demander",
+          "bouton": "Demander l'avis de l'IA · simulé, gratuit",
+          "simule": true,
+          "va": [],
+          "cloche": [],
+          "conseil": null,
+          "phrase": null,
+          "prix": null,
+          "erreur": null
+        },
+        "essai_id": 4
+      }
+    ],
+    "resume": {
+      "total": 2,
+      "a_valider": 0,
+      "gardes": 1,
+      "jetes": 1,
+      "pas_prets": 0,
+      "texte": null
+    },
+    "termine": true,
+    "fin": {
+      "titre": "Tout est validé",
+      "actions": [
+        {
+          "texte": "Essayer les objets ensemble →",
+          "vers": "/lots/7/essai"
+        }
+      ]
+    },
+    "confirmation_retour": "L'essai accepté sera à refaire. Revenir dessus ?",
+    "collection": "Projet validé"
+  },
+  "GET /api/lots/{id}/validation#avis": {
+    "lot_id": 7,
+    "objets": [
+      {
+        "id": 11,
+        "nom": "Amphore nette",
+        "voie": "ia",
+        "etat": "garde",
+        "decision_texte": "Gardé",
+        "motif": null,
+        "peut_annuler": true,
+        "peut_corriger": true,
+        "credits_correction": 12,
+        "modele": "/api/fichiers/essais/3/modele.glb",
+        "reference": null,
+        "vues": [
+          {
+            "nom": "face",
+            "url": "/api/fichiers/essais/3/face.png"
+          },
+          {
+            "nom": "dos",
+            "url": "/api/fichiers/essais/3/dos.png"
+          },
+          {
+            "nom": "profil",
+            "url": "/api/fichiers/essais/3/profil.png"
+          },
+          {
+            "nom": "trois_quarts",
+            "url": "/api/fichiers/essais/3/trois_quarts.png"
+          },
+          {
+            "nom": "dessus",
+            "url": "/api/fichiers/essais/3/dessus.png"
+          }
+        ],
+        "planche": "/api/fichiers/essais/3/planche.png",
+        "verifications": {
+          "compte": "10 réussies sur 10",
+          "reussies": 10,
+          "total": 10,
+          "lignes": [
+            {
+              "texte": "Forme fermée, sans trou",
+              "ok": true,
+              "detail": ""
+            },
+            {
+              "texte": "Aucune pièce détachée",
+              "ok": true,
+              "detail": ""
+            },
+            {
+              "texte": "Surfaces bien orientées",
+              "ok": true,
+              "detail": ""
+            },
+            {
+              "texte": "Assez léger pour un jeu",
+              "ok": true,
+              "detail": ""
+            },
+            {
+              "texte": "Symétrie respectée",
+              "ok": true,
+              "detail": ""
+            },
+            {
+              "texte": "Texture bien dépliée",
+              "ok": true,
+              "detail": ""
+            },
+            {
+              "texte": "Texture d'une netteté régulière",
+              "ok": true,
+              "detail": ""
+            },
+            {
+              "texte": "Taille : 0,35 × 0,35 × 0,90 m",
+              "ok": true,
+              "detail": ""
+            },
+            {
+              "texte": "Posé au sol",
+              "ok": true,
+              "detail": "à 0,3 cm près"
+            },
+            {
+              "texte": "Centré sur son point d'ancrage",
+              "ok": true,
+              "detail": "écart toléré : 1,1 cm"
+            }
+          ]
+        },
+        "verdict": {
+          "etat": "ok",
+          "compte": "10 réussies sur 10",
+          "raisons": []
+        },
+        "faits": {
+          "dimensions_m": [
+            0.35,
+            0.35,
+            0.9
+          ],
+          "tris": {
+            "lod0": 3816,
+            "lod1": 1908,
+            "lod2": 954
+          },
+          "credits": 42,
+          "nombre_essais": 1
+        },
+        "source": "Faite par Meshy d'après ton look · fabrication n° 1",
+        "avis": {
+          "etat": "pret",
+          "bouton": null,
+          "simule": true,
+          "va": [
+            "Proportions cohérentes avec le style (simulé)",
+            "Matériaux plausibles pour l'objet (simulé)"
+          ],
+          "cloche": [
+            "Arêtes trop nettes pour un objet usé (simulé)"
+          ],
+          "conseil": "Mieux vaut le garder",
+          "phrase": "Avis simulé sur 5 vues : en réel, Claude les regarde et dit ce qu'il en pense.",
+          "prix": "simulé, gratuit",
+          "erreur": null
+        },
+        "essai_id": 3
+      },
+      {
+        "id": 12,
+        "nom": "Amphore à regarder",
+        "voie": "ia",
+        "etat": "jete",
+        "decision_texte": "Jeté · Proportions",
+        "motif": "proportions",
+        "peut_annuler": true,
+        "peut_corriger": true,
+        "credits_correction": 12,
+        "modele": "/api/fichiers/essais/4/modele.glb",
+        "reference": null,
+        "vues": [
+          {
+            "nom": "face",
+            "url": "/api/fichiers/essais/4/face.png"
+          },
+          {
+            "nom": "dos",
+            "url": "/api/fichiers/essais/4/dos.png"
+          },
+          {
+            "nom": "profil",
+            "url": "/api/fichiers/essais/4/profil.png"
+          },
+          {
+            "nom": "trois_quarts",
+            "url": "/api/fichiers/essais/4/trois_quarts.png"
+          },
+          {
+            "nom": "dessus",
+            "url": "/api/fichiers/essais/4/dessus.png"
+          }
+        ],
+        "planche": "/api/fichiers/essais/4/planche.png",
+        "verifications": {
+          "compte": "4 réussies sur 5",
+          "reussies": 4,
+          "total": 5,
+          "lignes": [
+            {
+              "texte": "Forme fermée, sans trou",
+              "ok": true,
+              "detail": ""
+            },
+            {
+              "texte": "Des surfaces sont à l'envers",
+              "ok": false,
+              "detail": "12 faces inversées"
+            },
+            {
+              "texte": "Taille : 0,35 × 0,35 × 0,90 m",
+              "ok": true,
+              "detail": ""
+            },
+            {
+              "texte": "Posé au sol",
+              "ok": true,
+              "detail": "à 0,3 cm près"
+            },
+            {
+              "texte": "Centré sur son point d'ancrage",
+              "ok": true,
+              "detail": "écart toléré : 1,1 cm"
+            }
+          ]
+        },
+        "verdict": {
+          "etat": "attention",
+          "compte": "4 réussies sur 5",
+          "raisons": [
+            {
+              "texte": "Des surfaces sont à l'envers",
+              "ok": false,
+              "detail": "12 faces inversées"
+            }
+          ]
+        },
+        "faits": {
+          "dimensions_m": [
+            0.35,
+            0.35,
+            0.9
+          ],
+          "tris": {
+            "lod0": 3816,
+            "lod1": 1908,
+            "lod2": 954
+          },
+          "credits": 42,
+          "nombre_essais": 1
+        },
+        "source": "Faite par Meshy d'après ton look · fabrication n° 1",
+        "avis": {
+          "etat": "a_demander",
+          "bouton": "Demander l'avis de l'IA · simulé, gratuit",
+          "simule": true,
+          "va": [],
+          "cloche": [],
+          "conseil": null,
+          "phrase": null,
+          "prix": null,
+          "erreur": null
+        },
+        "essai_id": 4
+      }
+    ],
+    "resume": {
+      "total": 2,
+      "a_valider": 0,
+      "gardes": 1,
+      "jetes": 1,
+      "pas_prets": 0,
+      "texte": null
+    },
+    "termine": true,
+    "fin": {
+      "titre": "Tout est validé",
+      "actions": [
+        {
+          "texte": "Essayer les objets ensemble →",
+          "vers": "/lots/7/essai"
+        }
+      ]
+    },
+    "confirmation_retour": "L'essai accepté sera à refaire. Revenir dessus ?",
+    "collection": "Projet validé"
+  },
+  "POST /api/lots/{id}/objets/{oid}/avis#409": {
+    "erreur": "L'avis de l'IA est déjà là pour cette fabrication",
+    "detail": null
+  },
+  "GET /api/lots/{id}/validation#avis_echec": {
+    "lot_id": 7,
+    "objets": [
+      {
+        "id": 11,
+        "nom": "Amphore nette",
+        "voie": "ia",
+        "etat": "garde",
+        "decision_texte": "Gardé",
+        "motif": null,
+        "peut_annuler": true,
+        "peut_corriger": true,
+        "credits_correction": 12,
+        "modele": "/api/fichiers/essais/3/modele.glb",
+        "reference": null,
+        "vues": [
+          {
+            "nom": "face",
+            "url": "/api/fichiers/essais/3/face.png"
+          },
+          {
+            "nom": "dos",
+            "url": "/api/fichiers/essais/3/dos.png"
+          },
+          {
+            "nom": "profil",
+            "url": "/api/fichiers/essais/3/profil.png"
+          },
+          {
+            "nom": "trois_quarts",
+            "url": "/api/fichiers/essais/3/trois_quarts.png"
+          },
+          {
+            "nom": "dessus",
+            "url": "/api/fichiers/essais/3/dessus.png"
+          }
+        ],
+        "planche": "/api/fichiers/essais/3/planche.png",
+        "verifications": {
+          "compte": "10 réussies sur 10",
+          "reussies": 10,
+          "total": 10,
+          "lignes": [
+            {
+              "texte": "Forme fermée, sans trou",
+              "ok": true,
+              "detail": ""
+            },
+            {
+              "texte": "Aucune pièce détachée",
+              "ok": true,
+              "detail": ""
+            },
+            {
+              "texte": "Surfaces bien orientées",
+              "ok": true,
+              "detail": ""
+            },
+            {
+              "texte": "Assez léger pour un jeu",
+              "ok": true,
+              "detail": ""
+            },
+            {
+              "texte": "Symétrie respectée",
+              "ok": true,
+              "detail": ""
+            },
+            {
+              "texte": "Texture bien dépliée",
+              "ok": true,
+              "detail": ""
+            },
+            {
+              "texte": "Texture d'une netteté régulière",
+              "ok": true,
+              "detail": ""
+            },
+            {
+              "texte": "Taille : 0,35 × 0,35 × 0,90 m",
+              "ok": true,
+              "detail": ""
+            },
+            {
+              "texte": "Posé au sol",
+              "ok": true,
+              "detail": "à 0,3 cm près"
+            },
+            {
+              "texte": "Centré sur son point d'ancrage",
+              "ok": true,
+              "detail": "écart toléré : 1,1 cm"
+            }
+          ]
+        },
+        "verdict": {
+          "etat": "ok",
+          "compte": "10 réussies sur 10",
+          "raisons": []
+        },
+        "faits": {
+          "dimensions_m": [
+            0.35,
+            0.35,
+            0.9
+          ],
+          "tris": {
+            "lod0": 3816,
+            "lod1": 1908,
+            "lod2": 954
+          },
+          "credits": 42,
+          "nombre_essais": 1
+        },
+        "source": "Faite par Meshy d'après ton look · fabrication n° 1",
+        "avis": {
+          "etat": "pret",
+          "bouton": null,
+          "simule": true,
+          "va": [
+            "Proportions cohérentes avec le style (simulé)",
+            "Matériaux plausibles pour l'objet (simulé)"
+          ],
+          "cloche": [
+            "Arêtes trop nettes pour un objet usé (simulé)"
+          ],
+          "conseil": "Mieux vaut le garder",
+          "phrase": "Avis simulé sur 5 vues : en réel, Claude les regarde et dit ce qu'il en pense.",
+          "prix": "simulé, gratuit",
+          "erreur": null
+        },
+        "essai_id": 3
+      },
+      {
+        "id": 12,
+        "nom": "Amphore à regarder",
+        "voie": "ia",
+        "etat": "jete",
+        "decision_texte": "Jeté · Proportions",
+        "motif": "proportions",
+        "peut_annuler": true,
+        "peut_corriger": true,
+        "credits_correction": 12,
+        "modele": "/api/fichiers/essais/4/modele.glb",
+        "reference": null,
+        "vues": [
+          {
+            "nom": "face",
+            "url": "/api/fichiers/essais/4/face.png"
+          },
+          {
+            "nom": "dos",
+            "url": "/api/fichiers/essais/4/dos.png"
+          },
+          {
+            "nom": "profil",
+            "url": "/api/fichiers/essais/4/profil.png"
+          },
+          {
+            "nom": "trois_quarts",
+            "url": "/api/fichiers/essais/4/trois_quarts.png"
+          },
+          {
+            "nom": "dessus",
+            "url": "/api/fichiers/essais/4/dessus.png"
+          }
+        ],
+        "planche": "/api/fichiers/essais/4/planche.png",
+        "verifications": {
+          "compte": "4 réussies sur 5",
+          "reussies": 4,
+          "total": 5,
+          "lignes": [
+            {
+              "texte": "Forme fermée, sans trou",
+              "ok": true,
+              "detail": ""
+            },
+            {
+              "texte": "Des surfaces sont à l'envers",
+              "ok": false,
+              "detail": "12 faces inversées"
+            },
+            {
+              "texte": "Taille : 0,35 × 0,35 × 0,90 m",
+              "ok": true,
+              "detail": ""
+            },
+            {
+              "texte": "Posé au sol",
+              "ok": true,
+              "detail": "à 0,3 cm près"
+            },
+            {
+              "texte": "Centré sur son point d'ancrage",
+              "ok": true,
+              "detail": "écart toléré : 1,1 cm"
+            }
+          ]
+        },
+        "verdict": {
+          "etat": "attention",
+          "compte": "4 réussies sur 5",
+          "raisons": [
+            {
+              "texte": "Des surfaces sont à l'envers",
+              "ok": false,
+              "detail": "12 faces inversées"
+            }
+          ]
+        },
+        "faits": {
+          "dimensions_m": [
+            0.35,
+            0.35,
+            0.9
+          ],
+          "tris": {
+            "lod0": 3816,
+            "lod1": 1908,
+            "lod2": 954
+          },
+          "credits": 42,
+          "nombre_essais": 1
+        },
+        "source": "Faite par Meshy d'après ton look · fabrication n° 1",
+        "avis": {
+          "etat": "echec",
+          "bouton": "Réessayer · simulé, gratuit",
+          "simule": true,
+          "va": [],
+          "cloche": [],
+          "conseil": null,
+          "phrase": null,
+          "prix": null,
+          "erreur": "l'avis de l'IA n'a pas pu être demandé : Claude ne répond pas"
+        },
+        "essai_id": 4
+      }
+    ],
+    "resume": {
+      "total": 2,
+      "a_valider": 0,
+      "gardes": 1,
+      "jetes": 1,
+      "pas_prets": 0,
+      "texte": null
+    },
+    "termine": true,
+    "fin": {
+      "titre": "Tout est validé",
+      "actions": [
+        {
+          "texte": "Essayer les objets ensemble →",
+          "vers": "/lots/7/essai"
+        }
+      ]
+    },
+    "confirmation_retour": "L'essai accepté sera à refaire. Revenir dessus ?",
+    "collection": "Projet validé"
+  },
+  "GET /api/lots/{id}/validation#aucun_garde": {
+    "lot_id": 7,
+    "objets": [
+      {
+        "id": 11,
+        "nom": "Amphore nette",
+        "voie": "ia",
+        "etat": "jete",
+        "decision_texte": "Jeté · Hors du style",
+        "motif": "hors_style",
+        "peut_annuler": true,
+        "peut_corriger": true,
+        "credits_correction": 12,
+        "modele": "/api/fichiers/essais/3/modele.glb",
+        "reference": null,
+        "vues": [
+          {
+            "nom": "face",
+            "url": "/api/fichiers/essais/3/face.png"
+          },
+          {
+            "nom": "dos",
+            "url": "/api/fichiers/essais/3/dos.png"
+          },
+          {
+            "nom": "profil",
+            "url": "/api/fichiers/essais/3/profil.png"
+          },
+          {
+            "nom": "trois_quarts",
+            "url": "/api/fichiers/essais/3/trois_quarts.png"
+          },
+          {
+            "nom": "dessus",
+            "url": "/api/fichiers/essais/3/dessus.png"
+          }
+        ],
+        "planche": "/api/fichiers/essais/3/planche.png",
+        "verifications": {
+          "compte": "10 réussies sur 10",
+          "reussies": 10,
+          "total": 10,
+          "lignes": [
+            {
+              "texte": "Forme fermée, sans trou",
+              "ok": true,
+              "detail": ""
+            },
+            {
+              "texte": "Aucune pièce détachée",
+              "ok": true,
+              "detail": ""
+            },
+            {
+              "texte": "Surfaces bien orientées",
+              "ok": true,
+              "detail": ""
+            },
+            {
+              "texte": "Assez léger pour un jeu",
+              "ok": true,
+              "detail": ""
+            },
+            {
+              "texte": "Symétrie respectée",
+              "ok": true,
+              "detail": ""
+            },
+            {
+              "texte": "Texture bien dépliée",
+              "ok": true,
+              "detail": ""
+            },
+            {
+              "texte": "Texture d'une netteté régulière",
+              "ok": true,
+              "detail": ""
+            },
+            {
+              "texte": "Taille : 0,35 × 0,35 × 0,90 m",
+              "ok": true,
+              "detail": ""
+            },
+            {
+              "texte": "Posé au sol",
+              "ok": true,
+              "detail": "à 0,3 cm près"
+            },
+            {
+              "texte": "Centré sur son point d'ancrage",
+              "ok": true,
+              "detail": "écart toléré : 1,1 cm"
+            }
+          ]
+        },
+        "verdict": {
+          "etat": "ok",
+          "compte": "10 réussies sur 10",
+          "raisons": []
+        },
+        "faits": {
+          "dimensions_m": [
+            0.35,
+            0.35,
+            0.9
+          ],
+          "tris": {
+            "lod0": 3816,
+            "lod1": 1908,
+            "lod2": 954
+          },
+          "credits": 42,
+          "nombre_essais": 1
+        },
+        "source": "Faite par Meshy d'après ton look · fabrication n° 1",
+        "avis": {
+          "etat": "pret",
+          "bouton": null,
+          "simule": true,
+          "va": [
+            "Proportions cohérentes avec le style (simulé)",
+            "Matériaux plausibles pour l'objet (simulé)"
+          ],
+          "cloche": [
+            "Arêtes trop nettes pour un objet usé (simulé)"
+          ],
+          "conseil": "Mieux vaut le garder",
+          "phrase": "Avis simulé sur 5 vues : en réel, Claude les regarde et dit ce qu'il en pense.",
+          "prix": "simulé, gratuit",
+          "erreur": null
+        },
+        "essai_id": 3
+      },
+      {
+        "id": 12,
+        "nom": "Amphore à regarder",
+        "voie": "ia",
+        "etat": "jete",
+        "decision_texte": "Jeté · Proportions",
+        "motif": "proportions",
+        "peut_annuler": true,
+        "peut_corriger": true,
+        "credits_correction": 12,
+        "modele": "/api/fichiers/essais/4/modele.glb",
+        "reference": null,
+        "vues": [
+          {
+            "nom": "face",
+            "url": "/api/fichiers/essais/4/face.png"
+          },
+          {
+            "nom": "dos",
+            "url": "/api/fichiers/essais/4/dos.png"
+          },
+          {
+            "nom": "profil",
+            "url": "/api/fichiers/essais/4/profil.png"
+          },
+          {
+            "nom": "trois_quarts",
+            "url": "/api/fichiers/essais/4/trois_quarts.png"
+          },
+          {
+            "nom": "dessus",
+            "url": "/api/fichiers/essais/4/dessus.png"
+          }
+        ],
+        "planche": "/api/fichiers/essais/4/planche.png",
+        "verifications": {
+          "compte": "4 réussies sur 5",
+          "reussies": 4,
+          "total": 5,
+          "lignes": [
+            {
+              "texte": "Forme fermée, sans trou",
+              "ok": true,
+              "detail": ""
+            },
+            {
+              "texte": "Des surfaces sont à l'envers",
+              "ok": false,
+              "detail": "12 faces inversées"
+            },
+            {
+              "texte": "Taille : 0,35 × 0,35 × 0,90 m",
+              "ok": true,
+              "detail": ""
+            },
+            {
+              "texte": "Posé au sol",
+              "ok": true,
+              "detail": "à 0,3 cm près"
+            },
+            {
+              "texte": "Centré sur son point d'ancrage",
+              "ok": true,
+              "detail": "écart toléré : 1,1 cm"
+            }
+          ]
+        },
+        "verdict": {
+          "etat": "attention",
+          "compte": "4 réussies sur 5",
+          "raisons": [
+            {
+              "texte": "Des surfaces sont à l'envers",
+              "ok": false,
+              "detail": "12 faces inversées"
+            }
+          ]
+        },
+        "faits": {
+          "dimensions_m": [
+            0.35,
+            0.35,
+            0.9
+          ],
+          "tris": {
+            "lod0": 3816,
+            "lod1": 1908,
+            "lod2": 954
+          },
+          "credits": 42,
+          "nombre_essais": 1
+        },
+        "source": "Faite par Meshy d'après ton look · fabrication n° 1",
+        "avis": {
+          "etat": "echec",
+          "bouton": "Réessayer · simulé, gratuit",
+          "simule": true,
+          "va": [],
+          "cloche": [],
+          "conseil": null,
+          "phrase": null,
+          "prix": null,
+          "erreur": "l'avis de l'IA n'a pas pu être demandé : Claude ne répond pas"
+        },
+        "essai_id": 4
+      }
+    ],
+    "resume": {
+      "total": 2,
+      "a_valider": 0,
+      "gardes": 0,
+      "jetes": 2,
+      "pas_prets": 0,
+      "texte": null
+    },
+    "termine": true,
+    "fin": {
+      "titre": "Aucun objet gardé",
+      "actions": [
+        {
+          "texte": "Archiver ce projet",
+          "post": "/api/lots/7/archiver"
+        }
+      ]
+    },
+    "confirmation_retour": null,
+    "collection": "Projet validé"
+  },
+  "GET /api/lots#aucun_garde": {
+    "compteurs": {
+      "tous": 7,
+      "en_cours": 5,
+      "termines": 1,
+      "brouillons": 1,
+      "archives": 0
+    },
+    "lots": [
+      {
+        "id": 7,
+        "nom": "Projet validé",
+        "theme": "",
+        "nb_objets": 2,
+        "style": {
+          "id": 1,
+          "code": "rome-stylise-v0",
+          "nom": "Rome antique stylisée",
+          "version": 0,
+          "racine_id": 1
+        },
+        "etat": "en_cours",
+        "cree_le": "2026-10-18T08:00:00Z",
+        "maj_le": "2026-10-18T08:00:00Z",
+        "etape": 5,
+        "libelle_etape": "Étape 5 sur 6 · Essai",
+        "statut": "Aucun objet gardé",
+        "ton": "warn",
+        "detail": "2 objets jetés",
+        "lien": "/lots/7/revue",
+        "action": "Revenir dessus",
+        "actions": [
+          {
+            "texte": "Revenir dessus",
+            "vers": "/lots/7/revue"
+          },
+          {
+            "texte": "Archiver ce projet",
+            "post": "/api/lots/7/archiver"
+          }
+        ],
+        "compteurs": {
+          "total": 2,
+          "fabriques": 2,
+          "reutilises": 0,
+          "hors_perimetre": 0,
+          "a_creer": 0,
+          "references_a_choisir": 0,
+          "references_choisies": 2,
+          "cc0": 0,
+          "en_generation": 0,
+          "prets_revue": 0,
+          "gardes": 0,
+          "rejetes": 2,
+          "finis": 2
+        }
+      },
+      {
+        "id": 6,
+        "nom": "Lot simulé e1a6 (copie)",
+        "theme": "Thème de test",
+        "nb_objets": 2,
+        "style": {
+          "id": 1,
+          "code": "rome-stylise-v0",
+          "nom": "Rome antique stylisée",
+          "version": 0,
+          "racine_id": 1
+        },
+        "etat": "brouillon",
+        "cree_le": "2026-10-18T08:00:00Z",
+        "maj_le": "2026-10-18T08:00:00Z",
+        "etape": 1,
+        "libelle_etape": "Étape 1 sur 6 · Objets",
+        "statut": "Brouillon",
+        "ton": "idle",
+        "detail": "liste à valider",
+        "lien": "/lots/6/brief",
+        "action": "Reprendre",
+        "actions": [
+          {
+            "texte": "Reprendre",
+            "vers": "/lots/6/brief"
+          }
+        ],
+        "compteurs": {
+          "total": 2,
+          "fabriques": 2,
+          "reutilises": 0,
+          "hors_perimetre": 0,
+          "a_creer": 0,
+          "references_a_choisir": 0,
+          "references_choisies": 0,
+          "cc0": 0,
+          "en_generation": 0,
+          "prets_revue": 0,
+          "gardes": 0,
+          "rejetes": 0,
+          "finis": 0
+        }
+      },
+      {
+        "id": 5,
+        "nom": "Lot simulé e1a6",
+        "theme": "Thème de test",
+        "nb_objets": 2,
+        "style": {
+          "id": 1,
+          "code": "rome-stylise-v0",
+          "nom": "Rome antique stylisée",
+          "version": 0,
+          "racine_id": 1
+        },
+        "etat": "en_cours",
+        "cree_le": "2026-10-18T08:00:00Z",
+        "maj_le": "2026-10-18T08:00:00Z",
+        "etape": 3,
+        "libelle_etape": "Étape 3 sur 6 · Fabrication",
+        "statut": "En fabrication",
+        "ton": "run",
+        "detail": "0 sur 2 fabriqués",
+        "lien": "/lots/5/generation",
+        "action": "Suivre",
+        "actions": [
+          {
+            "texte": "Suivre",
+            "vers": "/lots/5/generation"
+          }
+        ],
+        "compteurs": {
+          "total": 2,
+          "fabriques": 2,
+          "reutilises": 0,
+          "hors_perimetre": 0,
+          "a_creer": 0,
+          "references_a_choisir": 0,
+          "references_choisies": 2,
+          "cc0": 0,
+          "en_generation": 2,
+          "prets_revue": 0,
+          "gardes": 0,
+          "rejetes": 0,
+          "finis": 0
+        }
+      },
+      {
+        "id": 4,
+        "nom": "Lot D",
+        "theme": "TST",
+        "nb_objets": 0,
+        "style": null,
+        "etat": "termine",
+        "cree_le": "2026-10-18T08:00:00Z",
+        "maj_le": "2026-10-18T08:00:00Z",
+        "etape": 1,
+        "libelle_etape": "Étape 1 sur 6 · Objets",
+        "statut": "Brouillon",
+        "ton": "idle",
+        "detail": "aucun objet pour l'instant",
+        "lien": "/lots/4/brief",
+        "action": "Reprendre",
+        "actions": [
+          {
+            "texte": "Reprendre",
+            "vers": "/lots/4/brief"
+          }
+        ],
+        "compteurs": {
+          "total": 0,
+          "fabriques": 0,
+          "reutilises": 0,
+          "hors_perimetre": 0,
+          "a_creer": 0,
+          "references_a_choisir": 0,
+          "references_choisies": 0,
+          "cc0": 0,
+          "en_generation": 0,
+          "prets_revue": 0,
+          "gardes": 0,
+          "rejetes": 0,
+          "finis": 0
+        }
+      },
+      {
+        "id": 3,
+        "nom": "Lot C",
+        "theme": "TST",
+        "nb_objets": 0,
+        "style": null,
+        "etat": "en_cours",
+        "cree_le": "2026-10-18T08:00:00Z",
+        "maj_le": "2026-10-18T08:00:00Z",
+        "etape": 1,
+        "libelle_etape": "Étape 1 sur 6 · Objets",
+        "statut": "Brouillon",
+        "ton": "idle",
+        "detail": "aucun objet pour l'instant",
+        "lien": "/lots/3/brief",
+        "action": "Reprendre",
+        "actions": [
+          {
+            "texte": "Reprendre",
+            "vers": "/lots/3/brief"
+          }
+        ],
+        "compteurs": {
+          "total": 0,
+          "fabriques": 0,
+          "reutilises": 0,
+          "hors_perimetre": 0,
+          "a_creer": 0,
+          "references_a_choisir": 0,
+          "references_choisies": 0,
+          "cc0": 0,
+          "en_generation": 0,
+          "prets_revue": 0,
+          "gardes": 0,
+          "rejetes": 0,
+          "finis": 0
+        }
+      },
+      {
+        "id": 2,
+        "nom": "Lot B",
+        "theme": "TST",
+        "nb_objets": 0,
+        "style": null,
+        "etat": "en_cours",
+        "cree_le": "2026-10-18T08:00:00Z",
+        "maj_le": "2026-10-18T08:00:00Z",
+        "etape": 1,
+        "libelle_etape": "Étape 1 sur 6 · Objets",
+        "statut": "Brouillon",
+        "ton": "idle",
+        "detail": "aucun objet pour l'instant",
+        "lien": "/lots/2/brief",
+        "action": "Reprendre",
+        "actions": [
+          {
+            "texte": "Reprendre",
+            "vers": "/lots/2/brief"
+          }
+        ],
+        "compteurs": {
+          "total": 0,
+          "fabriques": 0,
+          "reutilises": 0,
+          "hors_perimetre": 0,
+          "a_creer": 0,
+          "references_a_choisir": 0,
+          "references_choisies": 0,
+          "cc0": 0,
+          "en_generation": 0,
+          "prets_revue": 0,
+          "gardes": 0,
+          "rejetes": 0,
+          "finis": 0
+        }
+      },
+      {
+        "id": 1,
+        "nom": "Lot A",
+        "theme": "TST",
+        "nb_objets": 0,
+        "style": null,
+        "etat": "en_cours",
+        "cree_le": "2026-10-18T08:00:00Z",
+        "maj_le": "2026-10-18T08:00:00Z",
+        "etape": 1,
+        "libelle_etape": "Étape 1 sur 6 · Objets",
+        "statut": "Brouillon",
+        "ton": "idle",
+        "detail": "aucun objet pour l'instant",
+        "lien": "/lots/1/brief",
+        "action": "Reprendre",
+        "actions": [
+          {
+            "texte": "Reprendre",
+            "vers": "/lots/1/brief"
+          }
+        ],
+        "compteurs": {
+          "total": 0,
+          "fabriques": 0,
+          "reutilises": 0,
+          "hors_perimetre": 0,
+          "a_creer": 0,
+          "references_a_choisir": 0,
+          "references_choisies": 0,
+          "cc0": 0,
+          "en_generation": 0,
+          "prets_revue": 0,
+          "gardes": 0,
+          "rejetes": 0,
+          "finis": 0
+        }
+      }
+    ]
+  },
+  "POST /api/lots/{id}/archiver": {
+    "id": 7,
+    "nom": "Projet validé",
+    "theme": "",
+    "nb_objets": 2,
+    "style": {
+      "id": 1,
+      "code": "rome-stylise-v0",
+      "nom": "Rome antique stylisée",
+      "version": 0,
+      "racine_id": 1
+    },
+    "etat": "archive",
+    "cree_le": "2026-10-18T08:00:00Z",
+    "maj_le": "2026-10-18T08:00:00Z",
+    "etape": 5,
+    "libelle_etape": "Étape 5 sur 6 · Essai",
+    "statut": "Archivé",
+    "ton": "idle",
+    "detail": "2 objets jetés",
+    "lien": "/lots/7/revue",
+    "action": "Désarchiver",
+    "actions": [
+      {
+        "texte": "Désarchiver",
+        "post": "/api/lots/7/desarchiver"
+      }
+    ],
+    "compteurs": {
+      "total": 2,
+      "fabriques": 2,
+      "reutilises": 0,
+      "hors_perimetre": 0,
+      "a_creer": 0,
+      "references_a_choisir": 0,
+      "references_choisies": 2,
+      "cc0": 0,
+      "en_generation": 0,
+      "prets_revue": 0,
+      "gardes": 0,
+      "rejetes": 2,
+      "finis": 2
+    }
+  },
+  "GET /api/lots#archives": {
+    "compteurs": {
+      "tous": 6,
+      "en_cours": 4,
+      "termines": 1,
+      "brouillons": 1,
+      "archives": 1
+    },
+    "lots": [
+      {
+        "id": 7,
+        "nom": "Projet validé",
+        "theme": "",
+        "nb_objets": 2,
+        "style": {
+          "id": 1,
+          "code": "rome-stylise-v0",
+          "nom": "Rome antique stylisée",
+          "version": 0,
+          "racine_id": 1
+        },
+        "etat": "archive",
+        "cree_le": "2026-10-18T08:00:00Z",
+        "maj_le": "2026-10-18T08:00:00Z",
+        "etape": 5,
+        "libelle_etape": "Étape 5 sur 6 · Essai",
+        "statut": "Archivé",
+        "ton": "idle",
+        "detail": "2 objets jetés",
+        "lien": "/lots/7/revue",
+        "action": "Désarchiver",
+        "actions": [
+          {
+            "texte": "Désarchiver",
+            "post": "/api/lots/7/desarchiver"
+          }
+        ],
+        "compteurs": {
+          "total": 2,
+          "fabriques": 2,
+          "reutilises": 0,
+          "hors_perimetre": 0,
+          "a_creer": 0,
+          "references_a_choisir": 0,
+          "references_choisies": 2,
+          "cc0": 0,
+          "en_generation": 0,
+          "prets_revue": 0,
+          "gardes": 0,
+          "rejetes": 2,
+          "finis": 2
+        }
+      }
+    ]
   }
 }

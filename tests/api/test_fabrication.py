@@ -156,7 +156,7 @@ def test_sans_blender_echec_definitif_puis_nouvel_essai(
     assert (
         t["etat"] == "echouee"
         and t["tentatives"] == 1
-        and "Blender introuvable" in t["erreur"]
+        and "Blender est introuvable" in t["erreur"]
     )
     g = client.get(f"/api/lots/{lid}/generation").json()
     o = next(x for x in g["objets"] if x["id"] == scutum)
