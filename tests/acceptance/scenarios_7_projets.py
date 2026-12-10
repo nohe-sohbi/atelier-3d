@@ -1,5 +1,6 @@
 """Projets : chaque projet dit ce qui l'attend et propose le geste qui y mène ; « À toi de jouer » (l'accueil) montre
-ceux qui attendent un geste, pas ceux où l'app travaille seule."""
+ceux qui attendent un geste, pas ceux où l'app travaille seule, et la pastille « Projets » du menu ne compte qu'eux.
+Un projet dont tous les objets sont retirés reste à la Fabrication, où ils se remettent."""
 
 from urllib.parse import urlsplit
 
@@ -13,6 +14,12 @@ BESOIN = "Des contenants et un peu de décor pour un port romain."
 # « À toi de jouer » (l'accueil) : les projets qui attendent un geste, tels que l'API les sert.
 A_TOI = "a_toi"
 JEU = "Étape 6 sur 6 · Jeu"
+FABRICATION = "Étape 3 sur 6 · Fabrication"
+# La carte d'un objet à l'écran Fabrication : ses boutons, et ce qu'elle dit d'un objet retiré du projet.
+RETIRER, REMETTRE, RETIRE = "Retirer du projet", "Remettre dans le projet", "Retiré"
+# Ce que la question de « Retirer du projet » dit du seul objet d'un projet, et ce que Projets dit ensuite du projet.
+DERNIER_OBJET = "C'est le dernier objet du projet"
+TOUS_RETIRES = "Tous ses objets sont retirés"
 
 
 def _ligne(atelier, lot_id: int) -> dict:
@@ -41,6 +48,13 @@ def _dit(ligne: dict) -> str:
 def _a_toi(atelier, lot_id: int) -> bool:
     """Le projet est dans « À toi de jouer »."""
     return any(x["id"] == lot_id for x in atelier.projets(A_TOI)["lots"])
+
+
+def _carte(atelier, lot_id: int, objet: dict) -> dict:
+    """La carte de l'objet à l'écran Fabrication ; KO si l'écran ne la montre pas."""
+    carte = next((o for o in atelier.fabrication(lot_id)["objets"] if o["id"] == objet["id"]), None)
+    attendu(carte is not None, f"l'écran Fabrication devrait montrer « {objet['nom']} »")
+    return carte
 
 
 def _au_look(atelier, nombre: int) -> int:
@@ -82,7 +96,7 @@ def _en_fabrication(atelier, nombre: int) -> int:
     "P-01",
     "Dans Projets, un projet dont un objet est en échec dit « 1 objet en échec » avec « Réparer », qui ouvre sa "
     "Fabrication, et il est dans « À toi de jouer » ; un projet dont tous les objets sont en fabrication dit « En "
-    "fabrication » avec « Suivre », et n'y est pas.",
+    "fabrication » avec « Suivre », et n'y est pas ; la pastille « Projets » du menu ne compte que le premier.",
     statut="validated",
 )
 def test_un_objet_en_echec_met_son_projet_dans_a_toi_de_jouer(atelier):
@@ -123,6 +137,15 @@ def test_un_objet_en_echec_met_son_projet_dans_a_toi_de_jouer(atelier):
         not _a_toi(atelier, occupe),
         f"le projet {occupe}, où l'app travaille seule, ne devrait pas être dans « À toi de jouer » (groupe "
         f"{A_TOI})",
+    )
+    # La pastille « Projets » du menu : elle ne compte que les projets « À toi de jouer ».
+    pastille = (atelier.lire("/menu").get("badges") or {}).get("lots")
+    a_toi = [x["id"] for x in atelier.projets(A_TOI)["lots"]]
+    attendu(
+        a_toi == [en_echec] and pastille == 1,
+        f"la pastille « Projets » du menu devrait compter 1 : le projet {en_echec}, seul dans « À toi de jouer », "
+        f"sans le projet {occupe} où l'app travaille seule ; elle compte {pastille!r}, et « À toi de jouer » "
+        f"montre les projets {a_toi}",
     )
 
 
@@ -196,4 +219,71 @@ def test_un_look_a_choisir_et_un_pack_a_telecharger(atelier):
         _dit_avec(ligne, "Pack à télécharger", "Récupérer"),
         f"au Jeu, la ligne du projet {au_jeu} devrait dire « Pack à télécharger » avec « Récupérer » : elle dit "
         f"{_dit(ligne)}",
+    )
+
+
+@phrase(
+    "P-04",
+    "Retirer le seul objet d'un projet le laisse à la Fabrication, où l'objet reste « Retiré » avec « Remettre dans "
+    "le projet » ; la question prévient « C'est le dernier objet du projet », et Projets dit « Tous ses objets sont "
+    "retirés » avec « Reprendre », qui ouvre sa Fabrication, dans « À toi de jouer ».",
+    statut="validated",
+)
+def test_retirer_le_seul_objet_d_un_projet_le_laisse_a_la_fabrication(atelier):
+    # Une panne de Blender à la finition du seul objet du projet : il est en échec, à la Fabrication.
+    atelier.programmer("blender", "finir", erreur="panne de Blender programmée")
+    lot_id, objets = atelier.projet_a_valider(BESOIN, 1)
+    objet = objets[0]
+    retirer = _bouton(_carte(atelier, lot_id, objet), RETIRER)
+    etape = atelier.projet(lot_id)["libelle_etape"]
+    attendu(
+        retirer is not None and retirer.get("post") and etape == FABRICATION,
+        f"« {objet['nom']} », en échec, devrait proposer « {RETIRER} », et le projet {lot_id} être à la Fabrication "
+        f"(« {FABRICATION} ») : bouton {retirer!r}, le projet est à « {etape} »",
+    )
+
+    # La question que « Retirer du projet » pose avant le oui.
+    question = str(retirer.get("confirmation") or "")
+    attendu(
+        DERNIER_OBJET in question,
+        f"pour le seul objet du projet, la question de « {RETIRER} » devrait prévenir « {DERNIER_OBJET} » : elle "
+        f"dit « {question} »",
+    )
+
+    # Confirmé, comme l'interface : le corps du bouton, avec le oui.
+    r = atelier.appeler(
+        "POST",
+        str(retirer["post"]).removeprefix("/api"),
+        json={**(retirer.get("corps") or {}), "confirme": True},
+    )
+    attendu(r.code == 200, f"confirmé, « {RETIRER} » sur « {objet['nom']} » devrait être accepté : {r!r}")
+    etape = atelier.projet(lot_id)["libelle_etape"]
+    attendu(
+        etape == FABRICATION,
+        f"son seul objet retiré, le projet {lot_id} devrait rester à la Fabrication (« {FABRICATION} ») : il est à "
+        f"« {etape} »",
+    )
+    carte = _carte(atelier, lot_id, objet)
+    boutons = [a.get("texte") for a in carte.get("actions") or []]
+    attendu(
+        carte["statut"] == RETIRE and REMETTRE in boutons,
+        f"retiré, « {objet['nom']} » devrait rester à la Fabrication, « {RETIRE} » avec « {REMETTRE} » : sa carte "
+        f"dit « {carte['statut']} », boutons {boutons}",
+    )
+
+    ligne = _ligne(atelier, lot_id)
+    attendu(
+        _dit_avec(ligne, TOUS_RETIRES, "Reprendre"),
+        f"la ligne du projet {lot_id} devrait dire « {TOUS_RETIRES} » avec « Reprendre » : elle dit {_dit(ligne)}",
+    )
+    vers = urlsplit(str(_bouton(ligne, "Reprendre").get("vers") or "")).path
+    attendu(
+        vers == f"/lots/{lot_id}/generation",
+        f"« Reprendre » devrait ouvrir la Fabrication du projet {lot_id} (/lots/{lot_id}/generation) : il ouvre "
+        f"{vers!r}",
+    )
+    attendu(
+        _a_toi(atelier, lot_id),
+        f"le projet {lot_id}, dont tous les objets sont retirés, devrait être dans « À toi de jouer » (groupe "
+        f"{A_TOI})",
     )

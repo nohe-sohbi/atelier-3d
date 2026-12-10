@@ -1,6 +1,7 @@
 """Fabrication : un objet lancé devient un fichier 3D fini, contrôlé et rendu, ou reste en échec. Pendant qu'elle
 travaille, la carte de chaque objet dit où il en est, les crédits prévus suivent ce qui est commandé, et une
-notification arrive dès qu'un objet est prêt."""
+notification arrive dès qu'un objet est prêt. Un objet en échec ne repart que depuis sa carte, au prix affiché, et
+un objet retiré ne bouge plus tant qu'il n'est pas remis."""
 
 import hashlib
 import re
@@ -662,6 +663,15 @@ def test_blender_introuvable_a_la_finition_met_l_objet_en_echec(atelier):
         f"l'en-tête du projet devrait dire « 1 en échec », sans compter l'objet en cours : il dit "
         f"« {ligne_etat} »",
     )
+    # À la Validation aussi : l'objet y compte « en échec », pas « en fabrication ».
+    validation = atelier.validation(lot_id)
+    la_bas = next((o for o in validation["objets"] if o["id"] == objet["id"]), None) or {}
+    compte = str(validation["resume"].get("texte"))
+    attendu(
+        la_bas.get("etat") == "en_echec" and "1 en échec" in compte and "en fabrication" not in compte,
+        f"à la Validation, « {objet['nom']} » devrait compter « en échec », pas « en fabrication » : il y est "
+        f"{la_bas.get('etat')!r}, et le compte dit « {compte} »",
+    )
 
 
 @phrase(
@@ -698,13 +708,19 @@ def test_des_delais_depasses_a_chaque_tentative_mettent_l_objet_en_echec(atelier
     statut="validated",
 )
 def test_un_fichier_recu_abime_se_refait_avec_un_nouvel_objet(atelier):
-    # Le fichier reçu de Meshy est un .glb tronqué : Blender ne l'ouvre pas, ni cette fois ni les suivantes.
+    # Le fichier reçu de Meshy est tronqué pour de bon sur le disque, comme un téléchargement coupé : Blender ne
+    # l'ouvre pas, ni cette fois ni les suivantes.
     atelier.programmer("blender", "importer", tronque=True)
     lot_id, objets = atelier.projet_a_valider(BESOIN, 1)
     objet = objets[0]
     ouverts = atelier.appels("blender", "importer")
     attendu(ouverts, f"Blender devrait avoir essayé d'ouvrir le fichier reçu pour « {objet['nom']} »")
-    abime = ouverts[0]["empreinte"]
+    abime, pese, annonce = ouverts[0]["empreinte"], ouverts[0].get("taille"), ouverts[0].get("annonce")
+    attendu(
+        pese is not None and annonce is not None and pese < annonce,
+        f"le fichier reçu pour « {objet['nom']} » devrait être tronqué pour de bon sur le disque (moins d'octets "
+        f"que son en-tête n'en annonce) : il pèse {pese!r} octets, son en-tête en annonce {annonce!r}",
+    )
 
     ligne = _carte(atelier, lot_id, objet)
     attendu(
@@ -1221,4 +1237,382 @@ def test_une_notification_des_qu_un_objet_est_pret(atelier):
     attendu(
         recues[0]["lu"] is False,
         f"un objet de plus à valider, la notification « {DEUX_A_VALIDER} » devrait être de nouveau non lue",
+    )
+
+
+# --- une panne se répare depuis la carte de l'objet, au prix affiché ------------------------------------------
+
+# Le motif d'une panne de Blender à l'import d'un fichier reçu intact, et ceux d'un objet fait par script : son
+# script échoue, ou Blender s'arrête pendant qu'il le construit.
+ARRETE_A_L_IMPORT = "Blender s'est arrêté pendant l'import · Refaire"
+SCRIPT_EN_ECHEC = "Le script n'a pas pu construire l'objet · Choisir une autre version"
+ARRETE_A_LA_CONSTRUCTION = "Blender s'est arrêté pendant la construction · Refaire"
+AUTRE_VERSION = "Choisir une autre version · gratuit"
+# Ce que la carte d'un objet fait par IA en échec dit sous ses boutons : ce qui peut suivre le clic.
+ENSUITE = "Ensuite, si les contrôles ratent, l'app commande seule un nouvel objet : 30 crédits, 3 fois au plus."
+# Un bouton qui fait repartir un objet dit son prix (« Refaire · gratuit », « Choisir une autre image · 30 crédits »).
+REPART = re.compile(r".+ · (?:gratuit|[1-9]\d* crédits?)")
+# Les tâches d'une fabrication, telles que l'API les nomme : le script, la finition, la commande à Meshy.
+SCRIPT_D_UN_OBJET, FINITION_D_UN_OBJET, COMMANDE_A_MESHY = "fabriquer_code", "finir_ia", "generer_ia"
+ERREUR_DU_SCRIPT = "ValueError: paramètre hors bornes (erreur programmée)"
+
+
+def _cliquer(atelier, bouton: dict, **reponse):
+    """Un clic sur un bouton de carte, comme l'interface : il poste à l'adresse du bouton (« post » : /api/…) le corps
+    que le bouton porte (« corps »), avec la réponse à sa question s'il en pose une (confirme=True)."""
+    corps = {**(bouton.get("corps") or {}), **reponse}
+    return atelier.appeler("POST", str(bouton.get("post")).removeprefix("/api"), json=corps or None)
+
+
+def _commandes(atelier) -> int:
+    """Le nombre d'objets 3D commandés à Meshy depuis le début du scénario."""
+    return len(atelier.appels("meshy", "image_vers_3d"))
+
+
+def _regler_credits_meshy(atelier, credits_du_mois: int) -> None:
+    """Réglages · Meshy : les crédits du mois changés et enregistrés, les autres réglages tels quels."""
+    reglages = atelier.lire("/reglages")
+    reglages["services"]["meshy"]["credits_mensuels"] = credits_du_mois
+    atelier.appeler("PUT", "/reglages", 200, json=reglages)
+
+
+def _toujours_retire(atelier, lot_id: int, objet: dict, quand: str) -> dict:
+    """La carte de l'objet dit « Retiré » et propose « Remettre dans le projet », sans bouton pour le faire repartir,
+    à sa fabrication n° 1 : il n'a pas bougé. Renvoie sa carte."""
+    ligne = _carte(atelier, lot_id, objet)
+    essai, boutons = ligne.get("essai") or {}, _boutons(ligne)
+    attendu(
+        ligne["statut"] == RETIRE
+        and REMETTRE in boutons
+        and not [b for b in boutons if REPART.fullmatch(b)]
+        and essai.get("numero") == 1,
+        f"{quand}, « {objet['nom']} » devrait rester « {RETIRE} » avec « {REMETTRE} », sans bouton pour le faire "
+        f"repartir, à sa fabrication n° 1 : sa carte dit « {ligne['statut']} », boutons {boutons}, essai {essai!r}",
+    )
+    return ligne
+
+
+@phrase(
+    "F-19",
+    "Quand Blender s'arrête à l'import d'un fichier reçu intact, l'objet est « En échec » avec « Blender s'est "
+    "arrêté pendant l'import · Refaire » ; « Refaire · gratuit » reprend l'objet reçu : aucun nouvel objet n'est "
+    "commandé à Meshy, et aucun crédit ne part.",
+    statut="validated",
+)
+def test_une_panne_de_blender_a_l_import_reprend_l_objet_recu(atelier):
+    # Blender rapporte une erreur à l'import ; le fichier reçu de Meshy, lui, est entier.
+    atelier.programmer("blender", "importer", erreur="panne de Blender programmée")
+    lot_id, objets = atelier.projet_a_valider(BESOIN, 1)
+    objet = objets[0]
+    livres, ouverts = atelier.appels("meshy", "telecharger"), atelier.appels("blender", "importer")
+    attendu(
+        len(livres) == 1 and ouverts,
+        f"Meshy devrait avoir livré un objet pour « {objet['nom']} », et Blender avoir essayé de l'ouvrir : "
+        f"{len(livres)} objet(s) livré(s), {len(ouverts)} import(s)",
+    )
+    recu, ouvert = livres[0]["empreinte"], ouverts[0]
+    attendu(
+        ouvert["empreinte"] == recu
+        and ouvert.get("annonce") is not None
+        and ouvert.get("taille") == ouvert.get("annonce"),
+        f"le fichier que Blender a essayé d'ouvrir pour « {objet['nom']} » devrait être celui que Meshy a livré, "
+        f"intact (autant d'octets que son en-tête en annonce) : il pèse {ouvert.get('taille')!r} octets, son "
+        f"en-tête en annonce {ouvert.get('annonce')!r}",
+    )
+
+    ligne = _carte(atelier, lot_id, objet)
+    attendu(
+        ligne["statut"] == EN_ECHEC and ligne.get("detail") == ARRETE_A_L_IMPORT,
+        f"Blender arrêté à l'import d'un fichier intact, « {objet['nom']} » devrait être « {EN_ECHEC} » avec "
+        f"« {ARRETE_A_L_IMPORT} » : sa carte dit {_dit(ligne)}",
+    )
+    refaire = _bouton(ligne, REFAIRE_GRATUIT)
+    attendu(
+        refaire is not None and refaire.get("post"),
+        f"la carte de « {objet['nom']} » devrait proposer « {REFAIRE_GRATUIT} » : boutons {_boutons(ligne)}",
+    )
+    avant, solde_avant, deja = _credits(atelier, lot_id), _solde(atelier), _commandes(atelier)
+
+    # « Refaire · gratuit ».
+    r = _cliquer(atelier, refaire)
+    attendu(r.code == 202, f"« {REFAIRE_GRATUIT} » sur « {objet['nom']} » devrait être accepté (202) : {r!r}")
+    atelier.travailler()
+    commandes = _commandes(atelier)
+    attendu(
+        commandes == deja,
+        f"« {REFAIRE_GRATUIT} » ne devrait commander aucun nouvel objet à Meshy pour « {objet['nom']} » : "
+        f"{deja} demande(s) d'objet 3D avant, {commandes} après",
+    )
+    rouverts = atelier.appels("blender", "importer")[len(ouverts) :]
+    autres = [a for a in rouverts if a["empreinte"] != recu]
+    attendu(
+        rouverts and not autres,
+        f"« {REFAIRE_GRATUIT} » devrait reprendre l'objet reçu de Meshy pour « {objet['nom']} » : Blender a "
+        f"rouvert {len(rouverts)} fichier(s), dont {len(autres)} autre(s) que l'objet reçu",
+    )
+    apres, solde_apres = _credits(atelier, lot_id), _solde(atelier)
+    attendu(
+        apres == avant and solde_apres == solde_avant,
+        f"aucun crédit ne devrait partir : le projet en compte {avant} avant, {apres} après ; Meshy en a "
+        f"{solde_avant} restants avant, {solde_apres} après",
+    )
+
+
+@phrase(
+    "F-20",
+    "La tâche échouée d'une fabrication n'a « Relancer » ni à la Fabrication ni dans Réglages, et l'app refuse de "
+    "la relancer : l'objet ne repart que depuis sa carte, au prix affiché.",
+    statut="validated",
+)
+def test_la_tache_echouee_d_une_fabrication_ne_se_relance_pas(atelier):
+    # Trois fabrications échouent, une par sorte de tâche. Un premier projet : le script d'un objet échoue, et
+    # Blender tombe en panne à la finition d'un objet fait par IA.
+    atelier.programmer("blender", "generer", erreur=ERREUR_DU_SCRIPT)
+    atelier.programmer("blender", "finir", erreur="panne de Blender programmée")
+    premier, script, ia = _script_et_ia_au_look(atelier)
+    atelier.appeler("POST", f"/lots/{premier}/lancer", 202)
+    atelier.travailler()
+    # Un second projet : Meshy refuse la commande de son objet, faute de crédits (les crédits du mois ramenés à ce
+    # qui est déjà dépensé). Puis le compte est rechargé : relancée, la commande passerait, pour 30 crédits.
+    second, commande = _ia_au_look(atelier)
+    depense = ((atelier.lire("/reglages").get("etat") or {}).get("meshy_solde") or {}).get("utilises")
+    attendu(isinstance(depense, int), f"Réglages devrait dire les crédits Meshy déjà dépensés : {depense!r}")
+    _regler_credits_meshy(atelier, depense)
+    atelier.appeler("POST", f"/lots/{second}/lancer", 202)
+    atelier.travailler()
+    _regler_credits_meshy(atelier, 1000)
+
+    echouees = []
+    for lot_id, objet, type_, quoi in (
+        (premier, script, SCRIPT_D_UN_OBJET, "du script"),
+        (premier, ia, FINITION_D_UN_OBJET, "de la finition"),
+        (second, commande, COMMANDE_A_MESHY, "de la commande à Meshy"),
+    ):
+        taches = [t for t in _taches(atelier, lot_id, type_) if t["etat"] == "echouee"]
+        ligne = _carte(atelier, lot_id, objet)
+        attendu(
+            len(taches) == 1 and ligne["statut"] == EN_ECHEC,
+            f"la tâche {quoi} de « {objet['nom']} » devrait avoir échoué, et l'objet être « {EN_ECHEC} » : "
+            f"{_resume(_taches(atelier, lot_id, type_))} ; sa carte dit {_dit(ligne)}",
+        )
+        echouees.append((lot_id, objet, taches[0]["id"], f"la tâche échouée {quoi} de « {objet['nom']} »"))
+    solde_avant, deja = _solde(atelier), _commandes(atelier)
+
+    # Ni l'écran Fabrication ni la file de tâches de Réglages ne proposent « Relancer » sur ces tâches.
+    reglages = atelier.lire("/worker/taches")["taches"]
+    relancent = []
+    for lot_id, _, tache, nom in echouees:
+        listes = {"l'écran Fabrication": atelier.fabrication(lot_id)["taches"], "Réglages": reglages}
+        ecrans = [e for e, ts in listes.items() if any(t["id"] == tache and t.get("peut_relancer") for t in ts)]
+        if ecrans:
+            relancent.append(f"{nom} : {' et '.join(ecrans)}")
+    attendu(
+        not relancent,
+        f"la tâche échouée d'une fabrication ne devrait proposer « Relancer » ni à la Fabrication ni dans "
+        f"Réglages : {' ; '.join(relancent)} le proposent",
+    )
+    # Demandé quand même (un écran resté ouvert) : l'app refuse.
+    for _, _, tache, nom in echouees:
+        r = atelier.appeler("POST", f"/taches/{tache}/relancer")
+        attendu(r.code == 409, f"l'app devrait refuser de relancer {nom} (409) : {r!r}")
+    atelier.travailler()
+    for _, _, tache, nom in echouees:
+        etat = atelier.lire(f"/taches/{tache}")["etat"]
+        attendu(etat == "echouee", f"refusée, {nom} devrait rester échouée : elle est « {etat} »")
+    solde_apres, commandes = _solde(atelier), _commandes(atelier)
+    attendu(
+        commandes == deja and solde_apres == solde_avant,
+        f"aucune tâche relancée, rien ne devrait être commandé à Meshy ni dépensé : {deja} demande(s) d'objet 3D "
+        f"avant, {commandes} après ; {solde_avant} crédits restants avant, {solde_apres} après",
+    )
+
+    # Chaque objet repart depuis sa carte, par un bouton qui dit son prix.
+    for lot_id, objet, _, _ in echouees:
+        ligne = _carte(atelier, lot_id, objet)
+        repartent = [b for b in _boutons(ligne) if REPART.fullmatch(b)]
+        attendu(
+            ligne["statut"] == EN_ECHEC and repartent,
+            f"« {objet['nom']} » devrait rester « {EN_ECHEC} » et ne repartir que depuis sa carte, par un bouton "
+            f"qui dit son prix : elle dit « {ligne['statut']} » et propose {_boutons(ligne)}",
+        )
+
+
+@phrase(
+    "F-21",
+    "Un objet « Retiré » ne se refait pas, ne retourne pas au Look et n'est pas repris par « Lancer la "
+    "fabrication » tant qu'il n'est pas remis ; « Remettre dans le projet » ne commande rien à Meshy et ne coûte "
+    "aucun crédit.",
+    statut="validated",
+)
+def test_un_objet_retire_ne_bouge_plus_tant_qu_il_n_est_pas_remis(atelier):
+    # Deux pannes de Blender : les deux objets du projet échouent à leur finition.
+    for _ in range(2):
+        atelier.programmer("blender", "finir", erreur="panne de Blender programmée")
+    lot_id, objets = atelier.projet_a_valider(BESOIN, 2)
+    retire, autre = objets
+    cartes = {o["id"]: _carte(atelier, lot_id, o) for o in objets}
+    attendu(
+        all(c["statut"] == EN_ECHEC for c in cartes.values()),
+        f"les 2 objets devraient être « {EN_ECHEC} » : {[(c['nom'], c['statut']) for c in cartes.values()]}",
+    )
+    # Les boutons de sa carte, tels qu'un écran les montre avant le retrait.
+    carte = cartes[retire["id"]]
+    refaire, autre_image, retirer = (_bouton(carte, t) for t in (REFAIRE_GRATUIT, AUTRE_IMAGE, RETIRER))
+    attendu(
+        all(b is not None and b.get("post") for b in (refaire, autre_image, retirer)),
+        f"en échec, la carte de « {retire['nom']} » devrait proposer « {REFAIRE_GRATUIT} », « {AUTRE_IMAGE} » et "
+        f"« {RETIRER} » : elle propose {_boutons(carte)}",
+    )
+
+    # « Retirer du projet », confirmé.
+    r = _cliquer(atelier, retirer, confirme=True)
+    attendu(r.code == 200, f"confirmé, « {RETIRER} » sur « {retire['nom']} » devrait être accepté : {r!r}")
+    _toujours_retire(atelier, lot_id, retire, "retiré")
+    avant, solde_avant, deja = _credits(atelier, lot_id), _solde(atelier), _commandes(atelier)
+
+    # Sur un écran resté ouvert, ses anciens boutons : « Refaire · gratuit », puis « Choisir une autre image ».
+    r = _cliquer(atelier, refaire)
+    attendu(
+        r.code == 409,
+        f"« {REFAIRE_GRATUIT} » sur « {retire['nom']} », retiré, devrait être refusé (409) : il ne se refait pas "
+        f"tant qu'il n'est pas remis ; {r!r}",
+    )
+    r = _cliquer(atelier, autre_image)
+    attendu(
+        r.code == 409,
+        f"« {AUTRE_IMAGE} » sur « {retire['nom']} », retiré, devrait être refusé (409) : il ne retourne pas au "
+        f"Look tant qu'il n'est pas remis ; l'app répond {r.code}",
+    )
+    atelier.travailler()
+    _toujours_retire(atelier, lot_id, retire, "après ces deux refus")
+    au_look = [o["nom"] for o in atelier.look(lot_id)["objets"] if o["id"] == retire["id"]]
+    attendu(not au_look, f"retiré, « {retire['nom']} » ne devrait pas être au Look : le Look montre {au_look}")
+
+    # L'autre objet retourne au Look, une autre image est choisie, puis « Lancer la fabrication ».
+    r = _cliquer(atelier, _bouton(cartes[autre["id"]], AUTRE_IMAGE))
+    attendu(r.code == 200, f"« {AUTRE_IMAGE} » sur « {autre['nom']} » devrait être accepté : {r!r}")
+    look = next((o for o in atelier.look(lot_id)["objets"] if o["id"] == autre["id"]), None) or {}
+    image = next((p for p in look.get("propositions") or [] if p["id"] != look.get("choix_id")), None)
+    attendu(image, f"le Look devrait proposer une autre image pour « {autre['nom']} » : {look!r}")
+    r = atelier.choisir_look(lot_id, autre["id"], image["id"])
+    attendu(r.code == 200, f"choisir une autre image pour « {autre['nom']} » devrait être accepté : {r!r}")
+    r = atelier.lancer_fabrication(lot_id)
+    attendu(r.code == 202, f"la fabrication de « {autre['nom']} » devrait se lancer : {r!r}")
+    _toujours_retire(atelier, lot_id, retire, "après « Lancer la fabrication »")
+    lance, solde_lance, commandes = _credits(atelier, lot_id), _solde(atelier), _commandes(atelier)
+    attendu(
+        commandes == deja + 1 and lance - avant == 30 and solde_avant - solde_lance == 30,
+        f"« Lancer la fabrication » ne devrait commander qu'un objet à Meshy, celui de « {autre['nom']} » "
+        f"(30 crédits), sans reprendre « {retire['nom']} » : {commandes - deja} demande(s) d'objet 3D de plus ; le "
+        f"projet compte {avant} crédits avant, {lance} après ; Meshy en a {solde_avant} restants avant, "
+        f"{solde_lance} après",
+    )
+
+    # « Remettre dans le projet ».
+    remettre = _bouton(_carte(atelier, lot_id, retire), REMETTRE)
+    r = _cliquer(atelier, remettre)
+    attendu(r.code == 200, f"« {REMETTRE} » sur « {retire['nom']} » devrait être accepté : {r!r}")
+    atelier.travailler()
+    ligne = _carte(atelier, lot_id, retire)
+    attendu(
+        ligne["statut"] == EN_ECHEC and (ligne.get("essai") or {}).get("numero") == 1,
+        f"remis dans le projet, « {retire['nom']} » devrait être de nouveau « {EN_ECHEC} », à sa fabrication "
+        f"n° 1 : sa carte dit « {ligne['statut']} », essai {ligne.get('essai')!r}",
+    )
+    apres, solde_apres, encore = _credits(atelier, lot_id), _solde(atelier), _commandes(atelier)
+    attendu(
+        encore == commandes and apres == lance and solde_apres == solde_lance,
+        f"« {REMETTRE} » ne devrait rien commander à Meshy ni coûter aucun crédit : {encore - commandes} "
+        f"demande(s) d'objet 3D de plus ; le projet compte {lance} crédits avant, {apres} après ; Meshy en a "
+        f"{solde_lance} restants avant, {solde_apres} après",
+    )
+
+
+@phrase(
+    "F-22",
+    "La carte d'un objet fait par IA en échec prévient, sous ses boutons : « Ensuite, si les contrôles ratent, "
+    "l'app commande seule un nouvel objet : 30 crédits, 3 fois au plus. » ; elle ne le dit pas quand les relances "
+    "automatiques sont réglées à 0, ni pour un objet fait par script.",
+    statut="validated",
+)
+def test_la_carte_d_un_objet_ia_en_echec_previent_de_ce_qui_peut_suivre(atelier):
+    # Le script d'un objet échoue, et Blender tombe en panne à la finition d'un objet fait par IA.
+    atelier.programmer("blender", "generer", erreur=ERREUR_DU_SCRIPT)
+    atelier.programmer("blender", "finir", erreur="panne de Blender programmée")
+    lot_id, script, ia = _script_et_ia_au_look(atelier)
+    atelier.appeler("POST", f"/lots/{lot_id}/lancer", 202)
+    atelier.travailler()
+    cartes = {o["id"]: _carte(atelier, lot_id, o) for o in (script, ia)}
+    attendu(
+        all(c["statut"] == EN_ECHEC for c in cartes.values()),
+        f"les 2 objets devraient être « {EN_ECHEC} » : {[(c['nom'], c['statut']) for c in cartes.values()]}",
+    )
+    relances = atelier.lire("/reglages")["files"]["relances_max"]
+    attendu(relances == 3, f"les relances automatiques devraient être réglées à 3, le réglage d'origine : {relances!r}")
+
+    ensuite = cartes[ia["id"]].get("ensuite")
+    attendu(
+        ensuite == ENSUITE,
+        f"la carte de « {ia['nom']} », fait par IA et en échec, devrait prévenir sous ses boutons « {ENSUITE} » : "
+        f"elle dit {ensuite!r}",
+    )
+    ensuite = cartes[script["id"]].get("ensuite")
+    attendu(
+        not ensuite,
+        f"la carte de « {script['nom']} », fait par script, ne devrait prévenir de rien sous ses boutons (rien "
+        f"n'est commandé pour lui) : elle dit {ensuite!r}",
+    )
+
+    # Réglages · Relances automatiques : 0.
+    reglages = atelier.lire("/reglages")
+    reglages["files"]["relances_max"] = 0
+    atelier.appeler("PUT", "/reglages", 200, json=reglages)
+    ensuite = _carte(atelier, lot_id, ia).get("ensuite")
+    attendu(
+        not ensuite,
+        f"les relances automatiques réglées à 0, la carte de « {ia['nom']} » ne devrait plus prévenir d'un nouvel "
+        f"objet commandé : elle dit {ensuite!r}",
+    )
+
+
+@phrase(
+    "F-23",
+    "Quand le script d'un objet échoue, l'objet est « En échec » avec « Le script n'a pas pu construire l'objet · "
+    "Choisir une autre version » ; sa carte propose « Choisir une autre version · gratuit », et pas « Refaire ». "
+    "Quand Blender s'arrête sans rien rapporter pendant qu'il construit l'objet, elle dit « Blender s'est arrêté "
+    "pendant la construction · Refaire ».",
+    statut="validated",
+)
+def test_le_script_d_un_objet_qui_echoue_le_dit(atelier):
+    # Le script de l'objet échoue : Blender tourne, et rapporte l'erreur du script.
+    atelier.programmer("blender", "generer", erreur=ERREUR_DU_SCRIPT)
+    lot_id, objet = _au_look_avec(atelier, "code")
+    _choisir_la_premiere(atelier, lot_id, objet)
+    r = atelier.lancer_fabrication(lot_id)
+    attendu(r.code == 202, f"la fabrication du projet {lot_id} devrait se lancer : {r!r}")
+    ligne = _carte(atelier, lot_id, objet)
+    attendu(
+        ligne["statut"] == EN_ECHEC and ligne.get("detail") == SCRIPT_EN_ECHEC,
+        f"son script échoué, « {objet['nom']} » devrait être « {EN_ECHEC} » avec « {SCRIPT_EN_ECHEC} » : sa carte "
+        f"dit {_dit(ligne)}",
+    )
+    boutons = _boutons(ligne)
+    refaire = [b for b in boutons if b == "Refaire" or b.startswith("Refaire ·")]
+    attendu(
+        AUTRE_VERSION in boutons and not refaire,
+        f"la carte de « {objet['nom']} » devrait proposer « {AUTRE_VERSION} », et pas « Refaire » (le même "
+        f"script, avec les mêmes réglages, échouerait de même) : elle propose {boutons}",
+    )
+
+    # Un autre projet : Blender s'arrête net pendant qu'il construit l'objet, sans rien rapporter.
+    atelier.programmer("blender", "generer", plante=True)
+    lot_id, objet = _au_look_avec(atelier, "code")
+    _choisir_la_premiere(atelier, lot_id, objet)
+    r = atelier.lancer_fabrication(lot_id)
+    attendu(r.code == 202, f"la fabrication du projet {lot_id} devrait se lancer : {r!r}")
+    ligne = _carte(atelier, lot_id, objet)
+    attendu(
+        ligne["statut"] == EN_ECHEC and ligne.get("detail") == ARRETE_A_LA_CONSTRUCTION,
+        f"Blender arrêté sans rien rapporter pendant qu'il construit « {objet['nom']} », sa carte devrait dire "
+        f"« {EN_ECHEC} » avec « {ARRETE_A_LA_CONSTRUCTION} » : elle dit {_dit(ligne)}",
     )
