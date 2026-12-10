@@ -7,7 +7,8 @@ Chargé par le lanceur (acceptance_lanceur.py) comme greffon pytest, à la place
   horloge) : jusqu'à ce qu'il n'ait plus rien à faire (travailler), ou un tour à la fois (un_tour), pour voir l'app
   entre deux tours ; arrêté (arreter), il ne tourne plus jusqu'au tour suivant.
 - Les données : une base SQLite, une config, des styles, des générateurs et un dossier de projets neufs par scénario,
-  copiés depuis le dépôt (config.local.example.yaml, style/, generators/) dans un dossier temporaire.
+  copiés depuis le dépôt (config.local.example.yaml, style/, generators/) dans un dossier temporaire. Un scénario
+  peut y ajouter un script (ecrire_script), comme Claude Code en écrit un pour un objet « à créer ».
 - Les services payants (Meshy, API Claude, ComfyUI, itch.io) restent en mode simulé : c'est le réglage par défaut de
   l'app, et celui de l'objectif en cours. Leurs adaptateurs réels ne sont pas joués ici.
 - Meshy simulé est observé sans être changé : pour un objet 3D, l'image envoyée et l'objet livré sont notés avec
@@ -26,6 +27,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import socket
 import stat
@@ -41,6 +43,23 @@ DOUBLURES = Path(__file__).with_name("acceptance_doublures.py")
 STATUTS = ("observed", "validated", "rejected")
 TOURS_MAX = 60
 ATTENTE_TOUR_S = 120
+# Un script écrit pendant un scénario (Atelier.ecrire_script) : celui d'un script du dépôt, chargé depuis son fichier,
+# sous un autre nom et pour un autre type d'objet.
+SCRIPT_DU_BANC = '''"""Script écrit par le banc d'essai pendant un scénario, comme Claude Code en écrit un pour un objet « à créer » :
+celui de « {modele} », sous un autre nom et pour un autre type d'objet."""
+
+import importlib.util
+from pathlib import Path
+
+_spec = importlib.util.spec_from_file_location(
+    "atelier_generateur_modele_{modele}", Path(__file__).with_name("{modele}.py")
+)
+_modele = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(_modele)
+
+MANIFESTE = {{**_modele.MANIFESTE, "nom": {nom!r}, "titre": {titre!r}, "types": [{type_objet!r}]}}
+build = _modele.build
+'''
 
 
 # --- le registre des phrases ---------------------------------------------------------------------------------
@@ -256,6 +275,26 @@ class Atelier:
         file = json.loads(fichier.read_text(encoding="utf-8")) if fichier.is_file() else []
         file.append({"commande": commande, **reponse})
         fichier.write_text(json.dumps(file, ensure_ascii=False), encoding="utf-8")
+
+    # --- les scripts de l'app --------------------------------------------------------------------------
+    def ecrire_script(self, type_objet: str, modele: str = "caisse") -> str:
+        """Un script de plus dans le dossier des scripts de l'app, comme Claude Code en écrit un à la demande d'un
+        objet « à créer » : il sait fabriquer `type_objet`. Le banc ne sait pas écrire un vrai script : c'est celui de
+        `modele`, un script du dépôt, sous le nom du type. L'app le trouve pour les listes proposées ensuite. Renvoie
+        le nom du script."""
+        from api.services.generateurs_registre import normaliser_type
+
+        type_objet = normaliser_type(type_objet)
+        nom = type_objet.replace(" ", "_")
+        if not re.fullmatch(r"[a-z][a-z0-9_]*", nom):
+            ko(f"le banc ne sait pas nommer un script pour le type d'objet {type_objet!r}")
+        dossier = self.dossier / "generators"
+        if not (dossier / f"{modele}.py").is_file():
+            ko(f"le script « {modele} », que le banc reprend, n'est pas dans {dossier}")
+        titre = f"Script du banc pour « {type_objet} »"
+        script = SCRIPT_DU_BANC.format(modele=modele, nom=nom, titre=titre, type_objet=type_objet)
+        (dossier / f"{nom}.py").write_text(script, encoding="utf-8")
+        return nom
 
     # --- les services simulés ------------------------------------------------------------------------
     def demandes_meshy(self, genre: str | None = None) -> list[dict]:
