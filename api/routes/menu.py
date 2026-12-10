@@ -1,4 +1,5 @@
-"""Menu de gauche : badges et collections épinglées (base), jauge de crédits Meshy (adaptateur).
+"""Menu de gauche : badges et collections épinglées (base), jauge de crédits Meshy (adaptateur), et les bandeaux
+de l'accueil (Blender introuvable, l'app qui ne fabrique plus).
 
 `credits` vaut None quand le solde n'a pas pu être lu : l'interface le dit, sans chiffre inventé.
 """
@@ -12,6 +13,7 @@ from fastapi import APIRouter
 from api import config as cfgmod
 from api import db
 from api.dependances import Config, Db
+from api.services import bandeaux
 from api.services import credits as credits_svc
 from api.services import lots as lots_svc
 
@@ -83,4 +85,9 @@ def menu(conn: Db, cfg: Config) -> dict:
             "renouvellement": texte_renouvellement(jour) if jour in (1, 15) else None,
         }
     )
-    return {"badges": badges, "collections": collections, "credits": credits}
+    return {
+        "badges": badges,
+        "collections": collections,
+        "credits": credits,
+        "bandeaux": bandeaux.lister(conn, cfg),
+    }

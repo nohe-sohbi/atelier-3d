@@ -1,16 +1,21 @@
-"""Écran Réglages : lecture/écriture de config.local.yaml, tests de connexion."""
+"""Écran Réglages : lecture/écriture de config.local.yaml, tests de connexion.
+
+Chaque carte dit le dernier test de sa valeur enregistrée, daté (`derniers_tests`). Blender et le vérificateur de
+fichiers sont testés par l'app d'elle-même : à l'ouverture si leur test a plus de 10 minutes, et à chaque
+enregistrement. « Tester » essaie ce qui est tapé, sans l'enregistrer.
+"""
 
 from __future__ import annotations
 
-from typing import Literal
+from typing import Annotated, Literal
 
-from fastapi import APIRouter, HTTPException
-from pydantic import BaseModel, ConfigDict, Field
+from fastapi import APIRouter, Body, HTTPException
+from fastapi.exceptions import RequestValidationError
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from api import config as cfgmod
-from api.adapters import get_claude, get_comfyui, get_itchio, get_meshy
 from api.dependances import Config, Db
-from api.services import couts, evenements, outils
+from api.services import couts, derniers_tests, evenements, outils, reprises
 from api.services import credits as credits_svc
 
 router = APIRouter(prefix="/reglages", tags=["reglages"])
@@ -93,7 +98,45 @@ class ReglagesIn(_Modele):
     notifications: NotificationsIn
 
 
-# --- état : solde Meshy, dépense réelle de l'API Claude ce mois, outils de la machine ----------
+class UtiliserIn(_Modele):
+    chemin: str = Field(min_length=1, max_length=1000)
+
+
+# --- état : solde Meshy, dépense réelle de l'API Claude ce mois, outils de la machine, derniers tests -------------
+
+OutilReparable = Literal["blender", "gltf_validator"]
+NOMS_OUTILS = {"blender": "Blender", "gltf_validator": "Le vérificateur de fichiers"}
+
+
+def _cartes_outils(conn, cfg: dict) -> dict:
+    """La carte de chaque outil : sa présence (sans rien lancer), le dernier test de son chemin enregistré (`test`)
+    et ses boutons (`actions`). « Utiliser » : le chemin de Blender ne mène nulle part et l'app a trouvé Blender
+    ailleurs sur la machine. « Relancer les N travaux en échec » : l'outil est trouvé et des objets avaient échoué
+    faute de lui."""
+    cartes = outils.presence_outils(cfg)
+    tests = derniers_tests.pastilles(conn, cfg, derniers_tests.OUTILS)
+    for nom, carte in cartes.items():
+        carte["test"] = tests[nom]
+        carte["actions"] = []
+    suggestion = cartes["blender"].get("suggestion")
+    if suggestion:
+        cartes["blender"]["actions"].append(
+            {
+                "texte": "Utiliser",
+                "post": "/api/reglages/utiliser/blender",
+                "corps": {"chemin": suggestion},
+            }
+        )
+    for outil in reprises.CAUSES:
+        nombre = len(reprises.a_refaire(conn, outil)) if tests[outil]["ok"] else 0
+        if nombre:
+            cartes[outil]["actions"].append(
+                {
+                    "texte": reprises.texte(nombre),
+                    "post": f"/api/reglages/relancer/{outil}",
+                }
+            )
+    return cartes
 
 
 def _etat(conn, cfg: dict) -> dict:
@@ -101,7 +144,13 @@ def _etat(conn, cfg: dict) -> dict:
     return {
         "meshy_solde": solde,
         "claude_depense_mois": couts.depense_claude_mois(conn),
-        "outils": outils.presence_outils(cfg),
+        "outils": _cartes_outils(conn, cfg),
+        "services": {
+            nom: {"test": test}
+            for nom, test in derniers_tests.pastilles(
+                conn, cfg, derniers_tests.SERVICES
+            ).items()
+        },
     }
 
 
@@ -109,19 +158,55 @@ def _reponse(conn, cfg: dict) -> dict:
     return {**cfgmod.vers_reglages(cfg), "etat": _etat(conn, cfg)}
 
 
+def _enregistrer(conn, nouveau: dict) -> dict:
+    """Écrit les réglages, teste aussitôt Blender et le vérificateur de fichiers tels qu'ils sont enregistrés, et
+    répond l'écran : un chemin faux passe sa pastille au rouge sans clic."""
+    cfgmod.enregistrer(nouveau)
+    evenements.ecrire(
+        conn, "reglages_enregistres", "Réglages enregistrés", niveau="debug"
+    )
+    cfg = cfgmod.charger()
+    derniers_tests.rafraichir(conn, cfg, force=True)
+    return _reponse(conn, cfg)
+
+
 @router.get("")
 def lire_reglages(conn: Db, cfg: Config) -> dict:
+    derniers_tests.rafraichir(conn, cfg)
     return _reponse(conn, cfg)
 
 
 @router.put("")
 def ecrire_reglages(reglages: ReglagesIn, conn: Db, cfg: Config) -> dict:
-    nouveau = cfgmod.appliquer_reglages(cfg, reglages.model_dump(exclude_unset=False))
-    cfgmod.enregistrer(nouveau)
-    evenements.ecrire(
-        conn, "reglages_enregistres", "Réglages enregistrés", niveau="debug"
+    return _enregistrer(
+        conn, cfgmod.appliquer_reglages(cfg, reglages.model_dump(exclude_unset=False))
     )
-    return _reponse(conn, cfgmod.charger())
+
+
+@router.post("/utiliser/{outil}")
+def utiliser(
+    outil: Literal["blender"], corps: UtiliserIn, conn: Db, cfg: Config
+) -> dict:
+    """« Utiliser » : le chemin où l'app a trouvé l'outil est enregistré, les autres réglages tels quels, et testé
+    aussitôt. Répond l'écran."""
+    return _enregistrer(
+        conn,
+        cfgmod.appliquer_reglages(cfg, {"outils": {outil: {"chemin": corps.chemin}}}),
+    )
+
+
+@router.post("/relancer/{outil}")
+def relancer(outil: OutilReparable, conn: Db, cfg: Config) -> dict:
+    """« Relancer les N travaux en échec » : refait, comme « Refaire », chaque objet en échec faute de cet outil,
+    sans rien commander à Meshy. Répond l'écran, et les tâches créées."""
+    derniers_tests.rafraichir(conn, cfg)
+    if not (derniers_tests.lire(conn, cfg, outil) or {}).get("ok"):
+        raise HTTPException(
+            409,
+            f"{NOMS_OUTILS[outil]} est introuvable : règle d'abord son chemin",
+        )
+    taches = reprises.relancer(conn, cfg, outil)
+    return {**_reponse(conn, cfg), "taches": taches}
 
 
 # --- tests de connexion ----------------------------------------------------
@@ -136,37 +221,40 @@ Service = Literal[
     "butler",
     "git_lfs",
 ]
+# Ce qui se tape dans la carte de chacun, validé comme à l'enregistrement.
+TAPE = {
+    "meshy": MeshyIn,
+    "claude": ClaudeIn,
+    "comfyui": ComfyUIIn,
+    "itchio": ItchioIn,
+    "blender": CheminIn,
+    "gltf_validator": CheminIn,
+    "butler": CheminIn,
+}
+
+
+def _tape(service: str, corps: dict | None) -> dict:
+    """Les champs tapés dans la carte (seuls ceux qui sont envoyés comptent) ; 422 s'ils sont invalides."""
+    if not corps or service not in TAPE:
+        return {}
+    try:
+        return TAPE[service].model_validate(corps).model_dump(exclude_unset=True)
+    except ValidationError as e:
+        raise RequestValidationError(e.errors()) from e
 
 
 @router.post("/tester/{service}")
-def tester(service: Service, conn: Db, cfg: Config) -> dict:
-    try:
-        if service == "meshy":
-            res = get_meshy(cfg).tester_connexion()
-        elif service == "claude":
-            res = get_claude(cfg).tester_connexion()
-        elif service == "comfyui":
-            res = get_comfyui(cfg).tester_connexion()
-        elif service in ("itchio", "butler"):
-            res = get_itchio(cfg).tester_butler()
-        elif service == "blender":
-            res = outils.tester_blender(cfg)
-        elif service == "gltf_validator":
-            res = outils.tester_gltf_validator(cfg)
-        elif service == "git_lfs":
-            res = outils.tester_git_lfs()
-        else:  # pragma: no cover
-            raise HTTPException(404, f"service inconnu : {service}")
-    except HTTPException:
-        raise
-    except Exception as e:  # noqa: BLE001 - un test de connexion répond toujours
-        res = {
-            "ok": False,
-            "etat": "Erreur",
-            "message": f"{type(e).__name__}: {e}"[:300],
-            "details": {},
-        }
-    if not res.get("ok"):
+def tester(
+    service: Service,
+    conn: Db,
+    cfg: Config,
+    corps: Annotated[dict | None, Body()] = None,
+) -> dict:
+    """« Tester » : essaie ce qui est tapé dans la carte (`corps` : son chemin, ou ses réglages de service), sans
+    l'enregistrer ; sans corps, la valeur enregistrée. Le test de la valeur enregistrée est gardé, daté.
+    """
+    res = derniers_tests.essayer(conn, cfg, service, _tape(service, corps))
+    if res.get("ok") is False:
         evenements.ecrire(
             conn,
             "test_connexion_echec",
