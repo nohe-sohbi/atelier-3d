@@ -188,7 +188,8 @@
       "en_cours": 0,
       "termines": 0,
       "brouillons": 0,
-      "archives": 0
+      "archives": 0,
+      "a_toi": 0
     },
     "lots": []
   },
@@ -1508,6 +1509,7 @@
         "vers": "/lots/5/brief"
       }
     ],
+    "a_toi": false,
     "compteurs": {
       "total": 0,
       "fabriques": 0,
@@ -1518,6 +1520,7 @@
       "references_choisies": 0,
       "cc0": 0,
       "en_generation": 0,
+      "en_echec": 0,
       "prets_revue": 0,
       "gardes": 0,
       "rejetes": 0,
@@ -1609,6 +1612,7 @@
         "vers": "/lots/5/brief"
       }
     ],
+    "a_toi": false,
     "compteurs": {
       "total": 0,
       "fabriques": 0,
@@ -1619,6 +1623,7 @@
       "references_choisies": 0,
       "cc0": 0,
       "en_generation": 0,
+      "en_echec": 0,
       "prets_revue": 0,
       "gardes": 0,
       "rejetes": 0,
@@ -1710,6 +1715,7 @@
         "vers": "/lots/5/brief"
       }
     ],
+    "a_toi": false,
     "compteurs": {
       "total": 0,
       "fabriques": 0,
@@ -1720,6 +1726,7 @@
       "references_choisies": 0,
       "cc0": 0,
       "en_generation": 0,
+      "en_echec": 0,
       "prets_revue": 0,
       "gardes": 0,
       "rejetes": 0,
@@ -1749,7 +1756,7 @@
     "lot_id": 5,
     "objets": [
       {
-        "id": 1,
+        "id": 4,
         "lot_id": 5,
         "nom": "Objet simulé 1 (géométrique, type connu)",
         "type_objet": "scutum",
@@ -1786,10 +1793,11 @@
           "largeur",
           "hauteur",
           "usure"
-        ]
+        ],
+        "en_echec": false
       },
       {
-        "id": 2,
+        "id": 5,
         "lot_id": 5,
         "nom": "Objet simulé 2 (géométrique, type inconnu)",
         "type_objet": "objet simule 43",
@@ -1826,10 +1834,11 @@
           "emplacements",
           "hauteur",
           "usure"
-        ]
+        ],
+        "en_echec": false
       },
       {
-        "id": 3,
+        "id": 6,
         "lot_id": 5,
         "nom": "Objet simulé 3 (ornemental)",
         "type_objet": "ornement simule 18",
@@ -1862,10 +1871,11 @@
         "materiaux": [
           "materiau"
         ],
-        "parametres": []
+        "parametres": [],
+        "en_echec": false
       },
       {
-        "id": 4,
+        "id": 7,
         "lot_id": 5,
         "nom": "Objet simulé 4 (mixte)",
         "type_objet": "mixte simule 25",
@@ -1922,10 +1932,11 @@
         "parametres": [
           "hauteur",
           "cannelures"
-        ]
+        ],
+        "en_echec": false
       },
       {
-        "id": 5,
+        "id": 8,
         "lot_id": 5,
         "nom": "Objet simulé 5 (personnage)",
         "type_objet": "personnage simule 63",
@@ -1958,7 +1969,8 @@
         "materiaux": [
           "materiau"
         ],
-        "parametres": []
+        "parametres": [],
+        "en_echec": false
       }
     ],
     "resume": {
@@ -2063,6 +2075,7 @@
         "vers": "/lots/5/brief"
       }
     ],
+    "a_toi": false,
     "compteurs": {
       "total": 4,
       "fabriques": 4,
@@ -2073,6 +2086,7 @@
       "references_choisies": 0,
       "cc0": 0,
       "en_generation": 0,
+      "en_echec": 0,
       "prets_revue": 0,
       "gardes": 0,
       "rejetes": 0,
@@ -2081,7 +2095,7 @@
   },
   "GET /api/lots/{id}/objets/{oid}/demande": {
     "lot_id": 5,
-    "objet_id": 1,
+    "objet_id": 4,
     "objet": "Objet simulé 1 (géométrique, type connu)",
     "type_objet": "scutum",
     "chemin_md": "generators/demandes/scutum.md",
@@ -2100,7 +2114,7 @@
   },
   "POST /api/lots/{id}/objets/{oid}/demande": {
     "lot_id": 5,
-    "objet_id": 1,
+    "objet_id": 4,
     "objet": "Objet simulé 1 (géométrique, type connu)",
     "type_objet": "scutum",
     "chemin_md": "generators/demandes/scutum.md",
@@ -2121,7 +2135,7 @@
     "lot_id": 5,
     "objets": [
       {
-        "id": 1,
+        "id": 4,
         "lot_id": 5,
         "nom": "Objet simulé 1 (géométrique, type connu)",
         "type_objet": "scutum",
@@ -2158,10 +2172,11 @@
           "largeur",
           "hauteur",
           "usure"
-        ]
+        ],
+        "en_echec": false
       },
       {
-        "id": 2,
+        "id": 5,
         "lot_id": 5,
         "nom": "Objet simulé 2 (géométrique, type inconnu)",
         "type_objet": "objet simule 43",
@@ -2198,10 +2213,11 @@
           "emplacements",
           "hauteur",
           "usure"
-        ]
+        ],
+        "en_echec": false
       },
       {
-        "id": 3,
+        "id": 6,
         "lot_id": 5,
         "nom": "Objet simulé 3 (ornemental)",
         "type_objet": "ornement simule 18",
@@ -2234,10 +2250,11 @@
         "materiaux": [
           "materiau"
         ],
-        "parametres": []
+        "parametres": [],
+        "en_echec": false
       },
       {
-        "id": 4,
+        "id": 7,
         "lot_id": 5,
         "nom": "Objet simulé 4 (mixte)",
         "type_objet": "mixte simule 25",
@@ -2294,10 +2311,11 @@
         "parametres": [
           "hauteur",
           "cannelures"
-        ]
+        ],
+        "en_echec": false
       },
       {
-        "id": 5,
+        "id": 8,
         "lot_id": 5,
         "nom": "Objet simulé 5 (personnage)",
         "type_objet": "personnage simule 63",
@@ -2330,7 +2348,8 @@
         "materiaux": [
           "materiau"
         ],
-        "parametres": []
+        "parametres": [],
+        "en_echec": false
       }
     ],
     "resume": {
@@ -2448,7 +2467,7 @@
     "lot_id": 5,
     "objets": [
       {
-        "id": 1,
+        "id": 4,
         "lot_id": 5,
         "nom": "Objet simulé 1 (géométrique, type connu)",
         "type_objet": "scutum",
@@ -2485,10 +2504,11 @@
           "largeur",
           "hauteur",
           "usure"
-        ]
+        ],
+        "en_echec": false
       },
       {
-        "id": 2,
+        "id": 5,
         "lot_id": 5,
         "nom": "Objet simulé 2 (géométrique, type inconnu)",
         "type_objet": "objet simule 43",
@@ -2525,10 +2545,11 @@
           "emplacements",
           "hauteur",
           "usure"
-        ]
+        ],
+        "en_echec": false
       },
       {
-        "id": 3,
+        "id": 6,
         "lot_id": 5,
         "nom": "Objet simulé 3 (ornemental)",
         "type_objet": "ornement simule 18",
@@ -2561,10 +2582,11 @@
         "materiaux": [
           "materiau"
         ],
-        "parametres": []
+        "parametres": [],
+        "en_echec": false
       },
       {
-        "id": 4,
+        "id": 7,
         "lot_id": 5,
         "nom": "Objet simulé 4 (mixte)",
         "type_objet": "mixte simule 25",
@@ -2621,10 +2643,11 @@
         "parametres": [
           "hauteur",
           "cannelures"
-        ]
+        ],
+        "en_echec": false
       },
       {
-        "id": 5,
+        "id": 8,
         "lot_id": 5,
         "nom": "Objet simulé 5 (personnage)",
         "type_objet": "personnage simule 63",
@@ -2657,7 +2680,8 @@
         "materiaux": [
           "materiau"
         ],
-        "parametres": []
+        "parametres": [],
+        "en_echec": false
       }
     ],
     "resume": {
@@ -2751,17 +2775,18 @@
     "ligne_etat": "3 objets · 0 look choisi · 0 sans look à choisir (import, réutilisation)",
     "etape": 2,
     "libelle_etape": "Étape 2 sur 6 · Look",
-    "statut": "À toi",
+    "statut": "3 looks à choisir",
     "ton": "warn",
-    "detail": "3 looks à choisir",
+    "detail": "0 look choisi",
     "lien": "/lots/5/references",
-    "action": "Reprendre",
+    "action": "Choisir",
     "actions": [
       {
-        "texte": "Reprendre",
+        "texte": "Choisir",
         "vers": "/lots/5/references"
       }
     ],
+    "a_toi": true,
     "compteurs": {
       "total": 3,
       "fabriques": 3,
@@ -2772,6 +2797,7 @@
       "references_choisies": 0,
       "cc0": 0,
       "en_generation": 0,
+      "en_echec": 0,
       "prets_revue": 0,
       "gardes": 0,
       "rejetes": 0,
@@ -2782,7 +2808,7 @@
     "lot_id": 5,
     "objets": [
       {
-        "id": 1,
+        "id": 4,
         "nom": "Objet simulé 1 (géométrique, type connu)",
         "voie": "ia",
         "genre": "images",
@@ -2803,7 +2829,7 @@
         "erreur": null
       },
       {
-        "id": 2,
+        "id": 5,
         "nom": "Objet simulé 2 (géométrique, type inconnu)",
         "voie": "ia",
         "genre": "images",
@@ -2824,7 +2850,7 @@
         "erreur": null
       },
       {
-        "id": 4,
+        "id": 7,
         "nom": "Objet simulé 4 (mixte)",
         "voie": "ia",
         "genre": "images",
@@ -2941,7 +2967,7 @@
     "lot_id": 5,
     "objets": [
       {
-        "id": 1,
+        "id": 4,
         "nom": "Objet simulé 1 (géométrique, type connu)",
         "voie": "ia",
         "genre": "images",
@@ -2998,7 +3024,7 @@
         "erreur": null
       },
       {
-        "id": 2,
+        "id": 5,
         "nom": "Objet simulé 2 (géométrique, type inconnu)",
         "voie": "ia",
         "genre": "images",
@@ -3055,7 +3081,7 @@
         "erreur": null
       },
       {
-        "id": 4,
+        "id": 7,
         "nom": "Objet simulé 4 (mixte)",
         "voie": "ia",
         "genre": "images",
@@ -3205,7 +3231,7 @@
     }
   },
   "PUT /api/lots/{id}/objets/{oid}/reference": {
-    "id": 1,
+    "id": 4,
     "nom": "Objet simulé 1 (géométrique, type connu)",
     "voie": "ia",
     "genre": "images",
@@ -3262,7 +3288,7 @@
     "erreur": null
   },
   "PUT /api/lots/{id}/objets/{oid}/consigne": {
-    "id": 1,
+    "id": 4,
     "nom": "Objet simulé 1 (géométrique, type connu)",
     "voie": "ia",
     "genre": "images",
@@ -3321,7 +3347,7 @@
   "POST /api/lots/{id}/objets/{oid}/propositions": {
     "tache_id": 7,
     "objet": {
-      "id": 1,
+      "id": 4,
       "nom": "Objet simulé 1 (géométrique, type connu)",
       "voie": "ia",
       "genre": "images",
@@ -3388,7 +3414,7 @@
     "detail": null
   },
   "POST /api/lots/{id}/objets/{oid}/image": {
-    "id": 2,
+    "id": 5,
     "nom": "Objet simulé 2 (géométrique, type inconnu)",
     "voie": "ia",
     "genre": "images",
@@ -3458,7 +3484,7 @@
     "lot_id": 5,
     "objets": [
       {
-        "id": 1,
+        "id": 4,
         "nom": "Objet simulé 1 (géométrique, type connu)",
         "voie": "ia",
         "genre": "images",
@@ -3520,7 +3546,7 @@
         "erreur": null
       },
       {
-        "id": 2,
+        "id": 5,
         "nom": "Objet simulé 2 (géométrique, type inconnu)",
         "voie": "ia",
         "genre": "images",
@@ -3587,7 +3613,7 @@
         "erreur": null
       },
       {
-        "id": 4,
+        "id": 7,
         "nom": "Objet simulé 4 (mixte)",
         "voie": "ia",
         "genre": "images",
@@ -3808,17 +3834,18 @@
     "ligne_etat": "3 objets · 2 looks choisis · 0 sans look à choisir (import, réutilisation)",
     "etape": 2,
     "libelle_etape": "Étape 2 sur 6 · Look",
-    "statut": "À toi",
+    "statut": "1 look à choisir",
     "ton": "warn",
-    "detail": "1 look à choisir",
+    "detail": "2 looks choisis",
     "lien": "/lots/5/references",
-    "action": "Reprendre",
+    "action": "Choisir",
     "actions": [
       {
-        "texte": "Reprendre",
+        "texte": "Choisir",
         "vers": "/lots/5/references"
       }
     ],
+    "a_toi": true,
     "compteurs": {
       "total": 3,
       "fabriques": 3,
@@ -3829,6 +3856,7 @@
       "references_choisies": 2,
       "cc0": 0,
       "en_generation": 0,
+      "en_echec": 0,
       "prets_revue": 0,
       "gardes": 0,
       "rejetes": 0,
@@ -3850,10 +3878,13 @@
   },
   "GET /api/lots/{id}/generation": {
     "lot_id": 5,
+    "annonce": null,
+    "aide": "Si un objet échoue, l'app réessaie seule quand un nouvel essai peut réussir (3 fois au plus, 30 crédits par nouvel objet commandé à Meshy) ; sinon l'objet t'attend ici avec « Refaire ».",
     "tuiles": {
       "prets_revue": 0,
       "fabriques": 2,
       "en_cours": 2,
+      "en_echec": 0,
       "relances": 0,
       "credits_utilises": 36,
       "credits_simules": true,
@@ -3861,7 +3892,7 @@
     },
     "objets": [
       {
-        "id": 1,
+        "id": 4,
         "nom": "Objet simulé 1 (géométrique, type connu)",
         "voie": "ia",
         "fournisseur": "IA · Meshy (simulé) · file Meshy",
@@ -3890,6 +3921,10 @@
         "statut": "Génération en cours",
         "ton": "run",
         "pct": 0,
+        "en_echec": false,
+        "retire": false,
+        "detail": null,
+        "actions": [],
         "essai": {
           "id": 1,
           "numero": 1,
@@ -3904,7 +3939,7 @@
         "peut_rechoisir": false
       },
       {
-        "id": 2,
+        "id": 5,
         "nom": "Objet simulé 2 (géométrique, type inconnu)",
         "voie": "ia",
         "fournisseur": "IA · Meshy (simulé) · file Meshy",
@@ -3933,6 +3968,10 @@
         "statut": "Génération en cours",
         "ton": "run",
         "pct": 0,
+        "en_echec": false,
+        "retire": false,
+        "detail": null,
+        "actions": [],
         "essai": {
           "id": 2,
           "numero": 1,
@@ -3965,7 +4004,7 @@
         "fini_le": null,
         "reprise_le": null,
         "lot_id": 5,
-        "objet_id": 2,
+        "objet_id": 5,
         "peut_relancer": false,
         "peut_annuler": true
       },
@@ -3985,7 +4024,7 @@
         "fini_le": null,
         "reprise_le": null,
         "lot_id": 5,
-        "objet_id": 1,
+        "objet_id": 4,
         "peut_relancer": false,
         "peut_annuler": true
       },
@@ -4005,7 +4044,7 @@
         "fini_le": "2026-10-18T08:00:00Z",
         "reprise_le": null,
         "lot_id": 5,
-        "objet_id": 1,
+        "objet_id": 4,
         "peut_relancer": true,
         "peut_annuler": false
       },
@@ -4025,7 +4064,7 @@
         "fini_le": "2026-10-18T08:00:00Z",
         "reprise_le": null,
         "lot_id": 5,
-        "objet_id": 4,
+        "objet_id": 7,
         "peut_relancer": false,
         "peut_annuler": false
       },
@@ -4045,7 +4084,7 @@
         "fini_le": "2026-10-18T08:00:00Z",
         "reprise_le": null,
         "lot_id": 5,
-        "objet_id": 2,
+        "objet_id": 5,
         "peut_relancer": false,
         "peut_annuler": false
       },
@@ -4065,7 +4104,7 @@
         "fini_le": "2026-10-18T08:00:00Z",
         "reprise_le": null,
         "lot_id": 5,
-        "objet_id": 1,
+        "objet_id": 4,
         "peut_relancer": false,
         "peut_annuler": false
       },
@@ -4216,7 +4255,7 @@
         "fini_le": null,
         "reprise_le": null,
         "lot_id": 5,
-        "objet_id": 2,
+        "objet_id": 5,
         "peut_relancer": false,
         "peut_annuler": true,
         "contexte": {
@@ -4240,7 +4279,7 @@
         "fini_le": null,
         "reprise_le": null,
         "lot_id": 5,
-        "objet_id": 1,
+        "objet_id": 4,
         "peut_relancer": false,
         "peut_annuler": true,
         "contexte": {
@@ -4285,7 +4324,7 @@
         "fini_le": "2026-10-18T08:00:00Z",
         "reprise_le": null,
         "lot_id": 5,
-        "objet_id": 1,
+        "objet_id": 4,
         "peut_relancer": true,
         "peut_annuler": false,
         "contexte": {
@@ -4309,7 +4348,7 @@
         "fini_le": "2026-10-18T08:00:00Z",
         "reprise_le": null,
         "lot_id": 5,
-        "objet_id": 4,
+        "objet_id": 7,
         "peut_relancer": false,
         "peut_annuler": false,
         "contexte": {
@@ -4333,7 +4372,7 @@
         "fini_le": "2026-10-18T08:00:00Z",
         "reprise_le": null,
         "lot_id": 5,
-        "objet_id": 2,
+        "objet_id": 5,
         "peut_relancer": false,
         "peut_annuler": false,
         "contexte": {
@@ -4357,7 +4396,7 @@
         "fini_le": "2026-10-18T08:00:00Z",
         "reprise_le": null,
         "lot_id": 5,
-        "objet_id": 1,
+        "objet_id": 4,
         "peut_relancer": false,
         "peut_annuler": false,
         "contexte": {
@@ -4421,7 +4460,8 @@
       "en_cours": 4,
       "termines": 1,
       "brouillons": 0,
-      "archives": 0
+      "archives": 0,
+      "a_toi": 3
     },
     "lots": [
       {
@@ -4452,6 +4492,7 @@
             "vers": "/lots/5/generation"
           }
         ],
+        "a_toi": false,
         "compteurs": {
           "total": 2,
           "fabriques": 2,
@@ -4462,6 +4503,7 @@
           "references_choisies": 2,
           "cc0": 0,
           "en_generation": 2,
+          "en_echec": 0,
           "prets_revue": 0,
           "gardes": 0,
           "rejetes": 0,
@@ -4490,6 +4532,7 @@
             "vers": "/lots/4/brief"
           }
         ],
+        "a_toi": false,
         "compteurs": {
           "total": 0,
           "fabriques": 0,
@@ -4500,6 +4543,7 @@
           "references_choisies": 0,
           "cc0": 0,
           "en_generation": 0,
+          "en_echec": 0,
           "prets_revue": 0,
           "gardes": 0,
           "rejetes": 0,
@@ -4510,34 +4554,36 @@
         "id": 3,
         "nom": "Lot C",
         "theme": "TST",
-        "nb_objets": 0,
+        "nb_objets": 1,
         "style": null,
         "etat": "en_cours",
         "cree_le": "2026-10-18T08:00:00Z",
         "maj_le": "2026-10-18T08:00:00Z",
-        "etape": 1,
-        "libelle_etape": "Étape 1 sur 6 · Objets",
-        "statut": "Brouillon",
-        "ton": "idle",
-        "detail": "aucun objet pour l'instant",
-        "lien": "/lots/3/brief",
-        "action": "Reprendre",
+        "etape": 2,
+        "libelle_etape": "Étape 2 sur 6 · Look",
+        "statut": "1 look à choisir",
+        "ton": "warn",
+        "detail": "0 look choisi",
+        "lien": "/lots/3/references",
+        "action": "Choisir",
         "actions": [
           {
-            "texte": "Reprendre",
-            "vers": "/lots/3/brief"
+            "texte": "Choisir",
+            "vers": "/lots/3/references"
           }
         ],
+        "a_toi": true,
         "compteurs": {
-          "total": 0,
-          "fabriques": 0,
+          "total": 1,
+          "fabriques": 1,
           "reutilises": 0,
           "hors_perimetre": 0,
           "a_creer": 0,
-          "references_a_choisir": 0,
+          "references_a_choisir": 1,
           "references_choisies": 0,
           "cc0": 0,
           "en_generation": 0,
+          "en_echec": 0,
           "prets_revue": 0,
           "gardes": 0,
           "rejetes": 0,
@@ -4548,34 +4594,36 @@
         "id": 2,
         "nom": "Lot B",
         "theme": "TST",
-        "nb_objets": 0,
+        "nb_objets": 1,
         "style": null,
         "etat": "en_cours",
         "cree_le": "2026-10-18T08:00:00Z",
         "maj_le": "2026-10-18T08:00:00Z",
-        "etape": 1,
-        "libelle_etape": "Étape 1 sur 6 · Objets",
-        "statut": "Brouillon",
-        "ton": "idle",
-        "detail": "aucun objet pour l'instant",
-        "lien": "/lots/2/brief",
-        "action": "Reprendre",
+        "etape": 2,
+        "libelle_etape": "Étape 2 sur 6 · Look",
+        "statut": "1 look à choisir",
+        "ton": "warn",
+        "detail": "0 look choisi",
+        "lien": "/lots/2/references",
+        "action": "Choisir",
         "actions": [
           {
-            "texte": "Reprendre",
-            "vers": "/lots/2/brief"
+            "texte": "Choisir",
+            "vers": "/lots/2/references"
           }
         ],
+        "a_toi": true,
         "compteurs": {
-          "total": 0,
-          "fabriques": 0,
+          "total": 1,
+          "fabriques": 1,
           "reutilises": 0,
           "hors_perimetre": 0,
           "a_creer": 0,
-          "references_a_choisir": 0,
+          "references_a_choisir": 1,
           "references_choisies": 0,
           "cc0": 0,
           "en_generation": 0,
+          "en_echec": 0,
           "prets_revue": 0,
           "gardes": 0,
           "rejetes": 0,
@@ -4586,34 +4634,36 @@
         "id": 1,
         "nom": "Lot A",
         "theme": "TST",
-        "nb_objets": 0,
+        "nb_objets": 1,
         "style": null,
         "etat": "en_cours",
         "cree_le": "2026-10-18T08:00:00Z",
         "maj_le": "2026-10-18T08:00:00Z",
-        "etape": 1,
-        "libelle_etape": "Étape 1 sur 6 · Objets",
-        "statut": "Brouillon",
-        "ton": "idle",
-        "detail": "aucun objet pour l'instant",
-        "lien": "/lots/1/brief",
-        "action": "Reprendre",
+        "etape": 2,
+        "libelle_etape": "Étape 2 sur 6 · Look",
+        "statut": "1 look à choisir",
+        "ton": "warn",
+        "detail": "0 look choisi",
+        "lien": "/lots/1/references",
+        "action": "Choisir",
         "actions": [
           {
-            "texte": "Reprendre",
-            "vers": "/lots/1/brief"
+            "texte": "Choisir",
+            "vers": "/lots/1/references"
           }
         ],
+        "a_toi": true,
         "compteurs": {
-          "total": 0,
-          "fabriques": 0,
+          "total": 1,
+          "fabriques": 1,
           "reutilises": 0,
           "hors_perimetre": 0,
           "a_creer": 0,
-          "references_a_choisir": 0,
+          "references_a_choisir": 1,
           "references_choisies": 0,
           "cc0": 0,
           "en_generation": 0,
+          "en_echec": 0,
           "prets_revue": 0,
           "gardes": 0,
           "rejetes": 0,
@@ -4707,6 +4757,7 @@
         "vers": "/lots/6/brief"
       }
     ],
+    "a_toi": false,
     "compteurs": {
       "total": 2,
       "fabriques": 2,
@@ -4717,6 +4768,7 @@
       "references_choisies": 0,
       "cc0": 0,
       "en_generation": 0,
+      "en_echec": 0,
       "prets_revue": 0,
       "gardes": 0,
       "rejetes": 0,
@@ -4812,6 +4864,7 @@
         "vers": "/lots/5/generation"
       }
     ],
+    "a_toi": false,
     "compteurs": {
       "total": 2,
       "fabriques": 2,
@@ -4822,6 +4875,7 @@
       "references_choisies": 2,
       "cc0": 0,
       "en_generation": 2,
+      "en_echec": 0,
       "prets_revue": 0,
       "gardes": 0,
       "rejetes": 0,
@@ -4842,7 +4896,7 @@
     "lot_id": 7,
     "objets": [
       {
-        "id": 11,
+        "id": 14,
         "nom": "Amphore nette",
         "voie": "ia",
         "etat": "a_valider",
@@ -4955,7 +5009,7 @@
         "essai_id": 3
       },
       {
-        "id": 12,
+        "id": 15,
         "nom": "Amphore à regarder",
         "voie": "ia",
         "etat": "a_valider",
@@ -5067,7 +5121,7 @@
     "detail": null
   },
   "POST /api/lots/{id}/objets/{oid}/decision#garder": {
-    "id": 11,
+    "id": 14,
     "nom": "Amphore nette",
     "voie": "ia",
     "etat": "garde",
@@ -5187,7 +5241,7 @@
     "lot_id": 7,
     "objets": [
       {
-        "id": 11,
+        "id": 14,
         "nom": "Amphore nette",
         "modele": "/api/fichiers/essais/3/modele.glb",
         "hauteur_m": 0.9,
@@ -5198,7 +5252,7 @@
           "y": 0.0,
           "z": 0.0
         },
-        "revoir": "/lots/7/revue?objet=11"
+        "revoir": "/lots/7/revue?objet=14"
       }
     ],
     "verdict": {
@@ -5237,7 +5291,7 @@
     "refus": "1 objet à valider"
   },
   "POST /api/lots/{id}/objets/{oid}/decision#jeter": {
-    "id": 12,
+    "id": 15,
     "nom": "Amphore à regarder",
     "voie": "ia",
     "etat": "jete",
@@ -5334,7 +5388,7 @@
     "lot_id": 7,
     "objets": [
       {
-        "id": 11,
+        "id": 14,
         "nom": "Amphore nette",
         "voie": "ia",
         "etat": "garde",
@@ -5447,7 +5501,7 @@
         "essai_id": 3
       },
       {
-        "id": 12,
+        "id": 15,
         "nom": "Amphore à regarder",
         "voie": "ia",
         "etat": "jete",
@@ -5651,6 +5705,7 @@
         "vers": "/lots/7/essai"
       }
     ],
+    "a_toi": true,
     "compteurs": {
       "total": 2,
       "fabriques": 2,
@@ -5661,6 +5716,7 @@
       "references_choisies": 2,
       "cc0": 0,
       "en_generation": 0,
+      "en_echec": 0,
       "prets_revue": 0,
       "gardes": 1,
       "rejetes": 1,
@@ -5671,7 +5727,7 @@
     "lot_id": 7,
     "objets": [
       {
-        "id": 11,
+        "id": 14,
         "nom": "Amphore nette",
         "modele": "/api/fichiers/essais/3/modele.glb",
         "hauteur_m": 0.9,
@@ -5682,7 +5738,7 @@
           "y": 0.0,
           "z": 0.0
         },
-        "revoir": "/lots/7/revue?objet=11"
+        "revoir": "/lots/7/revue?objet=14"
       }
     ],
     "verdict": {
@@ -5803,6 +5859,7 @@
         "vers": "/lots/7/essai"
       }
     ],
+    "a_toi": true,
     "compteurs": {
       "total": 2,
       "fabriques": 2,
@@ -5813,6 +5870,7 @@
       "references_choisies": 2,
       "cc0": 0,
       "en_generation": 0,
+      "en_echec": 0,
       "prets_revue": 0,
       "gardes": 1,
       "rejetes": 1,
@@ -5823,7 +5881,7 @@
     "lot_id": 7,
     "objets": [
       {
-        "id": 11,
+        "id": 14,
         "nom": "Amphore nette",
         "modele": "/api/fichiers/essais/3/modele.glb",
         "hauteur_m": 0.9,
@@ -5834,7 +5892,7 @@
           "y": 0.0,
           "z": 0.0
         },
-        "revoir": "/lots/7/revue?objet=11"
+        "revoir": "/lots/7/revue?objet=14"
       }
     ],
     "verdict": {
@@ -5965,10 +6023,10 @@
       "tache_id": 10,
       "contenu": [
         {
-          "fichier": "ASSET_11.glb",
+          "fichier": "ASSET_14.glb",
           "role": "objet",
           "objet": "Amphore nette",
-          "objet_id": 11,
+          "objet_id": 14,
           "image": null,
           "poids_octets": 128452,
           "poids": "125 Ko",
@@ -6001,11 +6059,11 @@
           "code": "noms",
           "libelle": "Noms conformes à la règle du projet",
           "ok": false,
-          "detail": "ASSET_11.glb ne suit pas la règle <THEME>_<CATEGORIE>_<Nom>_<Variante>",
-          "objet": 11,
+          "detail": "ASSET_14.glb ne suit pas la règle <THEME>_<CATEGORIE>_<Nom>_<Variante>",
+          "objet": 14,
           "action": {
             "libelle": "Revoir cet objet",
-            "lien": "/lots/7/revue?objet=11"
+            "lien": "/lots/7/revue?objet=14"
           }
         },
         {
@@ -6028,11 +6086,11 @@
           "code": "triangles",
           "libelle": "3 816 triangles au total",
           "ok": false,
-          "detail": "ASSET_11.glb : son budget de triangles est inconnu",
-          "objet": 11,
+          "detail": "ASSET_14.glb : son budget de triangles est inconnu",
+          "objet": 14,
           "action": {
             "libelle": "Revoir cet objet",
-            "lien": "/lots/7/revue?objet=11"
+            "lien": "/lots/7/revue?objet=14"
           }
         },
         {
@@ -6138,7 +6196,7 @@
     "ligne_etat": "2 objets · 1 gardé · 1 jeté",
     "etape": 6,
     "libelle_etape": "Étape 6 sur 6 · Jeu",
-    "statut": "Jeu",
+    "statut": "Pack à télécharger",
     "ton": "accent",
     "detail": "récupère le pack pour ton jeu",
     "lien": "/lots/7/jeu",
@@ -6149,6 +6207,7 @@
         "vers": "/lots/7/jeu"
       }
     ],
+    "a_toi": true,
     "compteurs": {
       "total": 2,
       "fabriques": 2,
@@ -6159,6 +6218,7 @@
       "references_choisies": 2,
       "cc0": 0,
       "en_generation": 0,
+      "en_echec": 0,
       "prets_revue": 0,
       "gardes": 1,
       "rejetes": 1,
@@ -6213,8 +6273,8 @@
       "verification": [],
       "erreur": {
         "objet": "Amphore nette",
-        "objet_id": 11,
-        "fichier": "ASSET_11.fbx",
+        "objet_id": 14,
+        "fichier": "ASSET_14.fbx",
         "message": "Blender est introuvable : règle-le dans Réglages",
         "action": {
           "libelle": "Réessayer"
@@ -6280,10 +6340,10 @@
       "tache_id": 10,
       "contenu": [
         {
-          "fichier": "ASSET_11.glb",
+          "fichier": "ASSET_14.glb",
           "role": "objet",
           "objet": "Amphore nette",
-          "objet_id": 11,
+          "objet_id": 14,
           "image": null,
           "poids_octets": 128452,
           "poids": "125 Ko",
@@ -6316,11 +6376,11 @@
           "code": "noms",
           "libelle": "Noms conformes à la règle du projet",
           "ok": false,
-          "detail": "ASSET_11.glb ne suit pas la règle <THEME>_<CATEGORIE>_<Nom>_<Variante>",
-          "objet": 11,
+          "detail": "ASSET_14.glb ne suit pas la règle <THEME>_<CATEGORIE>_<Nom>_<Variante>",
+          "objet": 14,
           "action": {
             "libelle": "Revoir cet objet",
-            "lien": "/lots/7/revue?objet=11"
+            "lien": "/lots/7/revue?objet=14"
           }
         },
         {
@@ -6343,11 +6403,11 @@
           "code": "triangles",
           "libelle": "3 816 triangles au total",
           "ok": false,
-          "detail": "ASSET_11.glb : son budget de triangles est inconnu",
-          "objet": 11,
+          "detail": "ASSET_14.glb : son budget de triangles est inconnu",
+          "objet": 14,
           "action": {
             "libelle": "Revoir cet objet",
-            "lien": "/lots/7/revue?objet=11"
+            "lien": "/lots/7/revue?objet=14"
           }
         },
         {
@@ -6412,10 +6472,10 @@
       "tache_id": 10,
       "contenu": [
         {
-          "fichier": "ASSET_11.glb",
+          "fichier": "ASSET_14.glb",
           "role": "objet",
           "objet": "Amphore nette",
-          "objet_id": 11,
+          "objet_id": 14,
           "image": null,
           "poids_octets": 128452,
           "poids": "125 Ko",
@@ -6448,11 +6508,11 @@
           "code": "noms",
           "libelle": "Noms conformes à la règle du projet",
           "ok": false,
-          "detail": "ASSET_11.glb ne suit pas la règle <THEME>_<CATEGORIE>_<Nom>_<Variante>",
-          "objet": 11,
+          "detail": "ASSET_14.glb ne suit pas la règle <THEME>_<CATEGORIE>_<Nom>_<Variante>",
+          "objet": 14,
           "action": {
             "libelle": "Revoir cet objet",
-            "lien": "/lots/7/revue?objet=11"
+            "lien": "/lots/7/revue?objet=14"
           }
         },
         {
@@ -6475,11 +6535,11 @@
           "code": "triangles",
           "libelle": "3 816 triangles au total",
           "ok": false,
-          "detail": "ASSET_11.glb : son budget de triangles est inconnu",
-          "objet": 11,
+          "detail": "ASSET_14.glb : son budget de triangles est inconnu",
+          "objet": 14,
           "action": {
             "libelle": "Revoir cet objet",
-            "lien": "/lots/7/revue?objet=11"
+            "lien": "/lots/7/revue?objet=14"
           }
         },
         {
@@ -6600,6 +6660,7 @@
         "vers": "/api/fichiers/packs/1/projet-valide.zip"
       }
     ],
+    "a_toi": false,
     "compteurs": {
       "total": 2,
       "fabriques": 2,
@@ -6610,6 +6671,7 @@
       "references_choisies": 2,
       "cc0": 0,
       "en_generation": 0,
+      "en_echec": 0,
       "prets_revue": 0,
       "gardes": 1,
       "rejetes": 1,
@@ -6622,7 +6684,8 @@
       "en_cours": 4,
       "termines": 2,
       "brouillons": 1,
-      "archives": 0
+      "archives": 0,
+      "a_toi": 4
     },
     "lots": [
       {
@@ -6653,6 +6716,7 @@
             "vers": "/api/fichiers/packs/1/projet-valide.zip"
           }
         ],
+        "a_toi": false,
         "compteurs": {
           "total": 2,
           "fabriques": 2,
@@ -6663,6 +6727,7 @@
           "references_choisies": 2,
           "cc0": 0,
           "en_generation": 0,
+          "en_echec": 0,
           "prets_revue": 0,
           "gardes": 1,
           "rejetes": 1,
@@ -6697,6 +6762,7 @@
             "vers": "/lots/6/brief"
           }
         ],
+        "a_toi": false,
         "compteurs": {
           "total": 2,
           "fabriques": 2,
@@ -6707,6 +6773,7 @@
           "references_choisies": 0,
           "cc0": 0,
           "en_generation": 0,
+          "en_echec": 0,
           "prets_revue": 0,
           "gardes": 0,
           "rejetes": 0,
@@ -6730,17 +6797,18 @@
         "maj_le": "2026-10-18T08:00:00Z",
         "etape": 3,
         "libelle_etape": "Étape 3 sur 6 · Fabrication",
-        "statut": "En fabrication",
-        "ton": "run",
+        "statut": "2 objets en échec",
+        "ton": "echec",
         "detail": "0 sur 2 fabriqués",
         "lien": "/lots/5/generation",
-        "action": "Suivre",
+        "action": "Réparer",
         "actions": [
           {
-            "texte": "Suivre",
+            "texte": "Réparer",
             "vers": "/lots/5/generation"
           }
         ],
+        "a_toi": true,
         "compteurs": {
           "total": 2,
           "fabriques": 2,
@@ -6750,7 +6818,8 @@
           "references_a_choisir": 0,
           "references_choisies": 2,
           "cc0": 0,
-          "en_generation": 2,
+          "en_generation": 0,
+          "en_echec": 2,
           "prets_revue": 0,
           "gardes": 0,
           "rejetes": 0,
@@ -6779,6 +6848,7 @@
             "vers": "/lots/4/brief"
           }
         ],
+        "a_toi": false,
         "compteurs": {
           "total": 0,
           "fabriques": 0,
@@ -6789,6 +6859,7 @@
           "references_choisies": 0,
           "cc0": 0,
           "en_generation": 0,
+          "en_echec": 0,
           "prets_revue": 0,
           "gardes": 0,
           "rejetes": 0,
@@ -6799,34 +6870,36 @@
         "id": 3,
         "nom": "Lot C",
         "theme": "TST",
-        "nb_objets": 0,
+        "nb_objets": 1,
         "style": null,
         "etat": "en_cours",
         "cree_le": "2026-10-18T08:00:00Z",
         "maj_le": "2026-10-18T08:00:00Z",
-        "etape": 1,
-        "libelle_etape": "Étape 1 sur 6 · Objets",
-        "statut": "Brouillon",
-        "ton": "idle",
-        "detail": "aucun objet pour l'instant",
-        "lien": "/lots/3/brief",
-        "action": "Reprendre",
+        "etape": 2,
+        "libelle_etape": "Étape 2 sur 6 · Look",
+        "statut": "1 look à choisir",
+        "ton": "warn",
+        "detail": "0 look choisi",
+        "lien": "/lots/3/references",
+        "action": "Choisir",
         "actions": [
           {
-            "texte": "Reprendre",
-            "vers": "/lots/3/brief"
+            "texte": "Choisir",
+            "vers": "/lots/3/references"
           }
         ],
+        "a_toi": true,
         "compteurs": {
-          "total": 0,
-          "fabriques": 0,
+          "total": 1,
+          "fabriques": 1,
           "reutilises": 0,
           "hors_perimetre": 0,
           "a_creer": 0,
-          "references_a_choisir": 0,
+          "references_a_choisir": 1,
           "references_choisies": 0,
           "cc0": 0,
           "en_generation": 0,
+          "en_echec": 0,
           "prets_revue": 0,
           "gardes": 0,
           "rejetes": 0,
@@ -6837,34 +6910,36 @@
         "id": 2,
         "nom": "Lot B",
         "theme": "TST",
-        "nb_objets": 0,
+        "nb_objets": 1,
         "style": null,
         "etat": "en_cours",
         "cree_le": "2026-10-18T08:00:00Z",
         "maj_le": "2026-10-18T08:00:00Z",
-        "etape": 1,
-        "libelle_etape": "Étape 1 sur 6 · Objets",
-        "statut": "Brouillon",
-        "ton": "idle",
-        "detail": "aucun objet pour l'instant",
-        "lien": "/lots/2/brief",
-        "action": "Reprendre",
+        "etape": 2,
+        "libelle_etape": "Étape 2 sur 6 · Look",
+        "statut": "1 look à choisir",
+        "ton": "warn",
+        "detail": "0 look choisi",
+        "lien": "/lots/2/references",
+        "action": "Choisir",
         "actions": [
           {
-            "texte": "Reprendre",
-            "vers": "/lots/2/brief"
+            "texte": "Choisir",
+            "vers": "/lots/2/references"
           }
         ],
+        "a_toi": true,
         "compteurs": {
-          "total": 0,
-          "fabriques": 0,
+          "total": 1,
+          "fabriques": 1,
           "reutilises": 0,
           "hors_perimetre": 0,
           "a_creer": 0,
-          "references_a_choisir": 0,
+          "references_a_choisir": 1,
           "references_choisies": 0,
           "cc0": 0,
           "en_generation": 0,
+          "en_echec": 0,
           "prets_revue": 0,
           "gardes": 0,
           "rejetes": 0,
@@ -6875,34 +6950,36 @@
         "id": 1,
         "nom": "Lot A",
         "theme": "TST",
-        "nb_objets": 0,
+        "nb_objets": 1,
         "style": null,
         "etat": "en_cours",
         "cree_le": "2026-10-18T08:00:00Z",
         "maj_le": "2026-10-18T08:00:00Z",
-        "etape": 1,
-        "libelle_etape": "Étape 1 sur 6 · Objets",
-        "statut": "Brouillon",
-        "ton": "idle",
-        "detail": "aucun objet pour l'instant",
-        "lien": "/lots/1/brief",
-        "action": "Reprendre",
+        "etape": 2,
+        "libelle_etape": "Étape 2 sur 6 · Look",
+        "statut": "1 look à choisir",
+        "ton": "warn",
+        "detail": "0 look choisi",
+        "lien": "/lots/1/references",
+        "action": "Choisir",
         "actions": [
           {
-            "texte": "Reprendre",
-            "vers": "/lots/1/brief"
+            "texte": "Choisir",
+            "vers": "/lots/1/references"
           }
         ],
+        "a_toi": true,
         "compteurs": {
-          "total": 0,
-          "fabriques": 0,
+          "total": 1,
+          "fabriques": 1,
           "reutilises": 0,
           "hors_perimetre": 0,
           "a_creer": 0,
-          "references_a_choisir": 0,
+          "references_a_choisir": 1,
           "references_choisies": 0,
           "cc0": 0,
           "en_generation": 0,
+          "en_echec": 0,
           "prets_revue": 0,
           "gardes": 0,
           "rejetes": 0,
@@ -6915,7 +6992,7 @@
     "lot_id": 7,
     "objets": [
       {
-        "id": 11,
+        "id": 14,
         "nom": "Amphore nette",
         "voie": "ia",
         "etat": "garde",
@@ -7040,7 +7117,7 @@
         "essai_id": 3
       },
       {
-        "id": 12,
+        "id": 15,
         "nom": "Amphore à regarder",
         "voie": "ia",
         "etat": "jete",
@@ -7174,7 +7251,7 @@
     "lot_id": 7,
     "objets": [
       {
-        "id": 11,
+        "id": 14,
         "nom": "Amphore nette",
         "voie": "ia",
         "etat": "garde",
@@ -7299,7 +7376,7 @@
         "essai_id": 3
       },
       {
-        "id": 12,
+        "id": 15,
         "nom": "Amphore à regarder",
         "voie": "ia",
         "etat": "jete",
@@ -7430,7 +7507,7 @@
     "lot_id": 7,
     "objets": [
       {
-        "id": 11,
+        "id": 14,
         "nom": "Amphore nette",
         "voie": "ia",
         "etat": "garde",
@@ -7560,7 +7637,7 @@
         "essai_id": 3
       },
       {
-        "id": 12,
+        "id": 15,
         "nom": "Amphore à regarder",
         "voie": "ia",
         "etat": "jete",
@@ -7695,7 +7772,7 @@
     "lot_id": 7,
     "objets": [
       {
-        "id": 11,
+        "id": 14,
         "nom": "Amphore nette",
         "voie": "ia",
         "etat": "garde",
@@ -7825,7 +7902,7 @@
         "essai_id": 3
       },
       {
-        "id": 12,
+        "id": 15,
         "nom": "Amphore à regarder",
         "voie": "ia",
         "etat": "jete",
@@ -7956,7 +8033,7 @@
     "lot_id": 7,
     "objets": [
       {
-        "id": 11,
+        "id": 14,
         "nom": "Amphore nette",
         "voie": "ia",
         "etat": "jete",
@@ -8086,7 +8163,7 @@
         "essai_id": 3
       },
       {
-        "id": 12,
+        "id": 15,
         "nom": "Amphore à regarder",
         "voie": "ia",
         "etat": "jete",
@@ -8219,7 +8296,8 @@
       "en_cours": 5,
       "termines": 1,
       "brouillons": 1,
-      "archives": 0
+      "archives": 0,
+      "a_toi": 5
     },
     "lots": [
       {
@@ -8254,6 +8332,7 @@
             "post": "/api/lots/7/archiver"
           }
         ],
+        "a_toi": true,
         "compteurs": {
           "total": 2,
           "fabriques": 2,
@@ -8264,6 +8343,7 @@
           "references_choisies": 2,
           "cc0": 0,
           "en_generation": 0,
+          "en_echec": 0,
           "prets_revue": 0,
           "gardes": 0,
           "rejetes": 2,
@@ -8298,6 +8378,7 @@
             "vers": "/lots/6/brief"
           }
         ],
+        "a_toi": false,
         "compteurs": {
           "total": 2,
           "fabriques": 2,
@@ -8308,6 +8389,7 @@
           "references_choisies": 0,
           "cc0": 0,
           "en_generation": 0,
+          "en_echec": 0,
           "prets_revue": 0,
           "gardes": 0,
           "rejetes": 0,
@@ -8331,17 +8413,18 @@
         "maj_le": "2026-10-18T08:00:00Z",
         "etape": 3,
         "libelle_etape": "Étape 3 sur 6 · Fabrication",
-        "statut": "En fabrication",
-        "ton": "run",
+        "statut": "2 objets en échec",
+        "ton": "echec",
         "detail": "0 sur 2 fabriqués",
         "lien": "/lots/5/generation",
-        "action": "Suivre",
+        "action": "Réparer",
         "actions": [
           {
-            "texte": "Suivre",
+            "texte": "Réparer",
             "vers": "/lots/5/generation"
           }
         ],
+        "a_toi": true,
         "compteurs": {
           "total": 2,
           "fabriques": 2,
@@ -8351,7 +8434,8 @@
           "references_a_choisir": 0,
           "references_choisies": 2,
           "cc0": 0,
-          "en_generation": 2,
+          "en_generation": 0,
+          "en_echec": 2,
           "prets_revue": 0,
           "gardes": 0,
           "rejetes": 0,
@@ -8380,6 +8464,7 @@
             "vers": "/lots/4/brief"
           }
         ],
+        "a_toi": false,
         "compteurs": {
           "total": 0,
           "fabriques": 0,
@@ -8390,6 +8475,7 @@
           "references_choisies": 0,
           "cc0": 0,
           "en_generation": 0,
+          "en_echec": 0,
           "prets_revue": 0,
           "gardes": 0,
           "rejetes": 0,
@@ -8400,34 +8486,36 @@
         "id": 3,
         "nom": "Lot C",
         "theme": "TST",
-        "nb_objets": 0,
+        "nb_objets": 1,
         "style": null,
         "etat": "en_cours",
         "cree_le": "2026-10-18T08:00:00Z",
         "maj_le": "2026-10-18T08:00:00Z",
-        "etape": 1,
-        "libelle_etape": "Étape 1 sur 6 · Objets",
-        "statut": "Brouillon",
-        "ton": "idle",
-        "detail": "aucun objet pour l'instant",
-        "lien": "/lots/3/brief",
-        "action": "Reprendre",
+        "etape": 2,
+        "libelle_etape": "Étape 2 sur 6 · Look",
+        "statut": "1 look à choisir",
+        "ton": "warn",
+        "detail": "0 look choisi",
+        "lien": "/lots/3/references",
+        "action": "Choisir",
         "actions": [
           {
-            "texte": "Reprendre",
-            "vers": "/lots/3/brief"
+            "texte": "Choisir",
+            "vers": "/lots/3/references"
           }
         ],
+        "a_toi": true,
         "compteurs": {
-          "total": 0,
-          "fabriques": 0,
+          "total": 1,
+          "fabriques": 1,
           "reutilises": 0,
           "hors_perimetre": 0,
           "a_creer": 0,
-          "references_a_choisir": 0,
+          "references_a_choisir": 1,
           "references_choisies": 0,
           "cc0": 0,
           "en_generation": 0,
+          "en_echec": 0,
           "prets_revue": 0,
           "gardes": 0,
           "rejetes": 0,
@@ -8438,34 +8526,36 @@
         "id": 2,
         "nom": "Lot B",
         "theme": "TST",
-        "nb_objets": 0,
+        "nb_objets": 1,
         "style": null,
         "etat": "en_cours",
         "cree_le": "2026-10-18T08:00:00Z",
         "maj_le": "2026-10-18T08:00:00Z",
-        "etape": 1,
-        "libelle_etape": "Étape 1 sur 6 · Objets",
-        "statut": "Brouillon",
-        "ton": "idle",
-        "detail": "aucun objet pour l'instant",
-        "lien": "/lots/2/brief",
-        "action": "Reprendre",
+        "etape": 2,
+        "libelle_etape": "Étape 2 sur 6 · Look",
+        "statut": "1 look à choisir",
+        "ton": "warn",
+        "detail": "0 look choisi",
+        "lien": "/lots/2/references",
+        "action": "Choisir",
         "actions": [
           {
-            "texte": "Reprendre",
-            "vers": "/lots/2/brief"
+            "texte": "Choisir",
+            "vers": "/lots/2/references"
           }
         ],
+        "a_toi": true,
         "compteurs": {
-          "total": 0,
-          "fabriques": 0,
+          "total": 1,
+          "fabriques": 1,
           "reutilises": 0,
           "hors_perimetre": 0,
           "a_creer": 0,
-          "references_a_choisir": 0,
+          "references_a_choisir": 1,
           "references_choisies": 0,
           "cc0": 0,
           "en_generation": 0,
+          "en_echec": 0,
           "prets_revue": 0,
           "gardes": 0,
           "rejetes": 0,
@@ -8476,34 +8566,36 @@
         "id": 1,
         "nom": "Lot A",
         "theme": "TST",
-        "nb_objets": 0,
+        "nb_objets": 1,
         "style": null,
         "etat": "en_cours",
         "cree_le": "2026-10-18T08:00:00Z",
         "maj_le": "2026-10-18T08:00:00Z",
-        "etape": 1,
-        "libelle_etape": "Étape 1 sur 6 · Objets",
-        "statut": "Brouillon",
-        "ton": "idle",
-        "detail": "aucun objet pour l'instant",
-        "lien": "/lots/1/brief",
-        "action": "Reprendre",
+        "etape": 2,
+        "libelle_etape": "Étape 2 sur 6 · Look",
+        "statut": "1 look à choisir",
+        "ton": "warn",
+        "detail": "0 look choisi",
+        "lien": "/lots/1/references",
+        "action": "Choisir",
         "actions": [
           {
-            "texte": "Reprendre",
-            "vers": "/lots/1/brief"
+            "texte": "Choisir",
+            "vers": "/lots/1/references"
           }
         ],
+        "a_toi": true,
         "compteurs": {
-          "total": 0,
-          "fabriques": 0,
+          "total": 1,
+          "fabriques": 1,
           "reutilises": 0,
           "hors_perimetre": 0,
           "a_creer": 0,
-          "references_a_choisir": 0,
+          "references_a_choisir": 1,
           "references_choisies": 0,
           "cc0": 0,
           "en_generation": 0,
+          "en_echec": 0,
           "prets_revue": 0,
           "gardes": 0,
           "rejetes": 0,
@@ -8540,6 +8632,7 @@
         "post": "/api/lots/7/desarchiver"
       }
     ],
+    "a_toi": false,
     "compteurs": {
       "total": 2,
       "fabriques": 2,
@@ -8550,6 +8643,7 @@
       "references_choisies": 2,
       "cc0": 0,
       "en_generation": 0,
+      "en_echec": 0,
       "prets_revue": 0,
       "gardes": 0,
       "rejetes": 2,
@@ -8562,7 +8656,8 @@
       "en_cours": 4,
       "termines": 1,
       "brouillons": 1,
-      "archives": 1
+      "archives": 1,
+      "a_toi": 4
     },
     "lots": [
       {
@@ -8593,6 +8688,7 @@
             "post": "/api/lots/7/desarchiver"
           }
         ],
+        "a_toi": false,
         "compteurs": {
           "total": 2,
           "fabriques": 2,
@@ -8603,6 +8699,7 @@
           "references_choisies": 2,
           "cc0": 0,
           "en_generation": 0,
+          "en_echec": 0,
           "prets_revue": 0,
           "gardes": 0,
           "rejetes": 2,
@@ -8610,5 +8707,1833 @@
         }
       }
     ]
+  },
+  "GET /api/lots/{id}/generation#echecs": {
+    "lot_id": 5,
+    "annonce": {
+      "texte": "2 objets ont échoué : ils t'attendent",
+      "actions": []
+    },
+    "aide": "Si un objet échoue, l'app réessaie seule quand un nouvel essai peut réussir (3 fois au plus, 30 crédits par nouvel objet commandé à Meshy) ; sinon l'objet t'attend ici avec « Refaire ».",
+    "tuiles": {
+      "prets_revue": 0,
+      "fabriques": 2,
+      "en_cours": 0,
+      "en_echec": 2,
+      "relances": 0,
+      "credits_utilises": 96,
+      "credits_simules": true,
+      "credits_prevus": 126
+    },
+    "objets": [
+      {
+        "id": 4,
+        "nom": "Objet simulé 1 (géométrique, type connu)",
+        "voie": "ia",
+        "fournisseur": "IA · Meshy (simulé) · file Meshy",
+        "etapes": [
+          {
+            "cle": "generation",
+            "libelle": "Génération",
+            "etat": "echec"
+          },
+          {
+            "cle": "finition",
+            "libelle": "Finition",
+            "etat": "a_faire"
+          },
+          {
+            "cle": "tests",
+            "libelle": "Tests",
+            "etat": "a_faire"
+          },
+          {
+            "cle": "rendus",
+            "libelle": "Rendus",
+            "etat": "a_faire"
+          }
+        ],
+        "statut": "En échec",
+        "ton": "echec",
+        "pct": 0,
+        "en_echec": true,
+        "retire": false,
+        "detail": "Blender est introuvable · Régler Blender",
+        "actions": [
+          {
+            "texte": "Régler Blender",
+            "vers": "/reglages"
+          },
+          {
+            "texte": "Refaire · gratuit",
+            "post": "/api/lots/5/fabriquer",
+            "corps": {
+              "objet_id": 4
+            }
+          },
+          {
+            "texte": "Choisir une autre image · 30 crédits",
+            "post": "/api/lots/5/objets/4/rouvrir",
+            "puis": "/lots/5/references"
+          },
+          {
+            "texte": "Retirer du projet",
+            "post": "/api/lots/5/objets/4/retirer",
+            "confirmation": "Retirer « Objet simulé 1 (géométrique, type connu) » du projet ? Le projet avance sans lui. Rien n'est dépensé, et tu peux le remettre."
+          }
+        ],
+        "essai": {
+          "id": 1,
+          "numero": 1,
+          "etat": "echec",
+          "erreur": "Blender est introuvable : règle-le dans Réglages"
+        },
+        "vignette": "/api/fichiers/references/1",
+        "planche": null,
+        "asset_id": null,
+        "peut_fabriquer": true,
+        "motif": null,
+        "peut_rechoisir": true
+      },
+      {
+        "id": 5,
+        "nom": "Objet simulé 2 (géométrique, type inconnu)",
+        "voie": "ia",
+        "fournisseur": "IA · Meshy (simulé) · file Meshy",
+        "etapes": [
+          {
+            "cle": "generation",
+            "libelle": "Génération",
+            "etat": "echec"
+          },
+          {
+            "cle": "finition",
+            "libelle": "Finition",
+            "etat": "a_faire"
+          },
+          {
+            "cle": "tests",
+            "libelle": "Tests",
+            "etat": "a_faire"
+          },
+          {
+            "cle": "rendus",
+            "libelle": "Rendus",
+            "etat": "a_faire"
+          }
+        ],
+        "statut": "En échec",
+        "ton": "echec",
+        "pct": 0,
+        "en_echec": true,
+        "retire": false,
+        "detail": "Blender est introuvable · Régler Blender",
+        "actions": [
+          {
+            "texte": "Régler Blender",
+            "vers": "/reglages"
+          },
+          {
+            "texte": "Refaire · gratuit",
+            "post": "/api/lots/5/fabriquer",
+            "corps": {
+              "objet_id": 5
+            }
+          },
+          {
+            "texte": "Choisir une autre image · 30 crédits",
+            "post": "/api/lots/5/objets/5/rouvrir",
+            "puis": "/lots/5/references"
+          },
+          {
+            "texte": "Retirer du projet",
+            "post": "/api/lots/5/objets/5/retirer",
+            "confirmation": "Retirer « Objet simulé 2 (géométrique, type inconnu) » du projet ? Le projet avance sans lui. Rien n'est dépensé, et tu peux le remettre."
+          }
+        ],
+        "essai": {
+          "id": 2,
+          "numero": 1,
+          "etat": "echec",
+          "erreur": "Blender est introuvable : règle-le dans Réglages"
+        },
+        "vignette": "/api/fichiers/references/13",
+        "planche": null,
+        "asset_id": null,
+        "peut_fabriquer": true,
+        "motif": null,
+        "peut_rechoisir": true
+      }
+    ],
+    "reutilises": [],
+    "taches": [
+      {
+        "id": 13,
+        "type": "finir_ia",
+        "libelle": "Finition d'un objet IA (Blender)",
+        "file": "blender",
+        "libelle_file": "Blender",
+        "etat": "echouee",
+        "tentatives": 1,
+        "max_tentatives": 4,
+        "erreur": "Blender est introuvable : règle-le dans Réglages",
+        "progression": {
+          "pct": 5.0,
+          "texte": "import : l'objet 3D reçu de Meshy"
+        },
+        "cree_le": "2026-10-18T08:00:00Z",
+        "debute_le": "2026-10-18T08:00:00Z",
+        "fini_le": "2026-10-18T08:00:00Z",
+        "reprise_le": null,
+        "lot_id": 5,
+        "objet_id": 5,
+        "peut_relancer": true,
+        "peut_annuler": false
+      },
+      {
+        "id": 11,
+        "type": "finir_ia",
+        "libelle": "Finition d'un objet IA (Blender)",
+        "file": "blender",
+        "libelle_file": "Blender",
+        "etat": "echouee",
+        "tentatives": 1,
+        "max_tentatives": 4,
+        "erreur": "Blender est introuvable : règle-le dans Réglages",
+        "progression": {
+          "pct": 5.0,
+          "texte": "import : l'objet 3D reçu de Meshy"
+        },
+        "cree_le": "2026-10-18T08:00:00Z",
+        "debute_le": "2026-10-18T08:00:00Z",
+        "fini_le": "2026-10-18T08:00:00Z",
+        "reprise_le": null,
+        "lot_id": 5,
+        "objet_id": 4,
+        "peut_relancer": true,
+        "peut_annuler": false
+      },
+      {
+        "id": 9,
+        "type": "generer_ia",
+        "libelle": "Objet 3D par IA (Meshy)",
+        "file": "meshy",
+        "libelle_file": "Meshy",
+        "etat": "terminee",
+        "tentatives": 1,
+        "max_tentatives": 4,
+        "erreur": null,
+        "progression": null,
+        "cree_le": "2026-10-18T08:00:00Z",
+        "debute_le": "2026-10-18T08:00:00Z",
+        "fini_le": "2026-10-18T08:00:00Z",
+        "reprise_le": null,
+        "lot_id": 5,
+        "objet_id": 5,
+        "peut_relancer": false,
+        "peut_annuler": false
+      },
+      {
+        "id": 8,
+        "type": "generer_ia",
+        "libelle": "Objet 3D par IA (Meshy)",
+        "file": "meshy",
+        "libelle_file": "Meshy",
+        "etat": "terminee",
+        "tentatives": 1,
+        "max_tentatives": 4,
+        "erreur": null,
+        "progression": null,
+        "cree_le": "2026-10-18T08:00:00Z",
+        "debute_le": "2026-10-18T08:00:00Z",
+        "fini_le": "2026-10-18T08:00:00Z",
+        "reprise_le": null,
+        "lot_id": 5,
+        "objet_id": 4,
+        "peut_relancer": false,
+        "peut_annuler": false
+      },
+      {
+        "id": 7,
+        "type": "references_images",
+        "libelle": "Images de référence (Meshy)",
+        "file": "meshy",
+        "libelle_file": "Meshy",
+        "etat": "annulee",
+        "tentatives": 0,
+        "max_tentatives": 4,
+        "erreur": null,
+        "progression": null,
+        "cree_le": "2026-10-18T08:00:00Z",
+        "debute_le": null,
+        "fini_le": "2026-10-18T08:00:00Z",
+        "reprise_le": null,
+        "lot_id": 5,
+        "objet_id": 4,
+        "peut_relancer": true,
+        "peut_annuler": false
+      },
+      {
+        "id": 6,
+        "type": "references_images",
+        "libelle": "Images de référence (Meshy)",
+        "file": "meshy",
+        "libelle_file": "Meshy",
+        "etat": "terminee",
+        "tentatives": 1,
+        "max_tentatives": 4,
+        "erreur": null,
+        "progression": null,
+        "cree_le": "2026-10-18T08:00:00Z",
+        "debute_le": "2026-10-18T08:00:00Z",
+        "fini_le": "2026-10-18T08:00:00Z",
+        "reprise_le": null,
+        "lot_id": 5,
+        "objet_id": 7,
+        "peut_relancer": false,
+        "peut_annuler": false
+      },
+      {
+        "id": 5,
+        "type": "references_images",
+        "libelle": "Images de référence (Meshy)",
+        "file": "meshy",
+        "libelle_file": "Meshy",
+        "etat": "terminee",
+        "tentatives": 1,
+        "max_tentatives": 4,
+        "erreur": null,
+        "progression": null,
+        "cree_le": "2026-10-18T08:00:00Z",
+        "debute_le": "2026-10-18T08:00:00Z",
+        "fini_le": "2026-10-18T08:00:00Z",
+        "reprise_le": null,
+        "lot_id": 5,
+        "objet_id": 5,
+        "peut_relancer": false,
+        "peut_annuler": false
+      },
+      {
+        "id": 4,
+        "type": "references_images",
+        "libelle": "Images de référence (Meshy)",
+        "file": "meshy",
+        "libelle_file": "Meshy",
+        "etat": "terminee",
+        "tentatives": 1,
+        "max_tentatives": 4,
+        "erreur": null,
+        "progression": null,
+        "cree_le": "2026-10-18T08:00:00Z",
+        "debute_le": "2026-10-18T08:00:00Z",
+        "fini_le": "2026-10-18T08:00:00Z",
+        "reprise_le": null,
+        "lot_id": 5,
+        "objet_id": 4,
+        "peut_relancer": false,
+        "peut_annuler": false
+      },
+      {
+        "id": 3,
+        "type": "proposer_liste",
+        "libelle": "Proposition de la liste par Claude",
+        "file": "api",
+        "libelle_file": "API Claude",
+        "etat": "terminee",
+        "tentatives": 1,
+        "max_tentatives": 4,
+        "erreur": null,
+        "progression": null,
+        "cree_le": "2026-10-18T08:00:00Z",
+        "debute_le": "2026-10-18T08:00:00Z",
+        "fini_le": "2026-10-18T08:00:00Z",
+        "reprise_le": null,
+        "lot_id": 5,
+        "objet_id": null,
+        "peut_relancer": false,
+        "peut_annuler": false
+      }
+    ],
+    "generateurs": [
+      {
+        "nom": "Générateurs par code",
+        "detail": "Voie code · 0 script Blender",
+        "etat": "Aucun script",
+        "ton": "idle"
+      },
+      {
+        "nom": "Meshy",
+        "detail": "Voie IA · 30 crédits par génération texturée",
+        "etat": "Simulé",
+        "ton": "idle"
+      },
+      {
+        "nom": "ComfyUI",
+        "detail": "Voie IA · http://127.0.0.1:8188",
+        "etat": "Simulé",
+        "ton": "idle"
+      }
+    ],
+    "worker": {
+      "actif": false,
+      "battu_le": "2026-10-18T08:00:00Z",
+      "demarre_le": "2026-10-18T08:00:00Z",
+      "arrete_le": "2026-10-18T08:00:00Z",
+      "en_cours": 0,
+      "en_attente": 0
+    },
+    "fabrication": {
+      "autres_voies": 0,
+      "raison_ia": "Les objets mixtes et l'import CC0 se fabriqueront ici avec la suite de l'étape 7 du plan"
+    },
+    "limites_files": {
+      "gpu": 1,
+      "meshy": 1,
+      "blender": 2,
+      "api": 4
+    }
+  },
+  "POST /api/lots/{id}/objets/{oid}/retirer#409": {
+    "erreur": "Retirer « Objet simulé 2 (géométrique, type inconnu) » du projet ? Le projet avance sans lui. Rien n'est dépensé, et tu peux le remettre.",
+    "detail": null
+  },
+  "POST /api/lots/{id}/objets/{oid}/retirer": {
+    "id": 5,
+    "lot_id": 5,
+    "nom": "Objet simulé 2 (géométrique, type inconnu)",
+    "type_objet": "objet simule 43",
+    "description": "Réponse simulée de l'API Claude : objet géométrique, type inconnu d'exemple, grand prop. En mode réel, Claude décrit ici l'objet demandé.",
+    "categorie": "grand_prop",
+    "nature": "geometrique",
+    "voie": "ia",
+    "voie_forcee": true,
+    "raison_voie": "Voie choisie à la main",
+    "regle_id": 6,
+    "generateur": "meshy",
+    "etape": "generation",
+    "retire": true,
+    "reutilise_asset_id": null,
+    "symetrique": "X",
+    "famille": "mobilier",
+    "cc0_ref": null,
+    "ordre": 2,
+    "reference_id": 13,
+    "consigne": null,
+    "motif_jet": null,
+    "jete_le": null,
+    "dimensions": {
+      "largeur": 0.99,
+      "profondeur": 0.47,
+      "hauteur": 1.28,
+      "source": "claude"
+    },
+    "pieces": [],
+    "materiaux": [
+      "materiau"
+    ],
+    "parametres": [
+      "emplacements",
+      "hauteur",
+      "usure"
+    ],
+    "en_echec": true
+  },
+  "GET /api/lots/{id}/generation#echec": {
+    "lot_id": 5,
+    "annonce": {
+      "texte": "1 objet a échoué : il t'attend",
+      "actions": [
+        {
+          "texte": "Régler Blender",
+          "vers": "/reglages"
+        }
+      ]
+    },
+    "aide": "Si un objet échoue, l'app réessaie seule quand un nouvel essai peut réussir (3 fois au plus, 30 crédits par nouvel objet commandé à Meshy) ; sinon l'objet t'attend ici avec « Refaire ».",
+    "tuiles": {
+      "prets_revue": 0,
+      "fabriques": 1,
+      "en_cours": 0,
+      "en_echec": 1,
+      "relances": 0,
+      "credits_utilises": 96,
+      "credits_simules": true,
+      "credits_prevus": 126
+    },
+    "objets": [
+      {
+        "id": 4,
+        "nom": "Objet simulé 1 (géométrique, type connu)",
+        "voie": "ia",
+        "fournisseur": "IA · Meshy (simulé) · file Meshy",
+        "etapes": [
+          {
+            "cle": "generation",
+            "libelle": "Génération",
+            "etat": "echec"
+          },
+          {
+            "cle": "finition",
+            "libelle": "Finition",
+            "etat": "a_faire"
+          },
+          {
+            "cle": "tests",
+            "libelle": "Tests",
+            "etat": "a_faire"
+          },
+          {
+            "cle": "rendus",
+            "libelle": "Rendus",
+            "etat": "a_faire"
+          }
+        ],
+        "statut": "En échec",
+        "ton": "echec",
+        "pct": 0,
+        "en_echec": true,
+        "retire": false,
+        "detail": "Blender est introuvable · Régler Blender",
+        "actions": [
+          {
+            "texte": "Régler Blender",
+            "vers": "/reglages"
+          },
+          {
+            "texte": "Refaire · gratuit",
+            "post": "/api/lots/5/fabriquer",
+            "corps": {
+              "objet_id": 4
+            }
+          },
+          {
+            "texte": "Choisir une autre image · 30 crédits",
+            "post": "/api/lots/5/objets/4/rouvrir",
+            "puis": "/lots/5/references"
+          },
+          {
+            "texte": "Retirer du projet",
+            "post": "/api/lots/5/objets/4/retirer",
+            "confirmation": "Retirer « Objet simulé 1 (géométrique, type connu) » du projet ? Le projet avance sans lui. Rien n'est dépensé, et tu peux le remettre."
+          }
+        ],
+        "essai": {
+          "id": 1,
+          "numero": 1,
+          "etat": "echec",
+          "erreur": "Blender est introuvable : règle-le dans Réglages"
+        },
+        "vignette": "/api/fichiers/references/1",
+        "planche": null,
+        "asset_id": null,
+        "peut_fabriquer": true,
+        "motif": null,
+        "peut_rechoisir": true
+      },
+      {
+        "id": 5,
+        "nom": "Objet simulé 2 (géométrique, type inconnu)",
+        "voie": "ia",
+        "fournisseur": "IA · Meshy (simulé) · file Meshy",
+        "etapes": [
+          {
+            "cle": "generation",
+            "libelle": "Génération",
+            "etat": "echec"
+          },
+          {
+            "cle": "finition",
+            "libelle": "Finition",
+            "etat": "a_faire"
+          },
+          {
+            "cle": "tests",
+            "libelle": "Tests",
+            "etat": "a_faire"
+          },
+          {
+            "cle": "rendus",
+            "libelle": "Rendus",
+            "etat": "a_faire"
+          }
+        ],
+        "statut": "Retiré",
+        "ton": "idle",
+        "pct": 0,
+        "en_echec": true,
+        "retire": true,
+        "detail": "Le projet avance sans lui",
+        "actions": [
+          {
+            "texte": "Remettre dans le projet",
+            "post": "/api/lots/5/objets/5/remettre"
+          }
+        ],
+        "essai": {
+          "id": 2,
+          "numero": 1,
+          "etat": "echec",
+          "erreur": "Blender est introuvable : règle-le dans Réglages"
+        },
+        "vignette": "/api/fichiers/references/13",
+        "planche": null,
+        "asset_id": null,
+        "peut_fabriquer": false,
+        "motif": "objet retiré du projet : remets-le d'abord dans le projet",
+        "peut_rechoisir": false
+      }
+    ],
+    "reutilises": [],
+    "taches": [
+      {
+        "id": 13,
+        "type": "finir_ia",
+        "libelle": "Finition d'un objet IA (Blender)",
+        "file": "blender",
+        "libelle_file": "Blender",
+        "etat": "echouee",
+        "tentatives": 1,
+        "max_tentatives": 4,
+        "erreur": "Blender est introuvable : règle-le dans Réglages",
+        "progression": {
+          "pct": 5.0,
+          "texte": "import : l'objet 3D reçu de Meshy"
+        },
+        "cree_le": "2026-10-18T08:00:00Z",
+        "debute_le": "2026-10-18T08:00:00Z",
+        "fini_le": "2026-10-18T08:00:00Z",
+        "reprise_le": null,
+        "lot_id": 5,
+        "objet_id": 5,
+        "peut_relancer": true,
+        "peut_annuler": false
+      },
+      {
+        "id": 11,
+        "type": "finir_ia",
+        "libelle": "Finition d'un objet IA (Blender)",
+        "file": "blender",
+        "libelle_file": "Blender",
+        "etat": "echouee",
+        "tentatives": 1,
+        "max_tentatives": 4,
+        "erreur": "Blender est introuvable : règle-le dans Réglages",
+        "progression": {
+          "pct": 5.0,
+          "texte": "import : l'objet 3D reçu de Meshy"
+        },
+        "cree_le": "2026-10-18T08:00:00Z",
+        "debute_le": "2026-10-18T08:00:00Z",
+        "fini_le": "2026-10-18T08:00:00Z",
+        "reprise_le": null,
+        "lot_id": 5,
+        "objet_id": 4,
+        "peut_relancer": true,
+        "peut_annuler": false
+      },
+      {
+        "id": 9,
+        "type": "generer_ia",
+        "libelle": "Objet 3D par IA (Meshy)",
+        "file": "meshy",
+        "libelle_file": "Meshy",
+        "etat": "terminee",
+        "tentatives": 1,
+        "max_tentatives": 4,
+        "erreur": null,
+        "progression": null,
+        "cree_le": "2026-10-18T08:00:00Z",
+        "debute_le": "2026-10-18T08:00:00Z",
+        "fini_le": "2026-10-18T08:00:00Z",
+        "reprise_le": null,
+        "lot_id": 5,
+        "objet_id": 5,
+        "peut_relancer": false,
+        "peut_annuler": false
+      },
+      {
+        "id": 8,
+        "type": "generer_ia",
+        "libelle": "Objet 3D par IA (Meshy)",
+        "file": "meshy",
+        "libelle_file": "Meshy",
+        "etat": "terminee",
+        "tentatives": 1,
+        "max_tentatives": 4,
+        "erreur": null,
+        "progression": null,
+        "cree_le": "2026-10-18T08:00:00Z",
+        "debute_le": "2026-10-18T08:00:00Z",
+        "fini_le": "2026-10-18T08:00:00Z",
+        "reprise_le": null,
+        "lot_id": 5,
+        "objet_id": 4,
+        "peut_relancer": false,
+        "peut_annuler": false
+      },
+      {
+        "id": 7,
+        "type": "references_images",
+        "libelle": "Images de référence (Meshy)",
+        "file": "meshy",
+        "libelle_file": "Meshy",
+        "etat": "annulee",
+        "tentatives": 0,
+        "max_tentatives": 4,
+        "erreur": null,
+        "progression": null,
+        "cree_le": "2026-10-18T08:00:00Z",
+        "debute_le": null,
+        "fini_le": "2026-10-18T08:00:00Z",
+        "reprise_le": null,
+        "lot_id": 5,
+        "objet_id": 4,
+        "peut_relancer": true,
+        "peut_annuler": false
+      },
+      {
+        "id": 6,
+        "type": "references_images",
+        "libelle": "Images de référence (Meshy)",
+        "file": "meshy",
+        "libelle_file": "Meshy",
+        "etat": "terminee",
+        "tentatives": 1,
+        "max_tentatives": 4,
+        "erreur": null,
+        "progression": null,
+        "cree_le": "2026-10-18T08:00:00Z",
+        "debute_le": "2026-10-18T08:00:00Z",
+        "fini_le": "2026-10-18T08:00:00Z",
+        "reprise_le": null,
+        "lot_id": 5,
+        "objet_id": 7,
+        "peut_relancer": false,
+        "peut_annuler": false
+      },
+      {
+        "id": 5,
+        "type": "references_images",
+        "libelle": "Images de référence (Meshy)",
+        "file": "meshy",
+        "libelle_file": "Meshy",
+        "etat": "terminee",
+        "tentatives": 1,
+        "max_tentatives": 4,
+        "erreur": null,
+        "progression": null,
+        "cree_le": "2026-10-18T08:00:00Z",
+        "debute_le": "2026-10-18T08:00:00Z",
+        "fini_le": "2026-10-18T08:00:00Z",
+        "reprise_le": null,
+        "lot_id": 5,
+        "objet_id": 5,
+        "peut_relancer": false,
+        "peut_annuler": false
+      },
+      {
+        "id": 4,
+        "type": "references_images",
+        "libelle": "Images de référence (Meshy)",
+        "file": "meshy",
+        "libelle_file": "Meshy",
+        "etat": "terminee",
+        "tentatives": 1,
+        "max_tentatives": 4,
+        "erreur": null,
+        "progression": null,
+        "cree_le": "2026-10-18T08:00:00Z",
+        "debute_le": "2026-10-18T08:00:00Z",
+        "fini_le": "2026-10-18T08:00:00Z",
+        "reprise_le": null,
+        "lot_id": 5,
+        "objet_id": 4,
+        "peut_relancer": false,
+        "peut_annuler": false
+      },
+      {
+        "id": 3,
+        "type": "proposer_liste",
+        "libelle": "Proposition de la liste par Claude",
+        "file": "api",
+        "libelle_file": "API Claude",
+        "etat": "terminee",
+        "tentatives": 1,
+        "max_tentatives": 4,
+        "erreur": null,
+        "progression": null,
+        "cree_le": "2026-10-18T08:00:00Z",
+        "debute_le": "2026-10-18T08:00:00Z",
+        "fini_le": "2026-10-18T08:00:00Z",
+        "reprise_le": null,
+        "lot_id": 5,
+        "objet_id": null,
+        "peut_relancer": false,
+        "peut_annuler": false
+      }
+    ],
+    "generateurs": [
+      {
+        "nom": "Générateurs par code",
+        "detail": "Voie code · 0 script Blender",
+        "etat": "Aucun script",
+        "ton": "idle"
+      },
+      {
+        "nom": "Meshy",
+        "detail": "Voie IA · 30 crédits par génération texturée",
+        "etat": "Simulé",
+        "ton": "idle"
+      },
+      {
+        "nom": "ComfyUI",
+        "detail": "Voie IA · http://127.0.0.1:8188",
+        "etat": "Simulé",
+        "ton": "idle"
+      }
+    ],
+    "worker": {
+      "actif": false,
+      "battu_le": "2026-10-18T08:00:00Z",
+      "demarre_le": "2026-10-18T08:00:00Z",
+      "arrete_le": "2026-10-18T08:00:00Z",
+      "en_cours": 0,
+      "en_attente": 0
+    },
+    "fabrication": {
+      "autres_voies": 0,
+      "raison_ia": "Les objets mixtes et l'import CC0 se fabriqueront ici avec la suite de l'étape 7 du plan"
+    },
+    "limites_files": {
+      "gpu": 1,
+      "meshy": 1,
+      "blender": 2,
+      "api": 4
+    }
+  },
+  "GET /api/lots/{id}#echec": {
+    "id": 5,
+    "nom": "Lot simulé e1a6",
+    "theme": "Thème de test",
+    "besoin": "Un besoin de test : des contenants, du mobilier et un peu de décor.",
+    "style": {
+      "id": 1,
+      "code": "rome-stylise-v0",
+      "nom": "Rome antique stylisée",
+      "version": 0,
+      "racine_id": 1
+    },
+    "style_plus_recent": {
+      "id": 3,
+      "code": "rome-stylise-v1",
+      "version": 1
+    },
+    "etat": "en_cours",
+    "cree_le": "2026-10-18T08:00:00Z",
+    "maj_le": "2026-10-18T08:00:00Z",
+    "duplique_de_id": null,
+    "credits_prevus": 126,
+    "proposition_tache_id": 3,
+    "nom_propose": "Lot simulé e1a6",
+    "etape_courante": 3,
+    "etapes": [
+      {
+        "cle": "brief",
+        "libelle": "Objets",
+        "numero": 1,
+        "lien": "/lots/5/brief",
+        "atteinte": true,
+        "faite": true
+      },
+      {
+        "cle": "references",
+        "libelle": "Look",
+        "numero": 2,
+        "lien": "/lots/5/references",
+        "atteinte": true,
+        "faite": true
+      },
+      {
+        "cle": "generation",
+        "libelle": "Fabrication",
+        "numero": 3,
+        "lien": "/lots/5/generation",
+        "atteinte": true,
+        "faite": false
+      },
+      {
+        "cle": "revue",
+        "libelle": "Validation",
+        "numero": 4,
+        "lien": "/lots/5/revue",
+        "atteinte": false,
+        "faite": false
+      },
+      {
+        "cle": "essai",
+        "libelle": "Essai",
+        "numero": 5,
+        "lien": "/lots/5/essai",
+        "atteinte": false,
+        "faite": false
+      },
+      {
+        "cle": "jeu",
+        "libelle": "Jeu",
+        "numero": 6,
+        "lien": "/lots/5/jeu",
+        "atteinte": false,
+        "faite": false
+      }
+    ],
+    "ligne_etat": "1 objet · 0 prêt · 0 en cours · 1 en échec · 0 réutilisé",
+    "etape": 3,
+    "libelle_etape": "Étape 3 sur 6 · Fabrication",
+    "statut": "1 objet en échec",
+    "ton": "echec",
+    "detail": "0 sur 1 fabriqué",
+    "lien": "/lots/5/generation",
+    "action": "Réparer",
+    "actions": [
+      {
+        "texte": "Réparer",
+        "vers": "/lots/5/generation"
+      }
+    ],
+    "a_toi": true,
+    "compteurs": {
+      "total": 1,
+      "fabriques": 1,
+      "reutilises": 0,
+      "hors_perimetre": 0,
+      "a_creer": 0,
+      "references_a_choisir": 0,
+      "references_choisies": 1,
+      "cc0": 0,
+      "en_generation": 0,
+      "en_echec": 1,
+      "prets_revue": 0,
+      "gardes": 0,
+      "rejetes": 0,
+      "finis": 0
+    }
+  },
+  "GET /api/lots#echec": {
+    "compteurs": {
+      "tous": 6,
+      "en_cours": 4,
+      "termines": 1,
+      "brouillons": 1,
+      "archives": 1,
+      "a_toi": 4
+    },
+    "lots": [
+      {
+        "id": 6,
+        "nom": "Lot simulé e1a6 (copie)",
+        "theme": "Thème de test",
+        "nb_objets": 2,
+        "style": {
+          "id": 1,
+          "code": "rome-stylise-v0",
+          "nom": "Rome antique stylisée",
+          "version": 0,
+          "racine_id": 1
+        },
+        "etat": "brouillon",
+        "cree_le": "2026-10-18T08:00:00Z",
+        "maj_le": "2026-10-18T08:00:00Z",
+        "etape": 1,
+        "libelle_etape": "Étape 1 sur 6 · Objets",
+        "statut": "Brouillon",
+        "ton": "idle",
+        "detail": "liste à valider",
+        "lien": "/lots/6/brief",
+        "action": "Reprendre",
+        "actions": [
+          {
+            "texte": "Reprendre",
+            "vers": "/lots/6/brief"
+          }
+        ],
+        "a_toi": false,
+        "compteurs": {
+          "total": 2,
+          "fabriques": 2,
+          "reutilises": 0,
+          "hors_perimetre": 0,
+          "a_creer": 0,
+          "references_a_choisir": 0,
+          "references_choisies": 0,
+          "cc0": 0,
+          "en_generation": 0,
+          "en_echec": 0,
+          "prets_revue": 0,
+          "gardes": 0,
+          "rejetes": 0,
+          "finis": 0
+        }
+      },
+      {
+        "id": 5,
+        "nom": "Lot simulé e1a6",
+        "theme": "Thème de test",
+        "nb_objets": 1,
+        "style": {
+          "id": 1,
+          "code": "rome-stylise-v0",
+          "nom": "Rome antique stylisée",
+          "version": 0,
+          "racine_id": 1
+        },
+        "etat": "en_cours",
+        "cree_le": "2026-10-18T08:00:00Z",
+        "maj_le": "2026-10-18T08:00:00Z",
+        "etape": 3,
+        "libelle_etape": "Étape 3 sur 6 · Fabrication",
+        "statut": "1 objet en échec",
+        "ton": "echec",
+        "detail": "0 sur 1 fabriqué",
+        "lien": "/lots/5/generation",
+        "action": "Réparer",
+        "actions": [
+          {
+            "texte": "Réparer",
+            "vers": "/lots/5/generation"
+          }
+        ],
+        "a_toi": true,
+        "compteurs": {
+          "total": 1,
+          "fabriques": 1,
+          "reutilises": 0,
+          "hors_perimetre": 0,
+          "a_creer": 0,
+          "references_a_choisir": 0,
+          "references_choisies": 1,
+          "cc0": 0,
+          "en_generation": 0,
+          "en_echec": 1,
+          "prets_revue": 0,
+          "gardes": 0,
+          "rejetes": 0,
+          "finis": 0
+        }
+      },
+      {
+        "id": 4,
+        "nom": "Lot D",
+        "theme": "TST",
+        "nb_objets": 0,
+        "style": null,
+        "etat": "termine",
+        "cree_le": "2026-10-18T08:00:00Z",
+        "maj_le": "2026-10-18T08:00:00Z",
+        "etape": 1,
+        "libelle_etape": "Étape 1 sur 6 · Objets",
+        "statut": "Brouillon",
+        "ton": "idle",
+        "detail": "aucun objet pour l'instant",
+        "lien": "/lots/4/brief",
+        "action": "Reprendre",
+        "actions": [
+          {
+            "texte": "Reprendre",
+            "vers": "/lots/4/brief"
+          }
+        ],
+        "a_toi": false,
+        "compteurs": {
+          "total": 0,
+          "fabriques": 0,
+          "reutilises": 0,
+          "hors_perimetre": 0,
+          "a_creer": 0,
+          "references_a_choisir": 0,
+          "references_choisies": 0,
+          "cc0": 0,
+          "en_generation": 0,
+          "en_echec": 0,
+          "prets_revue": 0,
+          "gardes": 0,
+          "rejetes": 0,
+          "finis": 0
+        }
+      },
+      {
+        "id": 3,
+        "nom": "Lot C",
+        "theme": "TST",
+        "nb_objets": 1,
+        "style": null,
+        "etat": "en_cours",
+        "cree_le": "2026-10-18T08:00:00Z",
+        "maj_le": "2026-10-18T08:00:00Z",
+        "etape": 2,
+        "libelle_etape": "Étape 2 sur 6 · Look",
+        "statut": "1 look à choisir",
+        "ton": "warn",
+        "detail": "0 look choisi",
+        "lien": "/lots/3/references",
+        "action": "Choisir",
+        "actions": [
+          {
+            "texte": "Choisir",
+            "vers": "/lots/3/references"
+          }
+        ],
+        "a_toi": true,
+        "compteurs": {
+          "total": 1,
+          "fabriques": 1,
+          "reutilises": 0,
+          "hors_perimetre": 0,
+          "a_creer": 0,
+          "references_a_choisir": 1,
+          "references_choisies": 0,
+          "cc0": 0,
+          "en_generation": 0,
+          "en_echec": 0,
+          "prets_revue": 0,
+          "gardes": 0,
+          "rejetes": 0,
+          "finis": 0
+        }
+      },
+      {
+        "id": 2,
+        "nom": "Lot B",
+        "theme": "TST",
+        "nb_objets": 1,
+        "style": null,
+        "etat": "en_cours",
+        "cree_le": "2026-10-18T08:00:00Z",
+        "maj_le": "2026-10-18T08:00:00Z",
+        "etape": 2,
+        "libelle_etape": "Étape 2 sur 6 · Look",
+        "statut": "1 look à choisir",
+        "ton": "warn",
+        "detail": "0 look choisi",
+        "lien": "/lots/2/references",
+        "action": "Choisir",
+        "actions": [
+          {
+            "texte": "Choisir",
+            "vers": "/lots/2/references"
+          }
+        ],
+        "a_toi": true,
+        "compteurs": {
+          "total": 1,
+          "fabriques": 1,
+          "reutilises": 0,
+          "hors_perimetre": 0,
+          "a_creer": 0,
+          "references_a_choisir": 1,
+          "references_choisies": 0,
+          "cc0": 0,
+          "en_generation": 0,
+          "en_echec": 0,
+          "prets_revue": 0,
+          "gardes": 0,
+          "rejetes": 0,
+          "finis": 0
+        }
+      },
+      {
+        "id": 1,
+        "nom": "Lot A",
+        "theme": "TST",
+        "nb_objets": 1,
+        "style": null,
+        "etat": "en_cours",
+        "cree_le": "2026-10-18T08:00:00Z",
+        "maj_le": "2026-10-18T08:00:00Z",
+        "etape": 2,
+        "libelle_etape": "Étape 2 sur 6 · Look",
+        "statut": "1 look à choisir",
+        "ton": "warn",
+        "detail": "0 look choisi",
+        "lien": "/lots/1/references",
+        "action": "Choisir",
+        "actions": [
+          {
+            "texte": "Choisir",
+            "vers": "/lots/1/references"
+          }
+        ],
+        "a_toi": true,
+        "compteurs": {
+          "total": 1,
+          "fabriques": 1,
+          "reutilises": 0,
+          "hors_perimetre": 0,
+          "a_creer": 0,
+          "references_a_choisir": 1,
+          "references_choisies": 0,
+          "cc0": 0,
+          "en_generation": 0,
+          "en_echec": 0,
+          "prets_revue": 0,
+          "gardes": 0,
+          "rejetes": 0,
+          "finis": 0
+        }
+      }
+    ]
+  },
+  "GET /api/lots#a_toi": {
+    "compteurs": {
+      "tous": 6,
+      "en_cours": 4,
+      "termines": 1,
+      "brouillons": 1,
+      "archives": 1,
+      "a_toi": 4
+    },
+    "lots": [
+      {
+        "id": 5,
+        "nom": "Lot simulé e1a6",
+        "theme": "Thème de test",
+        "nb_objets": 1,
+        "style": {
+          "id": 1,
+          "code": "rome-stylise-v0",
+          "nom": "Rome antique stylisée",
+          "version": 0,
+          "racine_id": 1
+        },
+        "etat": "en_cours",
+        "cree_le": "2026-10-18T08:00:00Z",
+        "maj_le": "2026-10-18T08:00:00Z",
+        "etape": 3,
+        "libelle_etape": "Étape 3 sur 6 · Fabrication",
+        "statut": "1 objet en échec",
+        "ton": "echec",
+        "detail": "0 sur 1 fabriqué",
+        "lien": "/lots/5/generation",
+        "action": "Réparer",
+        "actions": [
+          {
+            "texte": "Réparer",
+            "vers": "/lots/5/generation"
+          }
+        ],
+        "a_toi": true,
+        "compteurs": {
+          "total": 1,
+          "fabriques": 1,
+          "reutilises": 0,
+          "hors_perimetre": 0,
+          "a_creer": 0,
+          "references_a_choisir": 0,
+          "references_choisies": 1,
+          "cc0": 0,
+          "en_generation": 0,
+          "en_echec": 1,
+          "prets_revue": 0,
+          "gardes": 0,
+          "rejetes": 0,
+          "finis": 0
+        }
+      },
+      {
+        "id": 3,
+        "nom": "Lot C",
+        "theme": "TST",
+        "nb_objets": 1,
+        "style": null,
+        "etat": "en_cours",
+        "cree_le": "2026-10-18T08:00:00Z",
+        "maj_le": "2026-10-18T08:00:00Z",
+        "etape": 2,
+        "libelle_etape": "Étape 2 sur 6 · Look",
+        "statut": "1 look à choisir",
+        "ton": "warn",
+        "detail": "0 look choisi",
+        "lien": "/lots/3/references",
+        "action": "Choisir",
+        "actions": [
+          {
+            "texte": "Choisir",
+            "vers": "/lots/3/references"
+          }
+        ],
+        "a_toi": true,
+        "compteurs": {
+          "total": 1,
+          "fabriques": 1,
+          "reutilises": 0,
+          "hors_perimetre": 0,
+          "a_creer": 0,
+          "references_a_choisir": 1,
+          "references_choisies": 0,
+          "cc0": 0,
+          "en_generation": 0,
+          "en_echec": 0,
+          "prets_revue": 0,
+          "gardes": 0,
+          "rejetes": 0,
+          "finis": 0
+        }
+      },
+      {
+        "id": 2,
+        "nom": "Lot B",
+        "theme": "TST",
+        "nb_objets": 1,
+        "style": null,
+        "etat": "en_cours",
+        "cree_le": "2026-10-18T08:00:00Z",
+        "maj_le": "2026-10-18T08:00:00Z",
+        "etape": 2,
+        "libelle_etape": "Étape 2 sur 6 · Look",
+        "statut": "1 look à choisir",
+        "ton": "warn",
+        "detail": "0 look choisi",
+        "lien": "/lots/2/references",
+        "action": "Choisir",
+        "actions": [
+          {
+            "texte": "Choisir",
+            "vers": "/lots/2/references"
+          }
+        ],
+        "a_toi": true,
+        "compteurs": {
+          "total": 1,
+          "fabriques": 1,
+          "reutilises": 0,
+          "hors_perimetre": 0,
+          "a_creer": 0,
+          "references_a_choisir": 1,
+          "references_choisies": 0,
+          "cc0": 0,
+          "en_generation": 0,
+          "en_echec": 0,
+          "prets_revue": 0,
+          "gardes": 0,
+          "rejetes": 0,
+          "finis": 0
+        }
+      },
+      {
+        "id": 1,
+        "nom": "Lot A",
+        "theme": "TST",
+        "nb_objets": 1,
+        "style": null,
+        "etat": "en_cours",
+        "cree_le": "2026-10-18T08:00:00Z",
+        "maj_le": "2026-10-18T08:00:00Z",
+        "etape": 2,
+        "libelle_etape": "Étape 2 sur 6 · Look",
+        "statut": "1 look à choisir",
+        "ton": "warn",
+        "detail": "0 look choisi",
+        "lien": "/lots/1/references",
+        "action": "Choisir",
+        "actions": [
+          {
+            "texte": "Choisir",
+            "vers": "/lots/1/references"
+          }
+        ],
+        "a_toi": true,
+        "compteurs": {
+          "total": 1,
+          "fabriques": 1,
+          "reutilises": 0,
+          "hors_perimetre": 0,
+          "a_creer": 0,
+          "references_a_choisir": 1,
+          "references_choisies": 0,
+          "cc0": 0,
+          "en_generation": 0,
+          "en_echec": 0,
+          "prets_revue": 0,
+          "gardes": 0,
+          "rejetes": 0,
+          "finis": 0
+        }
+      }
+    ]
+  },
+  "GET /api/lots/{id}/validation#echec": {
+    "lot_id": 5,
+    "objets": [
+      {
+        "id": 4,
+        "nom": "Objet simulé 1 (géométrique, type connu)",
+        "voie": "ia",
+        "etat": "en_echec",
+        "decision_texte": null,
+        "motif": null,
+        "peut_annuler": false,
+        "peut_corriger": true,
+        "credits_correction": 12,
+        "modele": null,
+        "reference": "/api/fichiers/references/1",
+        "vues": [],
+        "planche": null,
+        "verifications": null,
+        "verdict": null,
+        "faits": null,
+        "source": null,
+        "avis": null,
+        "essai_id": null
+      }
+    ],
+    "resume": {
+      "total": 1,
+      "a_valider": 0,
+      "gardes": 0,
+      "jetes": 0,
+      "pas_prets": 1,
+      "texte": "1 en échec"
+    },
+    "termine": false,
+    "fin": null,
+    "confirmation_retour": null,
+    "collection": "Lot simulé e1a6"
+  },
+  "POST /api/lots/{id}/objets/{oid}/remettre": {
+    "id": 5,
+    "lot_id": 5,
+    "nom": "Objet simulé 2 (géométrique, type inconnu)",
+    "type_objet": "objet simule 43",
+    "description": "Réponse simulée de l'API Claude : objet géométrique, type inconnu d'exemple, grand prop. En mode réel, Claude décrit ici l'objet demandé.",
+    "categorie": "grand_prop",
+    "nature": "geometrique",
+    "voie": "ia",
+    "voie_forcee": true,
+    "raison_voie": "Voie choisie à la main",
+    "regle_id": 6,
+    "generateur": "meshy",
+    "etape": "generation",
+    "retire": false,
+    "reutilise_asset_id": null,
+    "symetrique": "X",
+    "famille": "mobilier",
+    "cc0_ref": null,
+    "ordre": 2,
+    "reference_id": 13,
+    "consigne": null,
+    "motif_jet": null,
+    "jete_le": null,
+    "dimensions": {
+      "largeur": 0.99,
+      "profondeur": 0.47,
+      "hauteur": 1.28,
+      "source": "claude"
+    },
+    "pieces": [],
+    "materiaux": [
+      "materiau"
+    ],
+    "parametres": [
+      "emplacements",
+      "hauteur",
+      "usure"
+    ],
+    "en_echec": true
+  },
+  "POST /api/lots/{id}/fabriquer": {
+    "taches": [
+      17
+    ]
+  },
+  "GET /api/lots/{id}/generation#refait": {
+    "lot_id": 5,
+    "annonce": {
+      "texte": "1 objet a échoué : il t'attend",
+      "actions": [
+        {
+          "texte": "Régler Blender",
+          "vers": "/reglages"
+        }
+      ]
+    },
+    "aide": "Si un objet échoue, l'app réessaie seule quand un nouvel essai peut réussir (3 fois au plus, 30 crédits par nouvel objet commandé à Meshy) ; sinon l'objet t'attend ici avec « Refaire ».",
+    "tuiles": {
+      "prets_revue": 0,
+      "fabriques": 2,
+      "en_cours": 1,
+      "en_echec": 1,
+      "relances": 0,
+      "credits_utilises": 96,
+      "credits_simules": true,
+      "credits_prevus": 126
+    },
+    "objets": [
+      {
+        "id": 4,
+        "nom": "Objet simulé 1 (géométrique, type connu)",
+        "voie": "ia",
+        "fournisseur": "IA · Meshy (simulé) · file Meshy",
+        "etapes": [
+          {
+            "cle": "generation",
+            "libelle": "Génération",
+            "etat": "en_cours"
+          },
+          {
+            "cle": "finition",
+            "libelle": "Finition",
+            "etat": "a_faire"
+          },
+          {
+            "cle": "tests",
+            "libelle": "Tests",
+            "etat": "a_faire"
+          },
+          {
+            "cle": "rendus",
+            "libelle": "Rendus",
+            "etat": "a_faire"
+          }
+        ],
+        "statut": "Génération en cours",
+        "ton": "run",
+        "pct": 0,
+        "en_echec": false,
+        "retire": false,
+        "detail": null,
+        "actions": [],
+        "essai": {
+          "id": 5,
+          "numero": 2,
+          "etat": "en_attente",
+          "erreur": null
+        },
+        "vignette": "/api/fichiers/references/1",
+        "planche": null,
+        "asset_id": null,
+        "peut_fabriquer": false,
+        "motif": "déjà en cours de fabrication",
+        "peut_rechoisir": false
+      },
+      {
+        "id": 5,
+        "nom": "Objet simulé 2 (géométrique, type inconnu)",
+        "voie": "ia",
+        "fournisseur": "IA · Meshy (simulé) · file Meshy",
+        "etapes": [
+          {
+            "cle": "generation",
+            "libelle": "Génération",
+            "etat": "echec"
+          },
+          {
+            "cle": "finition",
+            "libelle": "Finition",
+            "etat": "a_faire"
+          },
+          {
+            "cle": "tests",
+            "libelle": "Tests",
+            "etat": "a_faire"
+          },
+          {
+            "cle": "rendus",
+            "libelle": "Rendus",
+            "etat": "a_faire"
+          }
+        ],
+        "statut": "En échec",
+        "ton": "echec",
+        "pct": 0,
+        "en_echec": true,
+        "retire": false,
+        "detail": "Blender est introuvable · Régler Blender",
+        "actions": [
+          {
+            "texte": "Régler Blender",
+            "vers": "/reglages"
+          },
+          {
+            "texte": "Refaire · gratuit",
+            "post": "/api/lots/5/fabriquer",
+            "corps": {
+              "objet_id": 5
+            }
+          },
+          {
+            "texte": "Choisir une autre image · 30 crédits",
+            "post": "/api/lots/5/objets/5/rouvrir",
+            "puis": "/lots/5/references"
+          },
+          {
+            "texte": "Retirer du projet",
+            "post": "/api/lots/5/objets/5/retirer",
+            "confirmation": "Retirer « Objet simulé 2 (géométrique, type inconnu) » du projet ? Le projet avance sans lui. Rien n'est dépensé, et tu peux le remettre."
+          }
+        ],
+        "essai": {
+          "id": 2,
+          "numero": 1,
+          "etat": "echec",
+          "erreur": "Blender est introuvable : règle-le dans Réglages"
+        },
+        "vignette": "/api/fichiers/references/13",
+        "planche": null,
+        "asset_id": null,
+        "peut_fabriquer": true,
+        "motif": null,
+        "peut_rechoisir": true
+      }
+    ],
+    "reutilises": [],
+    "taches": [
+      {
+        "id": 17,
+        "type": "finir_ia",
+        "libelle": "Finition d'un objet IA (Blender)",
+        "file": "blender",
+        "libelle_file": "Blender",
+        "etat": "en_attente",
+        "tentatives": 0,
+        "max_tentatives": 4,
+        "erreur": null,
+        "progression": null,
+        "cree_le": "2026-10-18T08:00:00Z",
+        "debute_le": null,
+        "fini_le": null,
+        "reprise_le": null,
+        "lot_id": 5,
+        "objet_id": 4,
+        "peut_relancer": false,
+        "peut_annuler": true
+      },
+      {
+        "id": 13,
+        "type": "finir_ia",
+        "libelle": "Finition d'un objet IA (Blender)",
+        "file": "blender",
+        "libelle_file": "Blender",
+        "etat": "echouee",
+        "tentatives": 1,
+        "max_tentatives": 4,
+        "erreur": "Blender est introuvable : règle-le dans Réglages",
+        "progression": {
+          "pct": 5.0,
+          "texte": "import : l'objet 3D reçu de Meshy"
+        },
+        "cree_le": "2026-10-18T08:00:00Z",
+        "debute_le": "2026-10-18T08:00:00Z",
+        "fini_le": "2026-10-18T08:00:00Z",
+        "reprise_le": null,
+        "lot_id": 5,
+        "objet_id": 5,
+        "peut_relancer": true,
+        "peut_annuler": false
+      },
+      {
+        "id": 11,
+        "type": "finir_ia",
+        "libelle": "Finition d'un objet IA (Blender)",
+        "file": "blender",
+        "libelle_file": "Blender",
+        "etat": "echouee",
+        "tentatives": 1,
+        "max_tentatives": 4,
+        "erreur": "Blender est introuvable : règle-le dans Réglages",
+        "progression": {
+          "pct": 5.0,
+          "texte": "import : l'objet 3D reçu de Meshy"
+        },
+        "cree_le": "2026-10-18T08:00:00Z",
+        "debute_le": "2026-10-18T08:00:00Z",
+        "fini_le": "2026-10-18T08:00:00Z",
+        "reprise_le": null,
+        "lot_id": 5,
+        "objet_id": 4,
+        "peut_relancer": false,
+        "peut_annuler": false
+      },
+      {
+        "id": 9,
+        "type": "generer_ia",
+        "libelle": "Objet 3D par IA (Meshy)",
+        "file": "meshy",
+        "libelle_file": "Meshy",
+        "etat": "terminee",
+        "tentatives": 1,
+        "max_tentatives": 4,
+        "erreur": null,
+        "progression": null,
+        "cree_le": "2026-10-18T08:00:00Z",
+        "debute_le": "2026-10-18T08:00:00Z",
+        "fini_le": "2026-10-18T08:00:00Z",
+        "reprise_le": null,
+        "lot_id": 5,
+        "objet_id": 5,
+        "peut_relancer": false,
+        "peut_annuler": false
+      },
+      {
+        "id": 8,
+        "type": "generer_ia",
+        "libelle": "Objet 3D par IA (Meshy)",
+        "file": "meshy",
+        "libelle_file": "Meshy",
+        "etat": "terminee",
+        "tentatives": 1,
+        "max_tentatives": 4,
+        "erreur": null,
+        "progression": null,
+        "cree_le": "2026-10-18T08:00:00Z",
+        "debute_le": "2026-10-18T08:00:00Z",
+        "fini_le": "2026-10-18T08:00:00Z",
+        "reprise_le": null,
+        "lot_id": 5,
+        "objet_id": 4,
+        "peut_relancer": false,
+        "peut_annuler": false
+      },
+      {
+        "id": 7,
+        "type": "references_images",
+        "libelle": "Images de référence (Meshy)",
+        "file": "meshy",
+        "libelle_file": "Meshy",
+        "etat": "annulee",
+        "tentatives": 0,
+        "max_tentatives": 4,
+        "erreur": null,
+        "progression": null,
+        "cree_le": "2026-10-18T08:00:00Z",
+        "debute_le": null,
+        "fini_le": "2026-10-18T08:00:00Z",
+        "reprise_le": null,
+        "lot_id": 5,
+        "objet_id": 4,
+        "peut_relancer": true,
+        "peut_annuler": false
+      },
+      {
+        "id": 6,
+        "type": "references_images",
+        "libelle": "Images de référence (Meshy)",
+        "file": "meshy",
+        "libelle_file": "Meshy",
+        "etat": "terminee",
+        "tentatives": 1,
+        "max_tentatives": 4,
+        "erreur": null,
+        "progression": null,
+        "cree_le": "2026-10-18T08:00:00Z",
+        "debute_le": "2026-10-18T08:00:00Z",
+        "fini_le": "2026-10-18T08:00:00Z",
+        "reprise_le": null,
+        "lot_id": 5,
+        "objet_id": 7,
+        "peut_relancer": false,
+        "peut_annuler": false
+      },
+      {
+        "id": 5,
+        "type": "references_images",
+        "libelle": "Images de référence (Meshy)",
+        "file": "meshy",
+        "libelle_file": "Meshy",
+        "etat": "terminee",
+        "tentatives": 1,
+        "max_tentatives": 4,
+        "erreur": null,
+        "progression": null,
+        "cree_le": "2026-10-18T08:00:00Z",
+        "debute_le": "2026-10-18T08:00:00Z",
+        "fini_le": "2026-10-18T08:00:00Z",
+        "reprise_le": null,
+        "lot_id": 5,
+        "objet_id": 5,
+        "peut_relancer": false,
+        "peut_annuler": false
+      },
+      {
+        "id": 4,
+        "type": "references_images",
+        "libelle": "Images de référence (Meshy)",
+        "file": "meshy",
+        "libelle_file": "Meshy",
+        "etat": "terminee",
+        "tentatives": 1,
+        "max_tentatives": 4,
+        "erreur": null,
+        "progression": null,
+        "cree_le": "2026-10-18T08:00:00Z",
+        "debute_le": "2026-10-18T08:00:00Z",
+        "fini_le": "2026-10-18T08:00:00Z",
+        "reprise_le": null,
+        "lot_id": 5,
+        "objet_id": 4,
+        "peut_relancer": false,
+        "peut_annuler": false
+      },
+      {
+        "id": 3,
+        "type": "proposer_liste",
+        "libelle": "Proposition de la liste par Claude",
+        "file": "api",
+        "libelle_file": "API Claude",
+        "etat": "terminee",
+        "tentatives": 1,
+        "max_tentatives": 4,
+        "erreur": null,
+        "progression": null,
+        "cree_le": "2026-10-18T08:00:00Z",
+        "debute_le": "2026-10-18T08:00:00Z",
+        "fini_le": "2026-10-18T08:00:00Z",
+        "reprise_le": null,
+        "lot_id": 5,
+        "objet_id": null,
+        "peut_relancer": false,
+        "peut_annuler": false
+      }
+    ],
+    "generateurs": [
+      {
+        "nom": "Générateurs par code",
+        "detail": "Voie code · 0 script Blender",
+        "etat": "Aucun script",
+        "ton": "idle"
+      },
+      {
+        "nom": "Meshy",
+        "detail": "Voie IA · 30 crédits par génération texturée",
+        "etat": "Simulé",
+        "ton": "idle"
+      },
+      {
+        "nom": "ComfyUI",
+        "detail": "Voie IA · http://127.0.0.1:8188",
+        "etat": "Simulé",
+        "ton": "idle"
+      }
+    ],
+    "worker": {
+      "actif": false,
+      "battu_le": "2026-10-18T08:00:00Z",
+      "demarre_le": "2026-10-18T08:00:00Z",
+      "arrete_le": "2026-10-18T08:00:00Z",
+      "en_cours": 0,
+      "en_attente": 1
+    },
+    "fabrication": {
+      "autres_voies": 0,
+      "raison_ia": "Les objets mixtes et l'import CC0 se fabriqueront ici avec la suite de l'étape 7 du plan"
+    },
+    "limites_files": {
+      "gpu": 1,
+      "meshy": 1,
+      "blender": 2,
+      "api": 4
+    }
+  },
+  "POST /api/taches/{id}/relancer#409": {
+    "erreur": "cette fabrication a été remplacée par une plus récente : sa tâche ne se relance plus",
+    "detail": null
   }
 }

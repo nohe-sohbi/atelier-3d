@@ -45,6 +45,13 @@ def _remplir(conn, client) -> None:
             "INSERT INTO lots(nom, theme, etat, cree_le, maj_le) VALUES (?, 'TST', ?, ?, ?)",
             (nom, etat, DATE_FIGEE, DATE_FIGEE),
         )
+        if etat == "en_cours":
+            # Un look à choisir : le projet attend un geste, le badge « Projets » du menu le compte.
+            conn.execute(
+                "INSERT INTO objets(lot_id, nom, type_objet, etape, voie) "
+                "SELECT id, 'Objet test', 'objet', 'references', 'ia' FROM lots WHERE nom = ?",
+                (nom,),
+            )
     for aid, nom, statut in (
         ("TST_PROP_Un_A", "Un", "garde"),
         ("TST_PROP_Deux_A", "Deux", "garde"),
@@ -381,6 +388,7 @@ def generer() -> dict:
                 _planche_et_taches(client, contrat, pilote)
                 _lots(client, contrat, pilote)
                 _validation(client, contrat, racine)
+                _echecs(client, contrat)
     return normaliser(contrat)
 
 
@@ -587,6 +595,56 @@ def _jeu(client, contrat: dict, lid: int) -> None:
         f"/api/lots/{lid}", params={"etape": "jeu"}
     ).json()
     contrat["GET /api/lots#termine"] = client.get("/api/lots").json()
+
+
+def _echecs(client, contrat: dict) -> None:
+    """Le projet lancé par `_lots`, une fois le worker passé : sans Blender (machine figée), ses deux objets sont
+    en échec. La Fabrication, l'en-tête, Projets, « À toi de jouer » et la Validation le disent ; l'un est retiré
+    du projet puis remis ; l'autre est refait, et la tâche de sa première fabrication ne se relance plus. Pas la
+    cloche : ces échecs sont arrivés pendant d'autres travaux du worker, et l'ordre de leurs notifications en dépend.
+    """
+    lid = contrat["GET /api/lots/{id}/generation"]["lot_id"]
+    echecs = client.get(f"/api/lots/{lid}/generation").json()
+    reste, retire = (o["id"] for o in echecs["objets"])
+    assert all(o["en_echec"] for o in echecs["objets"]), echecs["objets"]
+    contrat["GET /api/lots/{id}/generation#echecs"] = echecs
+    contrat["POST /api/lots/{id}/objets/{oid}/retirer#409"] = client.post(
+        f"/api/lots/{lid}/objets/{retire}/retirer"
+    ).json()
+    contrat["POST /api/lots/{id}/objets/{oid}/retirer"] = client.post(
+        f"/api/lots/{lid}/objets/{retire}/retirer", json={"confirme": True}
+    ).json()
+    contrat["GET /api/lots/{id}/generation#echec"] = client.get(
+        f"/api/lots/{lid}/generation"
+    ).json()
+    contrat["GET /api/lots/{id}#echec"] = client.get(
+        f"/api/lots/{lid}", params={"etape": "generation"}
+    ).json()
+    contrat["GET /api/lots#echec"] = client.get("/api/lots").json()
+    contrat["GET /api/lots#a_toi"] = client.get(
+        "/api/lots", params={"groupe": "a_toi"}
+    ).json()
+    contrat["GET /api/lots/{id}/validation#echec"] = client.get(
+        f"/api/lots/{lid}/validation"
+    ).json()
+    contrat["POST /api/lots/{id}/objets/{oid}/remettre"] = client.post(
+        f"/api/lots/{lid}/objets/{retire}/remettre"
+    ).json()
+    # « Refaire » : une fabrication n° 2, qui remplace la première.
+    premiere = next(
+        t["id"]
+        for t in echecs["taches"]
+        if t["type"] == "finir_ia" and t["objet_id"] == reste
+    )
+    contrat["POST /api/lots/{id}/fabriquer"] = client.post(
+        f"/api/lots/{lid}/fabriquer", json={"objet_id": reste}
+    ).json()
+    contrat["GET /api/lots/{id}/generation#refait"] = client.get(
+        f"/api/lots/{lid}/generation"
+    ).json()
+    contrat["POST /api/taches/{id}/relancer#409"] = client.post(
+        f"/api/taches/{premiere}/relancer"
+    ).json()
 
 
 def normaliser(contrat: dict) -> dict:

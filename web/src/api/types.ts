@@ -348,8 +348,11 @@ export type GroupeLots =
   | "en_cours"
   | "termines"
   | "brouillons"
-  | "archives";
-export type TonLot = "accent" | "run" | "warn" | "good" | "idle";
+  | "archives"
+  /** « À toi de jouer » : les projets qui attendent un geste (un objet en échec, à valider, un look à choisir, un
+   *  pack à télécharger). L'accueil et la pastille du menu comptent comme lui. */
+  | "a_toi";
+export type TonLot = "accent" | "run" | "warn" | "good" | "idle" | "echec";
 export type CleEtapeLot =
   | "brief"
   | "references"
@@ -382,6 +385,8 @@ export interface CompteursLot {
   a_creer: number;
   references_a_choisir: number;
   en_generation: number;
+  /** Les objets dont la dernière fabrication a échoué, sans travail en cours : jamais comptés « en génération ». */
+  en_echec: number;
   prets_revue: number;
   gardes: number;
   rejetes: number;
@@ -389,11 +394,15 @@ export interface CompteursLot {
 }
 
 /** Une action proposée par l'API : un lien (`vers`, un écran de l'app ou une adresse /api/… à télécharger), ou une
- *  requête à envoyer (`post`, une adresse /api/…), après quoi l'écran se relit. */
+ *  requête à envoyer (`post`, une adresse /api/…, avec son `corps` s'il y en a un), après quoi l'écran se relit, ou
+ *  s'ouvre sur `puis`. `confirmation` : la question à poser d'abord ; la requête part alors avec `confirme: true`. */
 export interface ActionApi {
   texte: string;
   vers?: string;
   post?: string;
+  corps?: Record<string, unknown>;
+  confirmation?: string;
+  puis?: string;
 }
 
 /** Où en est un lot : étape 1 à 6, 7 = terminé ; statut, ton et lien calculés par l'API. Le lien mène à l'écran où
@@ -409,6 +418,8 @@ export interface SituationLot {
   lien: string;
   action: string;
   actions: ActionApi[];
+  /** Le projet attend un geste : il est dans « À toi de jouer ». */
+  a_toi: boolean;
   compteurs: CompteursLot;
 }
 
@@ -481,6 +492,8 @@ export interface ObjetLot {
   voie_forcee: boolean;
   retire: boolean;
   etape: string;
+  /** Sa dernière fabrication a échoué et aucun travail ne tourne pour lui. */
+  en_echec: boolean;
   dimensions: {
     largeur: number;
     profondeur: number;
@@ -611,9 +624,18 @@ export interface ObjetGeneration {
   voie: Voie;
   fournisseur: string;
   etapes: PuceEtape[];
+  /** « En échec », « Retiré », ou l'étape en cours. */
   statut: string;
   ton: TonLot;
   pct: number;
+  en_echec: boolean;
+  /** Retiré du projet depuis sa carte en échec : il reste visible, avec « Remettre dans le projet ». */
+  retire: boolean;
+  /** En échec : ce qui ne va pas · quoi faire. Le texte brut de l'outil reste dans `essai.erreur`. */
+  detail: string | null;
+  /** Les boutons de la carte, chacun avec son prix : « Refaire · gratuit », « Choisir une autre image · 30 crédits »,
+   *  « Retirer du projet »… */
+  actions: ActionApi[];
   /** Le dernier essai de fabrication (étape 5), s'il y en a un. */
   essai: {
     id: number;
@@ -634,10 +656,15 @@ export interface ObjetGeneration {
 /** GET /api/lots/{id}/generation */
 export interface Generation {
   lot_id: number;
+  /** Ce que l'écran dit d'abord quand des objets sont en échec, avec le geste de reprise quand il n'y en a qu'un. */
+  annonce: { texte: string; actions: ActionApi[] } | null;
+  /** Ce que l'app fait d'un objet qui échoue, avec le réglage des relances et le tarif de Meshy. */
+  aide: string;
   tuiles: {
     prets_revue: number;
     fabriques: number;
     en_cours: number;
+    en_echec: number;
     relances: number;
     credits_utilises: number;
     credits_simules: boolean;
@@ -740,6 +767,7 @@ export type EtatObjetValidation =
   | "garde"
   | "jete"
   | "en_fabrication"
+  | "en_echec"
   | "look";
 export type DecisionObjet =
   | "garder"

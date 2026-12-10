@@ -14,6 +14,7 @@ import type { ObjetValidation, ValidationVue } from "../../api/types";
 import {
   AVIS_DEMANDE,
   LOT_ARCHIVE,
+  LOT_ENTETE_ECHEC,
   LOT_ENTETE_VALIDATION,
   MENU_VIDE,
   NOTIFICATIONS_VIDES,
@@ -22,6 +23,7 @@ import {
   VALIDATION_AVIS,
   VALIDATION_AVIS_ECHEC,
   VALIDATION_AVIS_EN_COURS,
+  VALIDATION_ECHEC,
   VALIDATION_JEU,
   VALIDATION_TERMINEE,
   mockApi,
@@ -548,6 +550,29 @@ describe("Validation", () => {
       screen.getByRole("link", { name: "Voir la fabrication" }),
     ).toHaveAttribute("href", `/lots/${LID}/generation`);
   });
+  it("un objet en échec n'est ni à valider ni en fabrication : sa vignette le dit, le compte aussi", async () => {
+    const id = VALIDATION_ECHEC.lot_id;
+    mockApi({
+      "GET /api/menu": MENU_VIDE,
+      "GET /api/notifications": NOTIFICATIONS_VIDES,
+      [`GET /api/lots/${id}`]: LOT_ENTETE_ECHEC,
+      [`GET /api/lots/${id}/validation`]: VALIDATION_ECHEC,
+    });
+    rendreApp(`/lots/${id}/revue`);
+    const o = VALIDATION_ECHEC.objets.find((x) => x.etat === "en_echec")!;
+    const vignette = await screen.findByRole("button", {
+      name: `${o.nom} : En échec`,
+    });
+    expect(vignette).toBeDisabled();
+    expect(VALIDATION_ECHEC.resume.texte).toBe("1 en échec");
+    expect(screen.getByText("1 en échec")).toBeInTheDocument();
+    // Rien à décider sur lui ici : ni les trois questions, ni la barre des décisions.
+    for (const nom of ["Regarde l'objet en 3 questions", "Décider"])
+      expect(
+        screen.queryByRole("group", { name: nom }),
+      ).not.toBeInTheDocument();
+  });
+
   it("le verdict et l'onglet « Vérifications » disent le même compte ; taille, sol et centrage y sont des lignes", async () => {
     servir();
     const u = userEvent.setup();

@@ -13,8 +13,9 @@ import { Erreur } from "../../components/Etats";
 import { nomDuLot } from "../Lots/commun";
 import "./Creer.css";
 
-/** « À toi » : les projets qui attendent une action de l'utilisateur (un look à choisir, des objets à valider…). */
-const TONS_A_TOI = new Set(["warn", "accent"]);
+/** « À toi de jouer » montre les premiers projets qui attendent un geste : l'API dit lesquels (`groupe=a_toi` : un
+ *  objet en échec, des objets à valider, un look à choisir, un pack à télécharger), la pastille du menu les compte. */
+const MONTRES = 3;
 
 /**
  * Créer (la page d'accueil) : une phrase, un style, et l'app propose la liste des objets.
@@ -33,12 +34,12 @@ export function Creer() {
     try {
       const [s, l] = await Promise.all([
         api<Styles>("/styles"),
-        api<Lots>("/lots?groupe=en_cours"),
+        api<Lots>("/lots?groupe=a_toi"),
       ]);
       const prets = s.styles.filter((x) => x.etat === "valide");
       setStyles(prets);
       setStyleId((courant) => courant ?? prets[0]?.id ?? null);
-      setAttente(l.lots.filter((x) => TONS_A_TOI.has(x.ton)).slice(0, 3));
+      setAttente(l.lots.slice(0, MONTRES));
       setErreur(null);
     } catch (e) {
       setErreur(messageErreur(e));

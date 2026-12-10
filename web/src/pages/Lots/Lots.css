@@ -556,15 +556,26 @@ textarea.brief__saisie {
 .generation__cote {
   flex: 1 1 300px;
 }
+/* Les objets en échec : dits d'abord, avec le geste de reprise. */
+.generation__annonce {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+  padding: 12px 16px;
+  border-radius: var(--rayon-carte);
+  background: var(--erreur-fond);
+  color: var(--erreur);
+}
+.generation__annonce-texte {
+  font-size: 15px;
+  font-weight: 600;
+}
 .generation__tuiles {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
   gap: 12px;
-}
-@media (max-width: 760px) {
-  .generation__tuiles {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
 }
 .generation__tuile {
   display: flex;
@@ -589,6 +600,9 @@ textarea.brief__saisie {
 }
 .generation__chiffre--alerte {
   color: var(--alerte);
+}
+.generation__chiffre--erreur {
+  color: var(--erreur);
 }
 .generation__sur {
   font-size: 15px;
@@ -755,6 +769,44 @@ textarea.brief__saisie {
   align-items: center;
   gap: 6px 12px;
   font-size: 12.5px;
+}
+/* Un objet en échec ou retiré : sous son nom, sur toute la largeur, son état en toutes lettres, ce qui ne va pas ·
+   quoi faire, le texte brut de l'outil replié, puis ses boutons. */
+.generation__echec {
+  flex: 1 1 100%;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.generation__motif {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  font-size: 14px;
+  font-weight: 500;
+}
+.generation__details summary {
+  color: var(--texte-secondaire);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+}
+.generation__details p {
+  margin-top: 6px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--fond);
+  font-size: 12px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.generation__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
 }
 
 /* --- Références --- */

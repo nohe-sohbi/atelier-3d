@@ -72,6 +72,9 @@
 .validation__badge--look {
   background: var(--accent);
 }
+.validation__badge--en_echec {
+  background: var(--erreur);
+}
 .validation__restant {
   flex: 1 1 auto;
   margin: 0;

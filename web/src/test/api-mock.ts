@@ -14,6 +14,7 @@ import type {
   Lots,
   Menu,
   Notifications,
+  ObjetLot,
   ObjetsLot,
   ObjetReferences,
   Recherche,
@@ -199,6 +200,41 @@ export const GENERATION = depuis<Generation>("GET /api/lots/{id}/generation");
 export const JOURNAL = depuis<JournalTache>("GET /api/taches/{id}/journal");
 export const WORKER_ARRETE = depuis<EtatWorker>("GET /api/worker");
 export const TACHES_RECENTES = depuis<TachesRecentes>("GET /api/worker/taches");
+
+/** Le projet du lancement, sur une machine sans Blender : ses deux objets en échec à la Fabrication (l'annonce au
+ *  pluriel), puis l'un retiré du projet (la question d'abord, « Retiré » ensuite) ;
+ *  le projet dans Projets et dans « À toi de jouer », son en-tête, sa Validation ; l'objet remis, l'autre refait
+ *  (« Refaire · gratuit ») : la tâche de la fabrication remplacée ne se relance plus. */
+export const GENERATION_ECHECS = depuis<Generation>(
+  "GET /api/lots/{id}/generation#echecs",
+);
+export const REFUS_RETRAIT = depuis<{ erreur: string; detail: unknown }>(
+  "POST /api/lots/{id}/objets/{oid}/retirer#409",
+);
+export const OBJET_RETIRE = depuis<ObjetLot>(
+  "POST /api/lots/{id}/objets/{oid}/retirer",
+);
+export const GENERATION_ECHEC = depuis<Generation>(
+  "GET /api/lots/{id}/generation#echec",
+);
+export const LOT_ENTETE_ECHEC = depuis<EnTeteLot>("GET /api/lots/{id}#echec");
+export const LOTS_ECHEC = depuis<Lots>("GET /api/lots#echec");
+export const LOTS_A_TOI = depuis<Lots>("GET /api/lots#a_toi");
+export const VALIDATION_ECHEC = depuis<ValidationVue>(
+  "GET /api/lots/{id}/validation#echec",
+);
+export const OBJET_REMIS = depuis<ObjetLot>(
+  "POST /api/lots/{id}/objets/{oid}/remettre",
+);
+export const FABRICATION_RELANCEE = depuis<{ taches: number[] }>(
+  "POST /api/lots/{id}/fabriquer",
+);
+export const GENERATION_REFAIT = depuis<Generation>(
+  "GET /api/lots/{id}/generation#refait",
+);
+export const REFUS_RELANCE = depuis<{ erreur: string; detail: unknown }>(
+  "POST /api/taches/{id}/relancer#409",
+);
 
 /** La Validation d'un projet : un objet net et un objet « à regarder », mesurés sur un vrai fichier 3D. */
 export const VALIDATION = depuis<ValidationVue>(

@@ -9,6 +9,7 @@ import {
   LOTS,
   LOTS_ARCHIVES,
   LOTS_AUCUN_GARDE,
+  LOTS_ECHEC,
   LOTS_TERMINE,
   LOTS_VIDES,
   LOT_ARCHIVE,
@@ -102,6 +103,27 @@ describe("Lots", () => {
       "aria-pressed",
       "true",
     );
+  });
+
+  it("un projet dont un objet est en échec : « 1 objet en échec », et « Réparer » ouvre sa Fabrication", async () => {
+    mockApi({ ...BASE, "GET /api/lots": LOTS_ECHEC });
+    rendreApp("/lots");
+    await screen.findByRole("table", { name: "Projets" });
+    const lot = LOTS_ECHEC.lots.find((l) => l.ton === "echec")!;
+    expect(lot.statut).toBe("1 objet en échec");
+    const reparer = screen.getByRole("link", { name: `Réparer : ${lot.nom}` });
+    expect(reparer).toHaveAttribute("href", `/lots/${lot.id}/generation`);
+    const ligne = within(reparer.closest("tr")!);
+    // L'échec se lit en mots, pas seulement à sa couleur.
+    expect(ligne.getByText("1 objet en échec")).toHaveClass("ton--echec");
+    expect(ligne.getByText(lot.detail)).toBeInTheDocument();
+    expect(ligne.getByText(lot.libelle_etape)).toBeInTheDocument();
+    // Les autres lignes disent ce qui les attend, avec leur geste.
+    for (const l of LOTS_ECHEC.lots)
+      for (const a of l.actions)
+        expect(
+          screen.getByRole("link", { name: `${a.texte} : ${l.nom}` }),
+        ).toHaveAttribute("href", a.vers);
   });
 
   it("un projet terminé : « Télécharger à nouveau » donne son pack, son nom ouvre l'étape Jeu", async () => {

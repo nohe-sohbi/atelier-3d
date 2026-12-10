@@ -2,7 +2,7 @@ import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
-  LOTS,
+  LOTS_A_TOI,
   LOTS_VIDES,
   LOT_CREE,
   MENU_VIDE,
@@ -126,29 +126,45 @@ describe("Créer", () => {
     ).toBeDisabled();
   });
 
-  it("met « À toi de jouer » avant le formulaire : seuls les projets qui attendent une action", async () => {
-    mockApi({ ...BASE, "GET /api/lots": LOTS });
+  it("met « À toi de jouer » avant le formulaire : les premiers projets qui attendent un geste, ceux que dit l'API", async () => {
+    const { appels } = mockApi({ ...BASE, "GET /api/lots": LOTS_A_TOI });
     rendreApp("/");
-    const attendent = LOTS.lots.filter(
-      (l) => l.ton === "warn" || l.ton === "accent",
-    );
-    if (attendent.length === 0) {
-      expect(
-        screen.queryByRole("heading", { name: "À toi de jouer" }),
-      ).not.toBeInTheDocument();
-      return;
-    }
     const section = within(
       await screen.findByRole("region", { name: "À toi de jouer" }),
     );
-    expect(section.getAllByRole("link")).toHaveLength(attendent.length);
-    expect(section.getAllByRole("link")[0]).toHaveAttribute(
-      "href",
-      attendent[0]!.lien,
-    );
+    // Le même groupe que la pastille « Projets » du menu : rien n'est recompté ici.
+    expect(
+      appels
+        .filter((a) => a.chemin.startsWith("/api/lots"))
+        .map((a) => a.chemin),
+    ).toEqual(["/api/lots?groupe=a_toi"]);
+    expect(LOTS_A_TOI.lots.length).toBeGreaterThan(3);
+    expect(LOTS_A_TOI.lots.every((l) => l.a_toi)).toBe(true);
+    const montres = LOTS_A_TOI.lots.slice(0, 3);
+    const liens = section.getAllByRole("link");
+    expect(liens).toHaveLength(montres.length);
+    montres.forEach((l, i) => {
+      expect(liens[i]).toHaveAttribute("href", l.lien);
+      expect(liens[i]).toHaveTextContent(l.statut);
+    });
+    // Un projet dont un objet est en échec attend un geste : il y est, et mène à sa Fabrication.
+    const echec = montres.find((l) => l.ton === "echec")!;
+    expect(echec.statut).toBe("1 objet en échec");
+    expect(
+      section.getByRole("link", { name: new RegExp(echec.statut) }),
+    ).toHaveAttribute("href", `/lots/${echec.id}/generation`);
     const titres = screen.getAllByRole("heading").map((h) => h.textContent);
     expect(titres.indexOf("À toi de jouer")).toBeLessThan(
       titres.indexOf("Que veux-tu créer ?"),
     );
+  });
+
+  it("aucun projet n'attend : pas de « À toi de jouer »", async () => {
+    mockApi(BASE);
+    rendreApp("/");
+    await screen.findByRole("radiogroup", { name: "Style" });
+    expect(
+      screen.queryByRole("heading", { name: "À toi de jouer" }),
+    ).not.toBeInTheDocument();
   });
 });
