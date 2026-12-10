@@ -4,7 +4,8 @@ Chargé par le lanceur (acceptance_lanceur.py) comme greffon pytest, à la place
 
 - L'app : l'API FastAPI réelle (create_app, son cycle de vie, ses routes, ses erreurs), appelée par son client de
   test aux mêmes adresses que l'interface ; le worker réel, poussé tour par tour par le scénario (jamais par une
-  horloge) jusqu'à ce qu'il n'ait plus rien à faire.
+  horloge) : jusqu'à ce qu'il n'ait plus rien à faire (travailler), ou un tour à la fois (un_tour), pour voir l'app
+  entre deux tours ; arrêté (arreter), il ne tourne plus jusqu'au tour suivant.
 - Les données : une base SQLite, une config, des styles, des générateurs et un dossier de projets neufs par scénario,
   copiés depuis le dépôt (config.local.example.yaml, style/, generators/) dans un dossier temporaire.
 - Les services payants (Meshy, API Claude, ComfyUI, itch.io) restent en mode simulé : c'est le réglage par défaut de
@@ -183,15 +184,23 @@ class Atelier:
             self._worker = Worker(verrou="banc-d-essai", tick_s=0.05, backoff_base_s=0)
         return self._worker
 
+    def un_tour(self) -> int:
+        """Un seul tour du worker : il prend les tâches que ses files permettent et les mène au bout. Ce qui reste (la
+        suite qu'une tâche vient de mettre en file, une tâche au-delà de la limite de sa file, une nouvelle
+        tentative) attend le tour suivant : un scénario voit ainsi l'app entre deux tours, comme l'écran la montre
+        pendant qu'elle travaille. Renvoie le nombre de tâches prises."""
+        w = self.worker()
+        prises = w.tour()
+        if not w.attendre_fin(ATTENTE_TOUR_S):
+            ko(f"le worker n'a pas fini ses tâches en {ATTENTE_TOUR_S} s")
+        return prises
+
     def travailler(self) -> None:
         """Fait tourner le worker jusqu'à ce qu'il n'y ait plus de tâche à prendre ni en cours."""
         from api import db
 
-        w = self.worker()
         for _ in range(TOURS_MAX):
-            w.tour()
-            if not w.attendre_fin(ATTENTE_TOUR_S):
-                ko(f"le worker n'a pas fini ses tâches en {ATTENTE_TOUR_S} s")
+            self.un_tour()
             conn = db.connexion()
             try:
                 reste = db.une(
@@ -207,6 +216,8 @@ class Atelier:
         )
 
     def arreter(self) -> None:
+        """Le worker s'arrête, comme quand l'app ne fabrique plus : ce qui est en file y reste. Le tour suivant
+        (un_tour, travailler) le fait repartir."""
         if self._worker is not None:
             self._worker.arreter(delai_s=5)
             self._worker = None
