@@ -1,6 +1,8 @@
 """Réglages : les outils se règlent sans deviner. « Tester » essaie ce qui est tapé, la pastille d'un outil dit l'état
 de la valeur enregistrée, avec l'heure de son dernier test ; Blender réparé, ce qui avait échoué faute de lui repart
-d'un geste ; et l'app dit d'elle-même, dès l'accueil, quand Blender manque ou qu'elle ne fabrique plus."""
+d'un geste ; et l'app dit d'elle-même, dès l'accueil, quand Blender manque ou qu'elle ne fabrique plus. En simulé, un
+service et le compteur de crédits le disent en toutes lettres ; dans la liste des tâches, le lien d'un projet mène à
+l'étape de son travail."""
 
 import re
 from datetime import datetime, timedelta
@@ -382,3 +384,107 @@ def test_blender_introuvable_se_dit_a_l_accueil(atelier):
         _message(bandeaux, SANS_BLENDER) is None,
         f"Blender retrouvé, l'accueil ne devrait plus dire « {SANS_BLENDER} » : on y lit {_textes(bandeaux)}",
     )
+
+
+# --- en simulé, ce qui vient d'un service simulé le dit ; chaque tâche mène à son étape ---------------------
+
+# Ce que « Tester la connexion » répond d'un service en mode simulé, et ce qu'il ne répond jamais.
+RIEN_N_EST_RELIE = "Simulé · rien n'est relié"
+CONNECTE = "Connecté"
+# Le compteur de crédits de l'en-tête, Meshy simulé, après les 4 images d'un objet (12 crédits sur 1 000).
+COMPTEUR_SIMULE = "988 crédits (simulé)"
+# Les étapes d'un projet, telles que l'interface les adresse : /lots/<projet>/<étape>.
+OBJETS, LOOK = "brief", "references"
+
+
+@phrase(
+    "R-07",
+    "En simulé, « Tester la connexion » de Meshy et de Claude répond « Simulé · rien n'est relié », jamais "
+    "« Connecté ».",
+    statut="validated",
+)
+def test_tester_la_connexion_d_un_service_simule(atelier):
+    services = atelier.lire("/reglages")["services"]
+    for service, nom in (("meshy", "Meshy"), ("claude", "Claude")):
+        mode = services[service]["mode"]
+        attendu(mode == "simule", f"{nom} devrait être en mode simulé (le réglage du banc) : mode {mode!r}")
+
+        # « Tester la connexion ».
+        r = atelier.appeler("POST", f"/reglages/tester/{service}")
+        attendu(
+            r.code == 200 and isinstance(r.corps, dict),
+            f"« Tester la connexion » de {nom} devrait répondre (200) : {r!r}",
+        )
+        etat, message, ok = r.corps.get("etat"), r.corps.get("message"), r.corps.get("ok")
+        attendu(
+            etat == RIEN_N_EST_RELIE,
+            f"en simulé, « Tester la connexion » de {nom} devrait répondre « {RIEN_N_EST_RELIE} » : il répond "
+            f"« {etat} » (« {message} »)",
+        )
+        attendu(
+            CONNECTE not in f"{etat} {message}",
+            f"en simulé, « Tester la connexion » de {nom} ne devrait jamais dire « {CONNECTE} » : il dit "
+            f"« {etat} », « {message} »",
+        )
+        # Rien n'est relié : le test n'a ni réussi ni raté, la pastille reste neutre (grise), ni verte ni rouge.
+        attendu(
+            ok is None,
+            f"en simulé, « Tester la connexion » de {nom} ne devrait dire ni réussi ni raté (ok : null, la pastille "
+            f"est neutre) : ok {ok!r}",
+        )
+
+
+@phrase(
+    "R-08",
+    "En simulé, le compteur de l'en-tête dit « 988 crédits (simulé) » et le solde de Meshy dans Réglages le dit "
+    "aussi, en toutes lettres.",
+    statut="validated",
+)
+def test_en_simule_le_compteur_de_credits_le_dit(atelier):
+    # Les 4 images d'un objet fait par IA, dessinées par Meshy simulé : 12 crédits de moins sur ses 1 000.
+    _pret_a_lancer(atelier, 1)
+    credits = atelier.lire("/menu").get("credits") or {}
+    attendu(
+        credits.get("mode") == "simule" and credits.get("restants") == 988,
+        f"après 4 images, Meshy simulé devrait avoir 988 crédits restants : {credits!r}",
+    )
+    attendu(
+        credits.get("texte") == COMPTEUR_SIMULE,
+        f"en simulé, le compteur de l'en-tête devrait dire « {COMPTEUR_SIMULE} » : il dit {credits.get('texte')!r} "
+        f"(ses crédits : {credits!r})",
+    )
+    solde = (atelier.lire("/reglages").get("etat") or {}).get("meshy_solde") or {}
+    texte = str(solde.get("texte") or "")
+    attendu(
+        re.search(r"(?<!\d)988(?!\d)", texte) and "simulé" in texte,
+        f"dans Réglages, le solde de Meshy devrait dire aussi ses 988 crédits et « simulé », en toutes lettres : "
+        f"il dit {solde.get('texte')!r} (son solde : {solde!r})",
+    )
+
+
+@phrase(
+    "R-09",
+    "Dans la liste des tâches de Réglages, le lien du projet sur une proposition de liste ouvre ses Objets, et sur "
+    "des images de look, son Look.",
+    statut="validated",
+)
+def test_le_lien_d_une_tache_ouvre_l_etape_de_son_travail(atelier):
+    # Un projet dont Claude a proposé la liste, puis dont Meshy a dessiné les images de look.
+    lot_id, _ = _pret_a_lancer(atelier, 1)
+    taches = atelier.lire("/worker/taches")["taches"]
+    for type_, quoi, etape, ecran in (
+        ("proposer_liste", "la proposition de liste", OBJETS, "ses Objets"),
+        ("references_images", "les images de look", LOOK, "son Look"),
+    ):
+        tache = next((t for t in taches if t["type"] == type_ and t["lot_id"] == lot_id), None)
+        attendu(
+            tache is not None,
+            f"la liste des tâches de Réglages devrait montrer {quoi} du projet {lot_id} : elle montre "
+            f"{[(t['type'], t['lot_id']) for t in taches]}",
+        )
+        lien = urlsplit(str((tache.get("contexte") or {}).get("lien") or "")).path
+        attendu(
+            lien == f"/lots/{lot_id}/{etape}",
+            f"dans la liste des tâches de Réglages, le lien du projet sur {quoi} devrait ouvrir {ecran} "
+            f"(/lots/{lot_id}/{etape}) : il ouvre {lien!r}",
+        )

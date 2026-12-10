@@ -1,7 +1,10 @@
-"""Fabrication : un objet lancé devient un fichier 3D fini, contrôlé et rendu, ou reste en échec."""
+"""Fabrication : un objet lancé devient un fichier 3D fini, contrôlé et rendu, ou reste en échec. Pendant qu'elle
+travaille, la carte de chaque objet dit où il en est, les crédits prévus suivent ce qui est commandé, et une
+notification arrive dès qu'un objet est prêt."""
 
 import hashlib
 import re
+from datetime import UTC, datetime
 from urllib.parse import parse_qs, urlsplit
 
 from tests.acceptance.acceptance_banc import attendu, phrase
@@ -539,7 +542,8 @@ RETIRE = "Retiré"
 VALIDATION = "Étape 4 sur 6 · Validation"
 NOM = "Port de pêche"
 # Les étapes de la fabrication, telles que l'écran les nomme : aucune ne s'écrit deux fois sur une carte.
-ETAPES = ("Génération", "Finition", "Tests", "Rendus")
+MESHY, SCRIPT, IMPORT, FINITION, CONTROLES, RENDUS = "Meshy", "Script", "Import", "Finition", "Contrôles", "Rendus"
+ETAPES = (MESHY, SCRIPT, IMPORT, FINITION, CONTROLES, RENDUS)
 # Ce qui trahit le message brut d'un outil sur une carte : les mots anglais de celui de Blender sur un fichier
 # abîmé, et un nom d'erreur (« RuntimeError », « EchecBlender » : des mots collés, à majuscules).
 ANGLAIS = re.compile(r"\b(?:Error|Bad|size|doesn't|match)\b|\b[A-ZÉ][a-zé]+[A-Z]\w*")
@@ -663,7 +667,7 @@ def test_blender_introuvable_a_la_finition_met_l_objet_en_echec(atelier):
 @phrase(
     "F-10",
     "Quand Blender dépasse son délai à chaque tentative de la finition, l'objet finit « En échec » avec « Blender "
-    "a mis trop de temps, 4 fois de suite · Refaire » : il ne reste pas « Finition en cours ».",
+    "a mis trop de temps, 4 fois de suite · Refaire » : il ne reste pas à « Finition ».",
     statut="validated",
 )
 def test_des_delais_depasses_a_chaque_tentative_mettent_l_objet_en_echec(atelier):
@@ -971,4 +975,250 @@ def test_verificateur_introuvable_rien_n_est_recommande_a_meshy(atelier):
         ligne["statut"] == EN_ECHEC and ligne.get("detail") == VERIFICATEUR_INTROUVABLE,
         f"« {objet['nom']} » devrait finir « {EN_ECHEC} » avec « {VERIFICATEUR_INTROUVABLE} » : sa carte dit "
         f"{_dit(ligne)}",
+    )
+
+
+# --- pendant la fabrication : les crédits prévus, l'étape de chaque objet, la notification d'un objet prêt ----
+
+PRET_A_VALIDER = "Prêt à valider"
+# Le même message du lanceur de Blender que DELAI_DEPASSE, pour les rendus.
+DELAI_DEPASSE_AUX_RENDUS = "Blender ne finit pas « rendre » (délai dépassé : 900 s)"
+UN_A_VALIDER = "1 objet à valider · Port de pêche"
+DEUX_A_VALIDER = "2 objets à valider · Port de pêche"
+
+
+def _tuile_credits(atelier, lot_id: int) -> tuple[int, int]:
+    """La tuile « Crédits » de l'écran Fabrication : les crédits utilisés, les crédits prévus."""
+    tuiles = atelier.fabrication(lot_id)["tuiles"]
+    return tuiles["credits_utilises"], tuiles["credits_prevus"]
+
+
+def _script_et_ia_au_look(atelier) -> tuple[int, dict, dict]:
+    """Un projet de deux objets, l'un fait par script, l'autre par IA, la première proposition de chacun choisie :
+    prêt à lancer. Renvoie le projet, l'objet fait par script, l'objet fait par IA."""
+    lot_id = atelier.creer_projet(BESOIN)["id"]
+    coches = [o for o in atelier.objets(lot_id)["objets"] if not o["retire"]]
+    script = next((o for o in coches if o["voie"] == "code"), None)
+    ia = next((o for o in coches if o["voie"] == "ia"), None)
+    attendu(
+        script is not None and ia is not None,
+        f"la liste proposée devrait avoir un objet fait par script et un objet fait par IA : "
+        f"{[(o['nom'], o['voie']) for o in coches]}",
+    )
+    for o in coches:
+        if o["id"] not in (script["id"], ia["id"]):
+            atelier.modifier_objet(lot_id, o["id"], retenu=False)
+    r = atelier.valider_objets(lot_id)
+    attendu(r.code == 200, f"la liste du projet {lot_id} devrait se valider : {r!r}")
+    for o in (script, ia):
+        _choisir_la_premiere(atelier, lot_id, o)
+    return lot_id, script, ia
+
+
+def _heure(texte) -> datetime | None:
+    """Une heure donnée par le serveur (ISO 8601 avec son fuseau, « 2026-12-10T15:47:18Z »), ou None."""
+    try:
+        heure = datetime.fromisoformat(str(texte))
+    except ValueError:
+        return None
+    return heure if heure.tzinfo else None
+
+
+def _ou_en_est(atelier, lot_id: int, objet: dict, etape: str, lancement: datetime) -> datetime:
+    """La carte de l'objet dit cette étape, et depuis quand : une heure du serveur, entre le lancement et maintenant.
+    Renvoie cette heure."""
+    carte = _carte(atelier, lot_id, objet)
+    attendu(
+        carte["statut"] == etape,
+        f"pendant la fabrication, la carte de « {objet['nom']} » devrait dire « {etape} » (parmi "
+        f"{', '.join(ETAPES)}) : elle dit « {carte['statut']} »",
+    )
+    depuis, maintenant = _heure(carte.get("depuis")), datetime.now(UTC)
+    attendu(
+        depuis is not None and lancement <= depuis <= maintenant,
+        f"à « {etape} », la carte de « {objet['nom']} » devrait dire depuis quand : une heure entre le lancement "
+        f"({lancement:%H:%M:%S}) et maintenant ({maintenant:%H:%M:%S}) ; elle donne {carte.get('depuis')!r}",
+    )
+    return depuis
+
+
+def _vers_la_validation(atelier, lot_id: int) -> list[dict]:
+    """Les notifications qui ouvrent la Validation du projet."""
+    return [
+        n
+        for n in atelier.lire("/notifications")["notifications"]
+        if urlsplit(n.get("lien") or "").path == f"/lots/{lot_id}/revue"
+    ]
+
+
+@phrase(
+    "F-16",
+    "Après une relance automatique sur un objet fait par IA, la tuile « Crédits » du projet compte 72 utilisés sur "
+    "72 prévus : la prévision a suivi le nouvel objet commandé, et la dépense ne la dépasse jamais.",
+    statut="validated",
+)
+def test_la_prevision_des_credits_suit_une_relance_automatique(atelier):
+    # Comme F-03 : le 1er objet reçu échoue aux contrôles, le suivant les passe.
+    atelier.programmer(
+        "gltf_validator", "valider", erreurs=["Accessor element out of range (erreur programmée)"]
+    )
+    lot_id, objet = _ia_au_look(atelier)
+    atelier.appeler("POST", f"/lots/{lot_id}/lancer", 202)
+    vus = []
+
+    def tuile(moment: str) -> tuple[int, int]:
+        utilises, prevus = _tuile_credits(atelier, lot_id)
+        vus.append((moment, utilises, prevus))
+        return utilises, prevus
+
+    lance = tuile("au lancement")
+    attendu(
+        lance == (12, 42),
+        f"au lancement, la tuile « Crédits » devrait compter 12 utilisés (4 images) sur 42 prévus (4 images et "
+        f"1 objet 3D) : {lance[0]} utilisés sur {lance[1]} prévus",
+    )
+
+    # Un tour du travail de fond : Meshy livre le 1er objet. Un autre : Blender le finit, les contrôles ratent, et
+    # l'app commande un nouvel objet à Meshy, qui ne l'a pas encore reçu.
+    atelier.un_tour()
+    tuile("le 1er objet reçu de Meshy")
+    atelier.un_tour()
+    essai = _carte(atelier, lot_id, objet)["essai"] or {}
+    recues = len(atelier.appels("meshy", "image_vers_3d"))
+    attendu(
+        essai.get("numero") == 2 and recues == 1,
+        f"après l'échec des contrôles, l'app devrait avoir commandé un nouvel objet pour « {objet['nom']} » "
+        f"(fabrication n° 2), que Meshy n'a pas encore reçu : essai {essai!r}, {recues} demande(s) d'objet 3D "
+        "reçue(s)",
+    )
+    commande = tuile("le nouvel objet commandé")
+    attendu(
+        commande == (42, 72),
+        f"un nouvel objet commandé à Meshy, la prévision devrait le suivre : 42 utilisés sur 72 prévus (4 images "
+        f"et 2 objets 3D) ; la tuile « Crédits » compte {commande[0]} utilisés sur {commande[1]} prévus",
+    )
+
+    # Les tours suivants : Meshy livre le nouvel objet, Blender le finit, il passe les contrôles.
+    for n in range(3, 10):
+        if not atelier.un_tour():
+            break
+        tuile(f"au tour {n} du travail de fond")
+    atelier.travailler()
+    _pret_a_garder(atelier, lot_id, objet)
+    fin = tuile("à la fin")
+    attendu(
+        fin == (72, 72),
+        f"après la relance automatique, la tuile « Crédits » devrait compter 72 utilisés sur 72 prévus (4 images "
+        f"et 2 objets 3D) : {fin[0]} utilisés sur {fin[1]} prévus",
+    )
+    depasse = [
+        f"{moment} : {utilises} utilisés sur {prevus} prévus"
+        for moment, utilises, prevus in vus
+        if utilises > prevus
+    ]
+    attendu(not depasse, f"la dépense ne devrait jamais dépasser la prévision : {depasse}")
+
+
+@phrase(
+    "F-17",
+    "Pendant la fabrication, la carte de chaque objet dit où il en est, parmi « Meshy », « Script », « Import », "
+    "« Finition », « Contrôles », « Rendus », et depuis quand.",
+    statut="validated",
+)
+def test_pendant_la_fabrication_chaque_carte_dit_ou_en_est_l_objet(atelier):
+    lot_id, script, ia = _script_et_ia_au_look(atelier)
+    # Les heures du serveur sont données à la seconde.
+    lancement = datetime.now(UTC).replace(microsecond=0)
+    atelier.appeler("POST", f"/lots/{lot_id}/lancer", 202)
+
+    # Lancés, le travail de fond pas encore poussé : Blender construit l'un par son script, Meshy fabrique l'autre.
+    _ou_en_est(atelier, lot_id, script, SCRIPT, lancement)
+    chez_meshy = _ou_en_est(atelier, lot_id, ia, MESHY, lancement)
+
+    # Un tour : l'objet fait par script est fini ; Meshy a livré le sien, que Blender doit ouvrir.
+    atelier.un_tour()
+    fini = _carte(atelier, lot_id, script)["statut"]
+    attendu(
+        fini == PRET_A_VALIDER,
+        f"fabriqué, « {script['nom']} » devrait dire « {PRET_A_VALIDER} » : sa carte dit « {fini} »",
+    )
+    a_l_import = _ou_en_est(atelier, lot_id, ia, IMPORT, lancement)
+    attendu(
+        a_l_import > chez_meshy,
+        f"passé de « {MESHY} » à « {IMPORT} », « {ia['nom']} » devrait y être depuis une heure plus tardive : "
+        f"depuis {chez_meshy:%H:%M:%S} chez Meshy, depuis {a_l_import:%H:%M:%S} à l'import",
+    )
+
+    # Un tour : Blender ouvre le fichier reçu, puis dépasse son délai à la finition (une fois, comme dans F-10) :
+    # une nouvelle tentative attend.
+    atelier.programmer("blender", "finir", erreur=DELAI_DEPASSE)
+    atelier.un_tour()
+    a_la_finition = _ou_en_est(atelier, lot_id, ia, FINITION, lancement)
+
+    # Un tour : la finition passe, les contrôles aussi, puis Blender dépasse son délai aux rendus (avec ses deux
+    # moteurs de rendu) : une nouvelle tentative attend.
+    for _ in range(2):
+        atelier.programmer("blender", "rendre", erreur=DELAI_DEPASSE_AUX_RENDUS)
+    atelier.un_tour()
+    aux_rendus = _ou_en_est(atelier, lot_id, ia, RENDUS, lancement)
+    attendu(
+        a_l_import <= a_la_finition <= aux_rendus,
+        f"d'une étape à la suivante, l'heure de « {ia['nom']} » ne devrait pas reculer : {a_l_import:%H:%M:%S} à "
+        f"l'import, {a_la_finition:%H:%M:%S} à la finition, {aux_rendus:%H:%M:%S} aux rendus",
+    )
+
+    # Le dernier tour : les rendus passent.
+    atelier.travailler()
+    fini = _carte(atelier, lot_id, ia)["statut"]
+    attendu(
+        fini == PRET_A_VALIDER,
+        f"fabriqué, « {ia['nom']} » devrait dire « {PRET_A_VALIDER} » : sa carte dit « {fini} »",
+    )
+
+
+@phrase(
+    "F-18",
+    "Dès qu'un objet est prêt, une notification « 1 objet à valider · Port de pêche » ouvre la Validation, sans "
+    "attendre les autres ; quand le 2e est prêt, la même notification dit « 2 objets à valider · Port de pêche », "
+    "sans doublon.",
+    statut="validated",
+)
+def test_une_notification_des_qu_un_objet_est_pret(atelier):
+    lot_id, script, ia = _script_et_ia_au_look(atelier)
+    _renommer(atelier, lot_id)
+    atelier.appeler("POST", f"/lots/{lot_id}/lancer", 202)
+
+    # Un tour du travail de fond : l'objet fait par script est prêt, l'objet fait par IA attend encore Blender.
+    atelier.un_tour()
+    resume = atelier.validation(lot_id)["resume"]
+    attendu(
+        resume["a_valider"] == 1 and resume["pas_prets"] == 1,
+        f"après un tour, « {script['nom']} » devrait être prêt et « {ia['nom']} » encore en fabrication : "
+        f"« {resume['texte']} »",
+    )
+    recues = _vers_la_validation(atelier, lot_id)
+    attendu(
+        [n["titre"] for n in recues] == [UN_A_VALIDER],
+        f"dès qu'un objet est prêt, une notification « {UN_A_VALIDER} » devrait ouvrir la Validation du projet "
+        f"(/lots/{lot_id}/revue), sans attendre l'autre : {[n['titre'] for n in recues]} l'ouvre(nt) ; les dernières "
+        f"notifications sont {_titres(atelier)}",
+    )
+    attendu(recues[0]["lu"] is False, f"la notification « {UN_A_VALIDER} » devrait arriver non lue")
+    # La notification est lue.
+    r = atelier.appeler("POST", f"/notifications/{recues[0]['id']}/lu")
+    attendu(r.code == 200, f"lire la notification « {UN_A_VALIDER} » devrait être accepté : {r!r}")
+
+    # Le 2e objet est prêt.
+    atelier.travailler()
+    resume = atelier.validation(lot_id)["resume"]
+    attendu(resume["a_valider"] == 2, f"les 2 objets devraient être prêts, à valider : « {resume['texte']} »")
+    recues = _vers_la_validation(atelier, lot_id)
+    attendu(
+        [n["titre"] for n in recues] == [DEUX_A_VALIDER],
+        f"le 2e objet prêt, la même notification devrait dire « {DEUX_A_VALIDER} », sans doublon : "
+        f"{[n['titre'] for n in recues]} ouvre(nt) la Validation du projet",
+    )
+    attendu(
+        recues[0]["lu"] is False,
+        f"un objet de plus à valider, la notification « {DEUX_A_VALIDER} » devrait être de nouveau non lue",
     )
