@@ -71,17 +71,18 @@ flowchart LR
 | Cas d'usage | Ce qui doit rester vrai | Phrases |
 |---|---|---|
 | Ouvrir l'app | Elle dit si sa base se lit et si Blender est trouvé | D-01 |
-| Décrire un besoin | Claude propose la liste d'objets ; ce qui vient d'un service simulé est marqué « simulé » ; les objets jetés avec un motif dans ce style partent avec la demande | O-01, O-03 |
+| Décrire un besoin | Claude propose la liste d'objets ; ce qui vient d'un service simulé est marqué « simulé » ; les objets jetés avec un motif dans ce style partent avec la demande ; tant que Claude n'a pas répondu, l'étape Objets dit « Claude écrit ta liste… » et le projet porte le début de la demande pour nom, puis le nom proposé | O-01, O-03, O-04 |
 | Valider la liste d'objets | Refusée tant qu'un objet coché est « à créer », avec le nom de ces objets | O-02 |
-| Choisir le look d'un objet fait par IA | 4 images par Meshy, 3 crédits l'image | L-01 |
+| Choisir le look d'un objet fait par IA | 4 images par Meshy, 3 crédits l'image ; en simulé, le Look dit « Rien n'est payé : le compteur simulé baisse comme en réel » | L-01, L-05 |
 | Choisir le look d'un objet fait par script | 4 versions dessinées par Blender, sans crédit | L-02 |
 | Lancer la fabrication | Refusée sans aucune image choisie ; au lancement, les objets sans image sont retirés | L-03, L-04 |
 | Fabriquer un objet par IA | Meshy (30 crédits) puis Blender : import, finition, contrôles, rendus | F-01 |
 | Fabriquer un objet par script | Le générateur puis Blender, sans crédit | F-02 |
+| Suivre la fabrication | La carte de chaque objet dit où il en est (« Meshy », « Script », « Import », « Finition », « Contrôles », « Rendus ») et depuis quand ; la tuile « Crédits » compare la dépense à une prévision qui suit chaque commande : jamais plus dépensé que prévu ; dès qu'un objet attend, une notification par projet (« 1 objet à valider · Port de pêche ») ouvre la Validation, mise à jour à chaque objet prêt de plus : on peut fermer l'app | F-16, F-17, F-18 |
 | Voir ce qui a échoué | Un objet dont la dernière fabrication a échoué, sans travail en cours, est « En échec » partout (sa carte, la tuile « En échec », l'en-tête du projet, Projets), jamais « en cours » ; son motif dit en une phrase française ce qui ne va pas et quoi faire ; la Fabrication commence par « 1 objet a échoué : il t'attend » ; une notification « <objet> (<projet>) a échoué » mène où l'on répare | F-05, F-09, F-10, F-11, F-13, F-15 |
 | Reprendre après un échec | Contrôles ratés : un nouvel objet chez Meshy (30 crédits), 3 fois au plus, puis l'objet est « En échec » ; « Refaire » et « Choisir une autre image » disent leur prix ; « Refaire » après une panne de Blender reprend l'objet déjà reçu, gratuit, tant que l'image choisie n'a pas changé ; un fichier reçu abîmé ne se reprend jamais ; une fabrication remplacée ne se relance plus | F-03 à F-08, F-11, F-12 |
 | Garder ou jeter | Tous les objets décidés, le projet passe à l'Essai ; annuler une décision le ramène à la Validation ; un objet jeté montre son motif (« Jeté · Proportions ») ; sans aucun objet gardé, « Revenir dessus » ou « Archiver ce projet », et rien n'invite à essayer | V-01, V-05, V-08 |
-| Lire le verdict d'un objet | Le verdict et l'onglet « Vérifications » disent le même compte ; la taille, la pose au sol et le centrage sont des lignes de l'onglet, comptées une fois | V-07 |
+| Lire le verdict d'un objet | Le verdict et l'onglet « Vérifications » disent le même compte ; la taille, la pose au sol et le centrage sont des lignes de l'onglet, comptées une fois ; en simulé, la source de l'objet le dit : « Faite par Meshy (simulé) d'après ton look · fabrication n° 1 » | V-07, V-10 |
 | Corriger un objet fait par IA | Retour au Look avec 4 nouvelles images (12 crédits) dessinées d'après tes remarques ; le projet entier revient au Look | V-02, V-03 |
 | Essayer ses objets ensemble | Les objets gardés dans une scène, avec un personnage de 1,75 m, deux vues et trois lumières ; chaque objet à sa taille prévue, 40 cm entre deux voisins ; un verdict tiré des mesures : taille, pose au sol, chevauchements, triangles, couleurs face à la palette du style (`fiches/essai.md`) | E-01, E-02, E-03, E-08, E-09, E-10, E-12 |
 | Accepter l'essai | « Récupérer pour mon jeu » fait passer le projet au Jeu, quel que soit le verdict ; tant qu'un objet n'est pas décidé, l'Essai dit le compte de la Validation avec « Aller à la Validation » ; refusé quand aucun n'est gardé ; accepté, l'Essai dit « Essai accepté le 9 déc. » et mène au Jeu ; revenir ensuite sur une décision ramène le projet à l'Essai | E-04 à E-07, E-11 |
@@ -110,6 +111,9 @@ flowchart LR
 | Relancer ce qui a échoué faute d'outil | L'outil réparé, sa carte propose « Relancer les 2 travaux en échec » : chaque objet repart comme par « Refaire », sans crédit ; un objet retiré du projet, ou dont « Refaire » coûterait, n'est pas compté | R-04 ; les objets laissés de côté, les tests de l'API |
 | Remettre l'app en route | Si l'app cesse de fabriquer, elle repart seule, 3 fois au plus en 5 minutes ; au-delà, l'accueil, la Fabrication et Réglages disent « L'app ne fabrique plus » avec « Relancer », tant que des travaux attendent | R-05 ; la relance seule, les tests du lanceur |
 | Savoir dès l'accueil que Blender manque | Un bandeau dit « Blender est introuvable : rien ne peut être fabriqué » avec « Régler », qui ouvre Réglages ; il suit le dernier test gardé et part quand Blender est retrouvé | R-06 |
+| Tester un service simulé | « Tester la connexion » d'un service simulé répond « Simulé · rien n'est relié », pastille neutre ; jamais « Connecté », jamais de vert | R-07 |
+| Lire ses crédits | En simulé, le compteur de l'en-tête et le solde de Meshy dans Réglages le disent en toutes lettres : « 988 crédits (simulé) » ; le compteur suit chaque dépense sans recharger la page | R-08 ; le suivi sans recharger, les tests de l'interface |
+| Retrouver le projet d'un travail | Dans la liste des tâches, le lien du projet ouvre l'étape où ce travail compte : la proposition de liste, les Objets ; les images, le Look ; une fabrication, la Fabrication | R-09 ; les autres travaux, les tests de l'API |
 
 ## Les règles
 
@@ -120,7 +124,7 @@ flowchart LR
 | IN-03 | Rien n'est fabriqué sans look choisi | L-03, L-04 | |
 | IN-04 | Couleurs, matériaux, budgets et tolérances viennent du style du projet, jamais du code | | CLAUDE.md |
 | IN-05 | Meshy coûte 3 crédits l'image et 30 l'objet 3D ; un objet fait par script ne coûte rien ; un objet déjà reçu n'est jamais payé deux fois | L-01, L-02, F-01, F-02, F-04, F-07, F-12 | Cahier des charges ; Nohé, 4 déc. 2026 |
-| IN-06 | Meshy, l'API Claude, ComfyUI et itch.io sont simulés par défaut ; ce qui vient d'un simulé est marqué « simulé » | O-01 | CLAUDE.md |
+| IN-06 | Meshy, l'API Claude, ComfyUI et itch.io sont simulés par défaut ; ce qui vient d'un simulé est marqué « simulé », en toutes lettres | O-01, L-05, V-10, R-07, R-08 | CLAUDE.md |
 | IN-07 | Mêmes paramètres, même résultat : un objet fait par script se refait à l'identique | | Cahier des charges |
 
 ## Les décisions en vigueur
@@ -170,13 +174,18 @@ flowchart LR
 | 10 déc. 2026 | « Relancer les N travaux en échec », sur la carte d'un outil réparé, ne coûte jamais rien : chaque objet repart comme par « Refaire · gratuit » ; un objet dont « Refaire » coûterait des crédits reste à sa carte, un objet retiré du projet n'est pas refait (décidé pour Nohé) | R-04 et les tests de l'API |
 | 10 déc. 2026 | Si l'app cesse de fabriquer, elle repart seule, 3 fois au plus en 5 minutes ; au-delà elle reste ouverte et dit « L'app ne fabrique plus » avec « Relancer », qui marche aussi depuis le téléphone, seulement tant que des travaux attendent ; aucune commande à taper (décidé pour Nohé) | R-05 et les tests du lanceur |
 | 10 déc. 2026 | Blender introuvable se dit dès l'accueil, dans un bandeau avec « Régler » ; le bandeau suit le dernier test gardé, il ne lance pas Blender à chaque lecture (décidé pour Nohé) | R-06 |
+| 10 déc. 2026 | En simulé, tout ce qui vient d'un service simulé le dit en toutes lettres à l'écran, jamais seulement dans une infobulle : la Validation, le Look, le compteur de crédits, le solde de Réglages ; « Tester la connexion » y répond « Simulé · rien n'est relié », pastille neutre (décidé pour Nohé) | V-10, L-05, R-07, R-08 |
+| 10 déc. 2026 | La prévision des crédits d'un projet suit ce qui se passe : ce qu'il a déjà dépensé, plus ce que coûtera ce qui est lancé ou choisi et pas encore payé ; un objet retiré ne compte plus ; la dépense ne dépasse jamais la prévision (décidé pour Nohé) | F-16 et les tests de l'API |
+| 10 déc. 2026 | Pendant la fabrication, la carte d'un objet dit son étape seule (« Meshy », « Script », « Import », « Finition », « Contrôles », « Rendus ») et depuis quand ; l'étape « Tests » s'appelle « Contrôles » (décidé pour Nohé) | F-17 |
+| 10 déc. 2026 | Une notification par projet dès qu'un objet attend, « 1 objet à valider · Port de pêche », mise à jour et de nouveau non lue à chaque objet prêt de plus ; elle remplace « À valider », qui n'arrivait qu'une fois tout fabriqué (décidé pour Nohé) | F-18 |
+| 10 déc. 2026 | Le lien d'un travail ouvre l'étape où il compte : la proposition de liste, les Objets ; les images, le Look ; une fabrication, la Fabrication ; l'avis de l'IA, la Validation ; le pack, le Jeu (décidé pour Nohé) | R-09 et les tests de l'API |
+| 10 déc. 2026 | En attendant la liste de Claude, le projet porte le début de la demande pour nom ; il prend le nom proposé à la réponse (décidé pour Nohé) | O-04 |
 | 7 déc. 2026 | Le style livré « Rome antique stylisée » arrive avec sa planche validée, les 4 images Rome de la maquette (décidé pour Nohé) | vigilance humaine, jusqu'au jalon 7 |
 
 ## Les chantiers
 
 **Suivant**, dans l'ordre : les jalons de la refonte « maturité » (`fiches/refonte-maturite.md`).
 
-- Jalon 1, récupérer son pack et finir son projet : le pack selon le logiciel, téléchargé, et le projet « Terminé ».
 - Jalon 2, une panne se voit, se comprend et se répare : chaque écran dit quel objet a échoué et quoi faire, et
   l'objet repart d'un geste.
 - Jalon 3, les mêmes mots partout : aucun mot retiré ni mot technique, une erreur dit quoi faire à côté du champ, et
