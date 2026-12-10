@@ -100,7 +100,13 @@ def demander_relance(conn: sqlite3.Connection) -> dict:
 
 
 def prendre_relance(conn: sqlite3.Connection) -> bool:
-    """Le lanceur lit la demande : vrai s'il y en avait une, qui est alors marquée lue."""
+    """Le lanceur lit la demande : vrai s'il y en avait une, qui est alors marquée lue. Sans demande, rien n'est
+    écrit : le lanceur la cherche à chaque tour de sa boucle."""
+    if (
+        db.une(conn, "SELECT id FROM relances_worker WHERE lue_le IS NULL LIMIT 1")
+        is None
+    ):
+        return False
     with db.transaction(conn):
         lues = conn.execute(
             "UPDATE relances_worker SET lue_le = ? WHERE lue_le IS NULL",

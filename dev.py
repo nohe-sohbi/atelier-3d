@@ -9,6 +9,9 @@
 Au premier lancement : copie config.local.example.yaml vers config.local.yaml et y écrit le chemin de
 Blender s'il est trouvé sur la machine. Les logs de chaque processus sont relayés avec un préfixe ;
 Ctrl+C arrête tout proprement. Marche sous Windows, macOS et Linux ; relance de lui-même dans .venv.
+
+Si le worker s'arrête, il est relancé : 3 fois au plus en 5 minutes. Au-delà l'app reste ouverte et dit « L'app ne
+fabrique plus » ; son bouton « Relancer » enregistre une demande, lue ici, qui le relance.
 """
 
 from __future__ import annotations
@@ -20,6 +23,7 @@ import os
 import shutil
 import signal
 import socket
+import sqlite3
 import subprocess
 import sys
 import threading
@@ -35,6 +39,10 @@ PORT_API = 8000
 PORT_WEB = 5173
 COULEURS = {"api": "\033[36m", "worker": "\033[33m", "web": "\033[35m"}
 FIN = "\033[0m"
+# Le worker qui s'arrête est relancé, au plus tant de fois dans cette fenêtre.
+RELANCES_MAX = 3
+FENETRE_RELANCES_S = 300.0
+RIEN, RELANCER, ABANDONNER = "rien", "relancer", "abandonner"
 
 
 def dire(texte: str) -> None:
@@ -171,6 +179,86 @@ def surveiller_code(
         return
     for _ in watch(*dossiers, watch_filter=PythonFilter(), stop_event=arret):
         changement.set()
+
+
+# --- le worker qui s'arrête ----------------------------------------------------
+
+
+class GardeDuWorker:
+    """Ce que fait le lanceur quand le worker s'arrête : il le relance, 3 fois au plus en 5 minutes. Au-delà il ne
+    le relance plus de lui-même et l'app reste ouverte : elle dit « L'app ne fabrique plus » avec « Relancer »,
+    dont la demande le fait repartir et remet ce compteur à zéro."""
+
+    def __init__(
+        self, maximum: int = RELANCES_MAX, fenetre_s: float = FENETRE_RELANCES_S
+    ) -> None:
+        self.maximum = maximum
+        self.fenetre_s = fenetre_s
+        self.relances: list[float] = []  # les instants des relances faites seul
+        self.abandonne = False
+
+    def remettre_a_zero(self) -> None:
+        self.relances.clear()
+        self.abandonne = False
+
+    def decider(self, tourne: bool, demande: bool, maintenant: float) -> str:
+        """À chaque tour de la boucle : RELANCER (le worker est arrêté et repart), ABANDONNER (il s'est arrêté trop
+        souvent : dit une fois, puis il attend une demande) ou RIEN. `tourne` : le worker est en vie ; `demande` :
+        « Relancer » vient d'être demandé depuis l'app."""
+        if demande:
+            self.remettre_a_zero()
+        if tourne or self.abandonne:
+            return RIEN
+        if demande:
+            return RELANCER
+        self.relances = [t for t in self.relances if maintenant - t < self.fenetre_s]
+        if len(self.relances) >= self.maximum:
+            self.abandonne = True
+            return ABANDONNER
+        self.relances.append(maintenant)
+        return RELANCER
+
+
+def garder_le_worker(
+    procs: dict[str, subprocess.Popen],
+    garde: GardeDuWorker,
+    lancer_worker,
+    demande: bool,
+    maintenant: float,
+) -> str:
+    """Un tour de garde : le worker arrêté est relancé (`lancer_worker()` prend sa place dans `procs`) tant que la
+    garde le permet. Au-delà rien d'autre n'est arrêté : l'app reste ouverte, et attend « Relancer ».
+    """
+    worker = procs["worker"]
+    decision = garde.decider(worker.poll() is None, demande, maintenant)
+    if decision == RELANCER:
+        dire(f"le worker s'est arrêté (code {worker.returncode}) : il est relancé")
+        procs["worker"] = lancer_worker()
+    elif decision == ABANDONNER:
+        dire(
+            f"le worker s'est arrêté {garde.maximum} fois en {garde.fenetre_s / 60:.0f} minutes : il n'est plus "
+            "relancé. L'app reste ouverte et dit « L'app ne fabrique plus » ; son bouton « Relancer » le relance."
+        )
+    return decision
+
+
+def relance_demandee() -> bool:
+    """« Relancer » a été demandé depuis l'app (ordinateur ou téléphone) : la demande, enregistrée en base par
+    l'API, est lue ici et marquée lue."""
+    try:
+        from api import chemins, db
+        from api.services import workers
+
+        if not chemins.chemin_db().exists():
+            return False
+        conn = db.connexion()
+        try:
+            return workers.prendre_relance(conn)
+        finally:
+            conn.close()
+    except (sqlite3.Error, OSError):
+        # La base n'est pas prête, ou occupée : la demande sera lue au tour suivant.
+        return False
 
 
 # --- ports -------------------------------------------------------------------
@@ -382,6 +470,8 @@ def main(argv: list[str] | None = None) -> int:
         "PYTHONUNBUFFERED": "1",
         "ATELIER_API_PORT": str(port_api),
         "ATELIER_WEB_HOTE": hote_web,
+        # « Relancer » : l'API enregistre la demande, ce lanceur la lit et relance le worker.
+        "ATELIER_RELANCE": "lanceur",
     }
 
     preparer_config()
@@ -435,7 +525,9 @@ def main(argv: list[str] | None = None) -> int:
 
     code = 0
     try:
-        if _attendre_sante(f"{adresse}/api/sante", 60, procs):
+        # Le worker qui s'arrête pendant le démarrage n'empêche pas d'ouvrir l'app : la garde le relance.
+        sans_worker = {nom: p for nom, p in procs.items() if nom != "worker"}
+        if _attendre_sante(f"{adresse}/api/sante", 60, sans_worker):
             dire(
                 f"Ouvre {adresse}   (API : http://127.0.0.1:{port_api}/api/sante ; Ctrl+C pour tout arrêter)"
             )
@@ -447,18 +539,27 @@ def main(argv: list[str] | None = None) -> int:
                 )
             if not args.sans_navigateur:
                 webbrowser.open(adresse)
-        elif all(p.poll() is None for p in procs.values()):
+        elif all(p.poll() is None for p in sans_worker.values()):
             dire(
                 f"l'application ne répond pas sur {adresse}/api/sante : regarde les lignes [api] ci-dessus"
             )
+        garde = GardeDuWorker()
         while True:
             if code_change.is_set():
                 code_change.clear()
                 dire("code modifié : redémarrage du worker")
                 _arreter({"worker": procs["worker"]})
                 procs["worker"] = _lancer("worker", commande_worker, couleur, env)
+                garde.remettre_a_zero()
+            garder_le_worker(
+                procs,
+                garde,
+                lambda: _lancer("worker", commande_worker, couleur, env),
+                relance_demandee(),
+                time.monotonic(),
+            )
             for nom, p in procs.items():
-                if p.poll() is not None:
+                if nom != "worker" and p.poll() is not None:
                     dire(f"{nom} s'est arrêté (code {p.returncode}) : arrêt de tout")
                     code = p.returncode or 1
                     raise KeyboardInterrupt
