@@ -675,6 +675,32 @@ def test_retirer_du_projet_puis_remettre(client, conn, cfg):
     assert client.post(f"/api/lots/{lid}/objets/{oid}/remettre").status_code == 409
 
 
+def test_la_tache_d_un_objet_retire_ne_se_relance_pas(client, conn, cfg):
+    lid, oid = _objet_recu(client, conn, cfg)
+    _second_objet(conn, lid)
+    _worker_tourne(cfg)
+    tache = db.une(conn, "SELECT id FROM taches WHERE type = 'finir_ia'")["id"]
+    assert _peut_relancer(client, lid, tache) == [True, True]
+    commandes = _commandes_meshy(cfg)
+
+    # Retiré : le projet avance sans lui, et aucun bouton ni appel ne refait tourner son travail.
+    r = client.post(f"/api/lots/{lid}/objets/{oid}/retirer", json={"confirme": True})
+    assert r.status_code == 200
+    assert _peut_relancer(client, lid, tache) == [False, False]
+    r = client.post(f"/api/taches/{tache}/relancer")
+    assert r.status_code == 409
+    assert r.json()["erreur"] == (
+        "cet objet a été retiré du projet : remets-le dans le projet pour relancer son travail"
+    )
+    assert client.get(f"/api/taches/{tache}").json()["etat"] == "echouee"
+    assert _commandes_meshy(cfg) == commandes
+
+    # Remis dans le projet, son travail se relance de nouveau.
+    assert client.post(f"/api/lots/{lid}/objets/{oid}/remettre").status_code == 200
+    assert _peut_relancer(client, lid, tache) == [True, True]
+    assert client.post(f"/api/taches/{tache}/relancer").status_code == 200
+
+
 def test_seul_un_objet_en_echec_se_retire_depuis_la_fabrication(client, conn, cfg):
     lid, oid = _objet_recu(client, conn, cfg)
     # Sa finition attend dans la file : il n'est pas en échec.

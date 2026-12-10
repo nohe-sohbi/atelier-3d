@@ -451,14 +451,30 @@ def fabrication_remplacee(conn: sqlite3.Connection, t: dict) -> bool:
     )
 
 
+def objet_retire(conn: sqlite3.Connection, t: dict) -> bool:
+    """L'objet de la tâche a été retiré du projet : le projet avance sans lui, et relancer son travail le ferait
+    fabriquer (ou payer) pour rien. Remis dans le projet, son travail se relance de nouveau.
+    """
+    if not t.get("objet_id"):
+        return False
+    o = db.une(conn, "SELECT retire FROM objets WHERE id = ?", (t["objet_id"],))
+    return bool(o and o["retire"])
+
+
 def peut_relancer(conn: sqlite3.Connection, t: dict) -> bool:
-    """« Relancer » : une tâche échouée ou annulée, dont la fabrication n'a pas été remplacée."""
-    return t["etat"] in ("echouee", "annulee") and not fabrication_remplacee(conn, t)
+    """« Relancer » : une tâche échouée ou annulée, dont la fabrication n'a pas été remplacée et dont l'objet est
+    toujours dans le projet."""
+    return (
+        t["etat"] in ("echouee", "annulee")
+        and not fabrication_remplacee(conn, t)
+        and not objet_retire(conn, t)
+    )
 
 
 def relancer_tache(conn: sqlite3.Connection, tache_id: int) -> dict:
     """Remet une tâche échouée ou annulée en attente, compteur de tentatives à zéro (la reprise est gardée).
-    Refusé pour la tâche d'une fabrication remplacée."""
+    Refusé pour la tâche d'une fabrication remplacée, et pour celle d'un objet retiré du projet.
+    """
     with db.transaction(conn):
         t = lire_tache(conn, tache_id)
         if t["etat"] not in ("echouee", "annulee"):
@@ -468,6 +484,10 @@ def relancer_tache(conn: sqlite3.Connection, tache_id: int) -> dict:
         if fabrication_remplacee(conn, t):
             raise TransitionInterdite(
                 "cette fabrication a été remplacée par une plus récente : sa tâche ne se relance plus"
+            )
+        if objet_retire(conn, t):
+            raise TransitionInterdite(
+                "cet objet a été retiré du projet : remets-le dans le projet pour relancer son travail"
             )
         reprise = (
             (t["resultat"] or {}).get("reprise")

@@ -125,7 +125,8 @@ export function Generation({ lotId, onChangement }: Props) {
           {alerte.texte}
         </div>
       ) : null}
-      <Aide cle="generation" titre="Ici, l'app fabrique tes objets.">
+      {/* Clé changée avec le texte : qui avait fermé l'ancienne aide (« rien à faire ici ») voit une fois la nouvelle. */}
+      <Aide cle="fabrication" titre="Ici, l'app fabrique tes objets.">
         Tu es prévenu quand c'est prêt. {g.aide}
       </Aide>
       <div className="generation">
