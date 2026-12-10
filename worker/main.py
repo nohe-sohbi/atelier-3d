@@ -251,7 +251,7 @@ class Worker:
                 taches.remettre_en_attente(conn, t["id"], f"interrompue : {e}")
                 log.info("tâche %s (%s) remise en attente", t["id"], t["type"])
             except taches.TacheDefinitive as e:
-                taches.echouer_definitivement(conn, t["id"], str(e))
+                taches.echouer_definitivement(conn, t["id"], str(e), e.annoncee)
                 log.warning(
                     "tâche %s (%s) impossible, sans relance : %s", t["id"], t["type"], e
                 )

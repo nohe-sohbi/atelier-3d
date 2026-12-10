@@ -1,0 +1,797 @@
+"""Un objet en échec : sa cause décidée là où l'erreur arrive, la phrase qui la dit, ses boutons et leur prix, sa
+notification, la tâche d'une fabrication remplacée, le retrait du projet."""
+
+import json
+from pathlib import Path
+
+import pytest
+
+from api import db
+from api.adapters import get_meshy
+from api.adapters.meshy.base import CreditsInsuffisants, RefusMeshy
+from api.adapters.meshy.simule import MeshySimule
+from api.services import (
+    echecs,
+    evenements,
+    fabrication,
+    fabrication_ia,
+    generation,
+    taches,
+)
+from api.services import lots as lots_svc
+from pipeline import blender
+from tests.api.test_fabrication_ia import _objet_ia_choisi, _prendre, _worker_tourne
+
+DELAI = "Blender ne finit pas « finir » (délai dépassé : 900 s)"
+GLB_ABIME = "RuntimeError: Error: Bad GLB: file size doesn't match"
+REFAIRE_GRATUIT = "Refaire · gratuit"
+REFAIRE_30 = "Refaire · 30 crédits"
+AUTRE_IMAGE = "Choisir une autre image · 30 crédits"
+RETIRER = "Retirer du projet"
+REMETTRE = "Remettre dans le projet"
+
+
+@pytest.mark.parametrize(
+    ("echec", "voie", "phrase"),
+    [
+        (
+            {"cause": echecs.BLENDER_INTROUVABLE},
+            "ia",
+            "Blender est introuvable · Régler Blender",
+        ),
+        (
+            {"cause": echecs.BLENDER_TROP_LONG, "fois": 4},
+            "ia",
+            "Blender a mis trop de temps, 4 fois de suite · Refaire",
+        ),
+        (
+            {"cause": echecs.BLENDER_TROP_LONG, "fois": 1},
+            "ia",
+            "Blender a mis trop de temps · Refaire",
+        ),
+        (
+            {"cause": echecs.BLENDER_ARRETE, "etape": "finition"},
+            "ia",
+            "Blender s'est arrêté pendant la finition · Refaire",
+        ),
+        (
+            {"cause": echecs.BLENDER_ARRETE, "etape": "import"},
+            "ia",
+            "Blender s'est arrêté pendant l'import · Refaire",
+        ),
+        (
+            {"cause": echecs.BLENDER_ARRETE, "etape": "rendus"},
+            "code",
+            "Blender s'est arrêté pendant les rendus · Refaire",
+        ),
+        (
+            {"cause": echecs.BLENDER_ARRETE},
+            "code",
+            "Blender s'est arrêté · Refaire",
+        ),
+        (
+            {"cause": echecs.FICHIER_ABIME},
+            "ia",
+            "Le fichier reçu de Meshy est abîmé · Refaire",
+        ),
+        (
+            {"cause": echecs.CONTROLES, "nouveaux_objets": 3},
+            "ia",
+            "Les contrôles ratent encore après 3 nouveaux objets · Choisir une autre image",
+        ),
+        (
+            {"cause": echecs.CONTROLES, "nouveaux_objets": 1},
+            "ia",
+            "Les contrôles ratent encore après 1 nouvel objet · Choisir une autre image",
+        ),
+        (
+            {"cause": echecs.CONTROLES, "nouveaux_objets": 0},
+            "code",
+            "Les contrôles ratent · Choisir une autre version",
+        ),
+        (
+            {"cause": echecs.MESHY_CREDITS},
+            "ia",
+            "Meshy refuse : crédits insuffisants · Recharger ton compte Meshy",
+        ),
+        (
+            {"cause": echecs.VERIFICATEUR_INTROUVABLE},
+            "ia",
+            "Le vérificateur de fichiers est introuvable · Le régler",
+        ),
+        ({"cause": echecs.AUTRE}, "ia", "La fabrication a échoué · Refaire"),
+        # Une fabrication échouée avant qu'on garde les causes.
+        (None, "ia", "La fabrication a échoué · Refaire"),
+    ],
+)
+def test_la_phrase_de_chaque_cause(echec, voie, phrase):
+    assert echecs.motif(echec, voie) == phrase
+
+
+def test_le_lien_de_chaque_cause():
+    for cause in (echecs.BLENDER_INTROUVABLE, echecs.VERIFICATEUR_INTROUVABLE):
+        assert echecs.lien({"cause": cause}, 3, 7) == "/reglages"
+    for cause in (
+        echecs.BLENDER_TROP_LONG,
+        echecs.BLENDER_ARRETE,
+        echecs.FICHIER_ABIME,
+        echecs.CONTROLES,
+        echecs.MESHY_CREDITS,
+        echecs.AUTRE,
+    ):
+        assert echecs.lien({"cause": cause}, 3, 7) == "/lots/3/generation?objet=7"
+    assert echecs.lien(None, 3, 7) == "/lots/3/generation?objet=7"
+
+
+# --- un projet d'un objet fait par IA, son objet 3D reçu de Meshy ------------------------------------------
+
+
+def _generer(conn, cfg, tid) -> int:
+    """La tâche Meshy jouée sans attente entre deux lectures ; renvoie la tâche de finition mise en file."""
+    _prendre(conn, tid)
+    r = fabrication_ia.executer_generation(
+        conn,
+        get_meshy(cfg),
+        cfg,
+        taches.lire_tache(conn, tid)["params"],
+        tache_id=tid,
+        attente_s=0,
+    )
+    taches.terminer_tache(conn, tid, r)
+    return r["finition"]
+
+
+def _objet_recu(client, conn, cfg) -> tuple[int, int]:
+    """Un projet d'un objet fait par IA dont l'objet 3D est reçu de Meshy : sa finition attend dans la file."""
+    lid, oid = _objet_ia_choisi(client, cfg)
+    _generer(conn, cfg, client.post(f"/api/lots/{lid}/lancer").json()["taches"][0])
+    return lid, oid
+
+
+def _blender(monkeypatch, pannes: dict) -> list[str]:
+    """Blender doublé : chaque commande rend un rapport minimal, ou lève la panne prévue pour elle. Renvoie le
+    journal des commandes reçues."""
+    recues: list[str] = []
+
+    def lancer(commande, entree, cfg, dossier, **_):
+        recues.append(commande)
+        if commande in pannes:
+            raise pannes[commande]
+        return {"blend": str(Path(dossier) / "objet.blend"), "tris": 12}
+
+    monkeypatch.setattr(blender, "lancer", lancer)
+    return recues
+
+
+def _carte(client, lid, oid) -> dict:
+    vue = client.get(f"/api/lots/{lid}/generation").json()
+    return next(o for o in vue["objets"] if o["id"] == oid)
+
+
+def _boutons(carte: dict) -> list[str]:
+    return [a["texte"] for a in carte["actions"]]
+
+
+def _bouton(carte: dict, texte: str) -> dict:
+    return next(a for a in carte["actions"] if a["texte"] == texte)
+
+
+def _notifications(client, type_: str | None = None) -> list[dict]:
+    notes = client.get("/api/notifications").json()["notifications"]
+    return [n for n in notes if type_ is None or n["type"] == type_]
+
+
+def _commandes_meshy(cfg) -> int:
+    """Les objets 3D demandés à Meshy simulé."""
+    return sum(
+        1
+        for x in get_meshy(cfg).etat.charger()["taches"].values()
+        if x["genre"] == "3d"
+    )
+
+
+def test_blender_introuvable_l_objet_est_en_echec_partout(client, conn, cfg):
+    lid, oid = _objet_recu(client, conn, cfg)
+    _worker_tourne(cfg)  # la config de test n'a pas de Blender
+
+    vue = client.get(f"/api/lots/{lid}/generation").json()
+    carte = next(o for o in vue["objets"] if o["id"] == oid)
+    assert carte["statut"] == "En échec" and carte["ton"] == "echec"
+    assert carte["en_echec"] is True and carte["retire"] is False
+    assert carte["detail"] == "Blender est introuvable · Régler Blender"
+    # Le texte brut de l'outil reste lisible, à part : l'écran le replie sous « Détails ».
+    assert "Blender est introuvable" in carte["essai"]["erreur"]
+    assert _boutons(carte) == ["Régler Blender", REFAIRE_GRATUIT, AUTRE_IMAGE, RETIRER]
+    assert carte["actions"][0] == {"texte": "Régler Blender", "vers": "/reglages"}
+    assert _bouton(carte, REFAIRE_GRATUIT) == {
+        "texte": REFAIRE_GRATUIT,
+        "post": f"/api/lots/{lid}/fabriquer",
+        "corps": {"objet_id": oid},
+    }
+    assert _bouton(carte, AUTRE_IMAGE) == {
+        "texte": AUTRE_IMAGE,
+        "post": f"/api/lots/{lid}/objets/{oid}/rouvrir",
+        "puis": f"/lots/{lid}/references",
+    }
+    assert carte["etapes"][0]["etat"] == "echec"
+    # L'écran commence par l'annonce, avec le geste que nomme le motif ; l'objet ne compte plus « en cours ».
+    assert vue["annonce"] == {
+        "texte": "1 objet a échoué : il t'attend",
+        "actions": [{"texte": "Régler Blender", "vers": "/reglages"}],
+    }
+    assert vue["tuiles"]["en_echec"] == 1 and vue["tuiles"]["en_cours"] == 0
+    en_tete = client.get(f"/api/lots/{lid}?etape=generation").json()
+    assert (
+        en_tete["ligne_etat"]
+        == "1 objet · 0 prêt · 0 en cours · 1 en échec · 0 réutilisé"
+    )
+    assert en_tete["compteurs"]["en_echec"] == 1
+    assert en_tete["compteurs"]["en_generation"] == 0
+
+    # Une notification, celle de l'objet : son motif, et Réglages pour un outil introuvable. L'échec de la tâche
+    # reste au journal, sans seconde notification.
+    notes = _notifications(client)
+    projet = client.get(f"/api/lots/{lid}").json()["nom"]
+    assert [(n["type"], n["titre"]) for n in notes if n["niveau"] == "erreur"] == [
+        (evenements.OBJET_ECHEC, f"{carte['nom']} ({projet}) a échoué")
+    ]
+    note = next(n for n in notes if n["type"] == evenements.OBJET_ECHEC)
+    assert note["texte"] == carte["detail"] and note["lien"] == "/reglages"
+    journal = db.une(
+        conn,
+        "SELECT titre, notification FROM evenements WHERE type = ?",
+        (evenements.TACHE_ECHEC_FINAL,),
+    )
+    assert (journal["titre"], journal["notification"]) == (
+        "Tâche finir_ia impossible",
+        0,
+    )
+
+    # Projets : la ligne dit ce qui attend, « Réparer » ouvre la Fabrication, et le projet est à toi.
+    ligne = client.get("/api/lots").json()["lots"][0]
+    assert (ligne["statut"], ligne["ton"]) == ("1 objet en échec", "echec")
+    assert ligne["actions"] == [{"texte": "Réparer", "vers": f"/lots/{lid}/generation"}]
+    a_toi = client.get("/api/lots?groupe=a_toi").json()
+    assert [x["id"] for x in a_toi["lots"]] == [lid]
+    assert a_toi["compteurs"]["a_toi"] == 1
+    assert client.get("/api/menu").json()["badges"]["lots"] == 1
+
+    # La Validation ne le compte pas « en fabrication ».
+    validation = client.get(f"/api/lots/{lid}/validation").json()
+    assert [o["etat"] for o in validation["objets"]] == ["en_echec"]
+    assert validation["resume"]["texte"] == "1 en échec"
+    assert validation["resume"]["pas_prets"] == 1
+
+
+def test_le_nom_du_projet_est_dans_la_notification(client, conn, cfg):
+    lid, oid = _objet_recu(client, conn, cfg)
+    assert client.patch(f"/api/lots/{lid}", json={"nom": "Port de pêche"}).is_success
+    _worker_tourne(cfg)
+    nom = _carte(client, lid, oid)["nom"]
+    assert [n["titre"] for n in _notifications(client, evenements.OBJET_ECHEC)] == [
+        f"{nom} (Port de pêche) a échoué"
+    ]
+    # Un projet sans nom se dit par son numéro, comme dans ses autres notifications.
+    conn.execute("UPDATE lots SET nom = '' WHERE id = ?", (lid,))
+    essai = db.une(conn, "SELECT * FROM essais WHERE objet_id = ?", (oid,))
+    echecs.annoncer(conn, essai, echecs.lire(essai))
+    assert _notifications(client, evenements.OBJET_ECHEC)[0]["titre"] == (
+        f"{nom} (projet {lid}) a échoué"
+    )
+
+
+def test_un_fichier_recu_abime_ne_se_reprend_pas(client, conn, cfg, monkeypatch):
+    lid, oid = _objet_recu(client, conn, cfg)
+    _blender(monkeypatch, {"importer": blender.ErreurRapportee(GLB_ABIME)})
+    _worker_tourne(cfg)
+
+    carte = _carte(client, lid, oid)
+    assert carte["statut"] == "En échec"
+    assert carte["detail"] == "Le fichier reçu de Meshy est abîmé · Refaire"
+    assert carte["essai"]["erreur"] == GLB_ABIME  # le texte brut, pour « Détails »
+    # Refaire commande un nouvel objet : son prix est celui de Meshy. L'app ne l'a pas recommandé d'elle-même.
+    assert _boutons(carte) == [REFAIRE_30, AUTRE_IMAGE, RETIRER]
+    assert _commandes_meshy(cfg) == 1
+    note = _notifications(client, evenements.OBJET_ECHEC)[0]
+    assert note["texte"] == carte["detail"]
+    assert note["lien"] == f"/lots/{lid}/generation?objet={oid}"
+
+    r = client.post(f"/api/lots/{lid}/fabriquer", json={"objet_id": oid})
+    assert r.status_code == 202
+    tache = taches.lire_tache(conn, r.json()["taches"][0])
+    assert tache["type"] == "generer_ia"  # un nouvel objet demandé à Meshy
+    essai = db.une(conn, "SELECT * FROM essais WHERE id = ?", (tache["essai_id"],))
+    assert "repris_de" not in json.loads(essai["source_json"])
+
+
+@pytest.mark.parametrize(
+    ("commande", "panne", "phrase"),
+    [
+        (
+            "importer",
+            blender.EchecBlender("Blender s'est arrêté sans rapport (code -11) : …"),
+            "Blender s'est arrêté pendant l'import · Refaire",
+        ),
+        (
+            "finir",
+            blender.EchecBlender("Blender s'est arrêté sans rapport (code -11) : …"),
+            "Blender s'est arrêté pendant la finition · Refaire",
+        ),
+        (
+            "finir",
+            blender.ErreurRapportee("panne de Blender"),
+            "Blender s'est arrêté pendant la finition · Refaire",
+        ),
+    ],
+)
+def test_blender_s_arrete_refaire_reprend_l_objet_recu(
+    client, conn, cfg, monkeypatch, commande, panne, phrase
+):
+    lid, oid = _objet_recu(client, conn, cfg)
+    _blender(monkeypatch, {commande: panne})
+    _worker_tourne(cfg)
+
+    carte = _carte(client, lid, oid)
+    assert (carte["statut"], carte["detail"]) == ("En échec", phrase)
+    assert carte["essai"]["erreur"] == str(panne)
+    assert _boutons(carte) == [REFAIRE_GRATUIT, AUTRE_IMAGE, RETIRER]
+    assert _notifications(client, evenements.OBJET_ECHEC)[0]["lien"] == (
+        f"/lots/{lid}/generation?objet={oid}"
+    )
+    # « Refaire · gratuit » dit vrai : la finition repart de l'objet reçu, sans Meshy.
+    r = client.post(f"/api/lots/{lid}/fabriquer", json={"objet_id": oid})
+    assert taches.lire_tache(conn, r.json()["taches"][0])["type"] == "finir_ia"
+    assert _commandes_meshy(cfg) == 1
+
+
+def test_blender_trop_long_a_chaque_tentative(client, conn, cfg, monkeypatch):
+    lid, oid = _objet_recu(client, conn, cfg)
+    recues = _blender(monkeypatch, {"finir": blender.EchecBlender(DELAI)})
+    _worker_tourne(cfg)
+
+    # La file a retenté : 1 tentative et 3 reprises (Réglages), puis la fabrication est en échec.
+    assert recues.count("finir") == 4
+    tache = db.une(conn, "SELECT * FROM taches WHERE type = 'finir_ia'")
+    assert (tache["etat"], tache["tentatives"]) == ("echouee", 4)
+    assert "délai dépassé" in tache["erreur"]
+    carte = _carte(client, lid, oid)
+    assert carte["statut"] == "En échec"
+    assert carte["detail"] == "Blender a mis trop de temps, 4 fois de suite · Refaire"
+    assert carte["essai"]["etat"] == "echec" and carte["essai"]["erreur"] == DELAI
+    assert _boutons(carte) == [REFAIRE_GRATUIT, AUTRE_IMAGE, RETIRER]
+    # Une notification pour l'échec de l'objet, pas une par tentative ni une pour sa tâche.
+    assert [n["type"] for n in _notifications(client) if n["niveau"] == "erreur"] == [
+        evenements.OBJET_ECHEC
+    ]
+
+
+def test_tant_que_la_file_retente_l_objet_n_est_pas_en_echec(
+    client, conn, cfg, monkeypatch
+):
+    lid, oid = _objet_recu(client, conn, cfg)
+    _blender(monkeypatch, {"finir": blender.EchecBlender(DELAI)})
+    tid = db.une(conn, "SELECT id FROM taches WHERE type = 'finir_ia'")["id"]
+    conn.execute(
+        "UPDATE taches SET etat = 'en_cours', tentatives = 1 WHERE id = ?", (tid,)
+    )
+    with pytest.raises(fabrication.DelaiDepasse):
+        fabrication.executer(
+            conn, cfg, taches.lire_tache(conn, tid)["params"], tache_id=tid
+        )
+    taches.echouer_tache(conn, tid, DELAI, backoff_base_s=0)
+    carte = _carte(client, lid, oid)
+    assert carte["statut"] == "Finition en cours" and carte["en_echec"] is False
+    assert (
+        carte["detail"] is None and _notifications(client, evenements.OBJET_ECHEC) == []
+    )
+
+
+def test_meshy_rate_a_chaque_tentative(client, conn, cfg, monkeypatch):
+    lid, oid = _objet_ia_choisi(client, cfg)
+
+    def rate(self, task_id):
+        return {"status": "FAILED", "task_error": {"message": "contenu refusé"}}
+
+    monkeypatch.setattr(MeshySimule, "etat_tache", rate)
+    client.post(f"/api/lots/{lid}/lancer")
+    _worker_tourne(cfg)
+
+    tache = db.une(conn, "SELECT * FROM taches WHERE type = 'generer_ia'")
+    assert (tache["etat"], tache["tentatives"]) == ("echouee", 4)
+    carte = _carte(client, lid, oid)
+    assert carte["statut"] == "En échec"
+    assert carte["detail"] == "La fabrication a échoué · Refaire"
+    assert "contenu refusé" in carte["essai"]["erreur"]
+    assert _boutons(carte) == [REFAIRE_30, AUTRE_IMAGE, RETIRER]  # rien n'a été reçu
+    assert len(_notifications(client, evenements.OBJET_ECHEC)) == 1
+
+
+@pytest.mark.parametrize(
+    ("refus", "phrase"),
+    [
+        (
+            CreditsInsuffisants("crédits Meshy insuffisants"),
+            "Meshy refuse : crédits insuffisants · Recharger ton compte Meshy",
+        ),
+        (RefusMeshy("clé API Meshy refusée"), "La fabrication a échoué · Refaire"),
+    ],
+)
+def test_meshy_refuse(client, conn, cfg, monkeypatch, refus, phrase):
+    def refuser(self, *a, **k):
+        raise refus
+
+    monkeypatch.setattr(MeshySimule, "image_vers_3d", refuser)
+    lid, oid = _objet_ia_choisi(client, cfg)
+    client.post(f"/api/lots/{lid}/lancer")
+    _worker_tourne(cfg)
+    carte = _carte(client, lid, oid)
+    assert (carte["statut"], carte["detail"]) == ("En échec", phrase)
+    assert str(refus) in carte["essai"]["erreur"]
+    assert _boutons(carte) == [REFAIRE_30, AUTRE_IMAGE, RETIRER]
+
+
+def test_meshy_simule_a_court_de_credits_dit_que_c_est_le_solde(cfg, tmp_path):
+    meshy = get_meshy(cfg)
+    meshy.credits_mensuels = 10
+    with pytest.raises(CreditsInsuffisants):
+        meshy.image_vers_3d(tmp_path / "image.png")
+
+
+def _finition_echouee(conn, erreur: taches.TacheDefinitive) -> None:
+    """La tâche de finition finit comme le worker la finirait sur cette erreur."""
+    tid = db.une(conn, "SELECT id FROM taches WHERE type = 'finir_ia'")["id"]
+    _prendre(conn, tid)
+    taches.echouer_definitivement(conn, tid, str(erreur), erreur.annoncee)
+
+
+def test_sans_verificateur_rien_n_est_juge_ni_recommande(client, conn, cfg, tmp_path):
+    lid, oid = _objet_recu(client, conn, cfg)
+    essai = db.une(conn, "SELECT * FROM essais WHERE objet_id = ?", (oid,))
+    sans = {**cfg, "gltf_validator": {"chemin": str(tmp_path / "introuvable")}}
+    with pytest.raises(taches.TacheDefinitive) as e:
+        fabrication._controler(conn, sans, essai, tmp_path, None, {}, None)
+    _finition_echouee(conn, e.value)
+
+    carte = _carte(client, lid, oid)
+    assert carte["statut"] == "En échec"
+    assert carte["detail"] == "Le vérificateur de fichiers est introuvable · Le régler"
+    # L'objet reçu n'a pas été jugé : « Refaire » le reprend, gratuitement, et rien n'est recommandé à Meshy.
+    assert _boutons(carte) == [
+        "Régler le vérificateur",
+        REFAIRE_GRATUIT,
+        AUTRE_IMAGE,
+        RETIRER,
+    ]
+    assert carte["actions"][0]["vers"] == "/reglages"
+    assert _notifications(client, evenements.OBJET_ECHEC)[0]["lien"] == "/reglages"
+    assert db.une(conn, "SELECT COUNT(*) AS n FROM essais")["n"] == 1
+    assert _commandes_meshy(cfg) == 1
+
+
+def test_les_controles_ratent_encore_apres_les_relances(client, conn, cfg):
+    lid, oid = _objet_ia_choisi(client, cfg)
+    client.post(f"/api/lots/{lid}/lancer")
+    essai = db.une(conn, "SELECT * FROM essais WHERE objet_id = ?", (oid,))
+    for _ in range(3):
+        conn.execute("UPDATE taches SET etat = 'annulee' WHERE etat = 'en_attente'")
+        fabrication._echec_qualite(
+            conn, cfg, essai, True, "contrôles en échec : Maillage fermé", {"x": 1}
+        )
+        essai = db.une(
+            conn,
+            "SELECT * FROM essais WHERE objet_id = ? ORDER BY numero DESC LIMIT 1",
+            (oid,),
+        )
+        # Une relance automatique suit : l'objet n'est pas en échec, rien n'est annoncé.
+        assert _carte(client, lid, oid)["statut"] != "En échec"
+        assert _notifications(client, evenements.OBJET_ECHEC) == []
+    conn.execute("UPDATE taches SET etat = 'annulee' WHERE etat = 'en_attente'")
+    with pytest.raises(taches.TacheDefinitive) as e:
+        fabrication._echec_qualite(
+            conn, cfg, essai, True, "contrôles en échec : Maillage fermé", {"x": 1}
+        )
+    assert e.value.annoncee and "après 3 relances automatiques" in str(e.value)
+
+    carte = _carte(client, lid, oid)
+    assert carte["statut"] == "En échec" and carte["essai"]["numero"] == 4
+    assert carte["detail"] == (
+        "Les contrôles ratent encore après 3 nouveaux objets · Choisir une autre image"
+    )
+    # Le geste que nomme le motif passe en premier ; refaire commanderait un objet de plus, et le bouton le dit.
+    assert _boutons(carte) == [AUTRE_IMAGE, REFAIRE_30, RETIRER]
+    vue = client.get(f"/api/lots/{lid}/generation").json()
+    assert vue["annonce"]["actions"] == [carte["actions"][0]]
+    assert len(_notifications(client, evenements.OBJET_ECHEC)) == 1
+
+
+def test_les_boutons_d_un_objet_fait_par_script(conn):
+    o = {"id": 7, "nom": "Scutum", "voie": "code", "retire": False, "en_echec": True}
+    essai = {"etat": "echec", "echec_json": json.dumps({"cause": echecs.CONTROLES})}
+    actions = generation._actions(conn, 3, o, essai, True, True, 30)
+    assert [a["texte"] for a in actions] == [
+        "Choisir une autre version · gratuit",
+        REFAIRE_GRATUIT,
+        RETIRER,
+    ]
+
+
+def test_le_prix_vient_du_tarif_de_meshy(client, conn, cfg, monkeypatch):
+    lid, oid = _objet_recu(client, conn, cfg)
+    _blender(monkeypatch, {"importer": blender.ErreurRapportee(GLB_ABIME)})
+    _worker_tourne(cfg)
+    monkeypatch.setattr(MeshySimule, "credits_3d", 1)
+    assert _boutons(_carte(client, lid, oid))[:2] == [
+        "Refaire · 1 crédit",
+        "Choisir une autre image · 1 crédit",
+    ]
+
+
+def test_l_aide_dit_ce_que_l_app_fait_d_un_echec(client, conn, cfg):
+    lid, _oid = _objet_recu(client, conn, cfg)
+    assert client.get(f"/api/lots/{lid}/generation").json()["aide"] == (
+        "Si un objet échoue, l'app réessaie seule quand un nouvel essai peut réussir (3 fois au plus, "
+        "30 crédits par nouvel objet commandé à Meshy) ; sinon l'objet t'attend ici avec « Refaire »."
+    )
+    # Ses nombres viennent du réglage des relances et du tarif de Meshy.
+    assert generation._aide({"files": {"relances_max": 1}}, 20) == (
+        "Si un objet échoue, l'app réessaie seule quand un nouvel essai peut réussir (1 fois au plus, "
+        "20 crédits par nouvel objet commandé à Meshy) ; sinon l'objet t'attend ici avec « Refaire »."
+    )
+    # Sans relance réglée, l'app ne réessaie pas seule : elle ne le promet pas.
+    assert generation._aide({"files": {"relances_max": 0}}, 20) == (
+        "Si un objet échoue, il t'attend ici avec « Refaire »."
+    )
+
+
+def test_une_fabrication_echouee_avant_les_causes(client, conn, cfg):
+    lid, oid = _objet_recu(client, conn, cfg)
+    _worker_tourne(cfg)
+    conn.execute("UPDATE essais SET echec_json = NULL")
+    carte = _carte(client, lid, oid)
+    assert carte["statut"] == "En échec"
+    assert carte["detail"] == "La fabrication a échoué · Refaire"
+    assert _boutons(carte) == [REFAIRE_GRATUIT, AUTRE_IMAGE, RETIRER]
+
+
+# --- la tâche d'une fabrication remplacée ------------------------------------------------------------------
+
+
+def _peut_relancer(client, lid, tid) -> list[bool]:
+    """« Relancer » sur cette tâche, à la Fabrication du projet puis dans Réglages · File de tâches."""
+    listes = (
+        client.get(f"/api/lots/{lid}/generation").json()["taches"],
+        client.get("/api/worker/taches").json()["taches"],
+    )
+    return [next(t for t in ts if t["id"] == tid)["peut_relancer"] for ts in listes]
+
+
+def test_la_tache_d_une_fabrication_remplacee_ne_se_relance_plus(client, conn, cfg):
+    lid, oid = _objet_recu(client, conn, cfg)
+    _worker_tourne(cfg)
+    premiere = db.une(conn, "SELECT id FROM taches WHERE type = 'finir_ia'")["id"]
+    # Tant que sa fabrication est la dernière de l'objet, la tâche échouée se relance.
+    assert _peut_relancer(client, lid, premiere) == [True, True]
+
+    r = client.post(f"/api/lots/{lid}/fabriquer", json={"objet_id": oid})  # « Refaire »
+    seconde = r.json()["taches"][0]
+    assert _peut_relancer(client, lid, premiere) == [False, False]
+    r = client.post(f"/api/taches/{premiere}/relancer")
+    assert r.status_code == 409
+    assert r.json()["erreur"] == (
+        "cette fabrication a été remplacée par une plus récente : sa tâche ne se relance plus"
+    )
+    assert client.get(f"/api/taches/{premiere}").json()["etat"] == "echouee"
+
+    # La tâche de la fabrication en cours, elle, se relance une fois échouée.
+    _worker_tourne(cfg)
+    assert _peut_relancer(client, lid, seconde) == [True, True]
+    assert client.post(f"/api/taches/{seconde}/relancer").status_code == 200
+    # Relancée, elle travaille pour l'objet : il n'est plus en échec.
+    assert _carte(client, lid, oid)["statut"] != "En échec"
+
+
+def test_une_tache_sans_fabrication_se_relance_comme_avant(conn):
+    tid = taches.creer_tache(conn, "echec", "api", max_tentatives=1)
+    _prendre(conn, tid)
+    taches.echouer_definitivement(conn, tid, "raté")
+    tache = taches.lire_tache(conn, tid)
+    assert taches.peut_relancer(conn, tache)
+    assert taches.relancer_tache(conn, tid)["etat"] == "en_attente"
+    assert not taches.peut_relancer(conn, taches.lire_tache(conn, tid))
+
+
+# --- retirer du projet, remettre ---------------------------------------------------------------------------
+
+
+def _second_objet(conn, lid, etape="revue") -> int:
+    conn.execute(
+        "INSERT INTO objets(lot_id, nom, type_objet, etape, voie, generateur) "
+        "VALUES (?, 'Caisse', 'caisse', ?, 'ia', 'meshy')",
+        (lid, etape),
+    )
+    return conn.execute("SELECT last_insert_rowid() AS id").fetchone()["id"]
+
+
+def test_retirer_du_projet_puis_remettre(client, conn, cfg):
+    lid, oid = _objet_recu(client, conn, cfg)
+    autre = _second_objet(conn, lid)
+    _worker_tourne(cfg)
+    carte = _carte(client, lid, oid)
+    question = (
+        f"Retirer « {carte['nom']} » du projet ? Le projet avance sans lui. "
+        "Rien n'est dépensé, et tu peux le remettre."
+    )
+    retirer = _bouton(carte, RETIRER)
+    assert retirer == {
+        "texte": RETIRER,
+        "post": f"/api/lots/{lid}/objets/{oid}/retirer",
+        "confirmation": question,
+    }
+    etape = client.get(f"/api/lots/{lid}").json()["libelle_etape"]
+    assert etape == "Étape 3 sur 6 · Fabrication"
+    credits = client.get(f"/api/lots/{lid}/generation").json()["tuiles"]
+
+    # Sans confirmation : refusé avec la question, et rien ne change.
+    url = retirer["post"].removeprefix("/api")
+    for corps in (None, {"confirme": False}):
+        r = client.post(f"/api{url}", json=corps)
+        assert r.status_code == 409 and r.json()["erreur"] == question
+    assert _carte(client, lid, oid)["statut"] == "En échec"
+
+    # Confirmé : le projet avance sans lui, rien n'est dépensé, et l'objet reste visible, « Retiré ».
+    r = client.post(f"/api{url}", json={"confirme": True})
+    assert r.status_code == 200 and r.json()["retire"] is True
+    assert (
+        client.get(f"/api/lots/{lid}").json()["libelle_etape"]
+        == "Étape 4 sur 6 · Validation"
+    )
+    vue = client.get(f"/api/lots/{lid}/generation").json()
+    carte = next(o for o in vue["objets"] if o["id"] == oid)
+    assert (carte["statut"], carte["detail"]) == ("Retiré", "Le projet avance sans lui")
+    assert carte["retire"] is True and carte["ton"] == "idle"
+    assert carte["actions"] == [
+        {"texte": REMETTRE, "post": f"/api/lots/{lid}/objets/{oid}/remettre"}
+    ]
+    assert vue["annonce"] is None and vue["tuiles"]["en_echec"] == 0
+    assert vue["tuiles"]["credits_utilises"] == credits["credits_utilises"]
+    assert vue["tuiles"]["fabriques"] == 1
+    ligne = client.get("/api/lots").json()["lots"][0]
+    assert ligne["statut"] == "1 objet à valider" and ligne["nb_objets"] == 1
+    assert [
+        o["id"] for o in client.get(f"/api/lots/{lid}/validation").json()["objets"]
+    ] == [autre]
+    # Retiré, il ne se refait pas et ne se retire pas une seconde fois.
+    r = client.post(f"/api/lots/{lid}/fabriquer", json={"objet_id": oid})
+    assert r.status_code == 409 and "retiré" in r.json()["erreur"]
+    assert client.post(f"/api{url}", json={"confirme": True}).status_code == 409
+
+    # « Remettre dans le projet » : il revient en échec, comme avant, et le projet l'attend de nouveau.
+    r = client.post(f"/api/lots/{lid}/objets/{oid}/remettre")
+    assert r.status_code == 200 and r.json()["retire"] is False
+    carte = _carte(client, lid, oid)
+    assert carte["statut"] == "En échec"
+    assert carte["detail"] == "Blender est introuvable · Régler Blender"
+    assert client.get(f"/api/lots/{lid}").json()["libelle_etape"] == etape
+    assert client.post(f"/api/lots/{lid}/objets/{oid}/remettre").status_code == 409
+
+
+def test_seul_un_objet_en_echec_se_retire_depuis_la_fabrication(client, conn, cfg):
+    lid, oid = _objet_recu(client, conn, cfg)
+    # Sa finition attend dans la file : il n'est pas en échec.
+    r = client.post(f"/api/lots/{lid}/objets/{oid}/retirer", json={"confirme": True})
+    assert r.status_code == 409
+    assert r.json()["erreur"] == (
+        "seul un objet en échec se retire du projet depuis la Fabrication"
+    )
+    assert client.post(f"/api/lots/{lid}/objets/{oid}/remettre").status_code == 409
+    assert client.post(f"/api/lots/{lid}/objets/999/retirer").status_code == 404
+    assert client.post("/api/lots/999/objets/1/remettre").status_code == 404
+
+
+def test_plusieurs_objets_en_echec(client, conn, cfg):
+    lid, oid = _objet_recu(client, conn, cfg)
+    _worker_tourne(cfg)
+    autre = _second_objet(conn, lid, etape="finition")
+    conn.execute(
+        "INSERT INTO essais(objet_id, numero, generateur, etat, dossier, erreur, echec_json) "
+        "VALUES (?, 1, 'meshy', 'echec', ?, 'panne', ?)",
+        (
+            autre,
+            f"{lid}/{autre}/essai-1",
+            json.dumps({"cause": echecs.BLENDER_ARRETE, "etape": "finition"}),
+        ),
+    )
+    vue = client.get(f"/api/lots/{lid}/generation").json()
+    assert vue["annonce"] == {
+        "texte": "2 objets ont échoué : ils t'attendent",
+        "actions": [],
+    }
+    assert sorted(o["id"] for o in vue["objets"] if o["en_echec"]) == [oid, autre]
+    assert vue["tuiles"]["en_echec"] == 2
+    ligne = client.get("/api/lots").json()["lots"][0]
+    assert ligne["statut"] == "2 objets en échec"
+    assert "2 en échec" in client.get(f"/api/lots/{lid}?etape=generation").json()[
+        "ligne_etat"
+    ].split(" · ")
+    assert client.get(f"/api/lots/{lid}/validation").json()["resume"]["texte"] == (
+        "2 en échec"
+    )
+
+
+# --- Projets : ce qui attend, dans l'ordre -----------------------------------------------------------------
+
+
+def _o(etape: str, **champs) -> dict:
+    return {"retire": False, "voie": "ia", "etape": etape, **champs}
+
+
+def _ligne(objets: list[dict], **lot) -> dict:
+    return lots_svc.situation({"id": 5, "etat": "en_cours", **lot}, objets)
+
+
+def test_la_ligne_d_un_projet_dit_ce_qui_l_attend_dans_l_ordre():
+    echec = _o("finition", en_echec=True)
+    pret = _o("revue")
+    look = _o("references", reference_id=None)
+    choisi = _o("references", reference_id=12)
+    en_cours = _o("generation")
+
+    def dit(objets, **lot):
+        s = _ligne(objets, **lot)
+        return s["statut"], s["actions"], s["a_toi"]
+
+    # Un objet en échec passe avant tout le reste.
+    assert dit([echec, pret, look, en_cours]) == (
+        "1 objet en échec",
+        [{"texte": "Réparer", "vers": "/lots/5/generation"}],
+        True,
+    )
+    assert _ligne([echec, echec, pret])["statut"] == "2 objets en échec"
+    # Puis les objets à valider, même si d'autres se fabriquent ou attendent leur look.
+    assert dit([pret, pret, look, en_cours]) == (
+        "2 objets à valider",
+        [{"texte": "Valider", "vers": "/lots/5/revue"}],
+        True,
+    )
+    # Puis les looks à choisir.
+    assert dit([look, choisi, en_cours]) == (
+        "1 look à choisir",
+        [{"texte": "Choisir", "vers": "/lots/5/references"}],
+        True,
+    )
+    # Les looks choisis, la fabrication attend d'être lancée.
+    assert dit([choisi]) == (
+        "À toi",
+        [{"texte": "Reprendre", "vers": "/lots/5/references"}],
+        True,
+    )
+    # L'app travaille seule : rien n'attend.
+    assert dit([en_cours, en_cours]) == (
+        "En fabrication",
+        [{"texte": "Suivre", "vers": "/lots/5/generation"}],
+        False,
+    )
+    # Au Jeu, le pack attend d'être téléchargé.
+    garde = _o("garde")
+    assert dit([garde], essai_fait=1) == (
+        "Pack à télécharger",
+        [{"texte": "Récupérer", "vers": "/lots/5/jeu"}],
+        True,
+    )
+    # L'Essai et « Aucun objet gardé » attendent un geste ; un brouillon, un projet terminé ou archivé, non.
+    assert dit([garde])[::2] == ("Essai", True)
+    aucun = lots_svc.situation(
+        {"id": 5, "etat": "en_cours"}, [_o("rejete")], None, True
+    )
+    assert (aucun["statut"], aucun["a_toi"]) == ("Aucun objet gardé", True)
+    assert dit([_o("brief")])[::2] == ("Brouillon", False)
+    assert dit([garde], essai_fait=1, jeu_fait=1)[::2] == ("Terminé", False)
+    assert dit([echec], etat="archive")[::2] == ("Archivé", False)
+
+
+def test_un_objet_en_echec_ne_compte_pas_en_cours():
+    c = lots_svc._compter([_o("finition", en_echec=True), _o("tests"), _o("revue")])
+    assert (c["en_echec"], c["en_generation"], c["prets_revue"]) == (1, 1, 1)
+    # Retiré du projet, il ne compte plus nulle part.
+    c = lots_svc._compter([_o("finition", en_echec=True, retire=True), _o("revue")])
+    assert (c["en_echec"], c["en_generation"], c["fabriques"]) == (0, 0, 1)

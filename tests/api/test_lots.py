@@ -38,6 +38,7 @@ def test_liste_vide(client):
             "termines": 0,
             "brouillons": 0,
             "archives": 0,
+            "a_toi": 0,
         },
         "lots": [],
     }
@@ -93,6 +94,7 @@ def test_nouveau_lot_vide_au_brief(client, atelier):
         "termines": 0,
         "brouillons": 1,
         "archives": 0,
+        "a_toi": 0,
     }
     assert (
         liste["lots"][0]["nb_objets"] == 0 and liste["lots"][0]["action"] == "Reprendre"
@@ -140,9 +142,10 @@ def test_etape_calculee_depuis_l_objet_le_moins_avance(client, conn):
     e = client.get(f"/api/lots/{lid}?etape=references").json()
     assert (
         e["etape_courante"] == 2
-        and e["statut"] == "À toi"
-        and e["detail"] == "1 look à choisir"
+        and e["statut"] == "1 look à choisir"
+        and e["detail"] == "1 look choisi"
         and e["ton"] == "warn"
+        and e["actions"] == [{"texte": "Choisir", "vers": f"/lots/{lid}/references"}]
     )
     assert (
         e["ligne_etat"]
@@ -179,6 +182,12 @@ def test_etape_calculee_depuis_l_objet_le_moins_avance(client, conn):
         False,
         False,
     ]
+    # Un objet à valider passe avant celui qui se fabrique encore : la ligne le dit, avec « Valider ».
+    assert (
+        e["statut"] == "1 objet à valider"
+        and e["detail"] == "1 sur 2 fabriqués"
+        and e["actions"] == [{"texte": "Valider", "vers": f"/lots/{lid}/revue"}]
+    )
 
     conn.execute(
         "UPDATE objets SET etape = 'revue' WHERE lot_id = ? AND voie != 'reutilise' AND retire = 0",
@@ -188,8 +197,9 @@ def test_etape_calculee_depuis_l_objet_le_moins_avance(client, conn):
     e = client.get(f"/api/lots/{lid}?etape=revue").json()
     assert (
         e["etape_courante"] == 4
-        and e["statut"] == "À valider"
-        and e["detail"] == "2 objets à regarder"
+        and e["statut"] == "2 objets à valider"
+        and e["detail"] == "2 sur 2 fabriqués"
+        and e["action"] == "Valider"
     )
     assert e["ligne_etat"] == "3 objets · 0 gardé · 2 à décider · 1 réutilisé"
 
@@ -219,9 +229,8 @@ def test_etape_calculee_depuis_l_objet_le_moins_avance(client, conn):
     e = client.get(f"/api/lots/{lid}?etape=jeu").json()
     assert (
         e["etape_courante"] == 6
-        and e["statut"] == "Jeu"
-        and e["lien"] == f"/lots/{lid}/jeu"
-        and e["action"] == "Récupérer"
+        and e["statut"] == "Pack à télécharger"
+        and e["actions"] == [{"texte": "Récupérer", "vers": f"/lots/{lid}/jeu"}]
     )
     assert e["ligne_etat"] == "3 objets · 1 gardé · 1 jeté"
 
@@ -248,6 +257,7 @@ def test_etape_calculee_depuis_l_objet_le_moins_avance(client, conn):
         "termines": 1,
         "brouillons": 0,
         "archives": 0,
+        "a_toi": 0,
     }
 
 

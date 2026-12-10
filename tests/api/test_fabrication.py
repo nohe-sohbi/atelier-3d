@@ -160,9 +160,15 @@ def test_sans_blender_echec_definitif_puis_nouvel_essai(
     )
     g = client.get(f"/api/lots/{lid}/generation").json()
     o = next(x for x in g["objets"] if x["id"] == scutum)
-    assert o["essai"]["etat"] == "echec" and o["statut"].startswith(
-        "Échec à l'étape Génération"
-    )
+    assert o["essai"]["etat"] == "echec" and o["statut"] == "En échec"
+    assert o["detail"] == "Blender est introuvable · Régler Blender"
+    # Un objet fait par script se refait et change de version sans crédit.
+    assert [a["texte"] for a in o["actions"]] == [
+        "Régler Blender",
+        "Refaire · gratuit",
+        "Choisir une autre version · gratuit",
+        "Retirer du projet",
+    ]
     assert [p["etat"] for p in o["etapes"]] == [
         "echec",
         "a_faire",

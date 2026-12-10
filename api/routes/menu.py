@@ -13,6 +13,7 @@ from api import config as cfgmod
 from api import db
 from api.dependances import Config, Db
 from api.services import credits as credits_svc
+from api.services import lots as lots_svc
 
 router = APIRouter(tags=["menu"])
 
@@ -49,7 +50,8 @@ def menu(conn: Db, cfg: Config) -> dict:
         return int(db.une(conn, sql)["n"])
 
     badges = {
-        "lots": n("SELECT COUNT(*) AS n FROM lots WHERE etat = 'en_cours'"),
+        # Les projets qui attendent un geste : le même compte que « À toi de jouer ».
+        "lots": lots_svc.nombre_a_toi(conn),
         "bibliotheque": n("SELECT COUNT(*) AS n FROM assets WHERE statut = 'garde'"),
         "generateurs": n(
             "SELECT COUNT(*) AS n FROM bancs WHERE etat = 'termine' AND decision IS NULL"

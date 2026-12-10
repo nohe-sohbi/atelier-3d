@@ -12,7 +12,7 @@ import httpx
 import pytest
 
 from api.adapters import _commun
-from api.adapters.meshy.base import RefusMeshy
+from api.adapters.meshy.base import CreditsInsuffisants, RefusMeshy
 from api.adapters.meshy.reel import MeshyReel
 from api.services import fabrication_ia, style_yaml
 
@@ -225,8 +225,10 @@ def test_images_de_reference_suivent_la_documentation(faux, tmp_path):
 )
 def test_un_refus_ne_se_relance_pas(faux, tmp_path, code, motif):
     faux.refus = code
-    with pytest.raises(RefusMeshy, match=motif):
+    with pytest.raises(RefusMeshy, match=motif) as e:
         _meshy().image_vers_3d(_image(tmp_path), {})
+    # Seul le refus pour solde épuisé (402) se dit « crédits insuffisants » à l'utilisateur.
+    assert isinstance(e.value, CreditsInsuffisants) == (code == 402)
 
 
 def test_trop_de_requetes_se_relance(faux, tmp_path):

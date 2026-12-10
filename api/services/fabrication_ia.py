@@ -10,7 +10,9 @@ Deux tâches par essai, chacune dans sa file :
 
 Un contrôle bloquant en échec relance un nouvel essai, 3 fois au plus (Réglages : relances automatiques).
 « Refaire » après une panne de la machine (l'objet reçu n'a pas été jugé par les contrôles) reprend l'objet déjà reçu
-de Meshy pour la même image : rien n'est payé deux fois.
+de Meshy pour la même image : rien n'est payé deux fois. Un fichier reçu que Blender n'ouvre pas ne se reprend pas :
+« Refaire » en commande un autre, et l'app ne le recommande jamais d'elle-même. La même règle (`reprend_l_objet_recu`)
+dit le prix affiché sur le bouton.
 """
 
 from __future__ import annotations
@@ -24,8 +26,8 @@ from typing import Any
 
 from api import chemins, db
 from api import config as cfgmod
-from api.adapters.meshy.base import RefusMeshy
-from api.services import couts, evenements, fabrication, taches
+from api.adapters.meshy.base import CreditsInsuffisants, RefusMeshy
+from api.services import couts, echecs, evenements, fabrication, taches
 from api.services import lots as lots_svc
 from api.services import references as references_svc
 from api.services import styles as styles_svc
@@ -90,6 +92,8 @@ def motif_refus(
     """Pourquoi cet objet IA ne peut pas être fabriqué maintenant, ou None s'il le peut."""
     if o["voie"] != "ia":
         return "pas un objet fait par IA"
+    if o["retire"]:
+        return "objet retiré du projet : remets-le d'abord dans le projet"
     if o["etape"] == "brief":
         return "valide d'abord le brief"
     if o["etape"] not in ("references", *ETAPES_RELANCABLES):
@@ -193,9 +197,10 @@ def _objet_a_reprendre(
     conn: sqlite3.Connection, objet_id: int, reference: dict | None
 ) -> dict | None:
     """Le dernier essai de l'objet, s'il a reçu son objet de Meshy pour la même image sans que les contrôles l'aient
-    jugé : son objet peut être repris tel quel. On regarde ce que l'essai contient, pas son état : une panne que la
-    file a retentée puis abandonnée (délai dépassé) laisse l'essai à l'étape où il s'est arrêté. Un essai jugé par les
-    contrôles (rapport en échec) ou réussi ne se reprend pas : il faut un autre objet.
+    jugé : son objet peut être repris tel quel. On regarde ce que l'essai contient, pas son état : une fabrication
+    arrêtée par une coupure garde l'étape où elle en était. Un essai jugé par les contrôles (rapport en échec) ou
+    réussi ne se reprend pas : il faut un autre objet. Un fichier reçu que Blender n'a pas ouvert non plus : le
+    reprendre le retrouverait abîmé.
     """
     dernier = db.une(
         conn,
@@ -203,6 +208,8 @@ def _objet_a_reprendre(
         (objet_id,),
     )
     if dernier is None or dernier["etat"] == "pret" or dernier["rapport_tests_json"]:
+        return None
+    if echecs.cause(dernier) == echecs.FICHIER_ABIME:
         return None
     source = json.loads(dernier["source_json"] or "{}")
     avant = (source.get("reference") or {}).get("proposition_id")
@@ -215,6 +222,12 @@ def _objet_a_reprendre(
     if not (fabrication.dossier_essai(dernier) / source["glb"]).is_file():
         return None
     return {"essai": dernier, "source": source}
+
+
+def reprend_l_objet_recu(conn: sqlite3.Connection, o: dict) -> bool:
+    """« Refaire » sur cet objet reprendrait l'objet déjà reçu de Meshy, sans rien commander : il est gratuit.
+    La règle même que suit `lancer` ; le bouton en tire son prix."""
+    return _objet_a_reprendre(conn, o["id"], _reference(conn, o)) is not None
 
 
 def relances_faites(conn: sqlite3.Connection, essai: dict) -> int:
@@ -274,6 +287,38 @@ def executer_generation(
     )
     if essai is None:
         raise TacheDefinitive(f"fabrication {params['essai_id']} introuvable")
+    try:
+        return _generer(
+            conn,
+            meshy,
+            cfg,
+            essai,
+            tache_id,
+            progression,
+            arret,
+            attente_s,
+            max_lectures,
+        )
+    except (TacheDefinitive, InterruptedError):
+        raise
+    except Exception as e:
+        echec = fabrication.abandon(conn, essai, tache_id, e)
+        if echec is None:
+            raise
+        raise echec from e
+
+
+def _generer(
+    conn: sqlite3.Connection,
+    meshy,
+    cfg: dict,
+    essai: dict,
+    tache_id: int | None,
+    progression,
+    arret,
+    attente_s: float,
+    max_lectures: int,
+) -> dict:
     objet = db.une(conn, "SELECT * FROM objets WHERE id = ?", (essai["objet_id"],))
     source = json.loads(essai["source_json"] or "{}")
     reference = source.get("reference") or {}
@@ -285,6 +330,7 @@ def executer_generation(
             conn,
             essai,
             "image de référence introuvable : choisis-en une autre aux Références",
+            tache_id=tache_id,
         )
     simule = getattr(meshy, "mode", "") == "simule"
     service = "Meshy simulé" if simule else "Meshy"
@@ -311,7 +357,14 @@ def executer_generation(
                 image, json.loads(essai["params_json"] or "{}")
             )
         except RefusMeshy as e:
-            raise fabrication._echec(conn, essai, f"{service} refuse : {e}") from e
+            cause = (
+                {"cause": echecs.MESHY_CREDITS}
+                if isinstance(e, CreditsInsuffisants)
+                else None
+            )
+            raise fabrication._echec(
+                conn, essai, f"{service} refuse : {e}", cause, tache_id=tache_id
+            ) from e
         noter(meshy_id=meshy_id)
     avancer(5, "objet 3D demandé")
     etat: dict = {}

@@ -7,6 +7,10 @@ worker, on reprend à la suivante. Un objet conforme devient un asset « en revu
 
 Un générateur code est rejouable (mêmes paramètres, même résultat) : un contrôle bloquant en échec ou une erreur du
 script ne se corrige pas en relançant, la tâche échoue tout de suite avec le motif.
+
+Une fabrication qui échoue garde sa cause (api/services/echecs.py), décidée ici, là où l'erreur est connue, et son
+objet l'annonce : une notification par échec. Une erreur que la file retente (Blender trop long, panne passagère) met
+la fabrication en échec à la dernière tentative de sa tâche : un objet ne reste jamais « en cours » sans travail.
 """
 
 from __future__ import annotations
@@ -20,7 +24,7 @@ from pathlib import Path
 from typing import Any
 
 from api import chemins, db
-from api.services import evenements, generateurs_registre, taches
+from api.services import echecs, evenements, generateurs_registre, taches
 from api.services import lots as lots_svc
 from api.services import styles as styles_svc
 from api.services.routage import VOIES_SANS_FABRICATION
@@ -49,6 +53,10 @@ FICHIERS_PUBLICS = (
 
 class FabricationImpossible(RuntimeError):
     pass
+
+
+class DelaiDepasse(RuntimeError):
+    """Blender n'a pas fini dans son délai : une machine occupée, la file retente (une relance peut passer)."""
 
 
 # --- identifiants et dossiers ---------------------------------------------------------------------------
@@ -179,24 +187,25 @@ def _echec_qualite(
     ia: bool,
     message: str,
     rapport: dict,
+    tache_id: int | None = None,
 ) -> dict:
     """Un contrôle bloquant en échec. Voie code : échec tout de suite (un générateur rejouable redonne le même
     objet). Voie IA : nouvel essai automatique tant qu'il en reste (cahier : « relance automatique, 3 au plus ») ;
-    la tâche se termine sans alerte, l'essai garde son rapport."""
-    erreur = _echec(conn, essai, message, rapport)
+    la tâche se termine sans alerte, l'essai garde son rapport. Sans relance, l'objet est en échec : sa cause dit
+    combien de nouveaux objets ont été commandés à Meshy avant l'arrêt."""
     if not ia:
-        raise erreur
+        raise _echec(
+            conn, essai, message, {"cause": echecs.CONTROLES}, rapport, tache_id
+        )
     from api.services import fabrication_ia
 
+    n = fabrication_ia.relances_faites(conn, essai)
+    cause = {"cause": echecs.CONTROLES, "nouveaux_objets": n}
+    _echec(conn, essai, message, cause, rapport, annoncer=False)
     suite = fabrication_ia.relancer_auto(conn, cfg, essai, message)
     if suite is None:
-        n = fabrication_ia.relances_faites(conn, essai)
         final = f"{message} (après {n} relance{'s' if n > 1 else ''} automatique{'s' if n > 1 else ''})"
-        conn.execute(
-            "UPDATE essais SET erreur = ? WHERE id = ?", (final[:2000], essai["id"])
-        )
-        conn.commit()
-        raise TacheDefinitive(final)
+        raise _echec(conn, essai, final, cause, tache_id=tache_id)
     return {"essai": essai["id"], "relance": suite, "motif": message}
 
 
@@ -297,20 +306,79 @@ def _etape(conn: sqlite3.Connection, essai: dict, nom: str) -> None:
 
 
 def _echec(
-    conn: sqlite3.Connection, essai: dict, message: str, rapport: dict | None = None
+    conn: sqlite3.Connection,
+    essai: dict,
+    message: str,
+    cause: dict | None = None,
+    rapport: dict | None = None,
+    tache_id: int | None = None,
+    annoncer: bool = True,
 ) -> TacheDefinitive:
-    conn.execute(
-        "UPDATE essais SET etat = 'echec', erreur = ?, fini_le = ?, rapport_tests_json = COALESCE(?, rapport_tests_json) "
-        "WHERE id = ?",
-        (
-            message[:2000],
-            db.maintenant(),
-            json.dumps(rapport, ensure_ascii=False) if rapport else None,
-            essai["id"],
-        ),
-    )
-    conn.commit()
-    return TacheDefinitive(message)
+    """La fabrication est en échec : `message` est le texte brut de l'outil, `cause` ce qui ne va pas
+    (api/services/echecs.py ; sans cause connue, « autre »), `rapport` celui des contrôles s'ils ont jugé l'objet.
+    L'objet l'annonce, une notification par échec, sauf quand une relance automatique va suivre (`annoncer` faux) :
+    il n'est alors pas en échec."""
+    echec = {"cause": echecs.AUTRE, **(cause or {})}
+    with db.transaction(conn):
+        conn.execute(
+            "UPDATE essais SET etat = 'echec', erreur = ?, echec_json = ?, fini_le = ?, "
+            "rapport_tests_json = COALESCE(?, rapport_tests_json) WHERE id = ?",
+            (
+                message[:2000],
+                json.dumps(echec, ensure_ascii=False),
+                db.maintenant(),
+                json.dumps(rapport, ensure_ascii=False) if rapport else None,
+                essai["id"],
+            ),
+        )
+        if annoncer:
+            echecs.annoncer(conn, essai, echec, tache_id)
+    return TacheDefinitive(message, annoncee=annoncer)
+
+
+def abandon(
+    conn: sqlite3.Connection, essai: dict, tache_id: int | None, erreur: Exception
+) -> TacheDefinitive | None:
+    """Ce que devient une erreur que la file retente (Blender trop long, panne passagère) à la dernière tentative
+    de la tâche : la fabrication est en échec, pour que l'objet ne reste pas « en cours » sans travail. None tant
+    qu'il reste une tentative (l'erreur repart telle quelle), et hors de la file."""
+    if tache_id is None:
+        return None
+    t = taches.lire_tache(conn, tache_id)
+    if not taches.derniere_tentative(t):
+        return None
+    actuel = db.une(conn, "SELECT etat FROM essais WHERE id = ?", (essai["id"],))
+    if actuel is None or actuel["etat"] == "pret":
+        return None  # l'objet est rangé : l'erreur est celle de la tâche, pas de sa fabrication
+    if isinstance(erreur, DelaiDepasse):
+        cause = {"cause": echecs.BLENDER_TROP_LONG, "fois": t["tentatives"]}
+        return _echec(conn, essai, str(erreur), cause, tache_id=tache_id)
+    return _echec(conn, essai, f"{type(erreur).__name__}: {erreur}", tache_id=tache_id)
+
+
+def _controler(
+    conn: sqlite3.Connection,
+    cfg: dict,
+    essai: dict,
+    asset: Path,
+    style,
+    infos: dict,
+    tache_id: int | None,
+):
+    """Les contrôles du cahier des charges sur l'objet fini. Sans le vérificateur de fichiers (glTF-Validator),
+    rien n'est jugé : la fabrication est en échec faute d'outil, pas faute de qualité, et rien n'est recommandé.
+    """
+    from pipeline import validate
+
+    if validate.executable_gltf(cfg) is None:
+        raise _echec(
+            conn,
+            essai,
+            validate.GLTF_INTROUVABLE,
+            {"cause": echecs.VERIFICATEUR_INTROUVABLE},
+            tache_id=tache_id,
+        )
+    return validate.valider(asset, style, infos, cfg)
 
 
 def _rendre(
@@ -350,13 +418,34 @@ def executer(
     progression=None,
     arret=None,
 ) -> dict[str, Any]:
-    from pipeline import blender, meta, planche, validate
-
+    """Corps des tâches `fabriquer_code` et `finir_ia` : la fabrication d'un essai, de l'étape où elle en est
+    jusqu'à la revue."""
     essai = db.une(
         conn, "SELECT * FROM essais WHERE id = ?", (int(params["essai_id"]),)
     )
     if essai is None:
         raise TacheDefinitive(f"fabrication {params['essai_id']} introuvable")
+    try:
+        return _fabriquer(conn, cfg, essai, tache_id, progression, arret)
+    except (TacheDefinitive, InterruptedError):
+        raise
+    except Exception as e:
+        echec = abandon(conn, essai, tache_id, e)
+        if echec is None:
+            raise
+        raise echec from e
+
+
+def _fabriquer(
+    conn: sqlite3.Connection,
+    cfg: dict,
+    essai: dict,
+    tache_id: int | None,
+    progression,
+    arret,
+) -> dict[str, Any]:
+    from pipeline import blender, meta, planche
+
     objet = db.une(conn, "SELECT * FROM objets WHERE id = ?", (essai["objet_id"],))
     lot = lots_svc._ligne(conn, objet["lot_id"])
     style_row = db.une(conn, "SELECT code FROM styles WHERE id = ?", (lot["style_id"],))
@@ -374,6 +463,7 @@ def executer(
                 conn,
                 essai,
                 f"générateur « {essai['generateur']} » introuvable dans generators/",
+                tache_id=tache_id,
             )
         m = {
             **m,
@@ -411,6 +501,7 @@ def executer(
                         conn,
                         essai,
                         "objet 3D de Meshy introuvable : relance sa génération",
+                        tache_id=tache_id,
                     )
                 r = blender.lancer(
                     "importer",
@@ -530,14 +621,14 @@ def executer(
         if "tests" not in faites:
             _etape(conn, essai, etape_courante := "tests")
             avancer(55, "tests : les contrôles du cahier des charges")
-            rapport = validate.valider(asset, style, infos, cfg)
-            echecs = [
+            rapport = _controler(conn, cfg, essai, asset, style, infos, tache_id)
+            rates = [
                 f"{c.nom} ({c.detail})"
                 for c in rapport.controles
                 if c.bloquant and not c.ok and c.nom != "Rendus"
             ]
-            if echecs or not rapport.licence.get("ok", False):
-                motifs = echecs + (
+            if rates or not rapport.licence.get("ok", False):
+                motifs = rates + (
                     []
                     if rapport.licence.get("ok")
                     else [rapport.licence.get("detail", "licence")]
@@ -549,6 +640,7 @@ def executer(
                     ia,
                     "contrôles en échec : " + " ; ".join(motifs),
                     rapport.to_dict(),
+                    tache_id,
                 )
             noter("tests")
         if "rendus" not in faites:
@@ -565,7 +657,7 @@ def executer(
             )
             planche.assembler(asset / "rendus", f"{id_asset} · {objet['nom']}")
             noter("rendus", {"moteur": r["moteur"], "repli": r.get("repli")})
-        rapport = validate.valider(asset, style, infos, cfg)
+        rapport = _controler(conn, cfg, essai, asset, style, infos, tache_id)
         (asset / "rapport.json").write_text(rapport.to_json(), encoding="utf-8")
         if not rapport.bloquants_ok:
             return _echec_qualite(
@@ -580,15 +672,30 @@ def executer(
                     if c.bloquant and not c.ok
                 ),
                 rapport.to_dict(),
+                tache_id,
             )
     except blender.BlenderIntrouvable as e:
-        raise _echec(conn, essai, str(e)) from e
+        raise _echec(
+            conn,
+            essai,
+            str(e),
+            {"cause": echecs.BLENDER_INTROUVABLE},
+            tache_id=tache_id,
+        ) from e
     except blender.EchecBlender as e:
         if "délai dépassé" in str(e):
-            raise RuntimeError(
-                str(e)
-            ) from e  # une machine occupée : une relance peut passer
-        raise _echec(conn, essai, f"{LIBELLES[etape_courante]} : {e}") from e
+            # Une machine occupée : une relance peut passer (`abandon` à la dernière tentative).
+            raise DelaiDepasse(str(e)) from e
+        importe = ia and etape_courante == "generation"
+        if importe and isinstance(e, blender.ErreurRapportee):
+            # Blender a tourné et n'a pas ouvert le fichier reçu de Meshy : le reprendre le retrouverait tel quel.
+            cause = {"cause": echecs.FICHIER_ABIME}
+        else:
+            cause = {
+                "cause": echecs.BLENDER_ARRETE,
+                "etape": "import" if importe else etape_courante,
+            }
+        raise _echec(conn, essai, str(e), cause, tache_id=tache_id) from e
     _ranger(conn, essai, objet, lot, style, id_asset, m, asset, rapport, voie)
     avancer(100, "prêt pour la revue")
     return {

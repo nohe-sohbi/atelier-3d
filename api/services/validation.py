@@ -247,6 +247,9 @@ def verdict(verifs: dict) -> dict:
 
 
 def _etat(o: dict) -> str:
+    if o.get("en_echec"):
+        # Sa dernière fabrication a échoué et rien ne tourne pour lui : il attend un geste à la Fabrication.
+        return "en_echec"
     return {"revue": "a_valider", "garde": "garde", "rejete": "jete"}.get(
         o["etape"], "en_fabrication" if o["etape"] in fabrication.ETAPES else "look"
     )
@@ -257,14 +260,17 @@ def _nombre(n: int, un: str, plusieurs: str) -> str:
 
 
 def reste_a_decider(objets: list[dict]) -> str | None:
-    """Le compte de ce qui reste à décider, le même à la Validation et à l'Essai : « 2 objets à valider, 1 encore en
-    fabrication, 1 encore au Look », ou None quand chaque objet fabriqué est gardé ou jeté. `objets` : ceux du projet
-    (`lots.objets_du_lot`) ; les objets repris de la Bibliothèque ne se décident pas ici.
+    """Le compte de ce qui reste à décider, le même à la Validation et à l'Essai : « 2 objets à valider, 1 en échec,
+    1 encore en fabrication, 1 encore au Look », ou None quand chaque objet fabriqué est gardé ou jeté. `objets` :
+    ceux du projet (`lots.objets_du_lot`) ; les objets repris de la Bibliothèque ne se décident pas ici. Un objet en
+    échec ne compte pas « en fabrication » : rien ne tourne pour lui.
     """
     etats = [_etat(o) for o in lots_svc._fabriques(objets)]
     parties = []
     if n := etats.count("a_valider"):
         parties.append(_nombre(n, "objet à valider", "objets à valider"))
+    if n := etats.count("en_echec"):
+        parties.append(f"{n} en échec")
     if n := etats.count("en_fabrication"):
         parties.append(f"{n} encore en fabrication")
     if n := etats.count("look"):
@@ -377,7 +383,7 @@ def vue(conn: sqlite3.Connection, lot_id: int, cfg: dict | None = None) -> dict:
     objets = [_objet_vue(conn, cfg, o) for o in lots_svc._fabriques(tous)]
     compte = {
         e: sum(1 for o in objets if o["etat"] == e)
-        for e in ("a_valider", "garde", "jete", "en_fabrication", "look")
+        for e in ("a_valider", "garde", "jete", "en_fabrication", "en_echec", "look")
     }
     decides = compte["garde"] + compte["jete"]
     texte = reste_a_decider(tous)
@@ -415,7 +421,7 @@ def vue(conn: sqlite3.Connection, lot_id: int, cfg: dict | None = None) -> dict:
             "a_valider": compte["a_valider"],
             "gardes": compte["garde"],
             "jetes": compte["jete"],
-            "pas_prets": compte["en_fabrication"] + compte["look"],
+            "pas_prets": compte["en_fabrication"] + compte["en_echec"] + compte["look"],
             "texte": texte,
         },
         "termine": bool(objets) and decides == len(objets),

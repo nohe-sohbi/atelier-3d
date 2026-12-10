@@ -23,7 +23,7 @@ from api.services import generation as generation_svc
 from api.services import lots as lots_svc
 
 router = APIRouter(prefix="/lots", tags=["lots"])
-Groupe = Literal["tous", "en_cours", "termines", "brouillons", "archives"]
+Groupe = Literal["tous", "en_cours", "termines", "brouillons", "archives", "a_toi"]
 Etape = Literal["brief", "references", "generation", "revue", "essai", "jeu"]
 
 
@@ -63,6 +63,11 @@ class ObjetModif(_Modele):
     voie: Literal["ia", "code", "a_creer"] | None = None
 
 
+class RetraitIn(_Modele):
+    # « Retirer du projet » : la confirmation de la question de l'écran.
+    confirme: bool = False
+
+
 class LogicielIn(_Modele):
     logiciel: Literal["aucun", "godot", "unity", "unreal"]
 
@@ -75,6 +80,7 @@ def _erreurs(fn, *args, **kwargs):
     except (
         lots_svc.BriefIncomplet,
         lots_svc.ArchivageImpossible,
+        lots_svc.RetraitImpossible,
         avis.AvisImpossible,
         validation.DecisionImpossible,
         references.ReferenceImpossible,
@@ -169,6 +175,27 @@ def objets(lot_id: int, conn: Db) -> dict:
 def modifier_objet(lot_id: int, objet_id: int, corps: ObjetModif, conn: Db) -> dict:
     _erreurs(lots_svc.retenir_objet, conn, lot_id, objet_id, corps.retenu, corps.voie)
     return _erreurs(_objets, conn, lot_id)
+
+
+@router.post("/{lot_id}/objets/{objet_id}/retirer")
+def retirer_objet(
+    lot_id: int, objet_id: int, conn: Db, corps: RetraitIn | None = None
+) -> dict:
+    """« Retirer du projet » un objet en échec : le projet avance sans lui, rien n'est dépensé. Sans confirmation,
+    409 avec la question à poser."""
+    return _erreurs(
+        lots_svc.retirer_objet,
+        conn,
+        lot_id,
+        objet_id,
+        corps.confirme if corps else False,
+    )
+
+
+@router.post("/{lot_id}/objets/{objet_id}/remettre")
+def remettre_objet(lot_id: int, objet_id: int, conn: Db) -> dict:
+    """« Remettre dans le projet » un objet retiré depuis la Fabrication : il y revient en échec."""
+    return _erreurs(lots_svc.remettre_objet, conn, lot_id, objet_id)
 
 
 @router.get("/{lot_id}/objets/{objet_id}/demande")

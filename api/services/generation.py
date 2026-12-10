@@ -3,6 +3,12 @@
 Tout vient de la base : étapes des objets, tâches du lot, coûts, registre des générateurs, battement du worker.
 Les objets y arrivent depuis les Références (« Lancer la génération 3D ») : code par Blender, IA par Meshy puis
 Blender. Les objets mixtes et l'import CC0 attendent la suite de l'étape 7 avec leur référence, et l'écran le dit.
+
+Un objet en échec (`lots.objets_du_lot`) dit « En échec », son motif (api/services/echecs.py : ce qui ne va pas · quoi
+faire) et ses boutons, chacun avec son prix : « Refaire » est gratuit quand il reprend l'objet déjà reçu
+(`fabrication_ia.reprend_l_objet_recu`, la règle que suit le lancement), sinon au tarif de Meshy. Retiré du projet
+depuis sa carte, il reste visible « Retiré », avec « Remettre dans le projet ». L'écran commence par l'annonce des
+objets en échec, et son aide dit ce que l'app fait d'un échec : elle réessaie seule, ou l'objet attend.
 """
 
 from __future__ import annotations
@@ -14,6 +20,7 @@ from api import db
 from api.adapters import get_meshy
 from api.services import (
     couts,
+    echecs,
     fabrication,
     fabrication_ia,
     generateurs_registre,
@@ -49,6 +56,8 @@ FILES = {
     "api": "API Claude",
 }
 FABRICATION_IA = "Les objets mixtes et l'import CC0 se fabriqueront ici avec la suite de l'étape 7 du plan"
+EN_ECHEC = "En échec"
+RETIRE = "Retiré"
 
 
 def _puces(o: dict, essai: dict | None = None) -> list[dict]:
@@ -62,7 +71,7 @@ def _puces(o: dict, essai: dict | None = None) -> list[dict]:
         rang = ETAPES.index(o["etape"])
     else:
         rang = -1  # au brief ou aux références : rien n'a commencé
-    echec = essai is not None and essai["etat"] == "echec"
+    echec = bool(o.get("en_echec"))
     return [
         {
             "cle": cle,
@@ -100,11 +109,11 @@ def _fournisseur(o: dict, meshy_simule: bool) -> str:
 
 def _statut(o: dict, essai: dict | None = None) -> tuple[str, str, int]:
     """(texte, ton, pourcentage) d'un objet, d'après son étape et son dernier essai."""
-    if essai is not None and essai["etat"] == "echec" and o["etape"] in ETAPES:
+    if o.get("en_echec"):
         i = ETAPES.index(o["etape"])
         return (
-            f"Échec à l'étape {LIBELLES[o['etape']]} : {essai['erreur'] or 'motif inconnu'}",
-            "warn",
+            RETIRE if o["retire"] else EN_ECHEC,
+            "idle" if o["retire"] else "echec",
             round(100 * i / len(ETAPES)),
         )
     if o["etape"] in FINIES:
@@ -137,7 +146,96 @@ def _en_attente_ia(conn: sqlite3.Connection, o: dict) -> bool:
     )
 
 
-def tache_vue(t: dict) -> dict:
+def _prix(credits: int) -> str:
+    return "gratuit" if not credits else lots_svc._pluriel(credits, "crédit", "crédits")
+
+
+def _actions(
+    conn: sqlite3.Connection,
+    lot_id: int,
+    o: dict,
+    essai: dict | None,
+    peut_fabriquer: bool,
+    peut_rechoisir: bool,
+    credits_3d: int,
+) -> list[dict]:
+    """Les boutons de la carte d'un objet, le geste que nomme son motif en premier. Les boutons de reprise disent
+    leur prix : « Refaire » est gratuit pour un objet fait par script et quand il reprend l'objet déjà reçu de
+    Meshy ; une autre image commande un nouvel objet, une autre version du script est gratuite.
+    """
+    objet = f"/api/lots/{lot_id}/objets/{o['id']}"
+    if o["retire"]:
+        return [{"texte": "Remettre dans le projet", "post": f"{objet}/remettre"}]
+    ia = o["voie"] == "ia"
+    cause = echecs.cause(essai) if o["en_echec"] else None
+    reprises = []
+    if peut_fabriquer and essai is not None:
+        gratuit = not ia or fabrication_ia.reprend_l_objet_recu(conn, o)
+        reprises.append(
+            {
+                "texte": f"Refaire · {_prix(0 if gratuit else credits_3d)}",
+                "post": f"/api/lots/{lot_id}/fabriquer",
+                "corps": {"objet_id": o["id"]},
+            }
+        )
+    if peut_rechoisir:
+        autre = {
+            "texte": (
+                f"Choisir une autre image · {_prix(credits_3d)}"
+                if ia
+                else f"Choisir une autre version · {_prix(0)}"
+            ),
+            "post": f"{objet}/rouvrir",
+            "puis": f"/lots/{lot_id}/references",
+        }
+        # Des contrôles qui ratent encore : refaire redonnerait un objet du même look, le motif dit d'en changer.
+        reprises.insert(0 if cause == echecs.CONTROLES else len(reprises), autre)
+    actions = []
+    if cause in echecs.OUTILS:
+        actions.append({"texte": echecs.OUTILS[cause], "vers": echecs.REGLAGES})
+    actions += reprises
+    if o["en_echec"]:
+        actions.append(
+            {
+                "texte": "Retirer du projet",
+                "post": f"{objet}/retirer",
+                "confirmation": lots_svc.question_retrait(o["nom"]),
+            }
+        )
+    return actions
+
+
+def _annonce(lignes: list[dict]) -> dict | None:
+    """Ce que l'écran dit d'abord quand des objets sont en échec : ils attendent un geste. Pour un seul, avec le
+    geste que nomme son motif (le premier bouton de sa carte)."""
+    echoues = [x for x in lignes if x["en_echec"] and not x["retire"]]
+    if not echoues:
+        return None
+    if len(echoues) == 1:
+        return {
+            "texte": "1 objet a échoué : il t'attend",
+            "actions": echoues[0]["actions"][:1],
+        }
+    return {
+        "texte": f"{len(echoues)} objets ont échoué : ils t'attendent",
+        "actions": [],
+    }
+
+
+def _aide(cfg: dict, credits_3d: int) -> str:
+    """Ce que l'app fait d'un objet qui échoue, avec ses vrais nombres : le réglage des relances, le tarif de Meshy."""
+    relances = cfgmod.relances_max(cfg)
+    if not relances:
+        return "Si un objet échoue, il t'attend ici avec « Refaire »."
+    prix = lots_svc._pluriel(credits_3d, "crédit", "crédits")
+    return (
+        "Si un objet échoue, l'app réessaie seule quand un nouvel essai peut réussir "
+        f"({relances} fois au plus, {prix} par nouvel objet commandé à Meshy) ; "
+        "sinon l'objet t'attend ici avec « Refaire »."
+    )
+
+
+def tache_vue(conn: sqlite3.Connection, t: dict) -> dict:
     progression = (
         (t["resultat"] or {}).get("progression")
         if isinstance(t["resultat"], dict)
@@ -160,7 +258,8 @@ def tache_vue(t: dict) -> dict:
         "reprise_le": t["reprise_le"],
         "lot_id": t["lot_id"],
         "objet_id": t["objet_id"],
-        "peut_relancer": t["etat"] in ("echouee", "annulee"),
+        # Pas « Relancer » sur la tâche d'une fabrication remplacée (taches.fabrication_remplacee).
+        "peut_relancer": taches.peut_relancer(conn, t),
         "peut_annuler": t["etat"] in ("en_attente", "en_cours"),
     }
 
@@ -193,12 +292,16 @@ def generateurs_branches(cfg: dict) -> list[dict]:
 
 def vue(conn: sqlite3.Connection, cfg: dict, lot_id: int) -> dict:
     lot = lots_svc._ligne(conn, lot_id)
-    objets = [o for o in lots_svc.objets_du_lot(conn, lot_id) if not o["retire"]]
+    tous = lots_svc.objets_du_lot(conn, lot_id)
+    objets = [o for o in tous if not o["retire"]]
     fabriques = [o for o in objets if o["voie"] not in VOIES_SANS_FABRICATION]
+    # Un objet retiré du projet depuis sa carte en échec reste visible, « Retiré » : on peut le remettre.
+    retires = [o for o in tous if o["retire"] and o["en_echec"]]
     meshy_simule = cfgmod.mode(cfg, "meshy") == "simule"
+    credits_3d = get_meshy(cfg).credits_3d
     manifestes, _ = generateurs_registre.manifestes()
     lignes = []
-    for o in fabriques:
+    for o in sorted(fabriques + retires, key=lambda x: (x["ordre"], x["id"])):
         essai = db.une(
             conn,
             "SELECT * FROM essais WHERE objet_id = ? ORDER BY numero DESC LIMIT 1",
@@ -222,6 +325,19 @@ def vue(conn: sqlite3.Connection, cfg: dict, lot_id: int) -> dict:
             else fabrication.motif_refus(conn, o, manifestes)
         )
         asset = db.une(conn, "SELECT id FROM assets WHERE objet_id = ?", (o["id"],))
+        # Un objet en échec peut repartir d'une autre référence (variante, image), choisie aux Références.
+        peut_rechoisir = (
+            o["voie"] in ("code", "ia")
+            and essai is not None
+            and essai["etat"] == "echec"
+            and motif is None
+        )
+        if o["retire"]:
+            detail = "Le projet avance sans lui"
+        elif o["en_echec"]:
+            detail = echecs.motif(echecs.lire(essai), o["voie"])
+        else:
+            detail = None
         lignes.append(
             {
                 "id": o["id"],
@@ -232,6 +348,19 @@ def vue(conn: sqlite3.Connection, cfg: dict, lot_id: int) -> dict:
                 "statut": texte,
                 "ton": ton,
                 "pct": pct,
+                "en_echec": o["en_echec"],
+                "retire": o["retire"],
+                # En échec : ce qui ne va pas · quoi faire. Le texte brut de l'outil reste dans essai.erreur.
+                "detail": detail,
+                "actions": _actions(
+                    conn,
+                    lot_id,
+                    o,
+                    essai,
+                    motif is None,
+                    peut_rechoisir,
+                    credits_3d,
+                ),
                 "essai": (
                     {
                         "id": essai["id"],
@@ -252,11 +381,7 @@ def vue(conn: sqlite3.Connection, cfg: dict, lot_id: int) -> dict:
                 "asset_id": asset["id"] if asset else None,
                 "peut_fabriquer": motif is None,
                 "motif": motif,
-                # Un objet en échec peut repartir d'une autre référence (variante, image), choisie aux Références.
-                "peut_rechoisir": o["voie"] in ("code", "ia")
-                and essai is not None
-                and essai["etat"] == "echec"
-                and motif is None,
+                "peut_rechoisir": peut_rechoisir,
             }
         )
     liste = [
@@ -269,15 +394,21 @@ def vue(conn: sqlite3.Connection, cfg: dict, lot_id: int) -> dict:
     prets = sum(1 for o in fabriques if o["etape"] in FINIES)
     return {
         "lot_id": lot_id,
+        "annonce": _annonce(lignes),
+        "aide": _aide(cfg, credits_3d),
         "tuiles": {
             "prets_revue": prets,
             "fabriques": len(fabriques),
-            # Un objet mixte ou importé lancé attend la suite de l'étape 7 : rien ne tourne encore pour lui.
+            # Un objet mixte ou importé lancé attend la suite de l'étape 7 : rien ne tourne encore pour lui. Un objet
+            # en échec non plus : il attend un geste.
             "en_cours": sum(
                 1
                 for o in fabriques
-                if o["etape"] in ETAPES and not _en_attente_ia(conn, o)
+                if o["etape"] in ETAPES
+                and not o["en_echec"]
+                and not _en_attente_ia(conn, o)
             ),
+            "en_echec": sum(1 for o in fabriques if o["en_echec"]),
             # Relances de la file (une tâche refaite) et relances automatiques (un nouvel essai IA après un contrôle).
             "relances": sum(max(0, t["tentatives"] - 1) for t in liste)
             + int(
@@ -294,7 +425,7 @@ def vue(conn: sqlite3.Connection, cfg: dict, lot_id: int) -> dict:
         },
         "objets": lignes,
         "reutilises": [o["nom"] for o in objets if o["voie"] == "reutilise"],
-        "taches": [tache_vue(t) for t in liste],
+        "taches": [tache_vue(conn, t) for t in liste],
         "generateurs": generateurs_branches(cfg),
         "worker": workers.etat(conn),
         "fabrication": {
@@ -316,7 +447,7 @@ def taches_recentes(conn: sqlite3.Connection, limite: int = 20) -> list[dict]:
     out = []
     for r in rows:
         t = taches._charger(r)
-        vue_t = tache_vue(t)
+        vue_t = tache_vue(conn, t)
         if t["lot_id"]:
             lot = db.une(conn, "SELECT nom FROM lots WHERE id = ?", (t["lot_id"],))
             nom = lot["nom"] if lot and lot["nom"] else f"Lot n° {t['lot_id']}"

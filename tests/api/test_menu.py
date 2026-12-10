@@ -19,12 +19,18 @@ def test_menu_vide(client):
 
 
 def test_menu_depuis_la_base(client, conn, cfg):
-    conn.execute(
-        "INSERT INTO lots(nom, theme, etat, cree_le, maj_le) VALUES ('A', 'ROM', 'en_cours', 'x', 'x')"
-    )
-    conn.execute(
-        "INSERT INTO lots(nom, theme, etat, cree_le, maj_le) VALUES ('B', 'ROM', 'termine', 'x', 'x')"
-    )
+    # Deux projets en cours : « A » attend un geste (un look à choisir), « C » se fabrique tout seul. Le badge
+    # « Projets » compte comme « À toi de jouer » : 1.
+    for nom, etat in (("A", "en_cours"), ("B", "termine"), ("C", "en_cours")):
+        conn.execute(
+            "INSERT INTO lots(nom, theme, etat, cree_le, maj_le) VALUES (?, 'ROM', ?, 'x', 'x')",
+            (nom, etat),
+        )
+    for lot_id, etape in ((1, "references"), (3, "generation")):
+        conn.execute(
+            "INSERT INTO objets(lot_id, nom, type_objet, etape, voie) VALUES (?, 'Amphore', 'amphore', ?, 'ia')",
+            (lot_id, etape),
+        )
     conn.execute(
         "INSERT INTO assets(id, nom, theme, statut, cree_le, maj_le) VALUES ('ROM_PROP_Scutum_A', 'Scutum', 'ROM', 'garde', 'x', 'x')"
     )
@@ -46,6 +52,9 @@ def test_menu_depuis_la_base(client, conn, cfg):
     )  # 30 crédits simulés, même source que le menu
     j = client.get("/api/menu").json()
     assert j["badges"] == {"lots": 1, "bibliotheque": 1, "generateurs": 1}
+    a_toi = client.get("/api/lots?groupe=a_toi").json()
+    assert [x["nom"] for x in a_toi["lots"]] == ["A"]
+    assert a_toi["compteurs"]["a_toi"] == 1 and a_toi["compteurs"]["en_cours"] == 2
     assert j["collections"] == [
         {"id": 1, "nom": "Armes", "couleur": "#112233", "nombre": 1}
     ]

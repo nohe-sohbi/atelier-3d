@@ -19,6 +19,10 @@ class RefusMeshy(RuntimeError):
     la relancer telle quelle n'y changera rien."""
 
 
+class CreditsInsuffisants(RefusMeshy):
+    """Le refus vient du solde : il ne reste pas assez de crédits Meshy pour cette demande."""
+
+
 def liste_images(images: Images) -> list[str | Path]:
     if images is None:
         return []

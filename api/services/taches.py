@@ -36,7 +36,14 @@ class TacheIntrouvable(LookupError):
 class TacheDefinitive(RuntimeError):
     """Erreur qui ne vaut aucune relance : outil absent (Blender), clé manquante, plafond atteint,
     crédits insuffisants, étape du plan pas encore construite. La tâche passe tout de suite en échec.
+
+    `annoncee` : l'échec est déjà dit à l'utilisateur par son métier (« <objet> (<projet>) a échoué », la
+    notification d'un objet en échec) ; la file l'écrit alors au journal, sans seconde notification.
     """
+
+    def __init__(self, message: str = "", *, annoncee: bool = False) -> None:
+        super().__init__(message)
+        self.annoncee = annoncee
 
 
 class TransitionInterdite(ValueError):
@@ -314,6 +321,11 @@ def delai_backoff(tentatives: int, base_s: float = BACKOFF_BASE_S) -> float:
     return min(BACKOFF_MAX_S, base_s * (2 ** max(0, tentatives - 1)))
 
 
+def derniere_tentative(t: dict) -> bool:
+    """La tentative en cours de cette tâche est sa dernière : si elle échoue, la file ne la relancera plus."""
+    return t["tentatives"] >= t["max_tentatives"]
+
+
 def echouer_tache(
     conn: sqlite3.Connection,
     tache_id: int,
@@ -328,7 +340,7 @@ def echouer_tache(
                 f"tâche {tache_id} n'est pas en cours ({t['etat']})"
             )
         erreur = (erreur or "erreur inconnue")[:4000]
-        if t["tentatives"] < t["max_tentatives"]:
+        if not derniere_tentative(t):
             delai = delai_backoff(t["tentatives"], backoff_base_s)
             reprise = _iso(datetime.now(UTC) + timedelta(seconds=delai))
             conn.execute(
@@ -367,8 +379,12 @@ def echouer_tache(
         return "echouee"
 
 
-def echouer_definitivement(conn: sqlite3.Connection, tache_id: int, erreur: str) -> str:
-    """Échec sans relance (TacheDefinitive) : état echouee et notification honnête, sans « après N relances »."""
+def echouer_definitivement(
+    conn: sqlite3.Connection, tache_id: int, erreur: str, annoncee: bool = False
+) -> str:
+    """Échec sans relance (TacheDefinitive) : état echouee et notification honnête, sans « après N relances ».
+    `annoncee` : l'échec a déjà sa notification (celle de l'objet en échec) ; celui de la tâche reste au journal.
+    """
     with db.transaction(conn):
         t = lire_tache(conn, tache_id)
         if t["etat"] != "en_cours":
@@ -391,6 +407,7 @@ def echouer_definitivement(conn: sqlite3.Connection, tache_id: int, erreur: str)
             lot_id=t["lot_id"],
             objet_id=t["objet_id"],
             tache_id=tache_id,
+            notification=False if annoncee else None,
         )
     return "echouee"
 
@@ -417,13 +434,40 @@ def annuler_tache(conn: sqlite3.Connection, tache_id: int) -> dict:
     return lire_tache(conn, tache_id)
 
 
+def fabrication_remplacee(conn: sqlite3.Connection, t: dict) -> bool:
+    """La tâche porte une fabrication qui n'est plus la dernière de son objet (« Refaire », une relance automatique,
+    une autre image l'ont remplacée) : la relancer referait tourner une fabrication dont l'objet ne veut plus.
+    """
+    if not t.get("essai_id"):
+        return False
+    return (
+        db.une(
+            conn,
+            "SELECT 1 FROM essais e JOIN essais suivant ON suivant.objet_id = e.objet_id "
+            "AND suivant.numero > e.numero WHERE e.id = ?",
+            (t["essai_id"],),
+        )
+        is not None
+    )
+
+
+def peut_relancer(conn: sqlite3.Connection, t: dict) -> bool:
+    """« Relancer » : une tâche échouée ou annulée, dont la fabrication n'a pas été remplacée."""
+    return t["etat"] in ("echouee", "annulee") and not fabrication_remplacee(conn, t)
+
+
 def relancer_tache(conn: sqlite3.Connection, tache_id: int) -> dict:
-    """Remet une tâche échouée ou annulée en attente, compteur de tentatives à zéro (la reprise est gardée)."""
+    """Remet une tâche échouée ou annulée en attente, compteur de tentatives à zéro (la reprise est gardée).
+    Refusé pour la tâche d'une fabrication remplacée."""
     with db.transaction(conn):
         t = lire_tache(conn, tache_id)
         if t["etat"] not in ("echouee", "annulee"):
             raise TransitionInterdite(
                 f"tâche {tache_id} est {t['etat']} : seule une tâche échouée ou annulée se relance"
+            )
+        if fabrication_remplacee(conn, t):
+            raise TransitionInterdite(
+                "cette fabrication a été remplacée par une plus récente : sa tâche ne se relance plus"
             )
         reprise = (
             (t["resultat"] or {}).get("reprise")

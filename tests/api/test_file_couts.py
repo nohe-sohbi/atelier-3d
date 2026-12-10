@@ -264,6 +264,7 @@ def test_generation_avant_la_fabrication(client, conn, cfg):
         "prets_revue": 0,
         "fabriques": len(g["objets"]),
         "en_cours": 0,
+        "en_echec": 0,
         "relances": 0,
         "credits_utilises": 0,
         "credits_simules": False,

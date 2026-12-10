@@ -113,11 +113,7 @@ def test_lancer_envoie_l_image_choisie_a_meshy_avec_le_budget_du_style(
     assert cout["credits"] == 30 and cout["simule"] and cout["lot_id"] == lid
     g = client.get(f"/api/lots/{lid}/generation").json()
     o = next(x for x in g["objets"] if x["id"] == oid)
-    assert (
-        o["statut"].startswith("Échec à l'étape Génération")
-        and o["peut_fabriquer"]
-        and o["peut_rechoisir"]
-    )
+    assert o["statut"] == "En échec" and o["peut_fabriquer"] and o["peut_rechoisir"]
     assert {t["libelle"] for t in g["taches"]} >= {
         "Objet 3D par IA (Meshy)",
         "Finition d'un objet IA (Blender)",

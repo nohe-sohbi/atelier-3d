@@ -14,9 +14,9 @@ from api.adapters import _commun
 from api.adapters.meshy.base import (
     CREDITS_3D,
     CREDITS_IMAGE,
+    CreditsInsuffisants,
     Images,
     Meshy,
-    RefusMeshy,
     liste_images,
 )
 
@@ -54,7 +54,7 @@ class MeshySimule(Meshy):
 
     def _debiter(self, e: dict, credits: int) -> None:
         if self.credits_mensuels - self._utilises(e) < credits:
-            raise RefusMeshy("crédits Meshy insuffisants (simulé)")
+            raise CreditsInsuffisants("crédits Meshy insuffisants (simulé)")
         e["credits_utilises"] = self._utilises(e) + credits
 
     # --- tâches ----------------------------------------------------------

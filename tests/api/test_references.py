@@ -138,7 +138,7 @@ def test_references_pretes_une_seule_notification(client, conn, cfg):
         == 1
     )
     e = client.get(f"/api/lots/{lid}").json()
-    assert e["etape_courante"] == 2 and e["detail"].endswith("à choisir")
+    assert e["etape_courante"] == 2 and e["statut"].endswith("à choisir")
 
 
 def test_quatre_autres_consigne_et_choix(client, conn, cfg):

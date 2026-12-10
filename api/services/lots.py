@@ -12,6 +12,11 @@ repris passe à l'Essai dès sa liste validée.
 Un projet dont aucun objet n'est gardé s'arrête à l'Essai sans rien à essayer : sa ligne dit « Aucun objet gardé » et
 propose « Revenir dessus » ou « Archiver ce projet ». Archivé, un projet n'est plus que sous le filtre « Archivés » ;
 « Désarchiver » le remet à l'étape où il en était.
+
+Un objet est « en échec » quand sa dernière fabrication a échoué et qu'aucun travail ne tourne pour lui : il ne compte
+jamais « en cours ». La ligne d'un projet dit ce qui l'attend, dans l'ordre : un objet en échec, des objets à valider,
+un look à choisir, un pack à télécharger ; sinon l'app travaille seule (« En fabrication »). « À toi de jouer » (le
+filtre `a_toi`, l'accueil, le badge du menu) : les projets en cours qui attendent un geste.
 """
 
 from __future__ import annotations
@@ -54,8 +59,11 @@ TERMINE = len(ETAPES) + 1  # 7
 DEJA_BIBLIOTHEQUE = (
     "Déjà dans ta bibliothèque"  # la marque d'un objet repris, à l'Essai et au Jeu
 )
-GROUPES = ("tous", "en_cours", "termines", "brouillons", "archives")
+GROUPES = ("tous", "en_cours", "termines", "brouillons", "archives", "a_toi")
 AUCUN_GARDE = "Aucun objet gardé"
+EN_FABRICATION = (
+    "En fabrication"  # la ligne d'un projet où l'app travaille seule : rien n'attend
+)
 CREDITS_PAR_OBJET_IA = (
     CREDITS_3D + CREDITS_IMAGE * IMAGES_REFERENCE_PAR_OBJET
 )  # 30 + 4 × 3 = 42
@@ -73,6 +81,11 @@ class ArchivageImpossible(RuntimeError):
     """Le projet ne s'archive pas (409) : un travail du projet attend ou tourne, ou il garde un objet."""
 
 
+class RetraitImpossible(RuntimeError):
+    """« Retirer du projet » ou « Remettre dans le projet » refusé (409). Sans confirmation, le message du retrait
+    est la question à poser."""
+
+
 # --- lecture ---------------------------------------------------------------------
 
 
@@ -83,10 +96,31 @@ def _ligne(conn: sqlite3.Connection, lot_id: int) -> dict:
     return r
 
 
+def _echoues(conn: sqlite3.Connection, lot_id: int) -> set[int]:
+    """Les objets du lot dont la dernière fabrication a échoué, sans travail en file ni en cours pour eux."""
+    return {
+        r["id"]
+        for r in db.toutes(
+            conn,
+            """
+            SELECT o.id FROM objets o JOIN essais e ON e.objet_id = o.id
+            WHERE o.lot_id = ? AND e.etat = 'echec'
+              AND e.numero = (SELECT MAX(numero) FROM essais WHERE objet_id = o.id)
+              AND NOT EXISTS (SELECT 1 FROM taches t WHERE t.objet_id = o.id
+                              AND t.etat IN ('en_attente', 'en_cours'))""",
+            (lot_id,),
+        )
+    }
+
+
 def objets_du_lot(conn: sqlite3.Connection, lot_id: int) -> list[dict]:
+    """Les objets du lot, dans l'ordre de sa liste. `en_echec` : l'objet est à la Fabrication, sa dernière fabrication
+    a échoué et rien ne tourne pour lui ; il attend un geste (« Refaire », une autre image, « Retirer du projet »).
+    """
     rows = db.toutes(
         conn, "SELECT * FROM objets WHERE lot_id = ? ORDER BY ordre, id", (lot_id,)
     )
+    echoues = _echoues(conn, lot_id)
     for r in rows:
         r["dimensions"] = json.loads(r.pop("dimensions_json") or "null")
         r["pieces"] = db.toutes(
@@ -100,6 +134,7 @@ def objets_du_lot(conn: sqlite3.Connection, lot_id: int) -> list[dict]:
         r.pop("pieces_json", None)
         r["retire"] = bool(r["retire"])
         r["voie_forcee"] = bool(r["voie_forcee"])
+        r["en_echec"] = r["id"] in echoues and RANG.get(r["etape"], 1) == 3
     return rows
 
 
@@ -216,7 +251,11 @@ def _compter(objets: list[dict]) -> dict:
             ]
         ),
         "cc0": len([o for o in fab if o["voie"] == "cc0"]),
-        "en_generation": len([o for o in fab if RANG.get(o["etape"], 1) == 3]),
+        # Un objet en échec n'est pas « en cours » : il attend un geste.
+        "en_generation": len(
+            [o for o in fab if RANG.get(o["etape"], 1) == 3 and not o.get("en_echec")]
+        ),
+        "en_echec": len([o for o in fab if o.get("en_echec")]),
         "prets_revue": len([o for o in fab if o["etape"] == "revue"]),
         "gardes": len([o for o in fab if o["etape"] == "garde"]),
         "rejetes": len([o for o in fab if o["etape"] == "rejete"]),
@@ -238,6 +277,49 @@ def action_desarchiver(lot_id: int) -> dict:
     return {"texte": "Désarchiver", "post": f"/api/lots/{lot_id}/desarchiver"}
 
 
+def _du_look_a_la_validation(lid: int, etape: int, c: dict) -> tuple:
+    """La ligne d'un projet du Look à la Validation : ce qui l'attend, dans l'ordre (un objet en échec, des objets à
+    valider, un look à choisir, la fabrication à lancer) ; sinon l'app travaille seule, et rien n'attend.
+    """
+    fabriques = (
+        f"{c['prets_revue'] + c['finis']} sur "
+        f"{_pluriel(c['fabriques'], 'fabriqué', 'fabriqués')}"
+    )
+    if c["en_echec"]:
+        return (
+            _pluriel(c["en_echec"], "objet en échec", "objets en échec"),
+            "echec",
+            fabriques,
+            f"/lots/{lid}/generation",
+            "Réparer",
+        )
+    if c["prets_revue"]:
+        return (
+            _pluriel(c["prets_revue"], "objet à valider", "objets à valider"),
+            "accent",
+            fabriques,
+            f"/lots/{lid}/revue",
+            "Valider",
+        )
+    if c["references_a_choisir"]:
+        return (
+            _pluriel(c["references_a_choisir"], "look à choisir", "looks à choisir"),
+            "warn",
+            _pluriel(c["references_choisies"], "look choisi", "looks choisis"),
+            f"/lots/{lid}/references",
+            "Choisir",
+        )
+    if etape == 2:
+        return (
+            "À toi",
+            "warn",
+            "looks choisis : lance la fabrication",
+            f"/lots/{lid}/references",
+            "Reprendre",
+        )
+    return (EN_FABRICATION, "run", fabriques, f"/lots/{lid}/generation", "Suivre")
+
+
 def situation(
     lot: dict,
     objets: list[dict],
@@ -245,7 +327,9 @@ def situation(
     aucun_garde: bool = False,
 ) -> dict:
     """Étape, statut, ton, détail, lien et libellé d'action pour la liste des lots et l'en-tête, et les actions de la
-    ligne (`actions` : {"texte", "vers"} pour un lien, {"texte", "post"} pour une requête).
+    ligne (`actions` : {"texte", "vers"} pour un lien, {"texte", "post"} pour une requête). `a_toi` : le projet
+    attend un geste (« À toi de jouer ») ; faux pour un brouillon, un projet où l'app travaille seule, terminé ou
+    archivé.
 
     `telechargement` : le dernier téléchargement du pack d'un projet Terminé ({date, url}, `url` None quand ce .zip
     n'est plus servi), lu par `resume` et `en_tete`. `aucun_garde` : à l'Essai, aucun objet n'est gardé
@@ -256,29 +340,8 @@ def situation(
     if etape == 1:
         detail = "liste à valider" if c["total"] else "aucun objet pour l'instant"
         s = ("Brouillon", "idle", detail, f"/lots/{lid}/brief", "Reprendre")
-    elif etape == 2:
-        detail = (
-            _pluriel(c["references_a_choisir"], "look à choisir", "looks à choisir")
-            if c["references_a_choisir"]
-            else "looks choisis : lance la fabrication"
-        )
-        s = ("À toi", "warn", detail, f"/lots/{lid}/references", "Reprendre")
-    elif etape == 3:
-        s = (
-            "En fabrication",
-            "run",
-            f"{c['fabriques'] - c['en_generation']} sur {c['fabriques']} fabriqués",
-            f"/lots/{lid}/generation",
-            "Suivre",
-        )
-    elif etape == 4:
-        s = (
-            "À valider",
-            "accent",
-            _pluriel(c["prets_revue"], "objet à regarder", "objets à regarder"),
-            f"/lots/{lid}/revue",
-            "Valider",
-        )
+    elif etape in (2, 3, 4):
+        s = _du_look_a_la_validation(lid, etape, c)
     elif etape == 5:
         s = (
             "Essai",
@@ -289,7 +352,7 @@ def situation(
         )
     elif etape == 6:
         s = (
-            "Jeu",
+            "Pack à télécharger",
             "accent",
             "récupère le pack pour ton jeu",
             f"/lots/{lid}/jeu",
@@ -312,6 +375,8 @@ def situation(
         )
         s = ("Terminé", "good", detail, f"/lots/{lid}/jeu", "Voir le pack")
     statut, ton, detail, lien, action = s
+    # « À toi de jouer » : du Look au Jeu, tout projet sauf celui où l'app travaille seule.
+    a_toi = 1 < etape < TERMINE and statut != EN_FABRICATION
     actions: list[dict] = [{"texte": action, "vers": lien}]
     if etape == 5 and aucun_garde:
         # Rien à essayer : revenir sur un objet jeté, ou archiver le projet.
@@ -322,6 +387,7 @@ def situation(
     if lot.get("etat") == "archive":
         statut, ton, action = "Archivé", "idle", "Désarchiver"
         actions = [action_desarchiver(lid)]
+        a_toi = False
     return {
         "etape": etape,
         "libelle_etape": (
@@ -335,6 +401,7 @@ def situation(
         "lien": lien,
         "action": action,
         "actions": actions,
+        "a_toi": a_toi,
         "compteurs": c,
     }
 
@@ -351,7 +418,11 @@ def ligne_etat(lot: dict, objets: list[dict], etape_courante: str) -> str:
         return f"{n} · {choisies} · {sans} sans look à choisir (import, réutilisation)"
     if etape_courante == "generation":
         prets = _pluriel(c["prets_revue"] + c["finis"], "prêt", "prêts")
-        return f"{n} · {prets} · {c['en_generation']} en cours · {_pluriel(c['reutilises'], 'réutilisé', 'réutilisés')}"
+        en_echec = f" · {c['en_echec']} en échec" if c["en_echec"] else ""
+        return (
+            f"{n} · {prets} · {c['en_generation']} en cours{en_echec} · "
+            f"{_pluriel(c['reutilises'], 'réutilisé', 'réutilisés')}"
+        )
     if etape_courante in ("essai", "jeu"):
         return f"{n} · {_pluriel(c['gardes'], 'gardé', 'gardés')} · {_pluriel(c['rejetes'], 'jeté', 'jetés')}"
     return f"{n} · {_pluriel(c['gardes'], 'gardé', 'gardés')} · {c['prets_revue']} à décider · {_pluriel(c['reutilises'], 'réutilisé', 'réutilisés')}"
@@ -449,7 +520,8 @@ def groupe_de(etat: str) -> str:
 
 def lister(conn: sqlite3.Connection, groupe: str = "tous") -> dict:
     """Les projets d'un filtre, et le compte de chaque filtre. Un projet archivé n'est que sous « Archivés » : ni dans
-    « Tous », ni dans « En cours » (que lit « À toi de jouer »)."""
+    « Tous », ni dans « En cours », ni dans « À toi de jouer » (`a_toi` : les projets qui attendent un geste, ceux
+    que montre l'accueil)."""
     lots = [
         resume(conn, r)
         for r in db.toutes(conn, "SELECT * FROM lots ORDER BY maj_le DESC, id DESC")
@@ -458,11 +530,19 @@ def lister(conn: sqlite3.Connection, groupe: str = "tous") -> dict:
     for lot in lots:
         compteurs[groupe_de(lot["etat"])] += 1
     compteurs["tous"] = len(lots) - compteurs["archives"]
+    compteurs["a_toi"] = len([lot for lot in lots if lot["a_toi"]])
     if groupe == "tous":
         lots = [lot for lot in lots if groupe_de(lot["etat"]) != "archives"]
+    elif groupe == "a_toi":
+        lots = [lot for lot in lots if lot["a_toi"]]
     else:
         lots = [lot for lot in lots if groupe_de(lot["etat"]) == groupe]
     return {"compteurs": compteurs, "lots": lots}
+
+
+def nombre_a_toi(conn: sqlite3.Connection) -> int:
+    """Combien de projets attendent un geste : le badge « Projets » du menu compte comme « À toi de jouer »."""
+    return lister(conn, "a_toi")["compteurs"]["a_toi"]
 
 
 def en_tete(
@@ -825,6 +905,69 @@ def retenir_objet(
     _touch(conn, lot_id)
     synchroniser_etat(conn, lot_id)
     return next(x for x in objets_du_lot(conn, lot_id) if x["id"] == objet_id)
+
+
+def question_retrait(nom: str) -> str:
+    """Ce que « Retirer du projet » demande avant d'agir."""
+    return (
+        f"Retirer « {nom} » du projet ? Le projet avance sans lui. Rien n'est dépensé, "
+        "et tu peux le remettre."
+    )
+
+
+def _objet(conn: sqlite3.Connection, lot_id: int, objet_id: int) -> dict:
+    o = next((x for x in objets_du_lot(conn, lot_id) if x["id"] == objet_id), None)
+    if o is None:
+        raise LotIntrouvable(f"objet {objet_id} introuvable dans le lot {lot_id}")
+    return o
+
+
+def retirer_objet(
+    conn: sqlite3.Connection, lot_id: int, objet_id: int, confirme: bool = False
+) -> dict:
+    """« Retirer du projet » un objet en échec : le projet avance sans lui. Rien n'est dépensé ni effacé : l'objet
+    garde sa fabrication, et « Remettre dans le projet » le retrouve tel quel. Sans confirmation, refusé avec la
+    question à poser."""
+    o = _objet(conn, lot_id, objet_id)
+    if o["retire"] or not o["en_echec"]:
+        raise RetraitImpossible(
+            "seul un objet en échec se retire du projet depuis la Fabrication"
+        )
+    if not confirme:
+        raise RetraitImpossible(question_retrait(o["nom"]))
+    with db.transaction(conn):
+        retenir_objet(conn, lot_id, objet_id, retenu=False)
+        evenements.ecrire(
+            conn,
+            "objet_retire",
+            f"{o['nom']} retiré du projet",
+            "Le projet avance sans lui.",
+            lien=f"/lots/{lot_id}/generation?objet={objet_id}",
+            lot_id=lot_id,
+            objet_id=objet_id,
+        )
+    return _objet(conn, lot_id, objet_id)
+
+
+def remettre_objet(conn: sqlite3.Connection, lot_id: int, objet_id: int) -> dict:
+    """« Remettre dans le projet » un objet retiré depuis la Fabrication : il y revient dans l'état où il était,
+    en échec."""
+    o = _objet(conn, lot_id, objet_id)
+    if not o["retire"] or not o["en_echec"]:
+        raise RetraitImpossible(
+            "seul un objet retiré du projet depuis la Fabrication s'y remet"
+        )
+    with db.transaction(conn):
+        retenir_objet(conn, lot_id, objet_id, retenu=True)
+        evenements.ecrire(
+            conn,
+            "objet_remis",
+            f"{o['nom']} remis dans le projet",
+            lien=f"/lots/{lot_id}/generation?objet={objet_id}",
+            lot_id=lot_id,
+            objet_id=objet_id,
+        )
+    return _objet(conn, lot_id, objet_id)
 
 
 def valider_brief(conn: sqlite3.Connection, lot_id: int) -> dict:

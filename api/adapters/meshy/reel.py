@@ -13,6 +13,7 @@ from pathlib import Path
 from api.adapters import _commun
 from api.adapters.meshy.base import (
     CREDITS_IMAGE,
+    CreditsInsuffisants,
     Images,
     Meshy,
     RefusMeshy,
@@ -28,10 +29,11 @@ CHEMINS_IMAGE = {
     "txt:": "/openapi/v1/text-to-image/",
 }
 # Codes HTTP pour lesquels relancer la même demande n'y changera rien.
+CREDITS_EPUISES = 402
 REFUS = {
     400: "demande refusée par Meshy",
     401: "clé API Meshy refusée",
-    402: "crédits Meshy insuffisants",
+    CREDITS_EPUISES: "crédits Meshy insuffisants",
     403: "clé API Meshy refusée",
 }
 
@@ -100,7 +102,10 @@ class MeshyReel(Meshy):
                 detail = str(r.json().get("message") or "")[:300]
             except ValueError:
                 pass
-            raise RefusMeshy(
+            refus = (
+                CreditsInsuffisants if r.status_code == CREDITS_EPUISES else RefusMeshy
+            )
+            raise refus(
                 f"{REFUS[r.status_code]} (HTTP {r.status_code}{' : ' + detail if detail else ''})"
             )
         r.raise_for_status()

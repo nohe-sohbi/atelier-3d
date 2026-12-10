@@ -33,6 +33,12 @@ class EchecBlender(RuntimeError):
         self.journal = journal
 
 
+class ErreurRapportee(EchecBlender):
+    """Blender a tourné jusqu'au bout et son script rapporte une erreur (rapport « ok » faux) : c'est ce qu'on lui
+    a donné qui ne passe pas (un fichier qu'il n'ouvre pas, un script qui échoue), pas Blender qui s'est arrêté.
+    """
+
+
 def executable(cfg: dict) -> str:
     from api.services import outils
 
@@ -63,8 +69,9 @@ def lancer(
     timeout: float = 900,
     arret: Callable[[], bool] | None = None,
 ) -> dict[str, Any]:
-    """Exécute `commande` dans Blender ; renvoie son rapport. Lève BlenderIntrouvable, EchecBlender,
-    ou InterruptedError si `arret()` devient vrai (Blender est alors arrêté)."""
+    """Exécute `commande` dans Blender ; renvoie son rapport. Lève BlenderIntrouvable, EchecBlender (ErreurRapportee
+    quand le script rapporte lui-même son erreur), ou InterruptedError si `arret()` devient vrai (Blender est alors
+    arrêté)."""
     exe = executable(cfg)
     dossier = Path(dossier)
     dossier.mkdir(parents=True, exist_ok=True)
@@ -131,7 +138,7 @@ def lancer(
         )
     rapport = lire_json(fichier_sortie)
     if not rapport.get("ok"):
-        raise EchecBlender(
+        raise ErreurRapportee(
             rapport.get("erreur") or f"« {commande} » a échoué dans Blender", journal
         )
     rapport["duree_s"] = round(time.monotonic() - debut, 2)
