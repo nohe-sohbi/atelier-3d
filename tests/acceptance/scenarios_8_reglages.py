@@ -1,0 +1,384 @@
+"""Réglages : les outils se règlent sans deviner. « Tester » essaie ce qui est tapé, la pastille d'un outil dit l'état
+de la valeur enregistrée, avec l'heure de son dernier test ; Blender réparé, ce qui avait échoué faute de lui repart
+d'un geste ; et l'app dit d'elle-même, dès l'accueil, quand Blender manque ou qu'elle ne fabrique plus."""
+
+import re
+from datetime import datetime, timedelta
+from urllib.parse import urlsplit
+
+from tests.acceptance.acceptance_banc import attendu, phrase
+
+THEME = "Réglages"
+
+# Claude simulé répond à ce besoin par 6 objets : 1 par script, 2 « à créer », 2 par IA,
+# 1 hors périmètre décoché.
+BESOIN = "Des contenants et un peu de décor pour un port romain."
+
+# La pastille d'un outil, dans Réglages : le mot de son dernier test.
+TROUVE = "Trouvé"
+INTROUVABLE = "Introuvable"
+# Ce que « Tester » répond d'un chemin tapé qui n'existe pas.
+PAS_ICI = "Introuvable à cet endroit"
+# Le dernier test d'un outil, daté : « Trouvé · testé à 9 h 12 » (l'heure sans zéro devant, à l'horloge de la machine,
+# puis les minutes sur deux chiffres).
+TESTE_A = re.compile(r"Trouvé · testé à (\d|1\d|2[0-3]) h ([0-5]\d)")
+# Les outils que l'app teste d'elle-même, tels que Réglages les sert, et leur nom à l'écran.
+OUTILS = {"blender": "Blender", "gltf_validator": "le vérificateur de fichiers"}
+# L'app d'un scénario vient de démarrer : son dernier test ne peut pas dater de plus longtemps (en minutes).
+DEPUIS_LE_DEMARRAGE = 2
+RELANCER_LES_2 = "Relancer les 2 travaux en échec"
+NE_FABRIQUE_PLUS = "L'app ne fabrique plus"
+RELANCER = "Relancer"
+SANS_BLENDER = "Blender est introuvable : rien ne peut être fabriqué"
+REGLER = "Régler"
+# La carte d'un objet dont la fabrication a échoué faute de Blender, à l'écran Fabrication.
+EN_ECHEC = "En échec"
+BLENDER_INTROUVABLE = "Blender est introuvable · Régler Blender"
+
+
+def _nulle_part(atelier) -> str:
+    """Un chemin de Blender qui n'existe pas."""
+    return str(atelier.dossier / "introuvable" / "blender")
+
+
+def _enregistrer_blender(atelier, chemin: str) -> dict:
+    """Réglages · Outils sur ta machine : le chemin de Blender changé, puis « Enregistrer », les autres réglages tels
+    quels. Renvoie Réglages tel que l'écran le montre juste après (la réponse de l'enregistrement)."""
+    reglages = atelier.lire("/reglages")
+    reglages["outils"]["blender"]["chemin"] = chemin
+    ecran = atelier.appeler("PUT", "/reglages", 200, json=reglages).corps
+    lu = ecran["outils"]["blender"]["chemin"]
+    attendu(lu == chemin, f"Réglages devrait garder le chemin de Blender « {chemin} » : « {lu} »")
+    return ecran
+
+
+def _carte(reglages: dict, outil: str) -> dict:
+    """La carte d'un outil dans Réglages (« blender », « gltf_validator ») : son dernier test, ses boutons."""
+    return ((reglages.get("etat") or {}).get("outils") or {}).get(outil) or {}
+
+
+def _pastille(reglages: dict, outil: str) -> str | None:
+    """Le mot de la pastille d'un outil : l'état de son dernier test."""
+    return (_carte(reglages, outil).get("test") or {}).get("etat")
+
+
+def _bouton(actions: list[dict] | None, texte: str) -> dict | None:
+    """Le bouton qui porte ce texte, ou None."""
+    return next((a for a in actions or [] if a.get("texte") == texte), None)
+
+
+def _textes(elements: list[dict] | None) -> list:
+    """Les textes de boutons ou de messages, pour dire ce que l'écran montre à la place."""
+    return [e.get("texte") for e in elements or []]
+
+
+def _cliquer(atelier, bouton: dict):
+    """Un clic sur un bouton qui poste à l'API (« post » : /api/…, avec son « corps » s'il en a un)."""
+    return atelier.appeler("POST", str(bouton.get("post")).removeprefix("/api"), json=bouton.get("corps"))
+
+
+def _minutes(debut: datetime, fin: datetime) -> set[tuple[int, int]]:
+    """Les heures d'horloge (heure, minute) entre deux instants."""
+    instant, vues = debut.replace(second=0, microsecond=0), set()
+    while instant <= fin:
+        vues.add((instant.hour, instant.minute))
+        instant += timedelta(minutes=1)
+    return vues
+
+
+def _pret_a_lancer(atelier, nombre: int) -> tuple[int, list[dict]]:
+    """Un projet dont seuls les `nombre` premiers objets faits par IA restent cochés ; sa liste validée, la première
+    image de chacun choisie : il n'y a plus qu'à lancer la fabrication."""
+    lot_id = atelier.creer_projet(BESOIN)["id"]
+    coches = [o for o in atelier.objets(lot_id)["objets"] if not o["retire"]]
+    gardes = [o for o in coches if o["voie"] == "ia"][:nombre]
+    attendu(
+        len(gardes) == nombre,
+        f"la liste proposée devrait avoir {nombre} objet(s) en voie IA : {[(o['nom'], o['voie']) for o in coches]}",
+    )
+    for o in coches:
+        if o not in gardes:
+            atelier.modifier_objet(lot_id, o["id"], retenu=False)
+    r = atelier.valider_objets(lot_id)
+    attendu(r.code == 200, f"la liste du projet {lot_id} devrait se valider : {r!r}")
+    for o in atelier.look(lot_id)["objets"]:
+        attendu(o["propositions"], f"« {o['nom']} » n'a aucune image proposée au Look")
+        atelier.choisir_look(lot_id, o["id"], o["propositions"][0]["id"])
+    return lot_id, gardes
+
+
+def _credits(atelier, lot_id: int) -> int:
+    """Les crédits Meshy que l'écran Fabrication montre pour le projet."""
+    return atelier.fabrication(lot_id)["tuiles"]["credits_utilises"]
+
+
+def _solde(atelier) -> int | None:
+    """Les crédits Meshy restants, tels que Réglages les montre (le solde de Meshy simulé)."""
+    return ((atelier.lire("/reglages").get("etat") or {}).get("meshy_solde") or {}).get("restants")
+
+
+def _pret_a_garder(atelier, lot_id: int, objet: dict) -> None:
+    """À la Validation : à valider, verdict « Prêt à garder »."""
+    o = next((x for x in atelier.validation(lot_id)["objets"] if x["id"] == objet["id"]), None)
+    attendu(o is not None, f"« {objet['nom']} » devrait être à la Validation")
+    verdict = o["verdict"] or {}
+    defauts = [r["texte"] for r in verdict.get("raisons", []) if not r["ok"]]
+    attendu(
+        o["etat"] == "a_valider" and verdict.get("etat") == "ok",
+        f"« {objet['nom']} » devrait arriver à la Validation prêt à garder : il est « {o['etat']} », verdict "
+        f"{verdict.get('etat')!r} {defauts}",
+    )
+
+
+def _messages(atelier, lot_id: int) -> dict[str, list[dict]]:
+    """Ce que disent en tête l'accueil (ses bandeaux), la Fabrication du projet et Réglages (l'état du travail de
+    fond, sur leur vue) : des messages {texte, actions}."""
+    return {
+        "l'accueil": list(atelier.lire("/menu").get("bandeaux") or []),
+        "la Fabrication": [atelier.fabrication(lot_id).get("worker") or {}],
+        "Réglages": [atelier.lire("/worker/taches").get("worker") or {}],
+    }
+
+
+def _message(messages: list[dict], texte: str) -> dict | None:
+    """Le message qui dit ce texte, ou None."""
+    return next((m for m in messages if m.get("texte") == texte), None)
+
+
+@phrase(
+    "R-01",
+    "Dans Réglages, « Tester » essaie le chemin de Blender tapé, même pas encore enregistré : un chemin qui "
+    "n'existe pas répond « Introuvable à cet endroit », et le chemin enregistré ne change pas.",
+    statut="validated",
+)
+def test_tester_essaie_le_chemin_de_blender_tape(atelier):
+    enregistre = atelier.lire("/reglages")["outils"]["blender"]["chemin"]
+    attendu(
+        atelier.lire("/sante")["blender"] is True,
+        f"au départ, le chemin de Blender enregistré (« {enregistre} ») devrait mener à Blender",
+    )
+    tape = _nulle_part(atelier)
+
+    # « Tester », ce chemin tapé dans le champ : rien n'est enregistré.
+    r = atelier.appeler("POST", "/reglages/tester/blender", json={"chemin": tape})
+    attendu(
+        r.code == 200 and isinstance(r.corps, dict),
+        f"« Tester » avec un chemin de Blender tapé devrait répondre (200) : {r!r}",
+    )
+    etat, message = r.corps.get("etat"), r.corps.get("message")
+    attendu(
+        r.corps.get("ok") is False and PAS_ICI in (etat, message),
+        f"« Tester » avec un chemin de Blender tapé qui n'existe pas (« {tape} ») devrait répondre « {PAS_ICI} » : "
+        f"il répond ok {r.corps.get('ok')!r}, « {etat} », « {message} » (le chemin enregistré : « {enregistre} »)",
+    )
+    apres = atelier.lire("/reglages")["outils"]["blender"]["chemin"]
+    attendu(
+        apres == enregistre,
+        f"« Tester » ne devrait pas changer le chemin de Blender enregistré : « {enregistre} » avant, « {apres} » "
+        "après",
+    )
+
+
+@phrase(
+    "R-02",
+    "Enregistrer un chemin de Blender qui n'existe pas passe sa pastille à « Introuvable », sans cliquer "
+    "« Tester » ; le bon chemin enregistré, elle dit « Trouvé ».",
+    statut="validated",
+)
+def test_enregistrer_un_chemin_de_blender_regle_sa_pastille(atelier):
+    # Aucun clic sur « Tester » de tout le scénario : seulement « Enregistrer ».
+    ecran = _enregistrer_blender(atelier, _nulle_part(atelier))
+    pastille = _pastille(ecran, "blender")
+    attendu(
+        pastille == INTROUVABLE,
+        f"un chemin qui n'existe pas enregistré, la pastille de Blender devrait dire « {INTROUVABLE} » : elle dit "
+        f"{pastille!r} (sa carte : {_carte(ecran, 'blender')!r})",
+    )
+    rouvert = _pastille(atelier.lire("/reglages"), "blender")
+    attendu(
+        rouvert == INTROUVABLE,
+        f"Réglages rouvert, la pastille de Blender devrait dire encore « {INTROUVABLE} » : elle dit {rouvert!r}",
+    )
+
+    ecran = _enregistrer_blender(atelier, "blender")
+    pastille = _pastille(ecran, "blender")
+    attendu(
+        pastille == TROUVE,
+        f"le bon chemin enregistré, la pastille de Blender devrait dire « {TROUVE} » : elle dit {pastille!r} "
+        f"(sa carte : {_carte(ecran, 'blender')!r})",
+    )
+
+
+@phrase(
+    "R-03",
+    "À l'ouverture de Réglages, Blender et le vérificateur de fichiers montrent leur dernier test, daté (« Trouvé · "
+    "testé à 9 h 12 »), fait par l'app d'elle-même.",
+    statut="validated",
+)
+def test_a_l_ouverture_les_outils_montrent_leur_dernier_test(atelier):
+    # L'app tourne depuis un instant (son travail de fond a fait un tour, sans rien à fabriquer), puis Réglages
+    # s'ouvre : aucun clic sur « Tester » de tout le scénario.
+    avant = datetime.now()
+    atelier.un_tour()
+    ecran = atelier.lire("/reglages")
+    apres = datetime.now()
+    possibles = _minutes(avant - timedelta(minutes=DEPUIS_LE_DEMARRAGE), apres)
+    for outil, nom in OUTILS.items():
+        texte = (_carte(ecran, outil).get("test") or {}).get("texte")
+        lu = TESTE_A.fullmatch(str(texte))
+        attendu(
+            lu is not None,
+            f"à l'ouverture de Réglages, {nom} devrait montrer son dernier test, daté (« Trouvé · testé à 9 h 12 ») : "
+            f"il montre {texte!r} (sa carte : {_carte(ecran, outil)!r})",
+        )
+        heure = (int(lu.group(1)), int(lu.group(2)))
+        attendu(
+            heure in possibles,
+            f"le dernier test de {nom} devrait dater de cette ouverture ou d'un peu avant (l'app vient de démarrer, "
+            f"il est {apres.hour} h {apres.minute:02d}) : Réglages dit « {texte} »",
+        )
+        attendu(
+            atelier.appels(outil),
+            f"l'app devrait avoir testé {nom} d'elle-même, en le lançant : personne n'a cliqué « Tester », et il "
+            "n'a jamais été lancé",
+        )
+
+
+@phrase(
+    "R-04",
+    "Blender réparé dans Réglages, sa carte propose « Relancer les 2 travaux en échec » : un clic refait les 2 "
+    "objets qui avaient échoué faute de Blender, sans crédit de plus, et ils arrivent à la Validation prêts à "
+    "garder.",
+    statut="validated",
+)
+def test_blender_repare_relance_les_travaux_en_echec(atelier):
+    lot_id, objets = _pret_a_lancer(atelier, 2)
+    # « Lancer la fabrication », puis Blender réglé sur un fichier qui n'existe pas, avant que le travail de fond ne
+    # fabrique : Meshy livre les 2 objets, Blender manque pour les finir.
+    atelier.appeler("POST", f"/lots/{lot_id}/lancer", 202)
+    _enregistrer_blender(atelier, _nulle_part(atelier))
+    atelier.travailler()
+    cartes = {o["id"]: o for o in atelier.fabrication(lot_id)["objets"]}
+    dits = [(o["nom"], cartes.get(o["id"], {}).get("statut"), cartes.get(o["id"], {}).get("detail")) for o in objets]
+    attendu(
+        all(statut == EN_ECHEC and detail == BLENDER_INTROUVABLE for _, statut, detail in dits),
+        f"faute de Blender, les 2 objets devraient être « {EN_ECHEC} » avec « {BLENDER_INTROUVABLE} » : {dits}",
+    )
+    commandes = len(atelier.appels("meshy", "image_vers_3d"))
+    attendu(commandes == 2, f"Meshy devrait avoir reçu une demande d'objet 3D par objet : {commandes} demande(s)")
+    avant, solde_avant = _credits(atelier, lot_id), _solde(atelier)
+
+    # Blender réparé : le bon chemin, enregistré.
+    ecran = _enregistrer_blender(atelier, "blender")
+    boutons = _carte(ecran, "blender").get("actions")
+    relancer = _bouton(boutons, RELANCER_LES_2)
+    attendu(
+        relancer is not None and relancer.get("post"),
+        f"Blender réparé, sa carte dans Réglages devrait proposer « {RELANCER_LES_2} » : boutons "
+        f"{_textes(boutons)} (sa carte : {_carte(ecran, 'blender')!r})",
+    )
+
+    # Un clic sur « Relancer les 2 travaux en échec ».
+    r = _cliquer(atelier, relancer)
+    attendu(200 <= r.code < 300, f"« {RELANCER_LES_2} » devrait être accepté : {r!r}")
+    atelier.travailler()
+    recues = len(atelier.appels("meshy", "image_vers_3d"))
+    attendu(
+        recues == commandes,
+        f"« {RELANCER_LES_2} » devrait refaire les 2 objets avec ceux déjà reçus de Meshy : {commandes} demande(s) "
+        f"d'objet 3D avant, {recues} après",
+    )
+    apres, solde_apres = _credits(atelier, lot_id), _solde(atelier)
+    attendu(
+        apres == avant and solde_apres == solde_avant,
+        f"« {RELANCER_LES_2} » ne devrait dépenser aucun crédit : le projet en compte {avant} avant, {apres} après ; "
+        f"Meshy en a {solde_avant} restants avant, {solde_apres} après",
+    )
+    for o in objets:
+        _pret_a_garder(atelier, lot_id, o)
+
+
+@phrase(
+    "R-05",
+    "Quand des travaux attendent et que l'app ne fabrique plus, l'accueil, la Fabrication et Réglages disent « L'app "
+    "ne fabrique plus » avec « Relancer » ; dès qu'elle refabrique, le message disparaît.",
+    statut="validated",
+)
+def test_l_app_dit_qu_elle_ne_fabrique_plus(atelier):
+    # Le travail de fond a tourné jusqu'au Look ; il s'arrête, puis la fabrication de 2 objets est lancée.
+    lot_id, _ = _pret_a_lancer(atelier, 2)
+    atelier.arreter()
+    atelier.appeler("POST", f"/lots/{lot_id}/lancer", 202)
+    file = atelier.lire("/worker/taches")["worker"]
+    attendu(
+        file["en_attente"] >= 1 and file["actif"] is False,
+        f"des travaux devraient attendre, le travail de fond arrêté : {file['en_attente']} en attente, actif "
+        f"{file['actif']!r}",
+    )
+
+    boutons = {}
+    for ecran, messages in _messages(atelier, lot_id).items():
+        message = _message(messages, NE_FABRIQUE_PLUS)
+        attendu(
+            message is not None,
+            f"des travaux attendent et l'app ne fabrique plus : {ecran} devrait dire « {NE_FABRIQUE_PLUS} » : on y "
+            f"lit {_textes(messages)}",
+        )
+        boutons[ecran] = _bouton(message.get("actions"), RELANCER)
+        attendu(
+            boutons[ecran] is not None and boutons[ecran].get("post"),
+            f"sur {ecran}, « {NE_FABRIQUE_PLUS} » devrait venir avec « {RELANCER} » : boutons "
+            f"{_textes(message.get('actions'))}",
+        )
+    # « Relancer », sur chaque écran : la demande part et elle est acceptée (ici, rien ne la lit : le travail de fond
+    # ne repart pas tout seul).
+    for ecran, bouton in boutons.items():
+        r = _cliquer(atelier, bouton)
+        attendu(200 <= r.code < 300, f"sur {ecran}, « {RELANCER} » devrait être accepté : {r!r}")
+
+    # L'app refabrique : le travail de fond fait un tour. Meshy livre, et la suite attend encore le tour d'après.
+    atelier.un_tour()
+    file = atelier.lire("/worker/taches")["worker"]
+    attendu(
+        file["en_attente"] >= 1,
+        f"après un tour du travail de fond, la suite de la fabrication devrait attendre encore : "
+        f"{file['en_attente']} en attente",
+    )
+    restent = [ecran for ecran, messages in _messages(atelier, lot_id).items() if _message(messages, NE_FABRIQUE_PLUS)]
+    attendu(
+        not restent,
+        f"l'app refabrique : « {NE_FABRIQUE_PLUS} » devrait avoir disparu, même si des travaux attendent leur tour : "
+        f"on le lit encore sur {restent}",
+    )
+
+
+@phrase(
+    "R-06",
+    "À l'accueil, Blender introuvable se dit dans un bandeau, « Blender est introuvable : rien ne peut être "
+    "fabriqué », avec « Régler », qui ouvre Réglages ; Blender retrouvé, le bandeau n'y est plus.",
+    statut="validated",
+)
+def test_blender_introuvable_se_dit_a_l_accueil(atelier):
+    _enregistrer_blender(atelier, _nulle_part(atelier))
+    bandeaux = list(atelier.lire("/menu").get("bandeaux") or [])
+    bandeau = _message(bandeaux, SANS_BLENDER)
+    attendu(
+        bandeau is not None,
+        f"Blender introuvable, l'accueil devrait dire « {SANS_BLENDER} » dans un bandeau : on y lit "
+        f"{_textes(bandeaux)}",
+    )
+    regler = _bouton(bandeau.get("actions"), REGLER)
+    vers = urlsplit(str((regler or {}).get("vers") or "")).path
+    attendu(
+        regler is not None and vers == "/reglages",
+        f"le bandeau devrait venir avec « {REGLER} », qui ouvre Réglages (/reglages) : boutons "
+        f"{_textes(bandeau.get('actions'))}, il ouvre {vers!r}",
+    )
+
+    # Blender retrouvé : le bon chemin, enregistré.
+    _enregistrer_blender(atelier, "blender")
+    bandeaux = list(atelier.lire("/menu").get("bandeaux") or [])
+    attendu(
+        _message(bandeaux, SANS_BLENDER) is None,
+        f"Blender retrouvé, l'accueil ne devrait plus dire « {SANS_BLENDER} » : on y lit {_textes(bandeaux)}",
+    )
