@@ -102,6 +102,12 @@ class UtiliserIn(_Modele):
     chemin: str = Field(min_length=1, max_length=1000)
 
 
+class ItchioTape(ItchioIn):
+    """La carte itch.io telle qu'elle est tapée : ses réglages, et le chemin de butler qu'elle porte aussi."""
+
+    butler: str | None = None
+
+
 # --- état : solde Meshy, dépense réelle de l'API Claude ce mois, outils de la machine, derniers tests -------------
 
 OutilReparable = Literal["blender", "gltf_validator"]
@@ -226,7 +232,7 @@ TAPE = {
     "meshy": MeshyIn,
     "claude": ClaudeIn,
     "comfyui": ComfyUIIn,
-    "itchio": ItchioIn,
+    "itchio": ItchioTape,
     "blender": CheminIn,
     "gltf_validator": CheminIn,
     "butler": CheminIn,

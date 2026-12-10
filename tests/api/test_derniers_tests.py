@@ -289,6 +289,32 @@ def test_une_cle_tapee_et_pas_enregistree_n_est_ecrite_nulle_part(
     assert r.status_code == 422 and "secret" not in r.text
 
 
+def test_la_carte_itchio_essaie_aussi_le_chemin_de_butler_tape(
+    client, conn, monkeypatch
+):
+    from api.adapters.itchio.reel import ItchioReel
+
+    recus: list[str] = []
+
+    def tester_butler(self):
+        recus.append(self.butler)
+        return resultat_test(True, "Connecté", "butler 15.21.0")
+
+    monkeypatch.setattr(ItchioReel, "tester_butler", tester_butler)
+    r = client.post(
+        "/api/reglages/tester/itchio",
+        json={"mode": "reel", "compte": "mon-compte", "butler": "/opt/butler/butler"},
+    ).json()
+    assert recus == ["/opt/butler/butler"]
+    assert (r["ok"], r["enregistre"]) == (True, False)
+    # Rien n'est enregistré : butler garde son chemin, itch.io son mode, et la pastille reste « Non testé ».
+    ecran = client.get("/api/reglages").json()
+    assert ecran["outils"]["butler"]["chemin"] == "butler"
+    assert ecran["services"]["itchio"]["mode"] == "simule"
+    assert ecran["etat"]["services"]["itchio"]["test"]["etat"] == "Non testé"
+    assert db.une(conn, "SELECT * FROM derniers_tests WHERE nom = 'itchio'") is None
+
+
 # --- « Utiliser » -------------------------------------------------------------------------------------------
 
 

@@ -191,11 +191,18 @@ def rafraichir(conn: sqlite3.Connection, cfg: dict, force: bool = False) -> None
 
 
 def _avec(cfg: dict, nom: str, tape: dict) -> dict:
-    """Les réglages tels qu'ils seraient avec ce qui est tapé dans la carte de `nom` ; rien n'est enregistré."""
+    """Les réglages tels qu'ils seraient avec ce qui est tapé dans la carte de `nom` ; rien n'est enregistré. La
+    carte d'itch.io porte aussi le chemin de butler (`butler`)."""
     if not tape or nom == "git_lfs":
         return cfg
-    section = "services" if nom in SERVICES else "outils"
-    return cfgmod.appliquer_reglages(cfg, {section: {nom: tape}})
+    if nom not in SERVICES:
+        return cfgmod.appliquer_reglages(cfg, {"outils": {nom: tape}})
+    tape = dict(tape)
+    butler = tape.pop("butler", None) if nom == "itchio" else None
+    reglages: dict = {"services": {nom: tape}}
+    if butler is not None:
+        reglages["outils"] = {"butler": {"chemin": butler}}
+    return cfgmod.appliquer_reglages(cfg, reglages)
 
 
 def essayer(

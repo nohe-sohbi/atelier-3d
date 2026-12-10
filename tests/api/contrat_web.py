@@ -24,7 +24,11 @@ from unittest import mock
 RACINE = Path(__file__).resolve().parents[2]
 CHEMIN_CONTRAT = RACINE / "web" / "src" / "test" / "contrat.json"
 DATE_FIGEE = "2026-10-18T08:00:00Z"
+# L'heure d'un dernier test, à l'horloge de la machine : figée à celle de DATE_FIGEE en temps universel.
+TESTE_FIGE = "testé à 8 h 00"
 RENOUVELLEMENT_FIGE = "Renouvelés le 1er novembre"
+# Où la machine figée trouve Blender quand il n'est pas à son chemin enregistré.
+BLENDER_AILLEURS = "/opt/blender-5.2/blender"
 POIDS_ZIP_FIGE = 54_000
 SERVICES_TESTES = ("meshy", "claude", "comfyui", "itchio", "blender", "gltf_validator")
 
@@ -287,6 +291,9 @@ def _lots(client, contrat: dict, pilote: int) -> None:
     ).json()
     contrat["GET /api/worker"] = client.get("/api/worker").json()
     contrat["GET /api/worker/taches"] = client.get("/api/worker/taches").json()
+    # Des travaux attendent et le worker est arrêté : l'accueil le dit, et « Relancer » enregistre sa demande.
+    contrat["GET /api/menu#ne_fabrique_plus"] = client.get("/api/menu").json()
+    contrat["POST /api/worker/relancer"] = client.post("/api/worker/relancer").json()
     contrat["GET /api/lots#rempli"] = client.get("/api/lots").json()
     contrat["POST /api/lots/{id}/dupliquer"] = client.post(
         f"/api/lots/{lid}/dupliquer"
@@ -389,6 +396,7 @@ def generer() -> dict:
                 _lots(client, contrat, pilote)
                 _validation(client, contrat, racine)
                 _echecs(client, contrat)
+                _outils(client, contrat)
     return normaliser(contrat)
 
 
@@ -647,12 +655,70 @@ def _echecs(client, contrat: dict) -> None:
     ).json()
 
 
+def _outils(client, contrat: dict) -> None:
+    """Réglages quand Blender n'est pas à son chemin enregistré mais ailleurs sur la machine : sa carte le propose
+    (« Utiliser »), et « Tester » essaie un chemin tapé sans l'enregistrer. Puis la machine figée a un Blender à
+    cet endroit, qui répond sa version : « Utiliser » l'enregistre et le trouve, et sa carte propose de relancer
+    l'objet du projet de `_echecs` resté en échec faute de lui."""
+    from subprocess import CompletedProcess
+
+    from api.services import outils
+
+    resoudre, tester = outils.resoudre_chemin, outils.tester_blender
+
+    def resoudre_fige(chemin, which=None):
+        return chemin if chemin == BLENDER_AILLEURS else resoudre(chemin, which)
+
+    def version(args, timeout, cwd=None):
+        return CompletedProcess(args, 0, stdout="Blender 5.2.2 LTS", stderr="")
+
+    with mock.patch(
+        "api.services.outils.detecter_blender", lambda *a, **k: BLENDER_AILLEURS
+    ):
+        contrat["GET /api/reglages#blender_ailleurs"] = client.get(
+            "/api/reglages"
+        ).json()
+        contrat["POST /api/reglages/tester/blender#tape"] = client.post(
+            "/api/reglages/tester/blender", json={"chemin": "/ailleurs/blender"}
+        ).json()
+        with (
+            mock.patch("api.services.outils.resoudre_chemin", resoudre_fige),
+            mock.patch(
+                "api.services.outils.tester_blender",
+                lambda cfg: tester(cfg, lancer=version),
+            ),
+        ):
+            contrat["POST /api/reglages/tester/blender#tape_trouve"] = client.post(
+                "/api/reglages/tester/blender", json={"chemin": BLENDER_AILLEURS}
+            ).json()
+            contrat["POST /api/reglages/utiliser/blender"] = client.post(
+                "/api/reglages/utiliser/blender", json={"chemin": BLENDER_AILLEURS}
+            ).json()
+            contrat["POST /api/reglages/relancer/blender"] = client.post(
+                "/api/reglages/relancer/blender"
+            ).json()
+
+
+def _figer_les_tests(valeur) -> None:
+    """Le texte daté d'un dernier test (« Introuvable · testé à 10 h 00 ») dépend du fuseau de la machine : figé."""
+    if isinstance(valeur, list):
+        for element in valeur:
+            _figer_les_tests(element)
+    elif isinstance(valeur, dict):
+        if valeur.get("teste_le") and "texte" in valeur and "etat" in valeur:
+            valeur["texte"] = f"{valeur['etat']} · {TESTE_FIGE}"
+        for element in valeur.values():
+            _figer_les_tests(element)
+
+
 def normaliser(contrat: dict) -> dict:
     """Fige ce qui dépend du jour (texte de renouvellement de la jauge) et de la machine (durée d'une tâche, poids
-    d'un .zip : sa compression dépend de la zlib de la machine)."""
+    d'un .zip : sa compression dépend de la zlib de la machine ; l'heure locale d'un dernier test).
+    """
     from api.services import pack
 
     contrat = copy.deepcopy(contrat)
+    _figer_les_tests(contrat)
     for cle, valeur in contrat.items():
         if isinstance(valeur, dict) and isinstance(valeur.get("pack"), dict):
             if valeur["pack"].get("poids_octets"):
