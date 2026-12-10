@@ -572,10 +572,19 @@ textarea.brief__saisie {
   font-size: 15px;
   font-weight: 600;
 }
+/* Cinq tuiles : quatre compteurs, puis les crédits, deux fois plus larges (leur texte tient sur une ligne). */
 .generation__tuiles {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  grid-template-columns: repeat(6, minmax(0, 1fr));
   gap: 12px;
+}
+.generation__tuile--large {
+  grid-column: span 2;
+}
+@media (max-width: 760px) {
+  .generation__tuiles {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 .generation__tuile {
   display: flex;

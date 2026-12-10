@@ -172,7 +172,7 @@ export function Generation({ lotId, onChangement }: Props) {
                 {t.relances}
               </span>
             </li>
-            <li className="generation__tuile">
+            <li className="generation__tuile generation__tuile--large">
               <span className="generation__tuile-titre">
                 Crédits Meshy du projet
               </span>
