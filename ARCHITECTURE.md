@@ -63,14 +63,17 @@ api/            API FastAPI. Point d'entrée : api/main.py (app = create_app()).
   migrations/   NNN_nom.sql, appliquées dans l'ordre, enregistrées dans la table `migrations`.
   routes/       Un module par écran ou domaine ; chaque module expose `router = APIRouter(...)`.
                 api/main.py découvre et monte automatiquement tous les modules de api/routes/ sous /api.
-  services/     Logique métier réutilisée par les routes et le worker : taches.py (file), evenements.py
+  services/     Logique métier réutilisée par les routes et le worker : taches.py (file ; une fabrication
+                remplacée ne se relance plus), evenements.py
                 (journal et notifications), credits.py (solde Meshy, une seule source), outils.py (Blender,
                 glTF-Validator, butler, Git LFS), style_yaml.py (chargeur de style.yaml), styles.py (écran Styles),
                 couts.py (coûts Meshy et Claude, dépense du mois, plafond), workers.py (battement du worker),
                 generation.py (écran Génération d'un lot, tâches récentes de Réglages), references.py (écran
                 Références : propositions, consigne, image donnée, lancement), images_meshy.py (demander des
-                images à Meshy sans jamais payer deux fois), fabrication.py (voie code), lots.py (écran Projets :
-                étape de chaque projet, filtres, archivage), validation.py (écran Validation : vérifications,
+                images à Meshy sans jamais payer deux fois), fabrication.py (voie code), echecs.py (la cause
+                d'un échec de fabrication, gardée avec elle, son motif en une phrase et sa notification), lots.py
+                (écran Projets : étape de chaque projet, ce qui l'attend, « À toi de jouer », filtres, archivage,
+                retirer ou remettre un objet en échec), validation.py (écran Validation : vérifications,
                 garder ou jeter avec son motif, revenir dessus), avis.py (l'avis de l'IA, une fois par
                 fabrication, son prix au plus et le plafond), essai.py (écran Essai : la scène, ses
                 chevauchements, l'essai accepté), pack.py (écran Jeu : le
