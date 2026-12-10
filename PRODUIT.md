@@ -56,10 +56,16 @@ Validée par Nohé le 4 déc. 2026.
 
 ## Les parcours
 
+```mermaid
+flowchart LR
+  P1[Fabriquer un objet pour son jeu]
+  P2[Régler l'app]
+```
+
 ### P1 · Fabriquer un objet pour son jeu
 
 - But : partir d'un besoin et finir avec un objet gardé, prêt à essayer puis à récupérer pour son jeu.
-- Touche : `api/routes`, `api/services`, `api/adapters`, `worker`, `pipeline`, `generators`, `web`
+- Touche : `api/routes`, `api/services`, `api/adapters`, `api/migrations`, `worker`, `pipeline`, `generators`, `web`
 - Dehors : Meshy, l'API Claude ; sur la machine, Blender et glTF-Validator
 
 | Cas d'usage | Ce qui doit rester vrai | Phrases |
@@ -89,6 +95,21 @@ Validée par Nohé le 4 déc. 2026.
 | Changer un objet avant son lancement | Sa taille et sa façon d'être fabriqué se changent sur sa ligne, et son look suit | à prouver (`fiches/refonte-maturite.md`, jalon 4) |
 | Archiver un projet sans objet gardé | « Archiver ce projet » le range sous « Archivés », hors de « À toi de jouer » et des autres filtres ; « Désarchiver » le remet à son étape ; refusé tant qu'un travail du projet tourne ou qu'il garde un objet | V-06 ; le refus quand un objet est gardé, les tests de l'API ; le reste de l'archivage à prouver (`fiches/refonte-maturite.md`, jalon 6) |
 | Reprendre un objet de sa bibliothèque | Il n'est pas refabriqué ; il compte dans l'Essai, le pack et le « Terminé » du projet qui le reprend | J-12, J-13 ; le reste à prouver (`fiches/refonte-maturite.md`, jalon 5) |
+
+### P2 · Régler l'app
+
+- But : savoir d'un coup d'œil si les outils et les services marchent, et les remettre en route sans deviner.
+- Touche : `api/routes/reglages.py`, `api/routes/worker.py`, `api/routes/menu.py`, `api/services/outils.py`, `api/services/workers.py`, `dev.py`, `web/src/pages/Reglages`
+- Dehors : sur la machine, Blender et glTF-Validator ; Meshy, l'API Claude, ComfyUI et itch.io pour leur test de connexion
+
+| Cas d'usage | Ce qui doit rester vrai | Phrases |
+|---|---|---|
+| Tester un outil | « Tester » essaie ce qui est tapé, même pas encore enregistré, sans l'enregistrer ; un chemin qui n'existe pas répond « Introuvable à cet endroit » | R-01 |
+| Lire l'état d'un outil | La pastille dit l'état de la valeur enregistrée : jamais de vert sans un test réussi de cette valeur ; enregistrer un chemin le teste aussitôt ; changer le champ la remet à « Non testé » ; chaque outil montre son dernier test, daté (« Trouvé · testé à 9 h 12 ») ; Blender et le vérificateur de fichiers sont testés par l'app d'elle-même, un service seulement sur un clic | R-02, R-03 ; « Non testé » et le dernier test d'un service, les tests de l'interface et de l'API |
+| Reprendre le chemin trouvé par l'app | Chemin de Blender faux ou vide : la carte propose « Utiliser » avec le chemin où l'app a trouvé Blender ; un clic l'enregistre et le teste | les tests de l'API et de l'interface |
+| Relancer ce qui a échoué faute d'outil | L'outil réparé, sa carte propose « Relancer les 2 travaux en échec » : chaque objet repart comme par « Refaire », sans crédit ; un objet retiré du projet, ou dont « Refaire » coûterait, n'est pas compté | R-04 ; les objets laissés de côté, les tests de l'API |
+| Remettre l'app en route | Si l'app cesse de fabriquer, elle repart seule, 3 fois au plus en 5 minutes ; au-delà, l'accueil, la Fabrication et Réglages disent « L'app ne fabrique plus » avec « Relancer », tant que des travaux attendent | R-05 ; la relance seule, les tests du lanceur |
+| Savoir dès l'accueil que Blender manque | Un bandeau dit « Blender est introuvable : rien ne peut être fabriqué » avec « Régler », qui ouvre Réglages ; il suit le dernier test gardé et part quand Blender est retrouvé | R-06 |
 
 ## Les règles
 
@@ -144,6 +165,11 @@ Validée par Nohé le 4 déc. 2026.
 | 9 déc. 2026 | La notification d'un échec nomme l'objet et le projet, son texte est le motif, son lien mène à Réglages pour un outil introuvable, sinon à la Fabrication sur l'objet (décidé pour Nohé) | F-13 |
 | 9 déc. 2026 | La ligne d'un projet dans Projets dit ce qui l'attend, dans l'ordre : échec, objets à valider, looks à choisir, pack à télécharger ; « À toi de jouer » montre tout projet qui attend un geste (décidé pour Nohé) | P-01, P-02, P-03 |
 | 9 déc. 2026 | « Retirer du projet » sur un objet en échec est gratuit et confirmé ; l'objet reste visible « Retiré » et se remet d'un clic (décidé pour Nohé) | F-14 |
+| 10 déc. 2026 | Le dernier test de chaque outil et de chaque service est gardé, daté ; Blender et le vérificateur de fichiers sont testés par l'app d'elle-même (au démarrage, à l'ouverture de Réglages quand le dernier test a plus de 10 minutes, à chaque enregistrement de leur chemin) ; un service n'est jamais testé sans un clic sur « Tester » (décidé pour Nohé) | R-03 et les tests de l'API |
+| 10 déc. 2026 | « Tester » essaie ce qui est tapé sans l'enregistrer ; la pastille dit l'état de la valeur enregistrée : « Non testé » dès que le champ change, « Trouvé » ou « Connecté » en vert seulement après un test réussi de cette valeur ; enregistrer un chemin d'outil le teste aussitôt (décidé pour Nohé) | R-01, R-02 |
+| 10 déc. 2026 | « Relancer les N travaux en échec », sur la carte d'un outil réparé, ne coûte jamais rien : chaque objet repart comme par « Refaire · gratuit » ; un objet dont « Refaire » coûterait des crédits reste à sa carte, un objet retiré du projet n'est pas refait (décidé pour Nohé) | R-04 et les tests de l'API |
+| 10 déc. 2026 | Si l'app cesse de fabriquer, elle repart seule, 3 fois au plus en 5 minutes ; au-delà elle reste ouverte et dit « L'app ne fabrique plus » avec « Relancer », qui marche aussi depuis le téléphone, seulement tant que des travaux attendent ; aucune commande à taper (décidé pour Nohé) | R-05 et les tests du lanceur |
+| 10 déc. 2026 | Blender introuvable se dit dès l'accueil, dans un bandeau avec « Régler » ; le bandeau suit le dernier test gardé, il ne lance pas Blender à chaque lecture (décidé pour Nohé) | R-06 |
 | 7 déc. 2026 | Le style livré « Rome antique stylisée » arrive avec sa planche validée, les 4 images Rome de la maquette (décidé pour Nohé) | vigilance humaine, jusqu'au jalon 7 |
 
 ## Les chantiers
