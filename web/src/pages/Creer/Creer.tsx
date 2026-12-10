@@ -1,14 +1,20 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { api, messageErreur } from "../../api/client";
-import { signalerChangement } from "../../api/rafraichissement";
+import {
+  signalerChangement,
+  surChangementEtPeriodique,
+} from "../../api/rafraichissement";
 import type {
+  Bandeau as BandeauApi,
   EnTeteLot,
   LotResume,
   Lots,
+  Menu,
   StyleResume,
   Styles,
 } from "../../api/types";
+import { Bandeau, NeFabriquePlus } from "../../components/Bandeau";
 import { Erreur } from "../../components/Etats";
 import { nomDuLot } from "../Lots/commun";
 import "./Creer.css";
@@ -19,7 +25,8 @@ const MONTRES = 3;
 
 /**
  * Créer (la page d'accueil) : une phrase, un style, et l'app propose la liste des objets.
- * Les projets qui t'attendent passent avant le formulaire.
+ * Les projets qui t'attendent passent avant le formulaire ; et, avant tout, ce que l'app dit d'elle-même quand elle
+ * ne peut pas fabriquer (Blender introuvable, l'app qui ne fabrique plus) : les bandeaux que donne le menu.
  */
 export function Creer() {
   const naviguer = useNavigate();
@@ -27,8 +34,22 @@ export function Creer() {
   const [styles, setStyles] = useState<StyleResume[] | null>(null);
   const [styleId, setStyleId] = useState<number | null>(null);
   const [attente, setAttente] = useState<LotResume[]>([]);
+  const [bandeaux, setBandeaux] = useState<BandeauApi[]>([]);
   const [erreur, setErreur] = useState<string | null>(null);
   const [occupe, setOccupe] = useState(false);
+
+  // Les bandeaux suivent l'app sans recharger la page : ils se relisent comme le menu. Sans réponse, l'accueil
+  // garde ce qu'il montrait : le formulaire ne dépend pas d'eux.
+  const lireBandeaux = useCallback(() => {
+    api<Menu>("/menu")
+      .then((m) => setBandeaux(m.bandeaux ?? []))
+      .catch(() => undefined);
+  }, []);
+
+  useEffect(() => {
+    lireBandeaux();
+    return surChangementEtPeriodique(lireBandeaux);
+  }, [lireBandeaux]);
 
   const charger = useCallback(async () => {
     try {
@@ -73,6 +94,25 @@ export function Creer() {
 
   return (
     <div className="creer">
+      {bandeaux.map((b) =>
+        b.id === "ne_fabrique_plus" ? (
+          <NeFabriquePlus
+            key={b.id}
+            texte={b.texte}
+            actions={b.actions}
+            onFait={lireBandeaux}
+          />
+        ) : (
+          <Bandeau
+            key={b.id}
+            texte={b.texte}
+            actions={b.actions}
+            ton="erreur"
+            role="status"
+            onFait={lireBandeaux}
+          />
+        ),
+      )}
       {attente.length > 0 ? (
         <section aria-labelledby="creer-a-toi" className="creer__a-toi">
           <h2 id="creer-a-toi" className="creer__titre-section">

@@ -8,6 +8,7 @@ import type {
   JournalTache,
   TacheVue,
 } from "../api/types";
+import { NeFabriquePlus } from "./Bandeau";
 import "./Taches.css";
 
 const ETATS: Record<EtatTache, { libelle: string; ton: string }> = {
@@ -30,42 +31,30 @@ function heure(iso: string | null): string {
       });
 }
 
-function depuis(iso: string | null): string {
-  if (!iso) return "jamais";
-  const s = Math.max(
-    0,
-    Math.round((Date.now() - new Date(iso).getTime()) / 1000),
-  );
-  if (s < 60) return `il y a ${s} s`;
-  if (s < 3600) return `il y a ${Math.round(s / 60)} min`;
-  return new Date(iso).toLocaleString("fr-FR", {
-    day: "numeric",
-    month: "short",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
-}
-
-/** Le worker tourne-t-il ? Sans lui, les tâches attendent : l'écran le dit au lieu d'attendre en silence. */
-export function EtatDuWorker({ worker }: { worker: EtatWorker }) {
-  if (worker.actif) {
+/** L'app fabrique-t-elle ? Quand des travaux attendent et que rien ne les prend, l'API le dit (« L'app ne
+ *  fabrique plus ») avec « Relancer » : aucune commande à taper. Arrêtée sans rien en attente, elle n'a rien à dire. */
+export function EtatDuWorker({
+  worker,
+  onChangement,
+}: {
+  worker: EtatWorker;
+  /** Après « Relancer » : l'écran se relit, le message disparaît quand l'app refabrique. */
+  onChangement: () => void;
+}) {
+  if (worker.texte) {
     return (
-      <p role="status" className="worker worker--actif">
-        <span aria-hidden="true" className="worker__point" />
-        Worker actif · {worker.en_cours} en cours · {worker.en_attente} en
-        attente
-      </p>
+      <NeFabriquePlus
+        texte={worker.texte}
+        actions={worker.actions}
+        onFait={onChangement}
+      />
     );
   }
+  if (!worker.actif) return null;
   return (
-    <p role="status" className="worker worker--arrete">
+    <p role="status" className="worker worker--actif">
       <span aria-hidden="true" className="worker__point" />
-      Le worker ne tourne pas
-      {worker.en_attente > 0
-        ? ` : ${worker.en_attente} tâche${worker.en_attente > 1 ? "s attendent" : " attend"}`
-        : ""}
-      . Il se lance avec l'app (<span className="mono">python dev.py</span>) ·
-      dernier signe de vie : {depuis(worker.battu_le)}.
+      Worker actif · {worker.en_cours} en cours · {worker.en_attente} en attente
     </p>
   );
 }

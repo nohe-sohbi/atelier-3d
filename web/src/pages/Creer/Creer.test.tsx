@@ -5,10 +5,14 @@ import {
   LOTS_A_TOI,
   LOTS_VIDES,
   LOT_CREE,
+  MENU_NE_FABRIQUE_PLUS,
   MENU_VIDE,
   NOTIFICATIONS_VIDES,
   OBJETS_VIDES,
+  REGLAGES,
+  RELANCE_DEMANDEE,
   STYLES,
+  TACHES_RECENTES,
   mockApi,
   reponseErreur,
 } from "../../test/api-mock";
@@ -165,6 +169,125 @@ describe("Créer", () => {
     await screen.findByRole("radiogroup", { name: "Style" });
     expect(
       screen.queryByRole("heading", { name: "À toi de jouer" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("Blender introuvable : un bandeau le dit avant tout, et « Régler » ouvre Réglages", async () => {
+    // Le menu du contrat vient d'une machine sans Blender : il porte ce bandeau.
+    expect(MENU_VIDE.bandeaux.map((b) => b.texte)).toEqual([
+      "Blender est introuvable : rien ne peut être fabriqué",
+    ]);
+    mockApi({
+      ...BASE,
+      "GET /api/reglages": REGLAGES,
+      "GET /api/worker/taches": TACHES_RECENTES,
+    });
+    const utilisateur = userEvent.setup();
+    rendreApp("/");
+    const bandeau = await screen.findByText(
+      "Blender est introuvable : rien ne peut être fabriqué",
+    );
+    expect(bandeau).toHaveAttribute("role", "status");
+    // Avant le formulaire, dans la page.
+    const titre = screen.getByRole("heading", { level: 1 });
+    expect(
+      bandeau.compareDocumentPosition(titre) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(
+      screen.queryByText("L'app ne fabrique plus"),
+    ).not.toBeInTheDocument();
+    const regler = screen.getByRole("link", { name: "Régler" });
+    expect(regler).toHaveAttribute("href", "/reglages");
+    await utilisateur.click(regler);
+    expect(
+      await screen.findByRole("heading", { level: 1, name: "Réglages" }),
+    ).toBeInTheDocument();
+  });
+
+  it("sans rien à dire, l'accueil n'a aucun bandeau", async () => {
+    mockApi({ ...BASE, "GET /api/menu": { ...MENU_VIDE, bandeaux: [] } });
+    rendreApp("/");
+    await screen.findByRole("radiogroup", { name: "Style" });
+    expect(
+      screen.queryByText(/Blender est introuvable/),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("« L'app ne fabrique plus » : « Relancer » envoie la demande, le dit, et le bandeau disparaît quand elle refabrique", async () => {
+    let menu = MENU_NE_FABRIQUE_PLUS;
+    let refabrique = false;
+    const { appels } = mockApi({
+      ...BASE,
+      "GET /api/menu": () => {
+        // Le lanceur relance le travail de fond un instant après la demande : le menu suivant ne le dit plus.
+        if (refabrique)
+          menu = {
+            ...MENU_NE_FABRIQUE_PLUS,
+            bandeaux: MENU_NE_FABRIQUE_PLUS.bandeaux.filter(
+              (b) => b.id !== "ne_fabrique_plus",
+            ),
+          };
+        return menu;
+      },
+      "POST /api/worker/relancer": RELANCE_DEMANDEE,
+    });
+    const utilisateur = userEvent.setup();
+    rendreApp("/");
+    const message = await screen.findByText("L'app ne fabrique plus");
+    expect(message).toHaveAttribute("role", "alert");
+    expect(
+      screen.getByText("Blender est introuvable : rien ne peut être fabriqué"),
+    ).toBeInTheDocument();
+    const relancer = screen.getByRole("button", {
+      name: "Relancer la fabrication",
+    });
+    expect(relancer).toHaveTextContent("Relancer");
+
+    await utilisateur.click(relancer);
+    await waitFor(() =>
+      expect(
+        appels.some(
+          (a) => a.methode === "POST" && a.chemin === "/api/worker/relancer",
+        ),
+      ).toBe(true),
+    );
+    // Tant qu'elle n'est pas repartie, l'écran dit que c'est demandé.
+    expect(
+      await screen.findByText("C'est demandé : l'app repart dans un instant."),
+    ).toHaveAttribute("role", "status");
+    expect(screen.getByText("L'app ne fabrique plus")).toBeInTheDocument();
+    // Elle refabrique : à la relecture suivante, le bandeau n'y est plus ; celui de Blender reste.
+    refabrique = true;
+    await waitFor(
+      () =>
+        expect(
+          screen.queryByText("L'app ne fabrique plus"),
+        ).not.toBeInTheDocument(),
+      { timeout: 4000 },
+    );
+    expect(
+      screen.getByText("Blender est introuvable : rien ne peut être fabriqué"),
+    ).toBeInTheDocument();
+  });
+
+  it("« Relancer » refusé : le bandeau dit pourquoi", async () => {
+    mockApi({
+      ...BASE,
+      "GET /api/menu": MENU_NE_FABRIQUE_PLUS,
+      "POST /api/worker/relancer": () =>
+        reponseErreur(500, "Erreur interne : voir le journal de l'API"),
+    });
+    const utilisateur = userEvent.setup();
+    rendreApp("/");
+    await utilisateur.click(
+      await screen.findByRole("button", { name: "Relancer la fabrication" }),
+    );
+    expect(
+      await screen.findByText("Erreur interne : voir le journal de l'API"),
+    ).toHaveAttribute("role", "alert");
+    expect(
+      screen.queryByText("C'est demandé : l'app repart dans un instant."),
     ).not.toBeInTheDocument();
   });
 });

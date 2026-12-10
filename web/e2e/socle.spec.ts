@@ -164,13 +164,16 @@ test.describe("Étape 1 · Socle", () => {
       .click();
     await expect(carte("itch.io").getByText("Connecté")).toBeVisible();
 
-    // La config de test laisse Blender vide : « Introuvable » dès l'ouverture, et toujours après le test, jamais en vert.
+    // La config de test laisse Blender vide : « Introuvable » dès l'ouverture (l'app l'a testé d'elle-même, sa
+    // pastille dit quand), et toujours après le test, jamais en vert.
     // glTF-Validator et Git LFS dépendent de la machine. glTF-Validator : l'attente suit ce que l'API dit de sa
     // présence. Git LFS : l'API ne regarde que git à l'ouverture ; l'attente suit `git lfs version` sur la machine.
     const blender = carte("Blender");
-    await expect(blender.getByRole("status")).toHaveText("Introuvable");
+    const introuvable = /^Introuvable · testé à \d+ h \d\d$/;
+    const trouveOuErreur = /^(Trouvé|Erreur) · testé à \d+ h \d\d$/;
+    await expect(blender.getByRole("status")).toHaveText(introuvable);
     await blender.getByRole("button", { name: "Tester" }).click();
-    await expect(blender.getByRole("status")).toHaveText("Introuvable");
+    await expect(blender.getByRole("status")).toHaveText(introuvable);
     await expect(blender.getByRole("status")).not.toHaveClass(
       /pastille--succes/,
     );
@@ -181,7 +184,7 @@ test.describe("Étape 1 · Socle", () => {
       .getByRole("button", { name: "Tester" })
       .click();
     await expect(carte("glTF-Validator").getByRole("status")).toHaveText(
-      presence.gltf_validator!.present ? /Détecté|Erreur/ : "Introuvable",
+      presence.gltf_validator!.present ? trouveOuErreur : introuvable,
     );
 
     await carte("Bibliothèque")
@@ -190,7 +193,7 @@ test.describe("Étape 1 · Socle", () => {
     const lfs =
       spawnSync("git", ["lfs", "version"], { cwd: RACINE }).status === 0;
     await expect(carte("Bibliothèque").getByRole("status")).toHaveText(
-      lfs ? /Détecté|Erreur/ : "Introuvable",
+      lfs ? trouveOuErreur : introuvable,
     );
   });
 });

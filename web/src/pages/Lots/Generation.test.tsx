@@ -104,7 +104,15 @@ describe("Génération", () => {
         new RegExp(`${GENERATION.tuiles.credits_prevus}.prévus`),
       ),
     ).toBeInTheDocument();
-    expect(screen.getByText(/Le worker ne tourne pas/)).toBeInTheDocument();
+    // Des travaux attendent et rien ne les prend : l'écran le dit, avec son geste, sans commande à taper.
+    expect(screen.getByText("L'app ne fabrique plus")).toHaveAttribute(
+      "role",
+      "alert",
+    );
+    expect(
+      screen.getByRole("button", { name: "Relancer la fabrication" }),
+    ).toHaveTextContent("Relancer");
+    expect(screen.queryByText(/python dev\.py/)).not.toBeInTheDocument();
     expect(
       screen.queryByText(
         new RegExp(GENERATION.fabrication.raison_ia.slice(0, 40)),

@@ -191,7 +191,7 @@ export function Generation({ lotId, onChangement }: Props) {
             </li>
           </ul>
 
-          <EtatDuWorker worker={g.worker} />
+          <EtatDuWorker worker={g.worker} onChangement={changement} />
 
           <section aria-labelledby="file-lot-h" className="generation__carte">
             <h2 id="file-lot-h" className="generation__h">

@@ -1,0 +1,36 @@
+/* Un bandeau de l'app : ce qu'elle dit d'elle-même (Blender introuvable, l'app qui ne fabrique plus) et son geste.
+   Le texte et le bouton passent l'un sous l'autre quand la place manque (téléphone). */
+.bandeau {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+  padding: 12px 16px;
+  border-radius: var(--rayon-carte);
+}
+.bandeau--erreur {
+  background: var(--erreur-fond);
+  color: var(--erreur);
+}
+.bandeau--alerte {
+  background: var(--alerte-fond);
+  color: var(--alerte);
+}
+.bandeau__texte {
+  flex: 1 1 220px;
+  min-width: 0;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+.bandeau__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.bandeau__suite {
+  flex: 1 1 100%;
+  font-size: 13.5px;
+  line-height: 1.5;
+}

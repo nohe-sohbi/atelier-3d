@@ -198,3 +198,22 @@
   font-size: 15px;
   font-weight: 600;
 }
+
+/* Les pastilles disent l'état et sa date (« Introuvable · testé le 9 déc. à 9 h 12 ») : sur un téléphone, le texte
+   passe à la ligne plutôt que de sortir de la carte. */
+.reglages__entete .pastille {
+  white-space: normal;
+  border-radius: 12px;
+}
+/* Ce que l'API propose sur la carte d'un outil : « Utiliser », « Relancer les N travaux en échec ». */
+.reglages__trouve {
+  font-size: 13px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.reglages__gestes {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}

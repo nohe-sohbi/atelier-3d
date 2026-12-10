@@ -6,7 +6,14 @@ import {
   MENU_VIDE,
   NOTIFICATIONS_VIDES,
   REGLAGES,
+  REGLAGES_BLENDER_AILLEURS,
+  REGLAGES_BLENDER_UTILISE,
+  REGLAGES_RELANCES,
+  RELANCE_DEMANDEE,
   TACHES_RECENTES,
+  TEST_CHEMIN_TAPE,
+  TEST_CHEMIN_TAPE_TROUVE,
+  TEST_CONNEXION,
   mockApi,
   reponseErreur,
 } from "../../test/api-mock";
@@ -27,6 +34,15 @@ function monter(extra: Record<string, unknown> = {}) {
     },
     ...extra,
   });
+}
+
+/** La carte d'un service ou d'un outil, par son titre. */
+function carte(nom: string) {
+  return within(
+    screen
+      .getByRole("heading", { level: 3, name: nom })
+      .closest(".reglages__carte") as HTMLElement,
+  );
 }
 
 describe("Réglages", () => {
@@ -71,6 +87,7 @@ describe("Réglages", () => {
     expect(
       screen.getByLabelText(/Aussi en notification de l'ordinateur/),
     ).not.toBeChecked();
+    // Un service n'est testé qu'au clic : rien de gardé, « Non testé ».
     expect(screen.getAllByText("Non testé").length).toBeGreaterThan(0);
     // Mode simulé coché par défaut
     expect(
@@ -241,87 +258,210 @@ describe("Réglages", () => {
     await utilisateur.click(
       screen.getByRole("button", { name: "Enregistrer" }),
     );
-    expect(await screen.findByRole("alert")).toHaveTextContent(
+    const refus = await screen.findByText(
       "Réglages invalides : plafond_mensuel_usd doit être positif",
     );
+    expect(refus.closest('[role="alert"]')).not.toBeNull();
   });
 
-  it("Tester la connexion affiche l'état renvoyé par l'API", async () => {
+  it("« Tester » la valeur enregistrée : la pastille dit le résultat et son heure, que le serveur garde", async () => {
     const { appels } = monter({
-      "POST /api/reglages/tester/meshy": {
-        ok: true,
-        etat: "Connecté",
-        message: "Solde lu : 574 crédits",
-        details: {},
-      },
+      "POST /api/reglages/tester/meshy": TEST_CONNEXION("meshy"),
       "POST /api/reglages/tester/claude": {
         ok: false,
         etat: "Erreur",
         message: "Clé absente",
         details: {},
+        enregistre: true,
+        test: {
+          ...TEST_CONNEXION("claude").test!,
+          etat: "Erreur",
+          texte: "Erreur · testé à 8 h 00",
+          ok: false,
+          message: "Clé absente",
+        },
       },
-      "POST /api/reglages/tester/blender": {
-        ok: true,
-        etat: "Détecté",
-        message: "Blender 5.2.2",
-        details: {},
-      },
-      "POST /api/reglages/tester/comfyui": {
-        ok: true,
-        etat: "Joignable",
-        message: "",
-        details: {},
-      },
+      "POST /api/reglages/tester/comfyui": TEST_CONNEXION("comfyui"),
     });
     const utilisateur = userEvent.setup();
     rendreApp("/reglages");
     await screen.findByLabelText("Canal");
-
-    const carte = (nom: string) =>
-      within(
-        screen
-          .getByRole("heading", { level: 3, name: nom })
-          .closest(".reglages__carte") as HTMLElement,
-      );
+    expect(carte("Meshy").getByText("Non testé")).toHaveClass(
+      "pastille--neutre",
+    );
 
     await utilisateur.click(
       carte("Meshy").getByRole("button", { name: "Tester la connexion" }),
     );
-    expect(await carte("Meshy").findByText("Connecté")).toBeInTheDocument();
-    expect(
-      carte("Meshy").getByText("Solde lu : 574 crédits"),
-    ).toBeInTheDocument();
+    const meshy = TEST_CONNEXION("meshy");
+    expect(await carte("Meshy").findByText(meshy.test!.texte)).toHaveClass(
+      "pastille--succes",
+    );
+    expect(meshy.test!.texte).toMatch(/^Connecté · testé à \d+ h \d\d$/);
+    expect(carte("Meshy").getByText(meshy.message)).toBeInTheDocument();
 
     await utilisateur.click(
       carte("API Claude").getByRole("button", { name: "Tester la connexion" }),
     );
-    expect(await carte("API Claude").findByText("Erreur")).toBeInTheDocument();
+    expect(
+      await carte("API Claude").findByText("Erreur · testé à 8 h 00"),
+    ).toHaveClass("pastille--erreur");
     expect(carte("API Claude").getByText("Clé absente")).toBeInTheDocument();
-
-    await utilisateur.click(
-      carte("Blender").getByRole("button", { name: "Tester" }),
-    );
-    expect(await carte("Blender").findByText("Détecté")).toBeInTheDocument();
 
     await utilisateur.click(
       carte("ComfyUI").getByRole("button", { name: "Tester" }),
     );
-    expect(await carte("ComfyUI").findByText("Joignable")).toBeInTheDocument();
-
     expect(
-      appels
-        .filter(
-          (a) =>
-            a.methode === "POST" &&
-            a.chemin.startsWith("/api/reglages/tester/"),
-        )
-        .map((a) => a.chemin),
-    ).toEqual([
+      await carte("ComfyUI").findByText(TEST_CONNEXION("comfyui").test!.texte),
+    ).toHaveClass("pastille--succes");
+
+    const tests = appels.filter(
+      (a) =>
+        a.methode === "POST" && a.chemin.startsWith("/api/reglages/tester/"),
+    );
+    expect(tests.map((a) => a.chemin)).toEqual([
       "/api/reglages/tester/meshy",
       "/api/reglages/tester/claude",
-      "/api/reglages/tester/blender",
       "/api/reglages/tester/comfyui",
     ]);
+    // Ce qui est dans la carte part avec le test : ici, les réglages enregistrés, sans clé tapée.
+    const corps = tests[0]!.corps as Record<string, unknown>;
+    expect(corps.mode).toBe("simule");
+    expect("cle_api" in corps).toBe(false);
+  });
+
+  it("à l'ouverture, chaque outil montre son dernier test, daté ; changer le champ le remet à « Non testé »", async () => {
+    monter();
+    const utilisateur = userEvent.setup();
+    rendreApp("/reglages");
+    const champ = await screen.findByLabelText("Exécutable", {
+      selector: "#blender-path",
+    });
+    const blender = REGLAGES.etat.outils.blender.test;
+    expect(blender.texte).toBe("Introuvable · testé à 8 h 00");
+    expect(carte("Blender").getByText(blender.texte)).toHaveClass(
+      "pastille--erreur",
+    );
+    expect(carte("Blender").getByText(blender.message)).toBeInTheDocument();
+    expect(
+      carte("glTF-Validator").getByText(
+        REGLAGES.etat.outils.gltf_validator.test.texte,
+      ),
+    ).toHaveClass("pastille--erreur");
+    expect(carte("Bibliothèque").getByText("Non testé")).toBeInTheDocument();
+
+    // Le champ change : ce qui est tapé n'a été ni testé ni enregistré.
+    await utilisateur.type(champ, "-5.2");
+    expect(carte("Blender").getByText("Non testé")).toHaveClass(
+      "pastille--neutre",
+    );
+    expect(carte("Blender").queryByText(blender.texte)).not.toBeInTheDocument();
+    expect(
+      carte("Blender").queryByText(blender.message),
+    ).not.toBeInTheDocument();
+    // Les autres cartes gardent leur pastille.
+    expect(
+      carte("glTF-Validator").getByText(
+        REGLAGES.etat.outils.gltf_validator.test.texte,
+      ),
+    ).toBeInTheDocument();
+    // Revenu à la valeur enregistrée : son dernier test est de nouveau le sien.
+    await utilisateur.clear(champ);
+    await utilisateur.type(champ, REGLAGES.outils.blender.chemin);
+    expect(carte("Blender").getByText(blender.texte)).toBeInTheDocument();
+
+    // Une clé tapée remet aussi la pastille de son service à « Non testé ».
+    await utilisateur.type(
+      screen.getByLabelText("Clé API", { selector: "#claude-key" }),
+      "sk-nouvelle",
+    );
+    expect(carte("API Claude").getByText("Non testé")).toBeInTheDocument();
+  });
+
+  it("« Tester » essaie le chemin tapé, sans l'enregistrer : « Introuvable à cet endroit », ou trouvé mais jamais vert", async () => {
+    let reponse = TEST_CHEMIN_TAPE;
+    const { appels } = monter({
+      "POST /api/reglages/tester/blender": () => reponse,
+    });
+    const utilisateur = userEvent.setup();
+    rendreApp("/reglages");
+    const champ = await screen.findByLabelText("Exécutable", {
+      selector: "#blender-path",
+    });
+    await utilisateur.clear(champ);
+    await utilisateur.type(champ, "/ailleurs/blender");
+    await utilisateur.click(
+      carte("Blender").getByRole("button", { name: "Tester" }),
+    );
+    expect(
+      await carte("Blender").findByText("Introuvable à cet endroit"),
+    ).toHaveClass("pastille--erreur");
+    expect(
+      carte("Blender").getByText(TEST_CHEMIN_TAPE.message),
+    ).toBeInTheDocument();
+    const test = appels.find(
+      (a) => a.chemin === "/api/reglages/tester/blender",
+    )!;
+    expect(test.corps).toEqual({ chemin: "/ailleurs/blender" });
+    expect(appels.some((a) => a.methode === "PUT")).toBe(false);
+
+    // Un autre chemin tapé : le résultat d'avant ne vaut plus. Testé, il est trouvé, mais pas enregistré.
+    reponse = TEST_CHEMIN_TAPE_TROUVE;
+    await utilisateur.clear(champ);
+    await utilisateur.type(champ, "/opt/blender-5.2/blender");
+    expect(carte("Blender").getByText("Non testé")).toBeInTheDocument();
+    await utilisateur.click(
+      carte("Blender").getByRole("button", { name: "Tester" }),
+    );
+    const trouve = await carte("Blender").findByText("Trouvé à cet endroit");
+    expect(trouve).toHaveClass("pastille--neutre");
+    expect(trouve).not.toHaveClass("pastille--succes");
+    expect(
+      carte("Blender").getByText(
+        `${TEST_CHEMIN_TAPE_TROUVE.message} · pas encore enregistré`,
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("une clé tapée part avec « Tester la connexion », sans être enregistrée", async () => {
+    const { appels } = monter({
+      "POST /api/reglages/tester/claude": {
+        ok: true,
+        etat: "Connecté",
+        message: "API Claude : 3 modèles accessibles",
+        details: {},
+        enregistre: false,
+      },
+    });
+    const utilisateur = userEvent.setup();
+    rendreApp("/reglages");
+    await utilisateur.type(
+      await screen.findByLabelText("Clé API", { selector: "#claude-key" }),
+      "sk-nouvelle",
+    );
+    await utilisateur.click(
+      within(
+        screen.getByRole("radiogroup", { name: "Mode API Claude" }),
+      ).getByRole("radio", { name: "Réel" }),
+    );
+    await utilisateur.click(
+      carte("API Claude").getByRole("button", { name: "Tester la connexion" }),
+    );
+    // Réussi, mais sur une valeur qui n'est pas enregistrée : la pastille n'est pas verte, et le dit.
+    expect(await carte("API Claude").findByText("Connecté")).toHaveClass(
+      "pastille--neutre",
+    );
+    expect(
+      carte("API Claude").getByText(
+        "API Claude : 3 modèles accessibles · pas encore enregistré",
+      ),
+    ).toBeInTheDocument();
+    const corps = appels.find(
+      (a) => a.chemin === "/api/reglages/tester/claude",
+    )!.corps as Record<string, unknown>;
+    expect(corps.cle_api).toBe("sk-nouvelle");
+    expect(corps.mode).toBe("reel");
+    expect(appels.some((a) => a.methode === "PUT")).toBe(false);
   });
 
   it("affiche une erreur claire si GET échoue", async () => {
@@ -337,72 +477,175 @@ describe("Réglages", () => {
     ).toBeInTheDocument();
   });
 
-  it("un outil absent est « Introuvable » dès l'ouverture ; le Blender trouvé sur la machine se colle d'un clic", async () => {
-    const sansBlender: ReglagesApi = {
-      ...REGLAGES,
-      outils: { ...REGLAGES.outils, blender: { chemin: "" } },
-      etat: {
-        ...REGLAGES.etat,
-        outils: {
-          ...REGLAGES.etat.outils,
-          blender: { present: false, suggestion: "/opt/blender/blender" },
-          gltf_validator: { present: false },
-          git_lfs: { present: true },
-        },
+  it("Blender introuvable mais trouvé ailleurs : « Utiliser » l'enregistre et le teste ; réparé, sa carte relance les travaux en échec", async () => {
+    let ecran: ReglagesApi = REGLAGES_BLENDER_AILLEURS;
+    const { appels } = monter({
+      "GET /api/reglages": () => ecran,
+      "POST /api/reglages/utiliser/blender": () => {
+        ecran = REGLAGES_BLENDER_UTILISE;
+        return REGLAGES_BLENDER_UTILISE;
       },
-    };
-    monter({ "GET /api/reglages": sansBlender });
+      "POST /api/reglages/relancer/blender": () => {
+        ecran = REGLAGES_RELANCES;
+        return REGLAGES_RELANCES;
+      },
+    });
+    const utilisateur = userEvent.setup();
+    rendreApp("/reglages");
+    const champ = await screen.findByLabelText("Exécutable", {
+      selector: "#blender-path",
+    });
+    const ailleurs = REGLAGES_BLENDER_AILLEURS.etat.outils.blender.suggestion!;
+    expect(champ).toHaveValue(REGLAGES_BLENDER_AILLEURS.outils.blender.chemin);
+    expect(champ).not.toHaveValue(ailleurs);
+    expect(
+      carte("Blender").getByText("Introuvable · testé à 8 h 00"),
+    ).toHaveClass("pastille--erreur");
+    expect(
+      carte("Blender").getByText(/Blender trouvé sur cette machine/),
+    ).toHaveTextContent(ailleurs);
+    // Un autre réglage, changé et pas encore enregistré : « Utiliser » ne le perd pas.
+    const canal = screen.getByLabelText("Canal");
+    await utilisateur.clear(canal);
+    await utilisateur.type(canal, "beta");
+
+    // Un clic : rien à recopier à la main.
+    await utilisateur.click(
+      carte("Blender").getByRole("button", { name: "Utiliser : Blender" }),
+    );
+    expect(
+      await carte("Blender").findByText("Trouvé · testé à 8 h 00"),
+    ).toHaveClass("pastille--succes");
+    expect(champ).toHaveValue(ailleurs);
+    expect(canal).toHaveValue("beta");
+    const clic = appels.find(
+      (a) => a.chemin === "/api/reglages/utiliser/blender",
+    )!;
+    expect(clic.corps).toEqual({ chemin: ailleurs });
+    expect(appels.some((a) => a.methode === "PUT")).toBe(false);
+    expect(
+      carte("Blender").queryByRole("button", { name: /Utiliser/ }),
+    ).not.toBeInTheDocument();
+    expect(
+      carte("Blender").queryByText(/trouvé sur cette machine/),
+    ).not.toBeInTheDocument();
+
+    // Blender réparé : sa carte propose de relancer ce qui avait échoué faute de lui.
+    const relancer = carte("Blender").getByRole("button", {
+      name: "Relancer le travail en échec : Blender",
+    });
+    expect(relancer).toHaveTextContent("Relancer le travail en échec");
+    await utilisateur.click(relancer);
+    await waitFor(() =>
+      expect(
+        appels.some((a) => a.chemin === "/api/reglages/relancer/blender"),
+      ).toBe(true),
+    );
+    await waitFor(() =>
+      expect(
+        carte("Blender").queryByRole("button", { name: /Relancer/ }),
+      ).not.toBeInTheDocument(),
+    );
+    expect(
+      carte("Blender").getByText("Trouvé · testé à 8 h 00"),
+    ).toBeInTheDocument();
+  });
+
+  it("un geste refusé par l'API se dit dans la carte de l'outil", async () => {
+    monter({
+      "GET /api/reglages": REGLAGES_BLENDER_UTILISE,
+      "POST /api/reglages/relancer/blender": () =>
+        reponseErreur(
+          409,
+          "Blender est introuvable : règle d'abord son chemin",
+        ),
+    });
     const utilisateur = userEvent.setup();
     rendreApp("/reglages");
     await screen.findByLabelText("Canal");
-    const carte = (nom: string) =>
-      within(
-        screen
-          .getByRole("heading", { level: 3, name: nom })
-          .closest(".reglages__carte") as HTMLElement,
-      );
-    expect(carte("Blender").getByText("Introuvable")).toBeInTheDocument();
-    expect(carte("Blender").getByText("Introuvable")).not.toHaveClass(
-      "pastille--succes",
-    );
-    expect(
-      carte("glTF-Validator").getByText("Introuvable"),
-    ).toBeInTheDocument();
-    expect(carte("Bibliothèque").getByText("Non testé")).toBeInTheDocument();
-
     await utilisateur.click(
-      carte("Blender").getByRole("button", { name: /Utiliser ce chemin/ }),
+      carte("Blender").getByRole("button", {
+        name: "Relancer le travail en échec : Blender",
+      }),
     );
     expect(
-      screen.getByLabelText("Exécutable", { selector: "#blender-path" }),
-    ).toHaveValue("/opt/blender/blender");
-    expect(
-      carte("Blender").queryByRole("button", { name: /Utiliser ce chemin/ }),
-    ).not.toBeInTheDocument();
+      await carte("Blender").findByText(
+        "Blender est introuvable : règle d'abord son chemin",
+      ),
+    ).toHaveAttribute("role", "alert");
+  });
+
+  it("File de tâches : « L'app ne fabrique plus » avec « Relancer », sans commande à taper ; elle refabrique, le message disparaît", async () => {
+    let taches = TACHES_RECENTES;
+    const { appels } = monter({
+      "GET /api/worker/taches": () => taches,
+      "POST /api/worker/relancer": () => {
+        taches = {
+          ...TACHES_RECENTES,
+          worker: {
+            ...TACHES_RECENTES.worker,
+            actif: true,
+            arrete_le: null,
+            texte: null,
+            actions: [],
+          },
+        };
+        return RELANCE_DEMANDEE;
+      },
+    });
+    const utilisateur = userEvent.setup();
+    rendreApp("/reglages");
+    expect(TACHES_RECENTES.worker.texte).toBe("L'app ne fabrique plus");
+    const message = await screen.findByText("L'app ne fabrique plus");
+    expect(message).toHaveAttribute("role", "alert");
+    expect(screen.queryByText(/python dev\.py/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/worker ne tourne pas/)).not.toBeInTheDocument();
+    await utilisateur.click(
+      screen.getByRole("button", { name: "Relancer la fabrication" }),
+    );
+    await waitFor(() =>
+      expect(
+        appels.some(
+          (a) => a.methode === "POST" && a.chemin === "/api/worker/relancer",
+        ),
+      ).toBe(true),
+    );
+    await waitFor(() =>
+      expect(
+        screen.queryByText("L'app ne fabrique plus"),
+      ).not.toBeInTheDocument(),
+    );
+    expect(screen.getByText(/Worker actif/)).toBeInTheDocument();
   });
 
   it("Tester Git LFS appelle /api/reglages/tester/git_lfs et affiche le résultat", async () => {
     const { appels } = monter({
       "POST /api/reglages/tester/git_lfs": {
         ok: true,
-        etat: "Détecté",
+        etat: "Trouvé",
         message: "Git LFS 3.4.1, suit .blend, .glb, .fbx, .png",
         details: {},
+        enregistre: true,
+        test: {
+          etat: "Trouvé",
+          texte: "Trouvé · testé à 8 h 00",
+          ok: true,
+          message: "Git LFS 3.4.1, suit .blend, .glb, .fbx, .png",
+          teste_le: "2026-10-18T08:00:00Z",
+        },
       },
     });
     const utilisateur = userEvent.setup();
     rendreApp("/reglages");
     await screen.findByLabelText("Canal");
-    const carte = within(
-      screen
-        .getByRole("heading", { level: 3, name: "Bibliothèque" })
-        .closest(".reglages__carte") as HTMLElement,
-    );
+    const bibliotheque = carte("Bibliothèque");
     await utilisateur.click(
-      carte.getByRole("button", { name: "Tester Git LFS" }),
+      bibliotheque.getByRole("button", { name: "Tester Git LFS" }),
     );
-    expect(await carte.findByText("Détecté")).toBeInTheDocument();
-    expect(carte.getByText(/suit \.blend/)).toBeInTheDocument();
+    expect(
+      await bibliotheque.findByText("Trouvé · testé à 8 h 00"),
+    ).toHaveClass("pastille--succes");
+    expect(bibliotheque.getByText(/suit \.blend/)).toBeInTheDocument();
     expect(
       appels.some(
         (a) =>

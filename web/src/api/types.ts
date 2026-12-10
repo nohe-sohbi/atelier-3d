@@ -27,11 +27,20 @@ export interface MenuCredits {
   renouvellement: string | null;
 }
 
+/** Ce que l'app dit d'elle-même en tête de l'accueil : « Blender est introuvable : rien ne peut être fabriqué »
+ *  (avec « Régler »), « L'app ne fabrique plus » (avec « Relancer »). */
+export interface Bandeau {
+  id: string;
+  texte: string;
+  actions: ActionApi[];
+}
+
 export interface Menu {
   badges: MenuBadges;
   collections: MenuCollection[];
   /** null quand le solde Meshy n'a pas pu être lu : on le dit, on n'invente rien. */
   credits: MenuCredits | null;
+  bandeaux: Bandeau[];
 }
 
 export interface Notification {
@@ -135,19 +144,42 @@ export interface MeshySolde {
   mode: "simule" | "reel";
 }
 
-/** Présence des outils, sans les lancer (à l'ouverture de l'écran). Blender absent → un chemin suggéré. */
-export interface PresenceOutils {
-  blender: { present: boolean; suggestion: string | null };
-  gltf_validator: { present: boolean };
-  butler: { present: boolean };
-  git_lfs: { present: boolean };
+/** Le dernier test de la valeur enregistrée d'un outil ou d'un service, gardé par le serveur : son mot (`etat` :
+ *  « Trouvé », « Introuvable », « Connecté », « Erreur », ou « Non testé »), le même avec sa date (`texte` :
+ *  « Trouvé · testé à 9 h 12 »), et s'il a réussi (`ok` : null quand rien n'a été éprouvé). */
+export interface DernierTest {
+  etat: string;
+  texte: string;
+  ok: boolean | null;
+  message: string;
+  teste_le: string | null;
 }
+
+/** La carte d'un outil : sa présence (sans le lancer), le dernier test de son chemin enregistré, et ses boutons
+ *  (« Utiliser », « Relancer les 2 travaux en échec »). */
+export interface CarteOutil {
+  present: boolean;
+  test: DernierTest;
+  actions: ActionApi[];
+}
+
+/** Blender introuvable à son chemin enregistré, mais trouvé ailleurs sur la machine : `suggestion`. */
+export interface PresenceOutils {
+  blender: CarteOutil & { suggestion: string | null };
+  gltf_validator: CarteOutil;
+  butler: CarteOutil;
+  git_lfs: CarteOutil;
+}
+
+export type ServiceEnLigne = "meshy" | "claude" | "comfyui" | "itchio";
 
 export interface ReglagesEtat {
   meshy_solde: MeshySolde | null;
   /** Dépense réelle de l'API Claude ce mois (les appels simulés sont comptés à part, gratuits). */
   claude_depense_mois: DepenseClaude;
   outils: PresenceOutils;
+  /** Un service n'est testé qu'au clic : son dernier test, s'il a porté sur ses réglages enregistrés. */
+  services: Record<ServiceEnLigne, { test: DernierTest }>;
 }
 
 export interface Reglages {
@@ -185,19 +217,17 @@ export type ServiceTestable =
   | "butler"
   | "git_lfs";
 
-/** « Introuvable » : l'outil n'est pas sur la machine ; jamais affiché en vert. */
-export type EtatTest =
-  | "Connecté"
-  | "Détecté"
-  | "Joignable"
-  | "Introuvable"
-  | "Erreur";
-
+/** La réponse de « Tester » : ce qui était tapé dans la carte a été essayé, sans être enregistré. `etat` : le mot
+ *  du résultat (« Trouvé », « Introuvable », « Connecté », « Erreur » ; pour un chemin tapé et pas enregistré,
+ *  « Trouvé à cet endroit » ou « Introuvable à cet endroit »). `enregistre` : ce qui a été testé est la valeur
+ *  enregistrée ; son test est alors gardé, daté (`test`). Sinon rien n'est gardé, et rien n'est vert. */
 export interface ResultatTest {
-  ok: boolean;
-  etat: EtatTest;
+  ok: boolean | null;
+  etat: string;
   message: string;
   details: Record<string, unknown>;
+  enregistre: boolean;
+  test?: DernierTest;
 }
 
 /* ---------- Styles (étape 2) ---------- */
@@ -570,6 +600,10 @@ export interface EtatWorker {
   arrete_le: string | null;
   en_cours: number;
   en_attente: number;
+  /** « L'app ne fabrique plus » quand des travaux attendent et que rien ne les prend, avec « Relancer » dans
+   *  `actions` ; null dès qu'elle refabrique ou que rien n'attend. */
+  texte: string | null;
+  actions: ActionApi[];
 }
 
 export interface TacheVue {
