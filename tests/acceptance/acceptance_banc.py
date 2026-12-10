@@ -226,7 +226,9 @@ class Atelier:
     def appels(self, outil: str, commande: str | None = None) -> list[dict]:
         """Ce que l'app a demandé à une doublure (blender, gltf_validator), ou à Meshy et Claude simulés sous l'œil du
         banc (meshy : image_vers_3d avec l'image envoyée, telecharger avec l'objet 3D livré, chacun avec son
-        empreinte ; claude : voir demandes_claude).
+        empreinte ; claude : voir demandes_claude). Un import de Blender (« importer ») note le fichier ouvert : son
+        chemin (glb), l'empreinte de son contenu, ce qu'il pèse sur le disque (taille) et ce que son en-tête de .glb
+        annonce (annonce), en octets : les deux sont égaux pour un fichier entier, différents pour un fichier tronqué.
         """
         journal = self.doublures / "appels.jsonl"
         if not journal.is_file():
@@ -245,8 +247,9 @@ class Atelier:
         pour « finir », pied=0.03 : l'objet fini flotte à 3 cm du sol ; couleur="#3C78C4" : il est peint de cette
         couleur, tous ses niveaux de détail ; proportions=[1, 0.5, 1] : il est fini aussi large que haut, à sa plus
         grande dimension prévue ; pour « exporter », pied=0.03 : le .fbx sort 3 cm au-dessus du sol ; echelle=100 :
-        il sort 100 fois trop grand ; pour « importer », tronque=True : le fichier reçu est un .glb tronqué, son import
-        échoue comme dans le vrai Blender, et tout import suivant du même contenu aussi)."""
+        il sort 100 fois trop grand ; pour « importer », tronque=True : le fichier reçu est tronqué pour de bon sur le
+        disque, coupé à la moitié de ses octets comme un téléchargement arrêté en route ; son import échoue comme dans
+        le vrai Blender, et tout import suivant de ce fichier aussi)."""
         # Le dossier des doublures n'existe qu'après leur premier appel : un scénario programme souvent avant.
         self.doublures.mkdir(parents=True, exist_ok=True)
         fichier = self.doublures / f"file_{outil}.json"
