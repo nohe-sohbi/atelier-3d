@@ -27,7 +27,14 @@ from typing import Any
 from api import config as cfgmod
 from api import db
 from api.adapters.meshy.base import CREDITS_IMAGE
-from api.services import a_valider, avis, evenements, fabrication, references
+from api.services import (
+    a_valider,
+    avis,
+    evenements,
+    fabrication,
+    facons,
+    references,
+)
 from api.services import lots as lots_svc
 from pipeline import validate
 
@@ -325,6 +332,14 @@ def _objet_vue(conn: sqlite3.Connection, cfg: dict | None, o: dict) -> dict:
         "source": None,
         "avis": None,
         "essai_id": None,
+        # Jeté, il peut repartir par l'autre façon, au prix affiché (« Refaire par IA · 42 crédits »).
+        "actions": (
+            facons.actions(conn, cfg, o["lot_id"], o)
+            if etat == "jete" and cfg is not None
+            else []
+        ),
+        # Ses fabrications, de la n° 1 à la dernière : leur façon, et ce qu'elles sont devenues.
+        "histoire": facons.histoire(conn, o),
     }
     if o.get("reference_id"):
         vue["reference"] = f"/api/fichiers/references/{o['reference_id']}"
@@ -440,7 +455,8 @@ def jetes_avec_motif(
 ) -> list[dict]:
     """Les objets jetés avec un motif dans les projets du même style (sa famille : toutes ses versions), les plus
     récents d'abord : [{"nom", "motif"}], le motif en mots de l'écran. Un motif effacé (« Revenir dessus ») n'y est
-    plus."""
+    plus. Un objet jeté puis refait d'une autre façon y reste tant qu'il n'est pas gardé.
+    """
     if style_id is None:
         return []
     cles = list(MOTIFS_JET)
@@ -448,7 +464,7 @@ def jetes_avec_motif(
         conn,
         "SELECT o.nom, o.motif_jet FROM objets o JOIN lots l ON l.id = o.lot_id JOIN styles s ON s.id = l.style_id "
         "WHERE COALESCE(s.racine_id, s.id) = (SELECT COALESCE(racine_id, id) FROM styles WHERE id = ?) "
-        f"AND o.etape = 'rejete' AND o.retire = 0 AND o.motif_jet IN ({', '.join('?' for _ in cles)}) "
+        f"AND o.etape != 'garde' AND o.retire = 0 AND o.motif_jet IN ({', '.join('?' for _ in cles)}) "
         "ORDER BY o.jete_le DESC, o.id DESC LIMIT ?",
         (style_id, *cles, limite),
     )
@@ -554,6 +570,12 @@ def decider(
                     "UPDATE assets SET statut = 'archive', maj_le = ? WHERE id = ?",
                     (maintenant, asset["id"]),
                 )
+            # Le jet est gardé avec la fabrication jetée : l'histoire de l'objet le relit s'il est refait.
+            conn.execute(
+                "UPDATE essais SET jet_json = ? WHERE id = (SELECT id FROM essais WHERE objet_id = ? "
+                "AND etat = 'pret' ORDER BY numero DESC LIMIT 1)",
+                (json.dumps({"le": maintenant, "motif": motif}), objet_id),
+            )
             evenements.ecrire(
                 conn,
                 "objet_jete",
@@ -574,6 +596,11 @@ def decider(
             # motif d'un objet jeté s'efface avec la décision.
             conn.execute(
                 "UPDATE objets SET etape = 'revue', motif_jet = NULL, jete_le = NULL WHERE id = ?",
+                (objet_id,),
+            )
+            conn.execute(
+                "UPDATE essais SET jet_json = NULL WHERE id = (SELECT id FROM essais WHERE objet_id = ? "
+                "AND etat = 'pret' ORDER BY numero DESC LIMIT 1)",
                 (objet_id,),
             )
             if asset:

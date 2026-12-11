@@ -163,11 +163,13 @@ def test_sans_blender_echec_definitif_puis_nouvel_essai(
     o = next(x for x in g["objets"] if x["id"] == scutum)
     assert o["essai"]["etat"] == "echec" and o["statut"] == "En échec"
     assert o["detail"] == "Blender est introuvable · Régler Blender"
-    # Un objet fait par script se refait et change de version sans crédit.
+    # Un objet fait par script se refait et change de version sans crédit ; il peut aussi repartir par IA, au prix
+    # affiché.
     assert [a["texte"] for a in o["actions"]] == [
         "Régler Blender",
         "Refaire · gratuit",
         "Choisir une autre version · gratuit",
+        "Refaire par IA · 42 crédits",
         "Retirer du projet",
     ]
     # Rien n'est jamais commandé pour lui : sa carte ne prévient d'aucun objet commandé ensuite.
@@ -235,6 +237,7 @@ def test_le_script_d_un_objet_qui_echoue_le_dit(
     assert carte["actions"][0] == autre
     assert [a["texte"] for a in carte["actions"]] == [
         "Choisir une autre version · gratuit",
+        "Refaire par IA · 42 crédits",
         "Retirer du projet",
     ]
     assert carte["ensuite"] is None
@@ -274,6 +277,7 @@ def test_blender_s_arrete_pendant_qu_il_construit_l_objet(
     assert [a["texte"] for a in carte["actions"]] == [
         "Refaire · gratuit",
         "Choisir une autre version · gratuit",
+        "Refaire par IA · 42 crédits",
         "Retirer du projet",
     ]
 

@@ -7,17 +7,34 @@
 
 L'app ne sait fabriquer que de ces deux façons : un objet « mixte » ou « cc0 » (des données d'avant) doit en prendre
 une, par un geste de l'utilisateur, puisque changer de façon change le prix.
+
+Changer de façon (`changer`) : un objet en échec à la Fabrication, ou jeté à la Validation, repart par l'autre façon,
+au prix affiché sur son bouton et redit par sa question. Il repasse par le Look (4 images par Meshy, ou 4 versions
+dessinées par Blender), puis par la Fabrication ; le projet revient au Look avec lui. Rien n'est effacé : son histoire
+(`histoire`) garde chaque fabrication, avec sa façon et ce qu'elle est devenue. Un objet retiré ne change pas de
+façon, et rien ne change tant qu'un travail tourne pour l'objet.
 """
 
 from __future__ import annotations
 
+import json
+import sqlite3
+
+from api import db
 from api.adapters import get_meshy
 from api.adapters.meshy.base import IMAGES_REFERENCE_PAR_OBJET
+from api.services import echecs, evenements
 from api.services import generateurs_registre as registre
+from api.services import lots as lots_svc
 from api.services.routage import GENERATEUR_IA, VOIES_PAS_CONSTRUITES
 
 IA, SCRIPT = "ia", "code"
 FACONS = (IA, SCRIPT)
+NOMS = {IA: "par IA", SCRIPT: "par script"}
+
+
+class ChangementImpossible(RuntimeError):
+    """Changer de façon est refusé (409). Sans confirmation, le message est la question à poser."""
 
 
 def _credits(n: int) -> str:
@@ -54,3 +71,183 @@ def generateur_de(o: dict, voie: str, generateurs: dict | None = None) -> str | 
 def a_choisir(o: dict) -> bool:
     """L'objet porte une voie que l'app ne sait pas fabriquer : il lui faut l'une des deux façons."""
     return o["voie"] in VOIES_PAS_CONSTRUITES
+
+
+# --- changer de façon --------------------------------------------------------------------------------------
+
+
+def _au_travail(conn: sqlite3.Connection, objet_id: int) -> bool:
+    """Un travail attend ou tourne pour cet objet (ses images, ses versions, sa fabrication, son avis)."""
+    return (
+        db.une(
+            conn,
+            "SELECT 1 FROM taches WHERE objet_id = ? AND etat IN ('en_attente', 'en_cours')",
+            (objet_id,),
+        )
+        is not None
+    )
+
+
+def refus(
+    conn: sqlite3.Connection, o: dict, voie: str, generateurs: dict | None = None
+) -> str | None:
+    """Pourquoi cet objet ne repart pas de cette façon maintenant, ou None s'il le peut."""
+    if voie not in FACONS:
+        return "une façon de fabriquer : par IA ou par script"
+    if o["retire"]:
+        return "objet retiré du projet : remets-le d'abord dans le projet"
+    if not (o.get("en_echec") or o["etape"] == "rejete"):
+        return "seul un objet en échec, ou jeté à la Validation, change de façon ici"
+    if o["voie"] == voie:
+        return f"cet objet est déjà fait {NOMS[voie]}"
+    if _au_travail(conn, o["id"]):
+        return "un travail tourne pour cet objet : attends qu'il finisse pour changer de façon"
+    if voie == SCRIPT and script_pour(o, generateurs) is None:
+        return (
+            "aucun script ne sait construire cet objet : il ne se fait pas par script"
+        )
+    return None
+
+
+def question(o: dict, voie: str, cfg: dict) -> str:
+    """Ce que « Refaire par IA » ou « Refaire par script » demande avant d'agir : ce qui va se passer, et ce qui se
+    paie quand."""
+    n = IMAGES_REFERENCE_PAR_OBJET
+    if voie == IA:
+        images, objet = prix_ia(cfg)
+        return (
+            f"« {o['nom']} » repart par IA : {n} images maintenant ({_credits(images)}), puis l'objet "
+            f"({_credits(objet)}) quand tu lances sa fabrication. Le projet revient au Look."
+        )
+    return (
+        f"« {o['nom']} » repart par script : Blender dessine {n} versions, sans crédit. "
+        "Le projet revient au Look."
+    )
+
+
+def actions(
+    conn: sqlite3.Connection,
+    cfg: dict,
+    lot_id: int,
+    o: dict,
+    generateurs: dict | None = None,
+) -> list[dict]:
+    """Les boutons qui font repartir l'objet par l'autre façon, chacun avec son prix et sa question : « Refaire par
+    script · gratuit » pour un objet fait par IA dont le type a un script, « Refaire par IA · 42 crédits » pour un
+    objet fait par script ; les deux pour un objet que l'app ne sait pas fabriquer comme il est. Aucun tant que
+    l'objet ne peut pas changer de façon."""
+    boutons = []
+    for voie in (SCRIPT, IA):
+        if refus(conn, o, voie, generateurs) is not None:
+            continue
+        prix = 0 if voie == SCRIPT else sum(prix_ia(cfg))
+        boutons.append(
+            {
+                "texte": f"Refaire {NOMS[voie]} · {_credits(prix)}",
+                "post": f"/api/lots/{lot_id}/objets/{o['id']}/facon",
+                "corps": {"voie": voie},
+                "confirmation": question(o, voie, cfg),
+                "puis": f"/lots/{lot_id}/references",
+            }
+        )
+    return boutons
+
+
+def changer(
+    conn: sqlite3.Connection,
+    cfg: dict,
+    lot_id: int,
+    objet_id: int,
+    voie: str,
+    confirme: bool = False,
+) -> int:
+    """L'objet repart par l'autre façon : il revient au Look, sans look choisi, et ses 4 propositions se préparent
+    (la tâche renvoyée : 4 images par Meshy, payées maintenant, ou 4 versions dessinées par Blender, sans crédit).
+    Sa façon est désormais choisie à la main. Refusé (ChangementImpossible) pour un objet retiré, pendant qu'un
+    travail tourne pour lui, et sans confirmation (le message est alors la question). L'état est relu et changé d'un
+    seul geste : un double clic ne prépare pas deux séries."""
+    # Import local : le Look lit les façons (`facons.script_pour`), pas l'inverse.
+    from api.services import references
+
+    with db.transaction(conn):
+        o = next(
+            (x for x in lots_svc.objets_du_lot(conn, lot_id) if x["id"] == objet_id),
+            None,
+        )
+        if o is None:
+            raise lots_svc.LotIntrouvable(
+                f"objet {objet_id} introuvable dans le lot {lot_id}"
+            )
+        motif = refus(conn, o, voie)
+        if motif:
+            raise ChangementImpossible(motif)
+        if not confirme:
+            raise ChangementImpossible(question(o, voie, cfg))
+        conn.execute(
+            "UPDATE objets SET voie = ?, generateur = ?, voie_forcee = 1, raison_voie = ?, reference_id = NULL, "
+            "consigne = NULL, etape = 'references' WHERE id = ?",
+            (voie, generateur_de(o, voie), "Façon changée à la main", objet_id),
+        )
+        conn.execute(
+            "UPDATE pieces SET etape = 'references' WHERE objet_id = ?", (objet_id,)
+        )
+        evenements.ecrire(
+            conn,
+            "facon_changee",
+            f"{o['nom']} repart {NOMS[voie]}",
+            "Il repasse par le Look, puis par la Fabrication.",
+            lien=f"/lots/{lot_id}/references",
+            lot_id=lot_id,
+            objet_id=objet_id,
+        )
+        lots_svc.synchroniser_etat(conn, lot_id)
+    return references.preparer(conn, cfg, lot_id, objet_id)
+
+
+# --- l'histoire d'un objet ---------------------------------------------------------------------------------
+
+
+def _facon(essai: dict) -> str:
+    """« par Meshy », « par Meshy (simulé) », « par script »."""
+    if essai["generateur"] != GENERATEUR_IA:
+        return "par script"
+    simule = json.loads(essai["source_json"] or "{}").get("simule")
+    return "par Meshy (simulé)" if simule else "par Meshy"
+
+
+def _devenue(essai: dict, o: dict, derniere: bool, motifs_jet: dict) -> str:
+    """Ce qu'une fabrication est devenue : jetée ou en échec avec son motif, gardée, à valider, remplacée."""
+    jet = json.loads(essai.get("jet_json") or "null")
+    if isinstance(jet, dict):
+        motif = motifs_jet.get(jet.get("motif"))
+        return f"jetée · {motif}" if motif else "jetée"
+    if essai["etat"] == "echec":
+        # Ce qui ne va pas, sans le geste proposé alors (la carte de l'objet le propose).
+        raison = echecs.motif(echecs.lire(essai), o["voie"]).split(" · ")[0]
+        return f"en échec · {raison}"
+    if not derniere:
+        return "remplacée"
+    if essai["etat"] != "pret":
+        return "en cours"
+    return {"revue": "à valider", "garde": "gardée", "rejete": "jetée"}.get(
+        o["etape"], "remplacée"
+    )
+
+
+def histoire(conn: sqlite3.Connection, o: dict) -> list[dict]:
+    """Les fabrications de l'objet, de la n° 1 à la dernière : [{numero, facon, devenue}]. Changer de façon n'efface
+    rien : la fabrication d'avant reste, la suivante prend le numéro d'après."""
+    # Import local : la Validation lit les façons, pas l'inverse.
+    from api.services.validation import MOTIFS_JET
+
+    essais = db.toutes(
+        conn, "SELECT * FROM essais WHERE objet_id = ? ORDER BY numero", (o["id"],)
+    )
+    return [
+        {
+            "numero": e["numero"],
+            "facon": _facon(e),
+            "devenue": _devenue(e, o, i == len(essais) - 1, MOTIFS_JET),
+        }
+        for i, e in enumerate(essais)
+    ]

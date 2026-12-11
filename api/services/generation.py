@@ -26,6 +26,7 @@ from api.services import (
     echecs,
     fabrication,
     fabrication_ia,
+    facons,
     generateurs_registre,
     taches,
     workers,
@@ -255,6 +256,7 @@ def _actions(
     peut_rechoisir: bool,
     credits_3d: int,
     dernier: bool = False,
+    autres_facons: list[dict] | None = None,
 ) -> list[dict]:
     """Les boutons de la carte d'un objet, le geste que nomme son motif en premier. Les boutons de reprise disent
     leur prix : « Refaire » est gratuit pour un objet fait par script et quand il reprend l'objet déjà reçu de
@@ -293,6 +295,8 @@ def _actions(
     if cause in echecs.OUTILS:
         actions.append({"texte": echecs.OUTILS[cause], "vers": echecs.REGLAGES})
     actions += reprises
+    # Repartir par l'autre façon (« Refaire par script · gratuit », « Refaire par IA · 42 crédits »).
+    actions += autres_facons or []
     if o["en_echec"]:
         actions.append(
             {
@@ -474,6 +478,7 @@ def vue(conn: sqlite3.Connection, cfg: dict, lot_id: int) -> dict:
             peut_rechoisir,
             credits_3d,
             lots_svc.dernier_objet(tous, o["id"]),
+            facons.actions(conn, cfg, lot_id, o, manifestes),
         )
         # Un objet fait par IA qui repart peut encore rater ses contrôles : l'app en commande alors un autre, seule.
         repart = (

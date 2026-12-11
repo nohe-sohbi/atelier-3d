@@ -69,6 +69,12 @@ class RetraitIn(_Modele):
     confirme: bool = False
 
 
+class FaconIn(_Modele):
+    # « Refaire par IA », « Refaire par script » : la façon voulue, et la confirmation de la question de l'écran.
+    voie: Literal["ia", "code"]
+    confirme: bool = False
+
+
 class LogicielIn(_Modele):
     logiciel: Literal["aucun", "godot", "unity", "unreal"]
 
@@ -82,6 +88,7 @@ def _erreurs(fn, *args, **kwargs):
         lots_svc.BriefIncomplet,
         lots_svc.ArchivageImpossible,
         lots_svc.RetraitImpossible,
+        facons.ChangementImpossible,
         avis.AvisImpossible,
         validation.DecisionImpossible,
         references.ReferenceImpossible,
@@ -208,6 +215,20 @@ def retirer_objet(
 def remettre_objet(lot_id: int, objet_id: int, conn: Db) -> dict:
     """« Remettre dans le projet » un objet retiré depuis la Fabrication : il y revient en échec."""
     return _erreurs(lots_svc.remettre_objet, conn, lot_id, objet_id)
+
+
+@router.post("/{lot_id}/objets/{objet_id}/facon", status_code=202)
+def changer_de_facon(
+    lot_id: int, objet_id: int, corps: FaconIn, conn: Db, cfg: Config
+) -> dict:
+    """« Refaire par IA », « Refaire par script » : un objet en échec ou jeté repart par l'autre façon, au prix
+    affiché. Il revient au Look, où ses 4 propositions se préparent (202 avec leur tâche). Sans confirmation, 409
+    avec la question à poser ; 409 aussi pour un objet retiré, ou pendant qu'un travail tourne pour lui.
+    """
+    tache_id = _erreurs(
+        facons.changer, conn, cfg, lot_id, objet_id, corps.voie, corps.confirme
+    )
+    return {"tache_id": tache_id}
 
 
 @router.get("/{lot_id}/objets/{objet_id}/demande")
