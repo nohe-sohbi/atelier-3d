@@ -24,6 +24,8 @@ export interface MenuCredits {
   restants: number;
   /** Mode de l'adaptateur qui a donné ce solde : « simule » doit se voir à l'écran. */
   mode: "simule" | "reel";
+  /** Le compteur, en toutes lettres, donné par le serveur : « 988 crédits (simulé) », « 988 crédits » en réel. */
+  texte: string;
   renouvellement: string | null;
 }
 
@@ -41,6 +43,8 @@ export interface Menu {
   /** null quand le solde Meshy n'a pas pu être lu : on le dit, on n'invente rien. */
   credits: MenuCredits | null;
   bandeaux: Bandeau[];
+  /** L'app travaille (un travail tourne ou attend son tour) : le compteur de crédits se relit plus souvent. */
+  travail_en_cours: boolean;
 }
 
 export interface Notification {
@@ -142,6 +146,8 @@ export interface MeshySolde {
   utilises: number;
   /** Mode de l'adaptateur qui a donné ce solde : « simule » doit se voir à l'écran. */
   mode: "simule" | "reel";
+  /** Le solde, en toutes lettres : « 988 crédits (simulé) », « 988 crédits » en réel. */
+  texte: string;
 }
 
 /** Le dernier test de la valeur enregistrée d'un outil ou d'un service, gardé par le serveur : son mot (`etat` :
@@ -550,7 +556,13 @@ export interface ObjetsLot {
   lot_id: number;
   objets: ObjetLot[];
   resume: ResumeBrief;
-  proposition: { id: number; etat: EtatTache; erreur: string | null } | null;
+  /** La liste demandée à Claude. `texte` : « Claude écrit ta liste… » tant qu'il n'a pas répondu. */
+  proposition: {
+    id: number;
+    etat: EtatTache;
+    erreur: string | null;
+    texte: string | null;
+  } | null;
   simule: boolean;
 }
 
@@ -658,8 +670,11 @@ export interface ObjetGeneration {
   voie: Voie;
   fournisseur: string;
   etapes: PuceEtape[];
-  /** « En échec », « Retiré », ou l'étape en cours. */
+  /** « En échec », « Retiré », « Prêt à valider », ou l'étape où il en est, seule : « Meshy », « Script »,
+   *  « Import », « Finition », « Contrôles », « Rendus ». */
   statut: string;
+  /** Pendant la fabrication : l'heure du serveur où l'objet est entré dans cette étape ; null sinon. */
+  depuis: string | null;
   ton: TonLot;
   pct: number;
   en_echec: boolean;
@@ -772,6 +787,8 @@ export interface References {
   /** Crédits Meshy d'une série de 4 images. */
   credits_serie: number;
   meshy_simule: boolean;
+  /** À côté du prix des images, en simulé : « Rien n'est payé : le compteur simulé baisse comme en réel ». */
+  credits_note: string | null;
   style: {
     id: number;
     code: string;

@@ -11,6 +11,8 @@ import { Notifications, RechercheGlobale } from "./RechercheEtNotifications";
 import "./EnTete.css";
 
 const formatNombre = new Intl.NumberFormat("fr-FR");
+/** Le menu se relit à cet intervalle tant qu'un travail tourne ou attend : le compteur de crédits suit. */
+export const PERIODE_TRAVAIL_MS = 3000;
 
 const ICONE_REGLAGES =
   "M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z";
@@ -35,6 +37,17 @@ export function EnTete() {
     charger();
     return surChangementEtPeriodique(charger);
   }, [charger]);
+
+  // Tant que l'app travaille, une dépense peut partir à tout moment : le compteur de crédits la suit sans
+  // recharger la page, en relisant le menu à intervalle court.
+  const travaille = menu?.travail_en_cours === true;
+  useEffect(() => {
+    if (!travaille) return;
+    const minuteur = window.setInterval(() => {
+      if (document.visibilityState !== "hidden") charger();
+    }, PERIODE_TRAVAIL_MS);
+    return () => window.clearInterval(minuteur);
+  }, [travaille, charger]);
 
   const credits = menu?.credits;
   const pct =
@@ -115,14 +128,14 @@ export function EnTete() {
               title={infoCredits}
               aria-live="polite"
             >
-              <span>Crédits</span>
-              <b>
-                {credits
-                  ? formatNombre.format(credits.restants)
-                  : menu || erreur
-                    ? "—"
-                    : "…"}
-              </b>
+              {credits ? (
+                <b>{credits.texte}</b>
+              ) : (
+                <>
+                  <span>Crédits</span>
+                  <b>{menu || erreur ? "—" : "…"}</b>
+                </>
+              )}
               <span
                 className="entete__jauge"
                 role="progressbar"

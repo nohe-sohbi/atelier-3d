@@ -167,6 +167,14 @@ export const REFUS_VALIDATION = depuis<{ erreur: string; detail: unknown }>(
   "POST /api/lots/{id}/valider-brief#409",
 );
 export const OBJETS_VIDES = depuis<ObjetsLot>("GET /api/lots/{id}/objets");
+/** Juste après « Proposer les objets », tant que Claude n'a pas répondu : l'étape dit « Claude écrit ta liste… »,
+ *  et le projet porte le début de la demande pour nom. */
+export const OBJETS_EN_ATTENTE = depuis<ObjetsLot>(
+  "GET /api/lots/{id}/objets#attente",
+);
+export const LOT_ENTETE_EN_ATTENTE = depuis<EnTeteLot>(
+  "GET /api/lots/{id}#attente",
+);
 export const OBJETS = depuis<ObjetsLot>("GET /api/lots/{id}/objets#propose");
 export const OBJETS_UN_DECOCHE = depuis<ObjetsLot>(
   "PATCH /api/lots/{id}/objets/{oid}",

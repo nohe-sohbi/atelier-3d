@@ -479,13 +479,11 @@ export function Reglages() {
             <Ligne libelle="Solde">
               {solde ? (
                 <span>
-                  <span className="mono">
-                    {formatNombre.format(solde.restants)} /{" "}
-                    {formatNombre.format(solde.total)}
-                  </span>{" "}
-                  crédits restants{" "}
+                  {solde.texte} sur {formatNombre.format(solde.total)}{" "}
                   <span className="secondaire">
-                    · lu par l'API à l'ouverture de l'app
+                    {solde.mode === "simule"
+                      ? "· rien n'est relié à Meshy, rien n'est payé"
+                      : "· lu par l'API à l'ouverture de l'app"}
                   </span>
                 </span>
               ) : (

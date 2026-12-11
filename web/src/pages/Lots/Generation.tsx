@@ -6,7 +6,7 @@ import { Aide } from "../../components/Aide";
 import { Chargement, Erreur } from "../../components/Etats";
 import { EtatDuWorker, ListeTaches } from "../../components/Taches";
 import { BoutonAction } from "./BoutonAction";
-import { formatNombre, pluriel } from "./commun";
+import { depuisQuand, formatNombre, pluriel } from "./commun";
 
 /** Relecture toutes les 2 s quand quelque chose tourne, toutes les 15 s sinon. */
 const RAPIDE_MS = 2000;
@@ -135,8 +135,8 @@ export function Generation({ lotId, onChangement }: Props) {
             <h2 className="brief__titre">Fabrication</h2>
             {g.annonce ? null : (
               <p className="brief__texte">
-                Rien à faire ici : finition, tests et relances sont
-                automatiques. Une notification arrive quand la revue est prête.
+                Rien à faire ici : finition, contrôles et relances sont
+                automatiques. Une notification arrive dès qu'un objet est prêt.
               </p>
             )}
           </div>
@@ -181,12 +181,13 @@ export function Generation({ lotId, onChangement }: Props) {
                 {formatNombre.format(t.credits_utilises)}
                 <span className="generation__sur">
                   {" "}
-                  utilisés{t.credits_simules ? " · simulé" : ""}
+                  utilisés sur {formatNombre.format(t.credits_prevus)}{" "}
+                  {t.credits_prevus > 1 ? "prévus" : "prévu"}
                 </span>
               </span>
               <span className="generation__tuile-note">
-                {pluriel(t.credits_prevus, "prévu", "prévus")} à la validation
-                du brief
+                {t.credits_simules ? "Simulé : rien n'est payé. " : ""}
+                Prévus : la dépense, plus ce qui est lancé ou choisi.
               </span>
             </li>
           </ul>
@@ -304,6 +305,8 @@ export function Generation({ lotId, onChangement }: Props) {
                           className={`generation__statut-texte generation__statut-texte--${o.ton}`}
                         >
                           {o.statut}
+                          {/* L'étape où il en est, et depuis quand : en toutes lettres, relu à chaque lecture. */}
+                          {o.depuis ? ` · ${depuisQuand(o.depuis)}` : ""}
                         </span>
                         <div className="generation__barre" aria-hidden="true">
                           <div

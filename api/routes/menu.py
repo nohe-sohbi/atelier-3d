@@ -13,7 +13,7 @@ from fastapi import APIRouter
 from api import config as cfgmod
 from api import db
 from api.dependances import Config, Db
-from api.services import bandeaux
+from api.services import bandeaux, workers
 from api.services import credits as credits_svc
 from api.services import lots as lots_svc
 
@@ -85,9 +85,14 @@ def menu(conn: Db, cfg: Config) -> dict:
             "renouvellement": texte_renouvellement(jour) if jour in (1, 15) else None,
         }
     )
+    worker = workers.etat(conn)
     return {
         "badges": badges,
         "collections": collections,
         "credits": credits,
         "bandeaux": bandeaux.lister(conn, cfg),
+        # L'app travaille : un travail tourne ou attend son tour, et quelqu'un le prend. L'en-tête relit alors le
+        # menu plus souvent, et le compteur de crédits suit chaque dépense sans recharger la page.
+        "travail_en_cours": worker["actif"]
+        and worker["en_cours"] + worker["en_attente"] > 0,
     }

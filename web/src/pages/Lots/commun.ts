@@ -44,6 +44,20 @@ export function texteDimensions(d: ObjetLot["dimensions"]): string {
 }
 
 /** « il y a 12 min », « il y a 5 h », « hier », puis la date courte. */
+/** Depuis quand un objet en est à son étape : « à l'instant » sous une minute, puis « depuis 3 min »,
+ *  « depuis 2 h ». L'heure vient du serveur ; l'écran la relit à chaque rafraîchissement. */
+export function depuisQuand(
+  iso: string,
+  maintenant: Date = new Date(),
+): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  const minutes = Math.floor((maintenant.getTime() - d.getTime()) / 60000);
+  if (minutes < 1) return "à l'instant";
+  if (minutes < 60) return `depuis ${minutes} min`;
+  return `depuis ${Math.floor(minutes / 60)} h`;
+}
+
 export function ilYA(iso: string, maintenant: Date = new Date()): string {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return iso;

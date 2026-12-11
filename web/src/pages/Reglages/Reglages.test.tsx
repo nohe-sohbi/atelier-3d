@@ -61,11 +61,14 @@ describe("Réglages", () => {
       screen.getByLabelText("Clé API", { selector: "#claude-key" }),
     ).toHaveAttribute("placeholder", "Aucune clé");
 
-    const solde = screen.getByText(/crédits restants/);
+    // Le solde de Meshy, en toutes lettres : simulé, il le dit, et rien n'est relié.
+    expect(REGLAGES.etat.meshy_solde!.texte).toBe("940 crédits (simulé)");
+    const solde = screen.getByText(/940 crédits \(simulé\) sur/);
     expect(solde).toHaveTextContent(
-      /940 \/ 1[\s\u202f\u00a0]000 crédits restants/,
+      /940 crédits \(simulé\) sur 1[\s\u202f\u00a0]000/,
     );
-    expect(solde).toHaveTextContent("lu par l'API à l'ouverture de l'app");
+    expect(solde).toHaveTextContent("rien n'est relié à Meshy");
+    expect(solde).not.toHaveTextContent("lu par l'API");
     expect(screen.getByText("Rien dépensé ce mois")).toBeInTheDocument(); // dépense réelle de l'API Claude (étape 4)
     expect(screen.getByLabelText("Renouvellement")).toHaveValue("1");
     expect(screen.getByLabelText("Alerte")).toHaveValue("80");
@@ -293,11 +296,15 @@ describe("Réglages", () => {
     await utilisateur.click(
       carte("Meshy").getByRole("button", { name: "Tester la connexion" }),
     );
+    // Meshy est simulé : rien n'est relié, la pastille reste grise, jamais « Connecté » ni verte.
     const meshy = TEST_CONNEXION("meshy");
-    expect(await carte("Meshy").findByText(meshy.test!.texte)).toHaveClass(
-      "pastille--succes",
+    expect(meshy.test!.texte).toMatch(
+      /^Simulé · rien n'est relié · testé à \d+ h \d\d$/,
     );
-    expect(meshy.test!.texte).toMatch(/^Connecté · testé à \d+ h \d\d$/);
+    const pastille = await carte("Meshy").findByText(meshy.test!.texte);
+    expect(pastille).toHaveClass("pastille--neutre");
+    expect(pastille).not.toHaveClass("pastille--succes");
+    expect(carte("Meshy").queryByText(/Connecté/)).not.toBeInTheDocument();
     expect(carte("Meshy").getByText(meshy.message)).toBeInTheDocument();
 
     await utilisateur.click(
@@ -313,7 +320,7 @@ describe("Réglages", () => {
     );
     expect(
       await carte("ComfyUI").findByText(TEST_CONNEXION("comfyui").test!.texte),
-    ).toHaveClass("pastille--succes");
+    ).toHaveClass("pastille--neutre");
 
     const tests = appels.filter(
       (a) =>

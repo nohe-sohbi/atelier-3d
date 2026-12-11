@@ -62,12 +62,12 @@ function avancee(): Generation {
     objets: [
       {
         ...a!,
-        statut: "Finition en cours",
+        statut: "Finition",
         ton: "run",
-        pct: 25,
+        pct: 40,
         etapes: a!.etapes.map((p, i) => ({
           ...p,
-          etat: i === 0 ? "fait" : i === 1 ? "en_cours" : "a_faire",
+          etat: i < 2 ? "fait" : i === 2 ? "en_cours" : "a_faire",
         })),
       },
       {
@@ -101,7 +101,7 @@ describe("Génération", () => {
     ).toBeInTheDocument();
     expect(
       tuiles.getByText(
-        new RegExp(`${GENERATION.tuiles.credits_prevus}.prévus`),
+        new RegExp(`sur ${GENERATION.tuiles.credits_prevus}.prévus`),
       ),
     ).toBeInTheDocument();
     // Des travaux attendent et rien ne les prend : l'écran le dit, avec son geste, sans commande à taper.
@@ -118,9 +118,14 @@ describe("Génération", () => {
         new RegExp(GENERATION.fabrication.raison_ia.slice(0, 40)),
       ),
     ).not.toBeInTheDocument(); // ni mixte ni import
-    expect(screen.getAllByText("Génération en cours")).toHaveLength(
+    // Chaque carte dit l'étape où en est l'objet, seule, et depuis quand (l'heure vient du serveur).
+    expect(GENERATION.objets.map((o) => o.statut)).toEqual(
+      GENERATION.objets.map(() => "Meshy"),
+    );
+    expect(screen.getAllByText(/^Meshy · depuis \d+ (min|h)$/)).toHaveLength(
       GENERATION.objets.length,
     );
+    expect(screen.queryByText("Génération en cours")).not.toBeInTheDocument();
     const objets = within(
       screen.getByRole("list", { name: "Objets du projet" }),
     );
@@ -131,10 +136,13 @@ describe("Génération", () => {
       const puces = within(
         screen.getByRole("list", { name: `Étapes de ${o.nom}` }),
       );
+      // Le parcours d'un objet fait par IA : Meshy, Import, Finition, Contrôles, Rendus.
       expect(puces.getAllByRole("listitem")[0]).toHaveTextContent(
-        "Génération : en cours",
+        "Meshy : en cours",
       );
-      expect(puces.getAllByText(/: à faire/)).toHaveLength(3);
+      expect(puces.getAllByText(/: à faire/)).toHaveLength(4);
+      expect(puces.getByText(/Contrôles/)).toBeInTheDocument();
+      expect(puces.queryByText(/Tests/)).not.toBeInTheDocument();
       // L'image choisie aux Références sert de vignette tant que l'objet n'est pas rendu.
       expect(
         screen
@@ -196,12 +204,20 @@ describe("Génération", () => {
     const puces = within(
       await screen.findByRole("list", { name: `Étapes de ${premier.nom}` }),
     );
-    expect(puces.getByText(/: fait/)).toBeInTheDocument();
-    expect(puces.getByText(/: en cours/)).toBeInTheDocument();
+    expect(puces.getAllByText(/: fait/)).toHaveLength(2);
+    expect(puces.getAllByRole("listitem")[2]).toHaveTextContent(
+      "Finition : en cours",
+    );
     expect(
       screen.getByRole("link", { name: "Valider les objets · 1 prêt" }),
     ).toHaveAttribute("href", `/lots/${LID}/revue`);
-    expect(screen.getByText(/utilisés · simulé/)).toBeInTheDocument();
+    // La tuile compare la dépense à la prévision, et dit que rien n'est payé en simulé.
+    expect(
+      screen.getByText(
+        new RegExp(`utilisés sur ${GENERATION.tuiles.credits_prevus} prévus`),
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/Simulé : rien n'est payé/)).toBeInTheDocument();
     expect(
       screen.getByText("RuntimeError: Meshy injoignable"),
     ).toBeInTheDocument();

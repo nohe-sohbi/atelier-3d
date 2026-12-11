@@ -88,3 +88,19 @@ def test_le_compteur_dit_simule_en_simule_et_jamais_en_reel():
     # En réel : aucun « simulé ».
     assert texte_solde(988, "reel") == "988 crédits"
     assert texte_solde(1000, "reel") == "1\u202f000 crédits"
+
+
+def test_le_menu_dit_quand_l_app_travaille(client, conn):
+    """L'en-tête relit le menu plus souvent tant qu'un travail tourne ou attend et que l'app le prend : son
+    compteur de crédits suit chaque dépense sans recharger la page."""
+    from api.services import workers
+
+    assert client.get("/api/menu").json()["travail_en_cours"] is False
+    lid = client.post("/api/lots", json={"besoin": "Des caisses."}).json()["id"]
+    client.post(f"/api/lots/{lid}/proposition")
+    # Un travail attend, mais rien ne le prend : l'app ne travaille pas (elle dit qu'elle ne fabrique plus).
+    assert client.get("/api/menu").json()["travail_en_cours"] is False
+    workers.battre(conn, "test")
+    assert client.get("/api/menu").json()["travail_en_cours"] is True
+    conn.execute("UPDATE taches SET etat = 'terminee'")
+    assert client.get("/api/menu").json()["travail_en_cours"] is False

@@ -116,7 +116,9 @@ describe("Notifications", () => {
     ).toBeInTheDocument();
 
     await utilisateur.click(
-      within(panneau).getByRole("button", { name: /4 objets à valider · Lot test/ }),
+      within(panneau).getByRole("button", {
+        name: /4 objets à valider · Lot test/,
+      }),
     );
     await waitFor(() =>
       expect(

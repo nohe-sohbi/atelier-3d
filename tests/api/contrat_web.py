@@ -205,6 +205,13 @@ def _lots(client, contrat: dict, pilote: int) -> None:
     contrat["POST /api/lots/{id}/proposition"] = client.post(
         f"/api/lots/{lid}/proposition"
     ).json()
+    # Tant que Claude n'a pas répondu : l'étape Objets dit ce que l'app fait, le projet porte le début de la demande.
+    contrat["GET /api/lots/{id}/objets#attente"] = client.get(
+        f"/api/lots/{lid}/objets"
+    ).json()
+    contrat["GET /api/lots/{id}#attente"] = client.get(
+        f"/api/lots/{lid}", params={"etape": "brief"}
+    ).json()
     _faire_tourner_le_worker()
     objets = client.get(f"/api/lots/{lid}/objets").json()
     contrat["GET /api/lots/{id}/objets#propose"] = objets
