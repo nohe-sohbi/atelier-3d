@@ -13,6 +13,7 @@ objets en échec, et son aide dit ce que l'app fait d'un échec : elle réessaie
 
 from __future__ import annotations
 
+import json
 import sqlite3
 
 from api import config as cfgmod
@@ -34,9 +35,12 @@ ETAPES = ("generation", "finition", "tests", "rendus")
 LIBELLES = {
     "generation": "Génération",
     "finition": "Finition",
-    "tests": "Tests",
+    "tests": "Contrôles",
     "rendus": "Rendus",
 }
+# Où en est un objet pendant sa fabrication, tel que sa carte le dit. La première étape dépend de sa façon d'être
+# fabriqué : Blender le construit par son script ; ou Meshy le fabrique, puis Blender ouvre le fichier reçu.
+SCRIPT, MESHY, IMPORT = "Script", "Meshy", "Import"
 FINIES = ("revue", "garde", "rejete", "archive")
 TYPES_TACHES = {
     "proposer_liste": "Proposition de la liste par Claude",
@@ -60,33 +64,55 @@ EN_ECHEC = "En échec"
 RETIRE = "Retiré"
 
 
-def _puces(o: dict, essai: dict | None = None) -> list[dict]:
+def _recu_de_meshy(essai: dict | None) -> bool:
+    """Meshy a livré l'objet de cette fabrication : Blender n'a plus qu'à ouvrir le fichier reçu."""
+    return bool(essai and json.loads(essai.get("source_json") or "{}").get("glb"))
+
+
+def _parcours(o: dict, essai: dict | None) -> tuple[list[tuple[str, str]], int]:
+    """Les étapes de la fabrication de cet objet, (clé, mot de l'écran), et le rang de celle où il en est : -1 quand
+    rien n'a commencé, leur nombre quand tout est fait. Un objet fait par IA passe par « Meshy » puis « Import »,
+    un objet fait par script par « Script » ; puis « Finition », « Contrôles », « Rendus » pour tous.
+    """
+    suite = [(cle, LIBELLES[cle]) for cle in ETAPES[1:]]
+    if o["voie"] == "ia":
+        etapes = [("meshy", MESHY), ("import", IMPORT), *suite]
+    elif o["voie"] == "code":
+        etapes = [("generation", SCRIPT), *suite]
+    elif o["voie"] == "cc0":
+        etapes = [("generation", IMPORT), *suite]
+    else:
+        etapes = [("generation", LIBELLES["generation"]), *suite]
+    avant = len(etapes) - len(suite)  # les étapes d'avant la finition
     if o["etape"] in FINIES:
-        rang = len(ETAPES)
+        rang = len(etapes)
     elif o["etape"] == "generation" and essai is None and o["voie"] != "code":
         rang = (
             -1
         )  # mixte ou import en attente de la suite de l'étape 7 : rien ne tourne encore
+    elif o["etape"] == "generation":
+        rang = 1 if o["voie"] == "ia" and _recu_de_meshy(essai) else 0
     elif o["etape"] in ETAPES:
-        rang = ETAPES.index(o["etape"])
+        rang = avant + ETAPES.index(o["etape"]) - 1
     else:
         rang = -1  # au brief ou aux références : rien n'a commencé
+    return etapes, rang
+
+
+def _puces(o: dict, essai: dict | None = None) -> list[dict]:
+    etapes, rang = _parcours(o, essai)
     echec = bool(o.get("en_echec"))
     return [
         {
             "cle": cle,
-            "libelle": (
-                "Import"
-                if cle == "generation" and o["voie"] == "cc0"
-                else LIBELLES[cle]
-            ),
+            "libelle": libelle,
             "etat": (
                 "fait"
                 if i < rang
                 else ("echec" if echec else "en_cours") if i == rang else "a_faire"
             ),
         }
-        for i, cle in enumerate(ETAPES)
+        for i, (cle, libelle) in enumerate(etapes)
     ]
 
 
@@ -108,13 +134,15 @@ def _fournisseur(o: dict, meshy_simule: bool) -> str:
 
 
 def _statut(o: dict, essai: dict | None = None) -> tuple[str, str, int]:
-    """(texte, ton, pourcentage) d'un objet, d'après son étape et son dernier essai."""
+    """(texte, ton, pourcentage) d'un objet, d'après son étape et son dernier essai. Pendant la fabrication, le
+    texte est l'étape où il en est, seule : « Meshy », « Script », « Import », « Finition », « Contrôles »,
+    « Rendus »."""
+    etapes, rang = _parcours(o, essai)
     if o.get("en_echec"):
-        i = ETAPES.index(o["etape"])
         return (
             RETIRE if o["retire"] else EN_ECHEC,
             "idle" if o["retire"] else "echec",
-            round(100 * i / len(ETAPES)),
+            round(100 * max(rang, 0) / len(etapes)),
         )
     if o["etape"] in FINIES:
         return "Prêt à valider", "good", 100
@@ -131,11 +159,35 @@ def _statut(o: dict, essai: dict | None = None) -> tuple[str, str, int]:
             0,
         )
     if o["etape"] in ETAPES:
-        i = ETAPES.index(o["etape"])
-        return f"{LIBELLES[o['etape']]} en cours", "run", round(100 * i / len(ETAPES))
+        return etapes[rang][1], "run", round(100 * rang / len(etapes))
     if o["etape"] == "references":
         return "Attend sa référence (écran Références)", "idle", 0
     return "Au brief", "idle", 0
+
+
+def _depuis(conn: sqlite3.Connection, o: dict, essai: dict | None) -> str | None:
+    """Depuis quand l'objet en est à son étape : l'heure du serveur où il y est entré ; None quand rien ne se
+    fabrique pour lui (fini, en échec, retiré, pas lancé). « Script » et « Meshy » datent du lancement, « Import »
+    de la livraison de Meshy : l'heure où le travail de l'étape a été mis en file. « Finition », « Contrôles » et
+    « Rendus » : l'heure où la fabrication y est entrée (`essais.etape_le`)."""
+    if essai is None or o["etape"] not in ETAPES or o.get("en_echec") or o["retire"]:
+        return None
+    if o["etape"] != "generation":
+        return essai.get("etape_le") or essai["debute_le"]
+    if o["voie"] == "ia":
+        travail = (
+            fabrication_ia.TYPE_FINITION
+            if _recu_de_meshy(essai)
+            else fabrication_ia.TYPE_GENERATION
+        )
+    else:
+        travail = fabrication.TYPE_TACHE
+    mis_en_file = db.une(
+        conn,
+        "SELECT MIN(cree_le) AS le FROM taches WHERE essai_id = ? AND type = ?",
+        (essai["id"], travail),
+    )
+    return (mis_en_file and mis_en_file["le"]) or essai["debute_le"]
 
 
 def _en_attente_ia(conn: sqlite3.Connection, o: dict) -> bool:
@@ -346,6 +398,8 @@ def vue(conn: sqlite3.Connection, cfg: dict, lot_id: int) -> dict:
                 "fournisseur": _fournisseur(o, meshy_simule),
                 "etapes": _puces(o, essai),
                 "statut": texte,
+                # Pendant la fabrication : depuis quand l'objet en est à cette étape (l'heure du serveur).
+                "depuis": _depuis(conn, o, essai),
                 "ton": ton,
                 "pct": pct,
                 "en_echec": o["en_echec"],

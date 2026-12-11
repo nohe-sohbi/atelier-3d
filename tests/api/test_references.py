@@ -335,10 +335,10 @@ def test_lancer_la_generation(client, conn, cfg, avec_scutum):
     assert all(lignes[i]["retire"] for i in objets if i not in choisis)
     g = client.get(f"/api/lots/{lid}/generation").json()
     attente = next(x for x in g["objets"] if x["id"] == ia[0]["id"])
-    assert (
-        attente["statut"] == "Génération en cours"
-        and attente["etapes"][0]["etat"] == "en_cours"
-    )
+    assert attente["statut"] == "Meshy" and (
+        attente["etapes"][0]["libelle"],
+        attente["etapes"][0]["etat"],
+    ) == ("Meshy", "en_cours")
     assert (
         attente["vignette"]
         == f"/api/fichiers/references/{ia[0]['propositions'][2]['id']}"

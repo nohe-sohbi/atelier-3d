@@ -249,7 +249,15 @@ def test_generation_avant_la_fabrication(client, conn, cfg):
     assert g["objets"] and all(
         o["statut"].startswith("Attend sa référence") for o in g["objets"]
     )
-    assert all([p["etat"] for p in o["etapes"]] == ["a_faire"] * 4 for o in g["objets"])
+    # Rien n'a commencé : chaque objet fait par IA montre son parcours, tout à faire.
+    assert all(
+        [(p["libelle"], p["etat"]) for p in o["etapes"]]
+        == [
+            (mot, "a_faire")
+            for mot in ("Meshy", "Import", "Finition", "Contrôles", "Rendus")
+        ]
+        for o in g["objets"]
+    )
     # « Générer les références » : une tâche d'images de référence par objet, après la proposition de la liste.
     types = [t["type"] for t in g["taches"]]
     assert types[-1] == "proposer_liste" and types[:-1] == ["references_images"] * len(
@@ -295,12 +303,15 @@ def test_generation_suit_les_etapes_les_relances_et_les_credits(client, conn, cf
     couts.enregistrer(conn, "meshy", "generation", simule=True, credits=60, lot_id=lid)
     g = client.get(f"/api/lots/{lid}/generation").json()
     par_id = {o["id"]: o for o in g["objets"]}
-    assert [p["etat"] for p in par_id[ids[0]]["etapes"]] == [
-        "fait",
-        "en_cours",
-        "a_faire",
-        "a_faire",
+    # À la finition : Meshy et l'import sont faits, la carte dit l'étape seule.
+    assert [(p["libelle"], p["etat"]) for p in par_id[ids[0]]["etapes"]] == [
+        ("Meshy", "fait"),
+        ("Import", "fait"),
+        ("Finition", "en_cours"),
+        ("Contrôles", "a_faire"),
+        ("Rendus", "a_faire"),
     ]
+    assert (par_id[ids[0]]["statut"], par_id[ids[0]]["pct"]) == ("Finition", 40)
     assert par_id[ids[1]]["statut"] == "Prêt à valider" and par_id[ids[1]]["pct"] == 100
     t = g["tuiles"]
     # En cours : l'objet en finition ; celui à « generation » sans essai est un objet IA qui attend l'étape 7.

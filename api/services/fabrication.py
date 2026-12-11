@@ -297,10 +297,15 @@ def lancer(
 
 
 def _etape(conn: sqlite3.Connection, essai: dict, nom: str) -> None:
+    """La fabrication entre dans une étape : l'objet la suit, et l'heure est gardée (`etape_le`) pour que sa carte
+    dise depuis quand. Une étape reprise après une nouvelle tentative garde l'heure de sa première entrée.
+    """
+    maintenant = db.maintenant()
     conn.execute("UPDATE objets SET etape = ? WHERE id = ?", (nom, essai["objet_id"]))
     conn.execute(
-        "UPDATE essais SET etat = ?, debute_le = COALESCE(debute_le, ?) WHERE id = ?",
-        (nom, db.maintenant(), essai["id"]),
+        "UPDATE essais SET etape_le = CASE WHEN etat = ? THEN etape_le ELSE ? END, etat = ?, "
+        "debute_le = COALESCE(debute_le, ?) WHERE id = ?",
+        (nom, maintenant, nom, maintenant, essai["id"]),
     )
     conn.commit()
 

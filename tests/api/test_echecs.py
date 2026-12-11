@@ -213,7 +213,14 @@ def test_blender_introuvable_l_objet_est_en_echec_partout(client, conn, cfg):
         "post": f"/api/lots/{lid}/objets/{oid}/rouvrir",
         "puis": f"/lots/{lid}/references",
     }
-    assert carte["etapes"][0]["etat"] == "echec"
+    # Meshy a livré : c'est à l'import, faute de Blender, que la fabrication s'est arrêtée.
+    assert [(e["libelle"], e["etat"]) for e in carte["etapes"]][:2] == [
+        ("Meshy", "fait"),
+        ("Import", "echec"),
+    ]
+    assert (
+        carte["depuis"] is None
+    )  # rien ne se fabrique : la carte ne dit pas « depuis »
     # L'écran commence par l'annonce, avec le geste que nomme le motif ; l'objet ne compte plus « en cours ».
     assert vue["annonce"] == {
         "texte": "1 objet a échoué : il t'attend",
@@ -380,7 +387,7 @@ def test_tant_que_la_file_retente_l_objet_n_est_pas_en_echec(
         )
     taches.echouer_tache(conn, tid, DELAI, backoff_base_s=0)
     carte = _carte(client, lid, oid)
-    assert carte["statut"] == "Finition en cours" and carte["en_echec"] is False
+    assert carte["statut"] == "Finition" and carte["en_echec"] is False
     assert (
         carte["detail"] is None and _notifications(client, evenements.OBJET_ECHEC) == []
     )
