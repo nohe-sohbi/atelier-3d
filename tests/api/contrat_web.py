@@ -212,6 +212,7 @@ def _lots(client, contrat: dict, pilote: int) -> None:
     contrat["GET /api/lots/{id}#attente"] = client.get(
         f"/api/lots/{lid}", params={"etape": "brief"}
     ).json()
+    contrat["GET /api/lots#attente"] = client.get("/api/lots").json()
     _faire_tourner_le_worker()
     objets = client.get(f"/api/lots/{lid}/objets").json()
     contrat["GET /api/lots/{id}/objets#propose"] = objets

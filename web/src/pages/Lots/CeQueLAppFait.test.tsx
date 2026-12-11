@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Generation } from "../../api/types";
 import {
   GENERATION,
+  LOTS_EN_ATTENTE,
   LOT_ENTETE_EN_ATTENTE,
   LOT_ENTETE_PROPOSE,
   LOT_ENTETE_REFERENCES,
@@ -65,6 +66,24 @@ describe("Objets · en attendant Claude", () => {
     expect(
       screen.getByRole("button", { name: "Proposer la liste" }),
     ).toBeDisabled();
+  });
+});
+
+describe("Projets · en attendant Claude", () => {
+  it("la ligne du projet porte le début de la demande et dit « Claude écrit ta liste… », jamais « 0 objet »", async () => {
+    const ligne = LOTS_EN_ATTENTE.lots.find(
+      (l) => l.id === LOT_ENTETE_EN_ATTENTE.id,
+    )!;
+    expect(ligne.nom).toBe(LOT_ENTETE_EN_ATTENTE.nom);
+    expect(ligne.nb_objets).toBe(0);
+    expect(ligne.detail).toBe("Claude écrit ta liste…");
+    mockApi({ ...BASE, "GET /api/lots": LOTS_EN_ATTENTE });
+    rendreApp("/lots");
+    const nom = await screen.findByRole("link", { name: ligne.nom });
+    const rangee = within(nom.closest("tr") as HTMLElement);
+    expect(rangee.getByText("Claude écrit ta liste…")).toBeInTheDocument();
+    const texte = nom.closest("tr")!.textContent ?? "";
+    expect(texte).not.toMatch(/(?<!\d)0 objet|Projet sans nom|aucun objet/);
   });
 });
 

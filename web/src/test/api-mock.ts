@@ -175,6 +175,7 @@ export const OBJETS_EN_ATTENTE = depuis<ObjetsLot>(
 export const LOT_ENTETE_EN_ATTENTE = depuis<EnTeteLot>(
   "GET /api/lots/{id}#attente",
 );
+export const LOTS_EN_ATTENTE = depuis<Lots>("GET /api/lots#attente");
 export const OBJETS = depuis<ObjetsLot>("GET /api/lots/{id}/objets#propose");
 export const OBJETS_UN_DECOCHE = depuis<ObjetsLot>(
   "PATCH /api/lots/{id}/objets/{oid}",

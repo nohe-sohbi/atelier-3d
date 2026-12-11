@@ -531,7 +531,10 @@ def test_un_projet_sans_nom_porte_le_debut_de_sa_demande_puis_le_nom_propose(
     assert client.post(f"/api/lots/{lid}/proposition").status_code == 202
     # En attendant Claude : l'en-tête, Projets et la liste des tâches le nomment par le début de la demande.
     assert client.get(f"/api/lots/{lid}").json()["nom"] == provisoire
-    assert client.get("/api/lots").json()["lots"][0]["nom"] == provisoire
+    ligne = client.get("/api/lots").json()["lots"][0]
+    assert ligne["nom"] == provisoire
+    # Projets dit ce que l'app fait, pas « aucun objet pour l'instant ».
+    assert (ligne["statut"], ligne["detail"]) == ("Brouillon", "Claude écrit ta liste…")
     tache = client.get("/api/worker/taches").json()["taches"][0]
     assert tache["contexte"]["libelle"] == provisoire
     attente = client.get(f"/api/lots/{lid}/objets").json()["proposition"]
@@ -544,6 +547,7 @@ def test_un_projet_sans_nom_porte_le_debut_de_sa_demande_puis_le_nom_propose(
 
     # Claude répond : le projet prend le nom qu'il propose, et l'étape Objets ne dit plus qu'il écrit.
     _worker_tourne(cfg)
+    assert client.get("/api/lots").json()["lots"][0]["detail"] == "liste à valider"
     projet = client.get(f"/api/lots/{lid}").json()
     assert projet["nom"] == projet["nom_propose"] != provisoire
     assert client.get(f"/api/lots/{lid}/objets").json()["proposition"]["texte"] is None

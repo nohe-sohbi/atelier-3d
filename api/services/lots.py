@@ -517,9 +517,26 @@ def _situation(conn: sqlite3.Connection, lot: dict, objets: list[dict]) -> dict:
     )
 
 
+def _liste_en_attente(conn: sqlite3.Connection, lot: dict) -> str | None:
+    """« Claude écrit ta liste… » tant que la liste demandée pour ce projet n'est pas arrivée ; None sinon."""
+    if not lot.get("proposition_tache_id"):
+        return None
+    # Import local : le brief lit les projets (ce module), pas l'inverse.
+    from api.services import brief
+
+    tache = db.une(
+        conn, "SELECT etat FROM taches WHERE id = ?", (lot["proposition_tache_id"],)
+    )
+    return brief.texte_attente(tache["etat"]) if tache else None
+
+
 def resume(conn: sqlite3.Connection, lot: dict) -> dict:
     objets = objets_du_lot(conn, lot["id"])
     sit = _situation(conn, lot, objets)
+    # Un projet dont Claude écrit la liste le dit, au lieu de « aucun objet pour l'instant ».
+    attente = None if objets else _liste_en_attente(conn, lot)
+    if attente:
+        sit = {**sit, "detail": attente}
     style = _style(conn, lot["style_id"])
     return {
         "id": lot["id"],
