@@ -29,9 +29,7 @@ class ComfyUISimule(ComfyUI):
         self.etat_disque = _commun.EtatSimule("comfyui", dossier_etat)
 
     def tester_connexion(self) -> dict:
-        return _commun.resultat_test(
-            True,
-            "Joignable",
+        return _commun.resultat_simule(
             f"ComfyUI simulé ({GPU_SIMULE['gpu']}, "
             f"{GPU_SIMULE['vram_total_mo'] // 1024} Go)",
             {"mode": "simule", **GPU_SIMULE},

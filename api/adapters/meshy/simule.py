@@ -45,9 +45,7 @@ class MeshySimule(Meshy):
 
     def tester_connexion(self) -> dict:
         s = self.solde()
-        return _commun.resultat_test(
-            True,
-            "Connecté",
+        return _commun.resultat_simule(
             f"Meshy simulé : {s['restants']} / {s['total']} crédits",
             {"mode": "simule", "solde": s},
         )

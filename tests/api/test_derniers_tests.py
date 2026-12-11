@@ -25,6 +25,7 @@ from tests.api.test_fabrication_ia import BESOIN, _worker_tourne
 
 DATE = r"testé à (\d|1\d|2[0-3]) h [0-5]\d"
 UTILISER = "Utiliser"
+SIMULE = "Simulé · rien n'est relié"
 RELANCER_1 = "Relancer le travail en échec"
 RELANCER_2 = "Relancer les 2 travaux en échec"
 
@@ -236,9 +237,11 @@ def test_le_dernier_test_d_un_service_est_garde_et_date(client, outils_factices)
     # Ouvrir Réglages ne teste aucun service : seulement les deux outils gratuits à tester.
     assert sorted(outils_factices.lances) == ["blender", "gltf_validator"]
 
+    # Meshy est simulé : rien n'est relié, et le dernier test gardé le dit aussi, daté, ni vert ni rouge.
     r = client.post("/api/reglages/tester/meshy").json()
-    assert (r["ok"], r["etat"], r["enregistre"]) == (True, "Connecté", True)
-    assert re.fullmatch(f"Connecté · {DATE}", r["test"]["texte"])
+    assert (r["ok"], r["etat"], r["enregistre"]) == (None, SIMULE, True)
+    assert re.fullmatch(f"{SIMULE} · {DATE}", r["test"]["texte"])
+    assert r["test"]["ok"] is None
     ecran = client.get("/api/reglages").json()
     assert ecran["etat"]["services"]["meshy"]["test"] == r["test"]
     assert ecran["etat"]["services"]["claude"]["test"]["etat"] == "Non testé"
@@ -247,11 +250,29 @@ def test_le_dernier_test_d_un_service_est_garde_et_date(client, outils_factices)
     corps = {k: v for k, v in ecran.items() if k != "etat"}
     corps["services"]["meshy"]["credits_mensuels"] = 2000
     ecran = client.put("/api/reglages", json=corps).json()
-    assert ecran["etat"]["services"]["meshy"]["test"]["etat"] == "Connecté"
+    assert ecran["etat"]["services"]["meshy"]["test"]["etat"] == SIMULE
     # Un réglage qu'il éprouve change : la valeur enregistrée n'a plus été testée.
     corps["services"]["meshy"]["mode"] = "reel"
     ecran = client.put("/api/reglages", json=corps).json()
     assert ecran["etat"]["services"]["meshy"]["test"]["etat"] == "Non testé"
+
+
+def test_en_reel_le_dernier_test_d_un_service_dit_connecte_en_vert(client, monkeypatch):
+    monkeypatch.setattr(
+        MeshyReel,
+        "tester_connexion",
+        lambda self: resultat_test(True, "Connecté", "Meshy : 10 / 1000 crédits"),
+    )
+    monkeypatch.setattr(
+        MeshyReel, "solde", lambda self: {"restants": 10, "total": 1000}
+    )
+    corps = {k: v for k, v in client.get("/api/reglages").json().items() if k != "etat"}
+    corps["services"]["meshy"].update({"mode": "reel", "cle_api": "msy-cle-ab12"})
+    assert client.put("/api/reglages", json=corps).status_code == 200
+    r = client.post("/api/reglages/tester/meshy").json()
+    assert (r["ok"], r["etat"], r["enregistre"]) == (True, "Connecté", True)
+    assert re.fullmatch(f"Connecté · {DATE}", r["test"]["texte"])
+    assert "imulé" not in json.dumps(r, ensure_ascii=False)
 
 
 def test_une_cle_tapee_et_pas_enregistree_n_est_ecrite_nulle_part(

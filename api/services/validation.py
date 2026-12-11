@@ -287,8 +287,12 @@ def _decision_texte(etat: str, motif: str | None) -> str | None:
 
 
 def _source(o: dict, essai: dict) -> str:
+    """D'où vient l'objet, en toutes lettres. Fait par Meshy simulé, il le dit : c'est la fabrication qui le note
+    (`source_json`), pas le mode du jour."""
     if o["voie"] == "ia":
-        return f"Faite par Meshy d'après ton look · fabrication n° {essai['numero']}"
+        simule = bool(json.loads(essai.get("source_json") or "{}").get("simule"))
+        meshy = "Meshy (simulé)" if simule else "Meshy"
+        return f"Faite par {meshy} d'après ton look · fabrication n° {essai['numero']}"
     return f"Faite par script ({o['generateur'] or 'sans nom'}) · fabrication n° {essai['numero']}"
 
 

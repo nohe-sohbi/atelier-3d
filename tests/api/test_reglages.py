@@ -54,6 +54,7 @@ def test_get_structure(client):
         "total": 1000,
         "utilises": 0,
         "mode": "simule",
+        "texte": "1\u202f000 crédits (simulé)",
     }
     assert j["etat"]["claude_depense_mois"] == {
         "usd": 0.0,
@@ -188,18 +189,19 @@ def test_put_validation_422(client):
     assert client.get("/api/reglages").json()["files"] == corps["files"]
 
 
-def test_tester_services_simules(client):
-    attendus = {
-        "meshy": "Connecté",
-        "claude": "Connecté",
-        "comfyui": "Joignable",
-        "itchio": "Connecté",
-        "butler": "Connecté",
-    }
-    for service, etat in attendus.items():
+def test_tester_services_simules(client, conn):
+    """En simulé, rien n'est relié : le test le dit, pastille grise, jamais « Connecté » ni un échec au journal."""
+    for service in ("meshy", "claude", "comfyui", "itchio", "butler"):
         j = client.post(f"/api/reglages/tester/{service}").json()
-        assert j["ok"] is True and j["etat"] == etat, (service, j)
+        assert j["ok"] is None and j["etat"] == "Simulé · rien n'est relié", (
+            service,
+            j,
+        )
         assert j["message"] and isinstance(j["details"], dict)
+        assert "Connecté" not in j["message"] and "Joignable" not in j["message"]
+    assert not conn.execute(
+        "SELECT 1 FROM evenements WHERE type = 'test_connexion_echec'"
+    ).fetchall()
     assert client.post("/api/reglages/tester/meshy").json()["details"]["solde"] == {
         "restants": 1000,
         "total": 1000,

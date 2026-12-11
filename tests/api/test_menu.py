@@ -13,6 +13,8 @@ def test_menu_vide(client):
         "total": 1000,
         "restants": 1000,
         "mode": "simule",
+        # Le compteur de l'en-tête, en toutes lettres : simulé, il le dit.
+        "texte": "1\u202f000 crédits (simulé)",
         "renouvellement": j["credits"]["renouvellement"],
     }
     assert j["credits"]["renouvellement"].startswith("Renouvelés le 1er ")
@@ -74,3 +76,15 @@ def test_texte_renouvellement_le_jour_meme():
         texte_renouvellement(1, datetime(2026, 12, 2, 10, tzinfo=UTC))
         == "Renouvelés le 1er janvier"
     )
+
+
+def test_le_compteur_dit_simule_en_simule_et_jamais_en_reel():
+    from api.services.credits import texte_solde
+
+    assert texte_solde(988, "simule") == "988 crédits (simulé)"
+    assert texte_solde(1, "simule") == "1 crédit (simulé)"
+    assert texte_solde(0, "simule") == "0 crédit (simulé)"
+    assert texte_solde(12500, "simule") == "12\u202f500 crédits (simulé)"
+    # En réel : aucun « simulé ».
+    assert texte_solde(988, "reel") == "988 crédits"
+    assert texte_solde(1000, "reel") == "1\u202f000 crédits"

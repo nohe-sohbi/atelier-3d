@@ -43,6 +43,8 @@ from api.services.taches import TacheDefinitive
 TYPE_IMAGES = "references_images"
 TYPE_VARIANTES = "references_variantes"
 PAR_SERIE = IMAGES_REFERENCE_PAR_OBJET  # 4 propositions par série
+# Ce que le Look dit du prix des images quand Meshy est simulé.
+CREDITS_SIMULES = "Rien n'est payé : le compteur simulé baisse comme en réel"
 MAX_MODELES_STYLE = 4  # images de la planche envoyées à Meshy avec la consigne (limite de l'API : 5 en tout)
 MAX_CONSIGNE = 1000
 MAX_IMAGE_OCTETS = 20 * 1024 * 1024  # limite de Meshy pour une image
@@ -1061,6 +1063,10 @@ def vue(conn: sqlite3.Connection, cfg: dict, lot_id: int) -> dict:
         or any(not genre_de(o) and o["etape"] == "references" for o in tous),
         "credits_serie": meshy.credits_image * PAR_SERIE,
         "meshy_simule": cfgmod.mode(cfg, "meshy") == "simule",
+        # À côté du prix des images : en simulé, rien n'est payé, et le compteur baisse quand même.
+        "credits_note": (
+            CREDITS_SIMULES if cfgmod.mode(cfg, "meshy") == "simule" else None
+        ),
         "style": {
             "id": detail["id"],
             "code": detail["code"],

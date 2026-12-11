@@ -436,6 +436,28 @@ def vue(conn: sqlite3.Connection, cfg: dict, lot_id: int) -> dict:
     }
 
 
+# L'étape du projet où compte chaque travail : le lien de sa tâche y mène. Une règle, à cet endroit seulement.
+ETAPE_DU_TRAVAIL = {
+    "proposer_liste": "brief",  # la proposition de liste : Objets
+    "references_images": "references",  # les images de look : Look
+    "references_variantes": "references",
+    "fabriquer_code": "generation",  # fabrication, finition, contrôles : Fabrication
+    "generer_ia": "generation",
+    "finir_ia": "generation",
+    "avis_ia": "revue",  # l'avis de l'IA : Validation
+    "preparer_pack": "jeu",  # le pack : Jeu
+}
+
+
+def lien_du_travail(tache: dict) -> str | None:
+    """Où le lien d'une tâche ouvre son projet : l'étape où ce travail compte (la Fabrication pour un travail
+    qu'aucune étape ne réclame) ; None pour une tâche sans projet."""
+    if not tache["lot_id"]:
+        return None
+    ecran = ETAPE_DU_TRAVAIL.get(tache["type"], "generation")
+    return f"/lots/{tache['lot_id']}/{ecran}"
+
+
 def taches_recentes(conn: sqlite3.Connection, limite: int = 20) -> list[dict]:
     """Pour Réglages · File de tâches : les tâches actives d'abord, puis les plus récentes."""
     rows = db.toutes(
@@ -451,12 +473,7 @@ def taches_recentes(conn: sqlite3.Connection, limite: int = 20) -> list[dict]:
         if t["lot_id"]:
             lot = db.une(conn, "SELECT nom FROM lots WHERE id = ?", (t["lot_id"],))
             nom = lot["nom"] if lot and lot["nom"] else f"Lot n° {t['lot_id']}"
-            ecran = (
-                "references"
-                if t["type"] in ("references_images", "references_variantes")
-                else "generation"
-            )
-            vue_t["contexte"] = {"libelle": nom, "lien": f"/lots/{t['lot_id']}/{ecran}"}
+            vue_t["contexte"] = {"libelle": nom, "lien": lien_du_travail(t)}
         elif t["type"] == "planche_style" and isinstance(t["params"], dict):
             code = t["params"].get("code", "")
             vue_t["contexte"] = {
