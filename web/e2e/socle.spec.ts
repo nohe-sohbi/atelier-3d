@@ -134,7 +134,7 @@ test.describe("Étape 1 · Socle", () => {
     await expect(page.getByLabel("Canal")).toHaveValue("assets");
   });
 
-  test("Réglages : les tests de connexion répondent, simulés Connecté, outils absents Introuvable, jamais verts", async ({
+  test("Réglages : les tests de connexion répondent, simulés « rien n'est relié », outils absents Introuvable, jamais verts", async ({
     page,
     request,
   }) => {
@@ -149,20 +149,22 @@ test.describe("Étape 1 · Socle", () => {
         has: page.getByRole("heading", { level: 3, name: nom }),
       });
 
+    // Les services sont simulés : rien n'est relié, la pastille le dit, grise, jamais « Connecté ».
+    const simule = /^Simulé · rien n'est relié · testé à \d+ h \d\d$/;
     await carte("Meshy")
       .getByRole("button", { name: "Tester la connexion" })
       .click();
-    await expect(carte("Meshy").getByText("Connecté")).toBeVisible();
+    await expect(carte("Meshy").getByRole("status")).toHaveText(simule);
     await carte("API Claude")
       .getByRole("button", { name: "Tester la connexion" })
       .click();
-    await expect(carte("API Claude").getByText("Connecté")).toBeVisible();
+    await expect(carte("API Claude").getByRole("status")).toHaveText(simule);
     await carte("ComfyUI").getByRole("button", { name: "Tester" }).click();
-    await expect(carte("ComfyUI").getByText("Joignable")).toBeVisible();
+    await expect(carte("ComfyUI").getByRole("status")).toHaveText(simule);
     await carte("itch.io")
       .getByRole("button", { name: /Tester/ })
       .click();
-    await expect(carte("itch.io").getByText("Connecté")).toBeVisible();
+    await expect(carte("itch.io").getByRole("status")).toHaveText(simule);
 
     // La config de test laisse Blender vide : « Introuvable » dès l'ouverture (l'app l'a testé d'elle-même, sa
     // pastille dit quand), et toujours après le test, jamais en vert.
