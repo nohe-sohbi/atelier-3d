@@ -349,7 +349,7 @@ def _aide(cfg: dict, credits_3d: int) -> str:
         return "Si un objet échoue, il t'attend ici avec « Refaire »."
     prix = lots_svc._pluriel(credits_3d, "crédit", "crédits")
     return (
-        "Si un objet échoue, l'app réessaie seule quand un nouvel essai peut réussir "
+        "Si un objet échoue, l'app réessaie seule quand une nouvelle fabrication peut réussir "
         f"({relances} fois au plus, {prix} par nouvel objet commandé à Meshy) ; "
         "sinon l'objet t'attend ici avec « Refaire »."
     )

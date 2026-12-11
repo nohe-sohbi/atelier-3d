@@ -954,14 +954,17 @@ def test_la_carte_dit_ce_qui_peut_suivre_le_clic(
 def test_l_aide_dit_ce_que_l_app_fait_d_un_echec(client, conn, cfg):
     lid, _oid = _objet_recu(client, conn, cfg)
     assert client.get(f"/api/lots/{lid}/generation").json()["aide"] == (
-        "Si un objet échoue, l'app réessaie seule quand un nouvel essai peut réussir (3 fois au plus, "
+        "Si un objet échoue, l'app réessaie seule quand une nouvelle fabrication peut réussir (3 fois au plus, "
         "30 crédits par nouvel objet commandé à Meshy) ; sinon l'objet t'attend ici avec « Refaire »."
     )
     # Ses nombres viennent du réglage des relances et du tarif de Meshy.
     assert generation._aide({"files": {"relances_max": 1}}, 20) == (
-        "Si un objet échoue, l'app réessaie seule quand un nouvel essai peut réussir (1 fois au plus, "
+        "Si un objet échoue, l'app réessaie seule quand une nouvelle fabrication peut réussir (1 fois au plus, "
         "20 crédits par nouvel objet commandé à Meshy) ; sinon l'objet t'attend ici avec « Refaire »."
     )
+    # « Essai » ne désigne que l'étape du projet : l'aide ne parle pas d'un « nouvel essai ».
+    aide = generation._aide({"files": {"relances_max": 3}}, 30)
+    assert "essai" not in aide.replace("réessaie", "").casefold()
     # Sans relance réglée, l'app ne réessaie pas seule : elle ne le promet pas.
     assert generation._aide({"files": {"relances_max": 0}}, 20) == (
         "Si un objet échoue, il t'attend ici avec « Refaire »."
