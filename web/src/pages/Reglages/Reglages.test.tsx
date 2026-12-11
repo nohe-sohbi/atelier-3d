@@ -551,6 +551,57 @@ describe("Réglages", () => {
     ).toBeInTheDocument();
   });
 
+  it("le vérificateur de fichiers réparé : sa carte aussi propose de relancer ce qui avait échoué faute de lui", async () => {
+    const relancer = {
+      texte: "Relancer les 3 travaux en échec",
+      post: "/api/reglages/relancer/gltf_validator",
+    };
+    const avecBouton = (actions: (typeof relancer)[]): ReglagesApi => ({
+      ...REGLAGES_RELANCES,
+      etat: {
+        ...REGLAGES_RELANCES.etat,
+        outils: {
+          ...REGLAGES_RELANCES.etat.outils,
+          gltf_validator: {
+            ...REGLAGES_RELANCES.etat.outils.gltf_validator,
+            test: REGLAGES_RELANCES.etat.outils.blender.test,
+            actions,
+          },
+        },
+      },
+    });
+    let ecran = avecBouton([relancer]);
+    const { appels } = monter({
+      "GET /api/reglages": () => ecran,
+      "POST /api/reglages/relancer/gltf_validator": () => {
+        ecran = avecBouton([]);
+        return { ...ecran, taches: [21, 22, 23] };
+      },
+    });
+    const utilisateur = userEvent.setup();
+    rendreApp("/reglages");
+    await screen.findByLabelText("Canal");
+    // Le bouton est sur la carte du vérificateur, pas sur celle de Blender.
+    expect(
+      carte("Blender").queryByRole("button", { name: /Relancer/ }),
+    ).not.toBeInTheDocument();
+    await utilisateur.click(
+      carte("glTF-Validator").getByRole("button", {
+        name: "Relancer les 3 travaux en échec : glTF-Validator",
+      }),
+    );
+    await waitFor(() =>
+      expect(
+        carte("glTF-Validator").queryByRole("button", { name: /Relancer/ }),
+      ).not.toBeInTheDocument(),
+    );
+    const clic = appels.find(
+      (a) => a.chemin === "/api/reglages/relancer/gltf_validator",
+    )!;
+    expect(clic.methode).toBe("POST");
+    expect(clic.corps).toBeUndefined();
+  });
+
   it("un geste refusé par l'API se dit dans la carte de l'outil", async () => {
     monter({
       "GET /api/reglages": REGLAGES_BLENDER_UTILISE,

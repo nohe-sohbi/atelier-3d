@@ -139,18 +139,19 @@ def blender_disponible(cfg: dict) -> bool:
 
 
 def tester_blender(cfg: dict, lancer: Lancer = _lancer) -> dict:
-    """`<chemin> -b --version` ; Introuvable (avec une suggestion) si rien n'est configuré ou trouvable."""
+    """`<chemin> -b --version` ; Introuvable si rien n'est configuré ou trouvable. Le Blender trouvé ailleurs sur la
+    machine est dans les détails (`suggestion`) : la carte de Réglages le propose avec « Utiliser ».
+    """
     chemin = cfg.get("blender", {}).get("chemin", "")
     exe = resoudre_chemin(chemin)
     if exe is None:
-        suggestion = detecter_blender()
         if chemin:
             message = f"Blender introuvable à « {chemin} »"
         else:
             message = "Aucun Blender renseigné : installe Blender 5.2 LTS (blender.org) ou colle le chemin de l'exécutable"
-        if suggestion:
-            message += f" ; trouvé sur cette machine : {suggestion}"
-        return resultat_test(False, INTROUVABLE, message, {"suggestion": suggestion})
+        return resultat_test(
+            False, INTROUVABLE, message, {"suggestion": detecter_blender()}
+        )
     try:
         r = lancer([exe, "-b", "--version"], 90)
     except subprocess.TimeoutExpired:
