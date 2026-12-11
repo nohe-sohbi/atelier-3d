@@ -37,7 +37,7 @@ qui choisit selon config.local.yaml (modèle : `config.local.example.yaml`).
 
 | Service | Ce que l'app lui demande | Ce qu'on en sait |
 |---|---|---|
-| Meshy | Des images de référence (texte ou images vers image) et un objet 3D texturé depuis une image | 3 crédits l'image, 30 l'objet 3D (`CREDITS_IMAGE`, `CREDITS_3D`, tarif du cahier des charges) ; refus définitif sur crédits insuffisants ou clé refusée (`RefusMeshy`) |
+| Meshy | Des images de référence (texte ou images vers image) et un objet 3D texturé depuis une image | 3 crédits l'image, 30 l'objet 3D (`CREDITS_IMAGE`, `CREDITS_3D`, tarif du cahier des charges) ; refus définitif sur crédits insuffisants ou clé refusée (`RefusMeshy`) ; l'identifiant d'une commande est gardé avec la fabrication dès qu'elle est passée, et la commande est reprise tant qu'elle peut livrer ; une commande que Meshy ne connaît plus (`CommandeInconnue`, un 404 supposé pour le réel, jamais essayé) est perdue |
 | API Claude | La liste d'objets d'un besoin, en JSON (`proposer_liste`, par `completer_json`) ; l'avis sur un objet d'après ses 5 vues (`avis_rendus`) | Plafond mensuel : atteint, l'action est refusée avec sa raison, jamais de bascule en simulé. L'avis répond en JSON contraint par un schéma (`SCHEMA_AVIS`), effort bas, 4 000 jetons au plus (`AVIS_MAX_TOKENS`) : son prix au plus (une vue de 512 px compte 361 jetons) s'affiche avant la demande, et le plafond le réserve tant que la demande attend ou tourne, vérifié avant la file puis juste avant l'appel. Une réponse illisible, refusée ou coupée est payée et notée quand même (`ReponseIllisible`). Un appel parti sans réponse (worker arrêté en plein appel, délai dépassé, connexion perdue après l'envoi) ne repart pas seul : son prix au plus est noté comme une estimation ; une connexion refusée avant l'envoi ne note rien. Une réponse qui nomme un modèle sans tarif se chiffre au tarif du modèle demandé |
 | ComfyUI | La voie locale sur carte graphique | Simulé seulement dans ce parcours |
 | itch.io | La publication, par `butler` | Simulé ; la publication n'est pas dans l'objectif en cours |
@@ -64,7 +64,7 @@ api/            API FastAPI. Point d'entrée : api/main.py (app = create_app()).
   routes/       Un module par écran ou domaine ; chaque module expose `router = APIRouter(...)`.
                 api/main.py découvre et monte automatiquement tous les modules de api/routes/ sous /api.
   services/     Logique métier réutilisée par les routes et le worker : taches.py (file ; une fabrication
-                remplacée ne se relance plus), evenements.py
+                ne se relance pas depuis sa tâche : elle repart depuis la carte de son objet), evenements.py
                 (journal et notifications), credits.py (solde Meshy, une seule source), outils.py (Blender,
                 glTF-Validator, butler, Git LFS), style_yaml.py (chargeur de style.yaml), styles.py (écran Styles),
                 couts.py (coûts Meshy et Claude, dépense du mois, plafond), workers.py (battement du worker,
@@ -75,7 +75,9 @@ api/            API FastAPI. Point d'entrée : api/main.py (app = create_app()).
                 attendent à la Validation : une par projet, qui suit chaque objet prêt et chaque décision),
                 generation.py (écran Génération d'un lot, tâches récentes de Réglages), references.py (écran
                 Références : propositions, consigne, image donnée, lancement), images_meshy.py (demander des
-                images à Meshy sans jamais payer deux fois), fabrication.py (voie code), echecs.py (la cause
+                images à Meshy sans jamais payer deux fois), fabrication.py (voie code ; arrêter une fabrication en cours pour de bon), facons.py (la façon de
+                fabriquer un objet et son prix, les choix d'une ligne de la liste, changer de façon après un
+                échec ou un jet, l'histoire des fabrications d'un objet), echecs.py (la cause
                 d'un échec de fabrication, gardée avec elle, son motif en une phrase et sa notification), lots.py
                 (écran Projets : étape de chaque projet, ce qui l'attend, « À toi de jouer », filtres, archivage,
                 retirer ou remettre un objet en échec), validation.py (écran Validation : vérifications,
@@ -92,7 +94,7 @@ worker/         Worker : worker/main.py boucle sur la table `taches` (files gpu,
 pipeline/       Fabrication hors de l'app : blender.py lance Blender sans fenêtre (bpy_principal.py : generer,
                 finir, rendre, apercus, exporter) ; finition.py (LOD, collision, exports), validate.py (12 contrôles, hors Blender),
                 meta.py, rendu.py (5 vues), planche.py (planche de contact et vignette), pack_glb.py (fichier
-                maître et .glb pour Godot, en Python pur), export_moteur.py (.fbx pour Unity et Unreal, puis
+                maître et .glb pour Godot, en Python pur ; dit aussi si un .glb reçu est entier), export_moteur.py (.fbx pour Unity et Unreal, puis
                 leur mesure), modeles/ (AtelierCollisions.cs, le script d'import Unity mis dans le pack).
 generators/     Générateurs code : un fichier par type (MANIFESTE + build), _base.py leur cadre commun,
                 CONTRAT.md leur contrat. Livrés : scutum, gladius, pilum, amphore, colonne, caisse.
