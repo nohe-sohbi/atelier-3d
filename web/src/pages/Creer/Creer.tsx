@@ -1,4 +1,10 @@
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type FormEvent,
+} from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { api, messageErreur } from "../../api/client";
 import {
@@ -36,6 +42,13 @@ export function Creer() {
   const [attente, setAttente] = useState<LotResume[]>([]);
   const [bandeaux, setBandeaux] = useState<BandeauApi[]>([]);
   const [erreur, setErreur] = useState<string | null>(null);
+  // Ce qui a échoué : l'envoi de la demande (« Réessayer » la renvoie telle quelle) ou la lecture de l'écran.
+  const [envoiRate, setEnvoiRate] = useState(false);
+  const projetCree = useRef<{
+    id: number;
+    besoin: string;
+    styleId: number;
+  } | null>(null);
   const [occupe, setOccupe] = useState(false);
 
   // Les bandeaux suivent l'app sans recharger la page : ils se relisent comme le menu. Sans réponse, l'accueil
@@ -64,6 +77,7 @@ export function Creer() {
       setErreur(null);
     } catch (e) {
       setErreur(messageErreur(e));
+      setEnvoiRate(false);
     }
   }, []);
 
@@ -71,23 +85,37 @@ export function Creer() {
     charger();
   }, [charger]);
 
-  const proposer = async (e: FormEvent) => {
-    e.preventDefault();
-    if (!besoin.trim() || styleId === null || occupe) return;
+  /** « Proposer les objets », et « Réessayer » après un échec de l'envoi : la même demande repart, sans rien
+   *  retaper. Le projet qu'un essai précédent a déjà créé pour cette demande sert de nouveau : il n'est pas créé
+   *  deux fois quand seule la demande de liste avait échoué. */
+  const envoyer = async () => {
+    const demande = besoin.trim();
+    if (!demande || styleId === null || occupe) return;
     setOccupe(true);
     setErreur(null);
     try {
-      const lot = await api<EnTeteLot>("/lots", {
-        method: "POST",
-        body: JSON.stringify({ besoin: besoin.trim(), style_id: styleId }),
-      });
-      await api(`/lots/${lot.id}/proposition`, { method: "POST" });
+      let cree = projetCree.current;
+      if (!cree || cree.besoin !== demande || cree.styleId !== styleId) {
+        const lot = await api<EnTeteLot>("/lots", {
+          method: "POST",
+          body: JSON.stringify({ besoin: demande, style_id: styleId }),
+        });
+        cree = { id: lot.id, besoin: demande, styleId };
+        projetCree.current = cree;
+      }
+      await api(`/lots/${cree.id}/proposition`, { method: "POST" });
       signalerChangement();
-      naviguer(`/lots/${lot.id}/brief`);
+      naviguer(`/lots/${cree.id}/brief`);
     } catch (err) {
       setErreur(messageErreur(err));
+      setEnvoiRate(true);
       setOccupe(false);
     }
+  };
+
+  const proposer = (e: FormEvent) => {
+    e.preventDefault();
+    void envoyer();
   };
 
   const sansStyle = styles !== null && styles.length === 0;
@@ -204,7 +232,10 @@ export function Creer() {
         </fieldset>
 
         {erreur ? (
-          <Erreur message={erreur} onReessayer={occupe ? undefined : charger} />
+          <Erreur
+            message={erreur}
+            onReessayer={occupe ? undefined : envoiRate ? envoyer : charger}
+          />
         ) : null}
 
         <div className="creer__action">

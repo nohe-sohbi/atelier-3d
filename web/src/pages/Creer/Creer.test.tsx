@@ -290,4 +290,103 @@ describe("Créer", () => {
       screen.queryByText("C'est demandé : l'app repart dans un instant."),
     ).not.toBeInTheDocument();
   });
+
+  it("« Réessayer » après un échec renvoie la même demande, sans la retaper : le texte et le style choisi sont gardés", async () => {
+    let pannes = 1;
+    const { appels } = mockApi({
+      ...BASE,
+      "POST /api/lots": () =>
+        pannes-- > 0
+          ? reponseErreur(500, "Erreur interne : voir le journal de l'API")
+          : LOT_CREE,
+      [`POST /api/lots/${LOT_CREE.id}/proposition`]: { tache_id: 7 },
+      [`GET /api/lots/${LOT_CREE.id}`]: LOT_CREE,
+      [`GET /api/lots/${LOT_CREE.id}/objets`]: OBJETS_VIDES,
+    });
+    const utilisateur = userEvent.setup();
+    rendreApp("/");
+    await screen.findByRole("radiogroup", { name: "Style" });
+    const demande = screen.getByLabelText("Ta demande");
+    await utilisateur.type(demande, "Des tonneaux et des caisses");
+    await utilisateur.click(
+      screen.getByRole("button", { name: /Proposer les objets/ }),
+    );
+    expect(
+      await screen.findByText("Erreur interne : voir le journal de l'API"),
+    ).toBeInTheDocument();
+    // Rien de ce qui a été tapé n'est perdu.
+    expect(demande).toHaveValue("Des tonneaux et des caisses");
+    const style = STYLES.styles.find((x) => x.etat === "valide")!;
+    expect(
+      screen.getByRole("radio", { name: new RegExp(style.nom) }),
+    ).toBeChecked();
+
+    // « Réessayer » : la même demande repart, telle quelle.
+    await utilisateur.click(screen.getByRole("button", { name: "Réessayer" }));
+    expect(
+      await screen.findByRole("heading", { level: 2, name: "Ta demande" }),
+    ).toBeInTheDocument();
+    const creations = appels.filter(
+      (a) => a.methode === "POST" && a.chemin === "/api/lots",
+    );
+    expect(creations).toHaveLength(2);
+    expect(creations[1]!.corps).toEqual(creations[0]!.corps);
+    expect(creations[1]!.corps).toEqual({
+      besoin: "Des tonneaux et des caisses",
+      style_id: style.id,
+    });
+  });
+
+  it("le projet créé, la demande de liste échoue : « Réessayer » redemande la liste sans créer un second projet", async () => {
+    let pannes = 1;
+    const { appels } = mockApi({
+      ...BASE,
+      "POST /api/lots": LOT_CREE,
+      [`POST /api/lots/${LOT_CREE.id}/proposition`]: () =>
+        pannes-- > 0
+          ? reponseErreur(409, "une proposition est déjà en cours")
+          : { tache_id: 7 },
+      [`GET /api/lots/${LOT_CREE.id}`]: LOT_CREE,
+      [`GET /api/lots/${LOT_CREE.id}/objets`]: OBJETS_VIDES,
+    });
+    const utilisateur = userEvent.setup();
+    rendreApp("/");
+    await screen.findByRole("radiogroup", { name: "Style" });
+    await utilisateur.type(screen.getByLabelText("Ta demande"), "Des caisses");
+    await utilisateur.click(
+      screen.getByRole("button", { name: /Proposer les objets/ }),
+    );
+    await screen.findByText("une proposition est déjà en cours");
+    await utilisateur.click(screen.getByRole("button", { name: "Réessayer" }));
+    expect(
+      await screen.findByRole("heading", { level: 2, name: "Ta demande" }),
+    ).toBeInTheDocument();
+    const posts = appels
+      .filter((a) => a.methode === "POST")
+      .map((a) => a.chemin);
+    expect(posts).toEqual([
+      "/api/lots",
+      `/api/lots/${LOT_CREE.id}/proposition`,
+      `/api/lots/${LOT_CREE.id}/proposition`,
+    ]);
+  });
+
+  it("la lecture de l'écran échoue : « Réessayer » relit l'écran, et la demande tapée entre-temps est gardée", async () => {
+    let pannes = 1;
+    const { appels } = mockApi({
+      ...BASE,
+      "GET /api/styles": () =>
+        pannes-- > 0 ? reponseErreur(500, "Styles illisibles") : STYLES,
+    });
+    const utilisateur = userEvent.setup();
+    rendreApp("/");
+    await screen.findByText("Styles illisibles");
+    await utilisateur.type(screen.getByLabelText("Ta demande"), "Des amphores");
+    await utilisateur.click(screen.getByRole("button", { name: "Réessayer" }));
+    await screen.findByRole("radio", {
+      name: new RegExp(STYLES.styles.find((x) => x.etat === "valide")!.nom),
+    });
+    expect(screen.getByLabelText("Ta demande")).toHaveValue("Des amphores");
+    expect(appels.some((a) => a.methode === "POST")).toBe(false);
+  });
 });
