@@ -698,6 +698,38 @@ describe("Génération · un objet en échec", () => {
     expect(within(annonce.parentElement!).queryByRole("link")).toBeNull();
   });
 
+  it("tous les objets retirés : l'écran le dit en tête, avec « Remettre dans le projet »", async () => {
+    // Dérivé du contrat (même forme) : le projet n'a plus que son objet retiré.
+    const remise = action(RETIRE, "Remettre");
+    const texte =
+      "Tous les objets du projet sont retirés : remets-en un pour continuer";
+    const g: Generation = {
+      ...GENERATION_ECHEC,
+      annonce: { texte, actions: [remise] },
+      objets: [RETIRE],
+    };
+    const { appels } = mockApi({
+      ...BASE_ECHEC,
+      [`GET /api/lots/${EID}/generation`]: g,
+      [`POST ${remise.post}`]: OBJET_REMIS,
+    });
+    const utilisateur = userEvent.setup();
+    rendreApp(`/lots/${EID}/generation`);
+    const annonce = await screen.findByText(texte);
+    expect(annonce).toHaveAttribute("role", "status");
+    expect(screen.queryByText(/Rien à faire ici/)).not.toBeInTheDocument();
+    await utilisateur.click(
+      within(annonce.parentElement!).getByRole("button", {
+        name: "Remettre dans le projet",
+      }),
+    );
+    await waitFor(() =>
+      expect(
+        appels.filter((x) => x.methode === "POST").map((x) => x.chemin),
+      ).toEqual([remise.post]),
+    );
+  });
+
   it("le refus d'un geste de l'annonce se dit sous l'annonce, tel quel", async () => {
     // Dérivé du contrat (même forme) : l'annonce porte le premier bouton de la carte, ici « Refaire · gratuit ».
     const refaire = action(ECHOUE, "Refaire");

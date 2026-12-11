@@ -1165,6 +1165,102 @@ def _nb_taches(conn) -> int:
     return db.une(conn, "SELECT COUNT(*) AS n FROM taches")["n"]
 
 
+def test_retirer_le_dernier_objet_laisse_le_projet_a_la_fabrication(client, conn, cfg):
+    lid, oid = _objet_recu(client, conn, cfg)
+    _worker_tourne(cfg)
+    carte = _carte(client, lid, oid)
+    # La question prévient : c'est le dernier objet du projet.
+    question = (
+        f"Retirer « {carte['nom']} » du projet ? C'est le dernier objet du projet : il n'aura plus rien à "
+        "fabriquer. Rien n'est dépensé, et tu peux le remettre."
+    )
+    retirer = _bouton(carte, RETIRER)
+    assert retirer["confirmation"] == question
+    r = client.post(retirer["post"])
+    assert r.status_code == 409 and r.json()["erreur"] == question
+    assert client.post(retirer["post"], json={"confirme": True}).status_code == 200
+
+    # Le projet reste à la Fabrication, en cours : il ne retombe pas en brouillon, à l'étape Objets.
+    en_tete = client.get(f"/api/lots/{lid}?etape=generation").json()
+    assert en_tete["libelle_etape"] == "Étape 3 sur 6 · Fabrication"
+    assert en_tete["etat"] == "en_cours"
+    vue = client.get(f"/api/lots/{lid}/generation").json()
+    carte = next(o for o in vue["objets"] if o["id"] == oid)
+    remettre = {"texte": REMETTRE, "post": f"/api/lots/{lid}/objets/{oid}/remettre"}
+    assert (carte["statut"], carte["detail"], carte["actions"]) == (
+        "Retiré",
+        "Le projet n'a plus rien à fabriquer",
+        [remettre],
+    )
+    # L'écran le dit en tête, à la place de l'annonce d'échec, avec le geste qui le répare.
+    assert vue["annonce"] == {
+        "texte": "Tous les objets du projet sont retirés : remets-en un pour continuer",
+        "actions": [remettre],
+    }
+    assert vue["tuiles"]["en_echec"] == 0 and vue["tuiles"]["en_cours"] == 0
+
+    # Projets le dit, avec « Reprendre » qui ouvre sa Fabrication ; il attend un geste.
+    ligne = client.get("/api/lots").json()["lots"][0]
+    assert (ligne["statut"], ligne["ton"], ligne["detail"]) == (
+        "Tous ses objets sont retirés",
+        "warn",
+        "1 objet retiré",
+    )
+    assert ligne["actions"] == [
+        {"texte": "Reprendre", "vers": f"/lots/{lid}/generation"}
+    ]
+    a_toi = client.get("/api/lots?groupe=a_toi").json()
+    assert [x["id"] for x in a_toi["lots"]] == [lid]
+    assert client.get("/api/lots?groupe=brouillons").json()["lots"] == []
+    assert client.get("/api/menu").json()["badges"]["lots"] == 1
+
+    # Remis, il est de nouveau en échec, et le projet l'attend.
+    assert client.post(remettre["post"]).status_code == 200
+    vue = client.get(f"/api/lots/{lid}/generation").json()
+    assert vue["annonce"]["texte"] == "1 objet a échoué : il t'attend"
+    assert client.get("/api/lots").json()["lots"][0]["statut"] == "1 objet en échec"
+
+
+def test_plusieurs_objets_tous_retires(client, conn, cfg):
+    lid, oid = _objet_recu(client, conn, cfg)
+    _worker_tourne(cfg)
+    autre = _second_objet(conn, lid, etape="finition")
+    conn.execute(
+        "INSERT INTO essais(objet_id, numero, generateur, etat, dossier, erreur, echec_json) "
+        "VALUES (?, 1, 'meshy', 'echec', ?, 'panne', ?)",
+        (
+            autre,
+            f"{lid}/{autre}/essai-1",
+            json.dumps({"cause": echecs.BLENDER_ARRETE, "etape": "finition"}),
+        ),
+    )
+    # Le premier retiré : le projet avance avec l'autre, et la question le dit.
+    premier = _bouton(_carte(client, lid, oid), RETIRER)
+    assert "Le projet avance sans lui." in premier["confirmation"]
+    assert client.post(premier["post"], json={"confirme": True}).status_code == 200
+    assert _carte(client, lid, oid)["detail"] == "Le projet avance sans lui"
+    # Le second est alors le dernier.
+    second = _bouton(_carte(client, lid, autre), RETIRER)
+    assert "C'est le dernier objet du projet" in second["confirmation"]
+    assert client.post(second["post"], json={"confirme": True}).status_code == 200
+
+    vue = client.get(f"/api/lots/{lid}/generation").json()
+    assert [o["statut"] for o in vue["objets"]] == ["Retiré", "Retiré"]
+    assert {o["detail"] for o in vue["objets"]} == {
+        "Le projet n'a plus rien à fabriquer"
+    }
+    assert vue["annonce"] == {
+        "texte": "Tous les objets du projet sont retirés : remets-en un pour continuer",
+        "actions": [],
+    }
+    ligne = client.get("/api/lots").json()["lots"][0]
+    assert (ligne["statut"], ligne["detail"]) == (
+        "Tous ses objets sont retirés",
+        "2 objets retirés",
+    )
+    assert ligne["libelle_etape"] == "Étape 3 sur 6 · Fabrication"
+
+
 def test_seul_un_objet_en_echec_se_retire_depuis_la_fabrication(client, conn, cfg):
     lid, oid = _objet_recu(client, conn, cfg)
     # Sa finition attend dans la file : il n'est pas en échec.
@@ -1277,6 +1373,41 @@ def test_la_ligne_d_un_projet_dit_ce_qui_l_attend_dans_l_ordre():
     assert dit([_o("brief")])[::2] == ("Brouillon", False)
     assert dit([garde], essai_fait=1, jeu_fait=1)[::2] == ("Terminé", False)
     assert dit([echec], etat="archive")[::2] == ("Archivé", False)
+
+
+def test_un_projet_dont_tous_les_objets_sont_retires_reste_a_la_fabrication():
+    retire = _o("finition", id=1, en_echec=True, retire=True)
+    decoche = _o("brief", id=2, retire=True)  # décoché de la liste, jamais fabriqué
+    repris = _o("garde", id=3, voie="reutilise")
+    echec = _o("finition", id=4, en_echec=True)
+
+    assert lots_svc.tous_retires([retire, decoche]) == [retire]
+    assert lots_svc.etape_du_lot([retire, decoche]) == 3
+    s = _ligne([retire, decoche])
+    assert (s["statut"], s["a_toi"], s["libelle_etape"]) == (
+        "Tous ses objets sont retirés",
+        True,
+        "Étape 3 sur 6 · Fabrication",
+    )
+    assert s["actions"] == [{"texte": "Reprendre", "vers": "/lots/5/generation"}]
+    # Archivé, il n'attend plus rien.
+    assert _ligne([retire], etat="archive")["a_toi"] is False
+    # Un autre objet à fabriquer, ou un objet repris de la Bibliothèque : le projet avance avec lui.
+    assert lots_svc.tous_retires([retire, echec]) == []
+    assert lots_svc.tous_retires([retire, repris]) == []
+    assert lots_svc.etape_du_lot([retire, repris]) == 5
+    # Une liste dont tout est décoché, sans objet retiré depuis la Fabrication, reste un brouillon.
+    assert lots_svc.etape_du_lot([decoche]) == 1
+    assert _ligne([decoche])["statut"] == "Brouillon"
+
+    # Le dernier objet : le retirer laisserait le projet sans objet.
+    assert lots_svc.dernier_objet([echec, retire, decoche], 4)
+    assert not lots_svc.dernier_objet([echec, repris], 4)
+    assert not lots_svc.dernier_objet([echec, _o("revue", id=6)], 4)
+    assert "C'est le dernier objet du projet" in lots_svc.question_retrait(
+        "Amphore", True
+    )
+    assert "Le projet avance sans lui" in lots_svc.question_retrait("Amphore")
 
 
 def test_un_objet_en_echec_ne_compte_pas_en_cours():

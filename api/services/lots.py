@@ -17,6 +17,9 @@ Un objet est « en échec » quand sa dernière fabrication a échoué et qu'auc
 jamais « en cours ». La ligne d'un projet dit ce qui l'attend, dans l'ordre : un objet en échec, des objets à valider,
 un look à choisir, un pack à télécharger ; sinon l'app travaille seule (« En fabrication »). « À toi de jouer » (le
 filtre `a_toi`, l'accueil, le badge du menu) : les projets en cours qui attendent un geste.
+
+Un projet dont tous les objets sont retirés depuis leur carte en échec reste à la Fabrication, où ils se remettent :
+sa ligne dit « Tous ses objets sont retirés », avec « Reprendre ».
 """
 
 from __future__ import annotations
@@ -61,6 +64,7 @@ DEJA_BIBLIOTHEQUE = (
 )
 GROUPES = ("tous", "en_cours", "termines", "brouillons", "archives", "a_toi")
 AUCUN_GARDE = "Aucun objet gardé"
+TOUS_RETIRES = "Tous ses objets sont retirés"
 EN_FABRICATION = (
     "En fabrication"  # la ligne d'un projet où l'app travaille seule : rien n'attend
 )
@@ -154,14 +158,28 @@ def _repris(objets: list[dict]) -> list[dict]:
     ]
 
 
+def tous_retires(objets: list[dict]) -> list[dict]:
+    """Les objets retirés depuis leur carte en échec, quand le projet n'en a plus d'autre (ni à fabriquer, ni repris
+    de la Bibliothèque) : il reste à la Fabrication, où ils se remettent. Vide sinon."""
+    if _fabriques(objets) or _repris(objets):
+        return []
+    return [o for o in objets if o["retire"] and o.get("en_echec")]
+
+
+def dernier_objet(objets: list[dict], objet_id: int) -> bool:
+    """Retirer cet objet laisserait le projet sans objet : ni à fabriquer, ni repris de la Bibliothèque."""
+    return not _repris(objets) and [o["id"] for o in _fabriques(objets)] == [objet_id]
+
+
 def etape_du_lot(objets: list[dict], lot: dict | None = None) -> int:
     """1 Objets, 2 Look, 3 Fabrication, 4 Validation : celle de l'objet le moins avancé. Tous décidés : 5 Essai,
     puis 6 Jeu quand l'essai est accepté, puis 7 Terminé quand le pack est téléchargé. Un objet repris de la
     Bibliothèque ne fait pas attendre l'étape : une liste validée faite seulement d'objets repris est à l'Essai.
+    Un projet dont tous les objets sont retirés depuis leur carte en échec reste à la Fabrication (`tous_retires`).
     """
     fab = _fabriques(objets)
     if not fab and not _repris(objets):
-        return 1
+        return 3 if tous_retires(objets) else 1
     rangs = [RANG.get(o["etape"], 1) for o in fab] or [5]
     if not all(r == 5 for r in rangs):
         return min(rangs)
@@ -340,6 +358,14 @@ def situation(
     if etape == 1:
         detail = "liste à valider" if c["total"] else "aucun objet pour l'instant"
         s = ("Brouillon", "idle", detail, f"/lots/{lid}/brief", "Reprendre")
+    elif retires := tous_retires(objets):
+        s = (
+            TOUS_RETIRES,
+            "warn",
+            _pluriel(len(retires), "objet retiré", "objets retirés"),
+            f"/lots/{lid}/generation",
+            "Reprendre",
+        )
     elif etape in (2, 3, 4):
         s = _du_look_a_la_validation(lid, etape, c)
     elif etape == 5:
@@ -949,12 +975,15 @@ def retenir_objet(
     return next(x for x in objets_du_lot(conn, lot_id) if x["id"] == objet_id)
 
 
-def question_retrait(nom: str) -> str:
-    """Ce que « Retirer du projet » demande avant d'agir."""
-    return (
-        f"Retirer « {nom} » du projet ? Le projet avance sans lui. Rien n'est dépensé, "
-        "et tu peux le remettre."
+def question_retrait(nom: str, dernier: bool = False) -> str:
+    """Ce que « Retirer du projet » demande avant d'agir. `dernier` : c'est le dernier objet du projet
+    (`dernier_objet`), et la question le dit."""
+    suite = (
+        "C'est le dernier objet du projet : il n'aura plus rien à fabriquer."
+        if dernier
+        else "Le projet avance sans lui."
     )
+    return f"Retirer « {nom} » du projet ? {suite} Rien n'est dépensé, et tu peux le remettre."
 
 
 def _objet(conn: sqlite3.Connection, lot_id: int, objet_id: int) -> dict:
@@ -969,21 +998,30 @@ def retirer_objet(
 ) -> dict:
     """« Retirer du projet » un objet en échec : le projet avance sans lui. Rien n'est dépensé ni effacé : l'objet
     garde sa fabrication, et « Remettre dans le projet » le retrouve tel quel. Sans confirmation, refusé avec la
-    question à poser."""
-    o = _objet(conn, lot_id, objet_id)
+    question à poser. Le dernier objet du projet retiré, le projet reste à la Fabrication (`tous_retires`).
+    """
+    objets = objets_du_lot(conn, lot_id)
+    o = next((x for x in objets if x["id"] == objet_id), None)
+    if o is None:
+        raise LotIntrouvable(f"objet {objet_id} introuvable dans le lot {lot_id}")
     if o["retire"] or not o["en_echec"]:
         raise RetraitImpossible(
             "seul un objet en échec se retire du projet depuis la Fabrication"
         )
+    dernier = dernier_objet(objets, objet_id)
     if not confirme:
-        raise RetraitImpossible(question_retrait(o["nom"]))
+        raise RetraitImpossible(question_retrait(o["nom"], dernier))
     with db.transaction(conn):
         retenir_objet(conn, lot_id, objet_id, retenu=False)
         evenements.ecrire(
             conn,
             "objet_retire",
             f"{o['nom']} retiré du projet",
-            "Le projet avance sans lui.",
+            (
+                "Le projet n'a plus rien à fabriquer."
+                if dernier
+                else "Le projet avance sans lui."
+            ),
             lien=f"/lots/{lot_id}/generation?objet={objet_id}",
             lot_id=lot_id,
             objet_id=objet_id,

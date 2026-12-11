@@ -253,6 +253,7 @@ def _actions(
     peut_fabriquer: bool,
     peut_rechoisir: bool,
     credits_3d: int,
+    dernier: bool = False,
 ) -> list[dict]:
     """Les boutons de la carte d'un objet, le geste que nomme son motif en premier. Les boutons de reprise disent
     leur prix : « Refaire » est gratuit pour un objet fait par script et quand il reprend l'objet déjà reçu de
@@ -294,7 +295,8 @@ def _actions(
             {
                 "texte": "Retirer du projet",
                 "post": f"{objet}/retirer",
-                "confirmation": lots_svc.question_retrait(o["nom"]),
+                # `dernier` : c'est le dernier objet du projet, et la question le dit.
+                "confirmation": lots_svc.question_retrait(o["nom"], dernier),
             }
         )
     return actions
@@ -313,9 +315,16 @@ def _ensuite(cfg: dict, credits_3d: int) -> str | None:
     )
 
 
-def _annonce(lignes: list[dict]) -> dict | None:
+def _annonce(lignes: list[dict], tous_retires: bool = False) -> dict | None:
     """Ce que l'écran dit d'abord quand des objets sont en échec : ils attendent un geste. Pour un seul, avec le
-    geste que nomme son motif (le premier bouton de sa carte)."""
+    geste que nomme son motif (le premier bouton de sa carte). Quand tous les objets du projet sont retirés, il le
+    dit à la place : le projet n'a plus rien à fabriquer tant qu'aucun n'est remis."""
+    if tous_retires:
+        retires = [x for x in lignes if x["retire"]]
+        return {
+            "texte": "Tous les objets du projet sont retirés : remets-en un pour continuer",
+            "actions": retires[0]["actions"][:1] if len(retires) == 1 else [],
+        }
     echoues = [x for x in lignes if x["en_echec"] and not x["retire"]]
     if not echoues:
         return None
@@ -405,6 +414,8 @@ def vue(conn: sqlite3.Connection, cfg: dict, lot_id: int) -> dict:
     fabriques = [o for o in objets if o["voie"] not in VOIES_SANS_FABRICATION]
     # Un objet retiré du projet depuis sa carte en échec reste visible, « Retiré » : on peut le remettre.
     retires = [o for o in tous if o["retire"] and o["en_echec"]]
+    # Tous retirés : le projet reste à la Fabrication, où ils se remettent.
+    tous_retires = bool(lots_svc.tous_retires(tous))
     meshy_simule = cfgmod.mode(cfg, "meshy") == "simule"
     meshy = get_meshy(cfg)
     credits_3d = meshy.credits_3d
@@ -442,13 +453,24 @@ def vue(conn: sqlite3.Connection, cfg: dict, lot_id: int) -> dict:
             and motif is None
         )
         if o["retire"]:
-            detail = "Le projet avance sans lui"
+            detail = (
+                "Le projet n'a plus rien à fabriquer"
+                if tous_retires
+                else "Le projet avance sans lui"
+            )
         elif o["en_echec"]:
             detail = echecs.motif(echecs.lire(essai), o["voie"])
         else:
             detail = None
         actions = _actions(
-            conn, lot_id, o, essai, motif is None, peut_rechoisir, credits_3d
+            conn,
+            lot_id,
+            o,
+            essai,
+            motif is None,
+            peut_rechoisir,
+            credits_3d,
+            lots_svc.dernier_objet(tous, o["id"]),
         )
         # Un objet fait par IA qui repart peut encore rater ses contrôles : l'app en commande alors un autre, seule.
         repart = (
@@ -509,7 +531,7 @@ def vue(conn: sqlite3.Connection, cfg: dict, lot_id: int) -> dict:
     prets = sum(1 for o in fabriques if o["etape"] in FINIES)
     return {
         "lot_id": lot_id,
-        "annonce": _annonce(lignes),
+        "annonce": _annonce(lignes, tous_retires),
         "aide": _aide(cfg, credits_3d),
         "tuiles": {
             "prets_revue": prets,
