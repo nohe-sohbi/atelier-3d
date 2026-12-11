@@ -17,6 +17,7 @@
       "total": 1000,
       "utilises": 0,
       "mode": "simule",
+      "texte": "1 000 crédits (simulé)",
       "renouvellement": "Renouvelés le 1er novembre"
     },
     "bandeaux": [
@@ -30,7 +31,8 @@
           }
         ]
       }
-    ]
+    ],
+    "travail_en_cours": false
   },
   "GET /api/notifications": {
     "notifications": [],
@@ -98,7 +100,8 @@
         "restants": 1000,
         "total": 1000,
         "utilises": 0,
-        "mode": "simule"
+        "mode": "simule",
+        "texte": "1 000 crédits (simulé)"
       },
       "claude_depense_mois": {
         "usd": 0.0,
@@ -196,8 +199,8 @@
     }
   },
   "POST /api/reglages/tester/meshy": {
-    "ok": true,
-    "etat": "Connecté",
+    "ok": null,
+    "etat": "Simulé · rien n'est relié",
     "message": "Meshy simulé : 1000 / 1000 crédits",
     "details": {
       "mode": "simule",
@@ -208,16 +211,16 @@
     },
     "enregistre": true,
     "test": {
-      "etat": "Connecté",
-      "texte": "Connecté · testé à 8 h 00",
-      "ok": true,
+      "etat": "Simulé · rien n'est relié",
+      "texte": "Simulé · rien n'est relié · testé à 8 h 00",
+      "ok": null,
       "message": "Meshy simulé : 1000 / 1000 crédits",
       "teste_le": "2026-10-18T08:00:00Z"
     }
   },
   "POST /api/reglages/tester/claude": {
-    "ok": true,
-    "etat": "Connecté",
+    "ok": null,
+    "etat": "Simulé · rien n'est relié",
     "message": "API Claude simulée, modèle claude-sonnet-5-5",
     "details": {
       "mode": "simule",
@@ -229,16 +232,16 @@
     },
     "enregistre": true,
     "test": {
-      "etat": "Connecté",
-      "texte": "Connecté · testé à 8 h 00",
-      "ok": true,
+      "etat": "Simulé · rien n'est relié",
+      "texte": "Simulé · rien n'est relié · testé à 8 h 00",
+      "ok": null,
       "message": "API Claude simulée, modèle claude-sonnet-5-5",
       "teste_le": "2026-10-18T08:00:00Z"
     }
   },
   "POST /api/reglages/tester/comfyui": {
-    "ok": true,
-    "etat": "Joignable",
+    "ok": null,
+    "etat": "Simulé · rien n'est relié",
     "message": "ComfyUI simulé (GPU simulée, 12 Go)",
     "details": {
       "mode": "simule",
@@ -253,16 +256,16 @@
     },
     "enregistre": true,
     "test": {
-      "etat": "Joignable",
-      "texte": "Joignable · testé à 8 h 00",
-      "ok": true,
+      "etat": "Simulé · rien n'est relié",
+      "texte": "Simulé · rien n'est relié · testé à 8 h 00",
+      "ok": null,
       "message": "ComfyUI simulé (GPU simulée, 12 Go)",
       "teste_le": "2026-10-18T08:00:00Z"
     }
   },
   "POST /api/reglages/tester/itchio": {
-    "ok": true,
-    "etat": "Connecté",
+    "ok": null,
+    "etat": "Simulé · rien n'est relié",
     "message": "butler simulé 15.24.0 (simulé), compte (compte non renseigné)",
     "details": {
       "mode": "simule",
@@ -271,9 +274,9 @@
     },
     "enregistre": true,
     "test": {
-      "etat": "Connecté",
-      "texte": "Connecté · testé à 8 h 00",
-      "ok": true,
+      "etat": "Simulé · rien n'est relié",
+      "texte": "Simulé · rien n'est relié · testé à 8 h 00",
+      "ok": null,
       "message": "butler simulé 15.24.0 (simulé), compte (compte non renseigné)",
       "teste_le": "2026-10-18T08:00:00Z"
     }
@@ -688,6 +691,7 @@
       "total": 1000,
       "utilises": 60,
       "mode": "simule",
+      "texte": "940 crédits (simulé)",
       "renouvellement": "Renouvelés le 1er novembre"
     },
     "bandeaux": [
@@ -701,7 +705,8 @@
           }
         ]
       }
-    ]
+    ],
+    "travail_en_cours": false
   },
   "GET /api/notifications#rempli": {
     "notifications": [
@@ -720,8 +725,8 @@
         "date": "2026-10-18T08:00:00Z",
         "type": "revue_prete",
         "niveau": "info",
-        "titre": "À valider · Lot test",
-        "texte": "4 objets à regarder",
+        "titre": "4 objets à valider · Lot test",
+        "texte": "Amphore, Caisse, Lanterne et 1 autre",
         "lien": "/lots/1/revue",
         "lu": false
       }
@@ -787,7 +792,8 @@
         "restants": 940,
         "total": 1000,
         "utilises": 60,
-        "mode": "simule"
+        "mode": "simule",
+        "texte": "940 crédits (simulé)"
       },
       "claude_depense_mois": {
         "usd": 0.0,
@@ -856,18 +862,18 @@
         },
         "claude": {
           "test": {
-            "etat": "Connecté",
-            "texte": "Connecté · testé à 8 h 00",
-            "ok": true,
+            "etat": "Simulé · rien n'est relié",
+            "texte": "Simulé · rien n'est relié · testé à 8 h 00",
+            "ok": null,
             "message": "API Claude simulée, modèle claude-sonnet-5-5",
             "teste_le": "2026-10-18T08:00:00Z"
           }
         },
         "comfyui": {
           "test": {
-            "etat": "Joignable",
-            "texte": "Joignable · testé à 8 h 00",
-            "ok": true,
+            "etat": "Simulé · rien n'est relié",
+            "texte": "Simulé · rien n'est relié · testé à 8 h 00",
+            "ok": null,
             "message": "ComfyUI simulé (GPU simulée, 12 Go)",
             "teste_le": "2026-10-18T08:00:00Z"
           }
@@ -1707,7 +1713,7 @@
         "faite": false
       }
     ],
-    "ligne_etat": "0 objet · créé le 18 oct.",
+    "ligne_etat": "créé le 18 oct.",
     "etape": 1,
     "libelle_etape": "Étape 1 sur 6 · Objets",
     "statut": "Brouillon",
@@ -1741,7 +1747,7 @@
   },
   "PATCH /api/lots/{id}": {
     "id": 5,
-    "nom": "",
+    "nom": "Un besoin de test : des contenants, du…",
     "theme": "Thème de test",
     "besoin": "Un besoin de test : des contenants, du mobilier et un peu de décor.",
     "style": {
@@ -1810,7 +1816,7 @@
         "faite": false
       }
     ],
-    "ligne_etat": "0 objet · créé le 18 oct.",
+    "ligne_etat": "créé le 18 oct.",
     "etape": 1,
     "libelle_etape": "Étape 1 sur 6 · Objets",
     "statut": "Brouillon",
@@ -1844,7 +1850,7 @@
   },
   "GET /api/lots/{id}": {
     "id": 5,
-    "nom": "",
+    "nom": "Un besoin de test : des contenants, du…",
     "theme": "Thème de test",
     "besoin": "Un besoin de test : des contenants, du mobilier et un peu de décor.",
     "style": {
@@ -1913,7 +1919,7 @@
         "faite": false
       }
     ],
-    "ligne_etat": "0 objet · créé le 18 oct.",
+    "ligne_etat": "créé le 18 oct.",
     "etape": 1,
     "libelle_etape": "Étape 1 sur 6 · Objets",
     "statut": "Brouillon",
@@ -1963,6 +1969,130 @@
   },
   "POST /api/lots/{id}/proposition": {
     "tache_id": 3
+  },
+  "GET /api/lots/{id}/objets#attente": {
+    "lot_id": 5,
+    "objets": [],
+    "resume": {
+      "retenus": 0,
+      "a_fabriquer": 0,
+      "cc0": 0,
+      "reutilises": 0,
+      "hors_perimetre": 0,
+      "a_creer": 0,
+      "credits_estimes": 0,
+      "credits_par_objet_ia": 42
+    },
+    "proposition": {
+      "id": 3,
+      "etat": "en_attente",
+      "erreur": null,
+      "texte": "Claude écrit ta liste…"
+    },
+    "simule": false
+  },
+  "GET /api/lots/{id}#attente": {
+    "id": 5,
+    "nom": "Un besoin de test : des contenants, du…",
+    "theme": "Thème de test",
+    "besoin": "Un besoin de test : des contenants, du mobilier et un peu de décor.",
+    "style": {
+      "id": 1,
+      "code": "rome-stylise-v0",
+      "nom": "Rome antique stylisée",
+      "version": 0,
+      "racine_id": 1
+    },
+    "style_plus_recent": null,
+    "etat": "brouillon",
+    "cree_le": "2026-10-18T08:00:00Z",
+    "maj_le": "2026-10-18T08:00:00Z",
+    "duplique_de_id": null,
+    "credits_prevus": 0,
+    "proposition_tache_id": 3,
+    "nom_propose": "",
+    "etape_courante": 1,
+    "etapes": [
+      {
+        "cle": "brief",
+        "libelle": "Objets",
+        "numero": 1,
+        "lien": "/lots/5/brief",
+        "atteinte": true,
+        "faite": false
+      },
+      {
+        "cle": "references",
+        "libelle": "Look",
+        "numero": 2,
+        "lien": "/lots/5/references",
+        "atteinte": false,
+        "faite": false
+      },
+      {
+        "cle": "generation",
+        "libelle": "Fabrication",
+        "numero": 3,
+        "lien": "/lots/5/generation",
+        "atteinte": false,
+        "faite": false
+      },
+      {
+        "cle": "revue",
+        "libelle": "Validation",
+        "numero": 4,
+        "lien": "/lots/5/revue",
+        "atteinte": false,
+        "faite": false
+      },
+      {
+        "cle": "essai",
+        "libelle": "Essai",
+        "numero": 5,
+        "lien": "/lots/5/essai",
+        "atteinte": false,
+        "faite": false
+      },
+      {
+        "cle": "jeu",
+        "libelle": "Jeu",
+        "numero": 6,
+        "lien": "/lots/5/jeu",
+        "atteinte": false,
+        "faite": false
+      }
+    ],
+    "ligne_etat": "créé le 18 oct.",
+    "etape": 1,
+    "libelle_etape": "Étape 1 sur 6 · Objets",
+    "statut": "Brouillon",
+    "ton": "idle",
+    "detail": "aucun objet pour l'instant",
+    "lien": "/lots/5/brief",
+    "action": "Reprendre",
+    "actions": [
+      {
+        "texte": "Reprendre",
+        "vers": "/lots/5/brief"
+      }
+    ],
+    "a_toi": false,
+    "compteurs": {
+      "total": 0,
+      "fabriques": 0,
+      "reutilises": 0,
+      "hors_perimetre": 0,
+      "a_creer": 0,
+      "references_a_choisir": 0,
+      "references_choisies": 0,
+      "cc0": 0,
+      "en_generation": 0,
+      "en_echec": 0,
+      "prets_revue": 0,
+      "gardes": 0,
+      "rejetes": 0,
+      "finis": 0
+    }
   },
   "GET /api/lots/{id}/objets#propose": {
     "lot_id": 5,
@@ -2198,7 +2328,8 @@
     "proposition": {
       "id": 3,
       "etat": "terminee",
-      "erreur": null
+      "erreur": null,
+      "texte": null
     },
     "simule": true
   },
@@ -2577,7 +2708,8 @@
     "proposition": {
       "id": 3,
       "etat": "terminee",
-      "erreur": null
+      "erreur": null,
+      "texte": null
     },
     "simule": true
   },
@@ -2909,7 +3041,8 @@
     "proposition": {
       "id": 3,
       "etat": "terminee",
-      "erreur": null
+      "erreur": null,
+      "texte": null
     },
     "simule": true
   },
@@ -3095,6 +3228,7 @@
     "peut_lancer": false,
     "credits_serie": 12,
     "meshy_simule": true,
+    "credits_note": "Rien n'est payé : le compteur simulé baisse comme en réel",
     "style": {
       "id": 1,
       "code": "rome-stylise-v0",
@@ -3362,6 +3496,7 @@
     "peut_lancer": false,
     "credits_serie": 12,
     "meshy_simule": true,
+    "credits_note": "Rien n'est payé : le compteur simulé baisse comme en réel",
     "style": {
       "id": 1,
       "code": "rome-stylise-v0",
@@ -3892,6 +4027,7 @@
     "peut_lancer": true,
     "credits_serie": 12,
     "meshy_simule": true,
+    "credits_note": "Rien n'est payé : le compteur simulé baisse comme en réel",
     "style": {
       "id": 1,
       "code": "rome-stylise-v0",
@@ -4100,7 +4236,7 @@
       "relances": 0,
       "credits_utilises": 36,
       "credits_simules": true,
-      "credits_prevus": 126
+      "credits_prevus": 96
     },
     "objets": [
       {
@@ -4110,9 +4246,14 @@
         "fournisseur": "IA · Meshy (simulé) · file Meshy",
         "etapes": [
           {
-            "cle": "generation",
-            "libelle": "Génération",
+            "cle": "meshy",
+            "libelle": "Meshy",
             "etat": "en_cours"
+          },
+          {
+            "cle": "import",
+            "libelle": "Import",
+            "etat": "a_faire"
           },
           {
             "cle": "finition",
@@ -4121,7 +4262,7 @@
           },
           {
             "cle": "tests",
-            "libelle": "Tests",
+            "libelle": "Contrôles",
             "etat": "a_faire"
           },
           {
@@ -4130,7 +4271,8 @@
             "etat": "a_faire"
           }
         ],
-        "statut": "Génération en cours",
+        "statut": "Meshy",
+        "depuis": "2026-10-18T08:00:00Z",
         "ton": "run",
         "pct": 0,
         "en_echec": false,
@@ -4157,9 +4299,14 @@
         "fournisseur": "IA · Meshy (simulé) · file Meshy",
         "etapes": [
           {
-            "cle": "generation",
-            "libelle": "Génération",
+            "cle": "meshy",
+            "libelle": "Meshy",
             "etat": "en_cours"
+          },
+          {
+            "cle": "import",
+            "libelle": "Import",
+            "etat": "a_faire"
           },
           {
             "cle": "finition",
@@ -4168,7 +4315,7 @@
           },
           {
             "cle": "tests",
-            "libelle": "Tests",
+            "libelle": "Contrôles",
             "etat": "a_faire"
           },
           {
@@ -4177,7 +4324,8 @@
             "etat": "a_faire"
           }
         ],
-        "statut": "Génération en cours",
+        "statut": "Meshy",
+        "depuis": "2026-10-18T08:00:00Z",
         "ton": "run",
         "pct": 0,
         "en_echec": false,
@@ -4658,7 +4806,7 @@
         "peut_annuler": false,
         "contexte": {
           "libelle": "Lot simulé e1a6",
-          "lien": "/lots/5/generation"
+          "lien": "/lots/5/brief"
         }
       },
       {
@@ -4706,6 +4854,7 @@
       "total": 1000,
       "utilises": 114,
       "mode": "simule",
+      "texte": "886 crédits (simulé)",
       "renouvellement": "Renouvelés le 1er novembre"
     },
     "bandeaux": [
@@ -4729,7 +4878,8 @@
           }
         ]
       }
-    ]
+    ],
+    "travail_en_cours": false
   },
   "POST /api/worker/relancer": {
     "worker": {
@@ -9017,7 +9167,7 @@
       "relances": 0,
       "credits_utilises": 96,
       "credits_simules": true,
-      "credits_prevus": 126
+      "credits_prevus": 96
     },
     "objets": [
       {
@@ -9027,8 +9177,13 @@
         "fournisseur": "IA · Meshy (simulé) · file Meshy",
         "etapes": [
           {
-            "cle": "generation",
-            "libelle": "Génération",
+            "cle": "meshy",
+            "libelle": "Meshy",
+            "etat": "fait"
+          },
+          {
+            "cle": "import",
+            "libelle": "Import",
             "etat": "echec"
           },
           {
@@ -9038,7 +9193,7 @@
           },
           {
             "cle": "tests",
-            "libelle": "Tests",
+            "libelle": "Contrôles",
             "etat": "a_faire"
           },
           {
@@ -9048,8 +9203,9 @@
           }
         ],
         "statut": "En échec",
+        "depuis": null,
         "ton": "echec",
-        "pct": 0,
+        "pct": 20,
         "en_echec": true,
         "retire": false,
         "detail": "Blender est introuvable · Régler Blender",
@@ -9096,8 +9252,13 @@
         "fournisseur": "IA · Meshy (simulé) · file Meshy",
         "etapes": [
           {
-            "cle": "generation",
-            "libelle": "Génération",
+            "cle": "meshy",
+            "libelle": "Meshy",
+            "etat": "fait"
+          },
+          {
+            "cle": "import",
+            "libelle": "Import",
             "etat": "echec"
           },
           {
@@ -9107,7 +9268,7 @@
           },
           {
             "cle": "tests",
-            "libelle": "Tests",
+            "libelle": "Contrôles",
             "etat": "a_faire"
           },
           {
@@ -9117,8 +9278,9 @@
           }
         ],
         "statut": "En échec",
+        "depuis": null,
         "ton": "echec",
-        "pct": 0,
+        "pct": 20,
         "en_echec": true,
         "retire": false,
         "detail": "Blender est introuvable · Régler Blender",
@@ -9454,7 +9616,7 @@
       "relances": 0,
       "credits_utilises": 96,
       "credits_simules": true,
-      "credits_prevus": 126
+      "credits_prevus": 96
     },
     "objets": [
       {
@@ -9464,8 +9626,13 @@
         "fournisseur": "IA · Meshy (simulé) · file Meshy",
         "etapes": [
           {
-            "cle": "generation",
-            "libelle": "Génération",
+            "cle": "meshy",
+            "libelle": "Meshy",
+            "etat": "fait"
+          },
+          {
+            "cle": "import",
+            "libelle": "Import",
             "etat": "echec"
           },
           {
@@ -9475,7 +9642,7 @@
           },
           {
             "cle": "tests",
-            "libelle": "Tests",
+            "libelle": "Contrôles",
             "etat": "a_faire"
           },
           {
@@ -9485,8 +9652,9 @@
           }
         ],
         "statut": "En échec",
+        "depuis": null,
         "ton": "echec",
-        "pct": 0,
+        "pct": 20,
         "en_echec": true,
         "retire": false,
         "detail": "Blender est introuvable · Régler Blender",
@@ -9533,8 +9701,13 @@
         "fournisseur": "IA · Meshy (simulé) · file Meshy",
         "etapes": [
           {
-            "cle": "generation",
-            "libelle": "Génération",
+            "cle": "meshy",
+            "libelle": "Meshy",
+            "etat": "fait"
+          },
+          {
+            "cle": "import",
+            "libelle": "Import",
             "etat": "echec"
           },
           {
@@ -9544,7 +9717,7 @@
           },
           {
             "cle": "tests",
-            "libelle": "Tests",
+            "libelle": "Contrôles",
             "etat": "a_faire"
           },
           {
@@ -9554,8 +9727,9 @@
           }
         ],
         "statut": "Retiré",
+        "depuis": null,
         "ton": "idle",
-        "pct": 0,
+        "pct": 20,
         "en_echec": true,
         "retire": true,
         "detail": "Le projet avance sans lui",
@@ -10462,7 +10636,7 @@
       "relances": 0,
       "credits_utilises": 96,
       "credits_simules": true,
-      "credits_prevus": 126
+      "credits_prevus": 96
     },
     "objets": [
       {
@@ -10472,8 +10646,13 @@
         "fournisseur": "IA · Meshy (simulé) · file Meshy",
         "etapes": [
           {
-            "cle": "generation",
-            "libelle": "Génération",
+            "cle": "meshy",
+            "libelle": "Meshy",
+            "etat": "fait"
+          },
+          {
+            "cle": "import",
+            "libelle": "Import",
             "etat": "en_cours"
           },
           {
@@ -10483,7 +10662,7 @@
           },
           {
             "cle": "tests",
-            "libelle": "Tests",
+            "libelle": "Contrôles",
             "etat": "a_faire"
           },
           {
@@ -10492,9 +10671,10 @@
             "etat": "a_faire"
           }
         ],
-        "statut": "Génération en cours",
+        "statut": "Import",
+        "depuis": "2026-10-18T08:00:00Z",
         "ton": "run",
-        "pct": 0,
+        "pct": 20,
         "en_echec": false,
         "retire": false,
         "detail": null,
@@ -10519,8 +10699,13 @@
         "fournisseur": "IA · Meshy (simulé) · file Meshy",
         "etapes": [
           {
-            "cle": "generation",
-            "libelle": "Génération",
+            "cle": "meshy",
+            "libelle": "Meshy",
+            "etat": "fait"
+          },
+          {
+            "cle": "import",
+            "libelle": "Import",
             "etat": "echec"
           },
           {
@@ -10530,7 +10715,7 @@
           },
           {
             "cle": "tests",
-            "libelle": "Tests",
+            "libelle": "Contrôles",
             "etat": "a_faire"
           },
           {
@@ -10540,8 +10725,9 @@
           }
         ],
         "statut": "En échec",
+        "depuis": null,
         "ton": "echec",
-        "pct": 0,
+        "pct": 20,
         "en_echec": true,
         "retire": false,
         "detail": "Blender est introuvable · Régler Blender",
@@ -10900,7 +11086,8 @@
         "restants": 826,
         "total": 1000,
         "utilises": 174,
-        "mode": "simule"
+        "mode": "simule",
+        "texte": "826 crédits (simulé)"
       },
       "claude_depense_mois": {
         "usd": 0.0,
@@ -10977,18 +11164,18 @@
         },
         "claude": {
           "test": {
-            "etat": "Connecté",
-            "texte": "Connecté · testé à 8 h 00",
-            "ok": true,
+            "etat": "Simulé · rien n'est relié",
+            "texte": "Simulé · rien n'est relié · testé à 8 h 00",
+            "ok": null,
             "message": "API Claude simulée, modèle claude-sonnet-5-5",
             "teste_le": "2026-10-18T08:00:00Z"
           }
         },
         "comfyui": {
           "test": {
-            "etat": "Joignable",
-            "texte": "Joignable · testé à 8 h 00",
-            "ok": true,
+            "etat": "Simulé · rien n'est relié",
+            "texte": "Simulé · rien n'est relié · testé à 8 h 00",
+            "ok": null,
             "message": "ComfyUI simulé (GPU simulée, 12 Go)",
             "teste_le": "2026-10-18T08:00:00Z"
           }
@@ -11084,7 +11271,8 @@
         "restants": 826,
         "total": 1000,
         "utilises": 174,
-        "mode": "simule"
+        "mode": "simule",
+        "texte": "826 crédits (simulé)"
       },
       "claude_depense_mois": {
         "usd": 0.0,
@@ -11158,18 +11346,18 @@
         },
         "claude": {
           "test": {
-            "etat": "Connecté",
-            "texte": "Connecté · testé à 8 h 00",
-            "ok": true,
+            "etat": "Simulé · rien n'est relié",
+            "texte": "Simulé · rien n'est relié · testé à 8 h 00",
+            "ok": null,
             "message": "API Claude simulée, modèle claude-sonnet-5-5",
             "teste_le": "2026-10-18T08:00:00Z"
           }
         },
         "comfyui": {
           "test": {
-            "etat": "Joignable",
-            "texte": "Joignable · testé à 8 h 00",
-            "ok": true,
+            "etat": "Simulé · rien n'est relié",
+            "texte": "Simulé · rien n'est relié · testé à 8 h 00",
+            "ok": null,
             "message": "ComfyUI simulé (GPU simulée, 12 Go)",
             "teste_le": "2026-10-18T08:00:00Z"
           }
@@ -11245,7 +11433,8 @@
         "restants": 826,
         "total": 1000,
         "utilises": 174,
-        "mode": "simule"
+        "mode": "simule",
+        "texte": "826 crédits (simulé)"
       },
       "claude_depense_mois": {
         "usd": 0.0,
@@ -11314,18 +11503,18 @@
         },
         "claude": {
           "test": {
-            "etat": "Connecté",
-            "texte": "Connecté · testé à 8 h 00",
-            "ok": true,
+            "etat": "Simulé · rien n'est relié",
+            "texte": "Simulé · rien n'est relié · testé à 8 h 00",
+            "ok": null,
             "message": "API Claude simulée, modèle claude-sonnet-5-5",
             "teste_le": "2026-10-18T08:00:00Z"
           }
         },
         "comfyui": {
           "test": {
-            "etat": "Joignable",
-            "texte": "Joignable · testé à 8 h 00",
-            "ok": true,
+            "etat": "Simulé · rien n'est relié",
+            "texte": "Simulé · rien n'est relié · testé à 8 h 00",
+            "ok": null,
             "message": "ComfyUI simulé (GPU simulée, 12 Go)",
             "teste_le": "2026-10-18T08:00:00Z"
           }
