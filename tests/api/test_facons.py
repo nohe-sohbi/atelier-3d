@@ -353,6 +353,21 @@ def test_la_question_dit_ce_qui_va_se_passer_et_ce_qui_se_paie(
     )
 
 
+def test_la_question_dit_que_l_essai_accepte_sera_a_refaire(client, conn, atelier):
+    # Refaire un objet jeté par l'autre façon ramène le projet au Look : son essai accepté sera à refaire. La question
+    # le dit avant le oui, comme celle de « Revenir dessus ». (L'essai est marqué accepté à la main : seule la
+    # question est lue ici.)
+    lid, oid = _jete(client, conn, atelier, "code")
+    conn.execute("UPDATE lots SET essai_fait = 1 WHERE id = ?", (lid,))
+    par_ia = _bouton(_a_la_validation(client, lid, oid), REFAIRE_PAR_IA)
+    assert par_ia["confirmation"].endswith(
+        "Le projet revient au Look. L'essai accepté sera à refaire."
+    )
+    r = client.post(par_ia["post"], json={"voie": "ia"})
+    assert r.status_code == 409 and r.json()["erreur"] == par_ia["confirmation"]
+    assert _a_la_validation(client, lid, oid)["etat"] == "jete"
+
+
 def test_un_objet_fait_par_ia_jete_repart_par_script(client, conn, cfg, atelier):
     lid, oid = _jete(client, conn, atelier, "ia")
     # Sans script pour son type, rien à proposer ; le script écrit, il peut repartir par lui.

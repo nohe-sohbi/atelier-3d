@@ -133,20 +133,27 @@ def refus(
     return None
 
 
-def question(o: dict, voie: str, cfg: dict) -> str:
-    """Ce que « Refaire par IA » ou « Refaire par script » demande avant d'agir : ce qui va se passer, et ce qui se
-    paie quand."""
+def essai_accepte(conn: sqlite3.Connection, lot_id: int) -> bool:
+    """L'essai du projet est accepté (il est au Jeu, ou « Terminé ») : changer de façon le fera refaire."""
+    lot = conn.execute("SELECT essai_fait FROM lots WHERE id = ?", (lot_id,)).fetchone()
+    return bool(lot and lot["essai_fait"])
+
+
+def question(o: dict, voie: str, cfg: dict, essai_a_refaire: bool = False) -> str:
+    """Ce que « Refaire par IA » ou « Refaire par script » demande avant d'agir : ce qui va se passer, ce qui se
+    paie quand, et ce qui est perdu (l'essai accepté du projet, comme pour « Revenir dessus »).
+    """
     n = IMAGES_REFERENCE_PAR_OBJET
+    suite = "Le projet revient au Look."
+    if essai_a_refaire:
+        suite += " L'essai accepté sera à refaire."
     if voie == IA:
         images, objet = prix_ia(cfg)
         return (
             f"« {o['nom']} » repart par IA : {n} images maintenant ({_credits(images)}), puis l'objet "
-            f"({_credits(objet)}) quand tu lances sa fabrication. Le projet revient au Look."
+            f"({_credits(objet)}) quand tu lances sa fabrication. {suite}"
         )
-    return (
-        f"« {o['nom']} » repart par script : Blender dessine {n} versions, sans crédit. "
-        "Le projet revient au Look."
-    )
+    return f"« {o['nom']} » repart par script : Blender dessine {n} versions, sans crédit. {suite}"
 
 
 def actions(
@@ -161,6 +168,7 @@ def actions(
     objet fait par script ; les deux pour un objet que l'app ne sait pas fabriquer comme il est. Aucun tant que
     l'objet ne peut pas changer de façon."""
     boutons = []
+    essai_a_refaire = essai_accepte(conn, lot_id)
     for voie in (SCRIPT, IA):
         if refus(conn, o, voie, generateurs) is not None:
             continue
@@ -170,7 +178,7 @@ def actions(
                 "texte": f"Refaire {NOMS[voie]} · {_credits(prix)}",
                 "post": f"/api/lots/{lot_id}/objets/{o['id']}/facon",
                 "corps": {"voie": voie},
-                "confirmation": question(o, voie, cfg),
+                "confirmation": question(o, voie, cfg, essai_a_refaire),
                 "puis": f"/lots/{lot_id}/references",
             }
         )
@@ -206,7 +214,9 @@ def changer(
         if motif:
             raise ChangementImpossible(motif)
         if not confirme:
-            raise ChangementImpossible(question(o, voie, cfg))
+            raise ChangementImpossible(
+                question(o, voie, cfg, essai_accepte(conn, lot_id))
+            )
         conn.execute(
             "UPDATE objets SET voie = ?, generateur = ?, voie_forcee = 1, raison_voie = ?, reference_id = NULL, "
             "consigne = NULL, etape = 'references' WHERE id = ?",
