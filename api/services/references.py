@@ -840,11 +840,16 @@ def fichier_public(proposition_id: int) -> Path:
 
 def rouvrir(conn: sqlite3.Connection, lot_id: int, objet_id: int) -> dict:
     """« Choisir une autre référence » depuis Génération : un objet dont la fabrication a échoué revient aux Références
-    (un générateur refait toujours le même objet ; pour l'IA, une autre image change tout).
+    (un générateur refait toujours le même objet ; pour l'IA, une autre image change tout). Un objet retiré du projet
+    ne bouge pas tant qu'il n'est pas remis.
     """
     from api.services import fabrication_ia
 
     o = _objet(conn, lot_id, objet_id)
+    if o["retire"]:
+        raise ReferenceImpossible(
+            "objet retiré du projet : remets-le d'abord dans le projet"
+        )
     if o["voie"] not in ("code", "ia") or o["etape"] not in fabrication.ETAPES:
         raise ReferenceImpossible(
             "seul un objet en échec de fabrication revient aux Références"

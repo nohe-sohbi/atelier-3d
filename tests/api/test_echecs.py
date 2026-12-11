@@ -1022,9 +1022,15 @@ def test_retirer_du_projet_puis_remettre(client, conn, cfg):
     assert [
         o["id"] for o in client.get(f"/api/lots/{lid}/validation").json()["objets"]
     ] == [autre]
-    # Retiré, il ne se refait pas et ne se retire pas une seconde fois.
+    # Retiré, il ne se refait pas, ne retourne pas au Look et ne se retire pas une seconde fois.
     r = client.post(f"/api/lots/{lid}/fabriquer", json={"objet_id": oid})
     assert r.status_code == 409 and "retiré" in r.json()["erreur"]
+    r = client.post(f"/api/lots/{lid}/objets/{oid}/rouvrir")
+    assert r.status_code == 409
+    assert r.json()["erreur"] == (
+        "objet retiré du projet : remets-le d'abord dans le projet"
+    )
+    assert _carte(client, lid, oid)["statut"] == "Retiré"
     assert client.post(f"/api{url}", json={"confirme": True}).status_code == 409
 
     # « Remettre dans le projet » : il revient en échec, comme avant, et le projet l'attend de nouveau.
@@ -1065,6 +1071,64 @@ def test_le_travail_d_un_objet_retire_ne_se_relance_pas(client, conn, cfg):
     assert _peut_relancer(client, lid, tache) == [True, True]
     finition = db.une(conn, "SELECT id FROM taches WHERE type = 'finir_ia'")["id"]
     assert _peut_relancer(client, lid, finition) == [False, False]
+
+
+def test_un_objet_retire_ne_bouge_plus_tant_qu_il_n_est_pas_remis(client, conn, cfg):
+    lid, oid = _objet_recu(client, conn, cfg)
+    autre = _second_objet(conn, lid, etape="references")
+    _worker_tourne(cfg)
+    r = client.post(f"/api/lots/{lid}/objets/{oid}/retirer", json={"confirme": True})
+    assert r.status_code == 200
+    avant = (
+        _essai(conn, oid),
+        db.une(conn, "SELECT * FROM objets WHERE id = ?", (oid,)),
+    )
+    commandes = _commandes_meshy(cfg)
+    credits = client.get(f"/api/lots/{lid}/generation").json()["tuiles"]
+
+    # « Lancer la fabrication » : l'autre objet part avec son image, l'objet retiré n'est pas repris.
+    image = db.inserer(
+        conn,
+        "propositions",
+        {
+            "objet_id": autre,
+            "serie": 1,
+            "rang": 0,
+            "genre": "perso",
+            "fichier": "perso-1.png",
+            "legende": "Ton image",
+            "params_json": "{}",
+            "credits": 0,
+            "simule": 0,
+            "cree_le": db.maintenant(),
+        },
+    )
+    conn.execute("UPDATE objets SET reference_id = ? WHERE id = ?", (image, autre))
+    r = client.post(f"/api/lots/{lid}/lancer")
+    assert r.status_code == 202 and r.json()["lances"] == 1
+    lancees = [taches.lire_tache(conn, t)["objet_id"] for t in r.json()["taches"]]
+    assert lancees == [autre]
+    assert (
+        _essai(conn, oid),
+        db.une(conn, "SELECT * FROM objets WHERE id = ?", (oid,)),
+    ) == avant
+    assert _carte(client, lid, oid)["statut"] == "Retiré"
+    assert oid not in [
+        o["id"] for o in client.get(f"/api/lots/{lid}/references").json()["objets"]
+    ]
+
+    # « Remettre dans le projet » : aucun travail, aucune commande, aucun crédit.
+    taches_avant = _nb_taches(conn)
+    assert client.post(f"/api/lots/{lid}/objets/{oid}/remettre").status_code == 200
+    assert _nb_taches(conn) == taches_avant and _commandes_meshy(cfg) == commandes
+    apres = client.get(f"/api/lots/{lid}/generation").json()["tuiles"]
+    assert apres["credits_utilises"] == credits["credits_utilises"]
+    carte = _carte(client, lid, oid)
+    assert carte["statut"] == "En échec" and carte["essai"]["numero"] == 1
+
+
+def _nb_taches(conn) -> int:
+    return db.une(conn, "SELECT COUNT(*) AS n FROM taches")["n"]
 
 
 def test_seul_un_objet_en_echec_se_retire_depuis_la_fabrication(client, conn, cfg):
