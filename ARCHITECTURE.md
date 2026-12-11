@@ -71,7 +71,8 @@ api/            API FastAPI. Point d'entrée : api/main.py (app = create_app()).
                 « L'app ne fabrique plus », la demande de relance que le lanceur lit), derniers_tests.py (le
                 dernier test de chaque outil et service, gardé et daté ; « Tester » ce qui est tapé sans
                 l'enregistrer), reprises.py (« Relancer les N travaux en échec » d'un outil réparé : refait
-                chaque objet comme « Refaire », jamais en commandant), bandeaux.py (les bandeaux de l'accueil),
+                chaque objet comme « Refaire », jamais en commandant), bandeaux.py (les bandeaux de l'accueil), a_valider.py (la notification d'un projet dont des objets
+                attendent à la Validation : une par projet, qui suit chaque objet prêt et chaque décision),
                 generation.py (écran Génération d'un lot, tâches récentes de Réglages), references.py (écran
                 Références : propositions, consigne, image donnée, lancement), images_meshy.py (demander des
                 images à Meshy sans jamais payer deux fois), fabrication.py (voie code), echecs.py (la cause
