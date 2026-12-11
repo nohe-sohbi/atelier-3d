@@ -21,6 +21,7 @@ FICHIER_ABIME = "fichier_abime"
 CONTROLES = "controles"  # précision : nouveaux_objets (commandés à Meshy avant l'arrêt)
 MESHY_CREDITS = "meshy_credits"
 VERIFICATEUR_INTROUVABLE = "verificateur_introuvable"
+ARRETEE = "arretee"  # « Annuler » sur la tâche de la fabrication
 AUTRE = "autre"
 
 # Un outil de la machine manque : il se règle dans Réglages (le texte du bouton qui y mène).
@@ -82,6 +83,8 @@ def motif(echec: dict | None, voie: str = "ia") -> str:
         return f"Les contrôles ratent{apres} · {autre}"
     if quoi == MESHY_CREDITS:
         return "Meshy refuse : crédits insuffisants · Recharger ton compte Meshy"
+    if quoi == ARRETEE:
+        return "Tu as arrêté cette fabrication · Refaire"
     return "La fabrication a échoué · Refaire"
 
 

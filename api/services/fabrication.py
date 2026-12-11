@@ -11,6 +11,8 @@ script ne se corrige pas en relançant, la tâche échoue tout de suite avec le 
 Une fabrication qui échoue garde sa cause (api/services/echecs.py), décidée ici, là où l'erreur est connue, et son
 objet l'annonce : une notification par échec. Une erreur que la file retente (Blender trop long, panne passagère) met
 la fabrication en échec à la dernière tentative de sa tâche : un objet ne reste jamais « en cours » sans travail.
+« Annuler » sur la tâche d'une fabrication l'arrête de même (`annuler`) : l'objet est « En échec », et repart depuis
+sa carte. Une fabrication ne repart que de là : sa tâche échouée ou annulée ne se relance pas (api/services/taches.py).
 """
 
 from __future__ import annotations
@@ -49,6 +51,7 @@ FICHIERS_PUBLICS = (
     "trois_quarts.png",
     "dessus.png",
 )
+ARRET = "fabrication arrêtée : sa tâche a été annulée"
 
 
 class FabricationImpossible(RuntimeError):
@@ -212,6 +215,9 @@ def _echec_qualite(
     n = fabrication_ia.relances_faites(conn, essai)
     cause = {"cause": echecs.CONTROLES, "nouveaux_objets": n}
     _echec(conn, essai, message, cause, rapport, annoncer=False)
+    if annulee(conn, tache_id):
+        # « Annuler » pendant les contrôles : rien n'est commandé pour une fabrication arrêtée.
+        raise InterruptedError(ARRET)
     suite = fabrication_ia.relancer_auto(conn, cfg, essai, message)
     if suite is None:
         final = f"{message} (après {n} relance{'s' if n > 1 else ''} automatique{'s' if n > 1 else ''})"
@@ -373,6 +379,56 @@ def abandon(
     return _echec(conn, essai, f"{type(erreur).__name__}: {erreur}", tache_id=tache_id)
 
 
+def annulee(conn: sqlite3.Connection, tache_id: int | None) -> bool:
+    """« Annuler » a été demandé sur la tâche de cette fabrication."""
+    return tache_id is not None and taches.est_annulee(conn, tache_id)
+
+
+def arret_demande(conn: sqlite3.Connection, tache_id: int | None, arret):
+    """Ce qui arrête une fabrication pendant qu'elle travaille (Blender tourne, Meshy fabrique) : l'arrêt du worker
+    (`arret`), ou « Annuler » sur sa tâche."""
+
+    def demande() -> bool:
+        return bool(arret is not None and arret()) or annulee(conn, tache_id)
+
+    return demande
+
+
+def arreter(
+    conn: sqlite3.Connection, essai_id: int | None, tache_id: int | None = None
+) -> None:
+    """La fabrication arrêtée par « Annuler » : en échec, sans notification (c'est le geste de l'utilisateur). Une
+    fabrication prête ou déjà en échec ne change pas."""
+    essai = (
+        db.une(conn, "SELECT * FROM essais WHERE id = ?", (essai_id,))
+        if essai_id
+        else None
+    )
+    if essai is None or essai["etat"] in ("pret", "echec"):
+        return
+    _echec(
+        conn,
+        essai,
+        ARRET,
+        {"cause": echecs.ARRETEE},
+        tache_id=tache_id,
+        annoncer=False,
+    )
+
+
+def annuler(conn: sqlite3.Connection, tache_id: int) -> dict:
+    """« Annuler » sur une tâche. Celle d'une fabrication (le script d'un objet, la commande à Meshy, la finition)
+    arrête la fabrication : son objet ne reste pas « en cours » sans travail, il est « En échec » (« Tu as arrêté cette
+    fabrication ») et repart depuis sa carte, au prix affiché. La fabrication est marquée avant la tâche : coupée entre
+    les deux, la tâche reste en file et la fabrication reprend, sans objet laissé sans issue. Une tâche en cours
+    s'arrête dès que son travail lit l'annulation (`arret_demande`, et avant chaque étape).
+    """
+    t = taches.lire_tache(conn, tache_id)
+    if t["type"] in taches.TYPES_FABRICATION and t["etat"] not in taches.ETATS_FINAUX:
+        arreter(conn, t["essai_id"], tache_id)
+    return taches.annuler_tache(conn, tache_id)
+
+
 def _controler(
     conn: sqlite3.Connection,
     cfg: dict,
@@ -443,8 +499,19 @@ def executer(
     if essai is None:
         raise TacheDefinitive(f"fabrication {params['essai_id']} introuvable")
     try:
-        return _fabriquer(conn, cfg, essai, tache_id, progression, arret)
-    except (TacheDefinitive, InterruptedError):
+        return _fabriquer(
+            conn,
+            cfg,
+            essai,
+            tache_id,
+            progression,
+            arret_demande(conn, tache_id, arret),
+        )
+    except InterruptedError:
+        if annulee(conn, tache_id):
+            arreter(conn, essai["id"], tache_id)
+        raise
+    except TacheDefinitive:
         raise
     except Exception as e:
         echec = abandon(conn, essai, tache_id, e)
@@ -508,9 +575,15 @@ def _fabriquer(
         if progression:
             progression(pct, texte)
 
+    def continuer() -> None:
+        """« Annuler » sur la tâche arrête la fabrication avant l'étape suivante."""
+        if annulee(conn, tache_id):
+            raise InterruptedError(ARRET)
+
     etape_courante = "generation"
     try:
         if "generation" not in faites:
+            continuer()
             _etape(conn, essai, etape_courante := "generation")
             if ia:
                 avancer(5, "import : l'objet 3D reçu de Meshy")
@@ -548,6 +621,7 @@ def _fabriquer(
                 )
             noter("generation", {"blend": r["blend"], "tris": r["tris"]})
         if "finition" not in faites:
+            continuer()
             _etape(conn, essai, etape_courante := "finition")
             avancer(
                 30,
@@ -637,6 +711,7 @@ def _fabriquer(
                 encoding="utf-8",
             )
         if "tests" not in faites:
+            continuer()
             _etape(conn, essai, etape_courante := "tests")
             avancer(55, "tests : les contrôles du cahier des charges")
             rapport = _controler(conn, cfg, essai, asset, style, infos, tache_id)
@@ -662,6 +737,7 @@ def _fabriquer(
                 )
             noter("tests")
         if "rendus" not in faites:
+            continuer()
             _etape(conn, essai, etape_courante := "rendus")
             avancer(75, "rendus : 5 vues et planche de contact")
             r = _rendre(
@@ -719,6 +795,7 @@ def _fabriquer(
                 "etape": "import" if importe else etape_courante,
             }
         raise _echec(conn, essai, str(e), cause, tache_id=tache_id) from e
+    continuer()
     _ranger(conn, essai, objet, lot, style, id_asset, m, asset, rapport, voie)
     avancer(100, "prêt pour la revue")
     return {

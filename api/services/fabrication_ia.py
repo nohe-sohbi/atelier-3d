@@ -306,11 +306,15 @@ def executer_generation(
             essai,
             tache_id,
             progression,
-            arret,
+            fabrication.arret_demande(conn, tache_id, arret),
             attente_s,
             max_lectures,
         )
-    except (TacheDefinitive, InterruptedError):
+    except InterruptedError:
+        if fabrication.annulee(conn, tache_id):
+            fabrication.arreter(conn, essai["id"], tache_id)
+        raise
+    except TacheDefinitive:
         raise
     except Exception as e:
         echec = fabrication.abandon(conn, essai, tache_id, e)
@@ -365,6 +369,9 @@ def _generer(
     conn.commit()
     meshy_id = reprise.get("meshy_id")
     if not meshy_id:
+        if fabrication.annulee(conn, tache_id):
+            # « Annuler » avant la commande : rien n'est demandé à Meshy.
+            raise InterruptedError(fabrication.ARRET)
         try:
             meshy_id = meshy.image_vers_3d(
                 image, json.loads(essai["params_json"] or "{}")
@@ -446,6 +453,9 @@ def _generer(
     avancer(95, "objet 3D reçu")
     suite = reprise.get("finition_tache")
     if not suite:
+        if fabrication.annulee(conn, tache_id):
+            # « Annuler » pendant la réception : l'objet reçu est gardé, sa finition ne part pas.
+            raise InterruptedError(fabrication.ARRET)
         suite = taches.creer_tache(
             conn,
             TYPE_FINITION,

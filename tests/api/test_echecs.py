@@ -677,7 +677,7 @@ def test_une_fabrication_echouee_avant_les_causes(client, conn, cfg):
     assert _boutons(carte) == [REFAIRE_GRATUIT, AUTRE_IMAGE, RETIRER]
 
 
-# --- la tâche d'une fabrication remplacée ------------------------------------------------------------------
+# --- la tâche d'une fabrication : elle ne se relance pas, l'objet repart depuis sa carte ---------------------
 
 
 def _peut_relancer(client, lid, tid) -> list[bool]:
@@ -689,29 +689,121 @@ def _peut_relancer(client, lid, tid) -> list[bool]:
     return [next(t for t in ts if t["id"] == tid)["peut_relancer"] for ts in listes]
 
 
-def test_la_tache_d_une_fabrication_remplacee_ne_se_relance_plus(client, conn, cfg):
+def _refuse_de_relancer(client, tid, raison: str = taches.PAR_LA_CARTE) -> None:
+    avant = client.get(f"/api/taches/{tid}").json()["etat"]
+    r = client.post(f"/api/taches/{tid}/relancer")
+    assert r.status_code == 409 and r.json()["erreur"] == raison
+    assert client.get(f"/api/taches/{tid}").json()["etat"] == avant
+
+
+def test_les_taches_d_une_fabrication_sont_celles_de_ses_modules():
+    assert set(taches.TYPES_FABRICATION) == {
+        fabrication.TYPE_TACHE,
+        fabrication_ia.TYPE_GENERATION,
+        fabrication_ia.TYPE_FINITION,
+    }
+
+
+@pytest.mark.parametrize("etat", ["echouee", "annulee"])
+@pytest.mark.parametrize("type_", taches.TYPES_FABRICATION)
+def test_la_tache_d_une_fabrication_ne_se_relance_pas(conn, type_, etat):
+    tid = taches.creer_tache(conn, type_, "blender", max_tentatives=1)
+    conn.execute("UPDATE taches SET etat = ? WHERE id = ?", (etat, tid))
+    assert not taches.peut_relancer(conn, taches.lire_tache(conn, tid))
+    with pytest.raises(taches.TransitionInterdite) as refus:
+        taches.relancer_tache(conn, tid)
+    assert str(refus.value) == taches.PAR_LA_CARTE
+    assert "depuis sa carte" in taches.PAR_LA_CARTE
+    assert taches.lire_tache(conn, tid)["etat"] == etat
+
+
+@pytest.mark.parametrize("etat", ["echouee", "annulee"])
+@pytest.mark.parametrize(
+    "type_",
+    [
+        "proposer_liste",
+        "references_images",
+        "references_variantes",
+        "planche_style",
+        "preparer_pack",
+        "avis_ia",
+    ],
+)
+def test_les_autres_travaux_gardent_relancer(conn, type_, etat):
+    tid = taches.creer_tache(conn, type_, "api", max_tentatives=1)
+    conn.execute("UPDATE taches SET etat = ? WHERE id = ?", (etat, tid))
+    assert taches.peut_relancer(conn, taches.lire_tache(conn, tid))
+    assert taches.relancer_tache(conn, tid)["etat"] == "en_attente"
+    assert not taches.peut_relancer(conn, taches.lire_tache(conn, tid))
+
+
+def test_un_objet_en_echec_ne_repart_que_depuis_sa_carte(client, conn, cfg):
+    lid, oid = _objet_recu(client, conn, cfg)
+    _worker_tourne(cfg)  # sans Blender, la finition échoue
+    tache = db.une(conn, "SELECT id FROM taches WHERE type = 'finir_ia'")["id"]
+    assert client.get(f"/api/taches/{tache}").json()["etat"] == "echouee"
+    assert _peut_relancer(client, lid, tache) == [False, False]
+    _refuse_de_relancer(client, tache)
+
+    # Sa carte le fait repartir, au prix qu'elle affiche.
+    refaire = _bouton(_carte(client, lid, oid), REFAIRE_GRATUIT)
+    r = client.post(refaire["post"], json=refaire["corps"])
+    assert r.status_code == 202
+    assert taches.lire_tache(conn, r.json()["taches"][0])["type"] == "finir_ia"
+    # Sa fabrication remplacée, la tâche ne se relance pas davantage.
+    assert _peut_relancer(client, lid, tache) == [False, False]
+    _refuse_de_relancer(client, tache)
+    assert _commandes_meshy(cfg) == 1
+
+
+def test_la_commande_refusee_par_meshy_ne_se_relance_pas(
+    client, conn, cfg, monkeypatch
+):
+    lid, oid = _objet_ia_choisi(client, cfg)
+    vraie = MeshySimule.image_vers_3d
+
+    def refus(self, *a, **k):
+        raise CreditsInsuffisants("crédits Meshy insuffisants")
+
+    monkeypatch.setattr(MeshySimule, "image_vers_3d", refus)
+    tache = client.post(f"/api/lots/{lid}/lancer").json()["taches"][0]
+    _worker_tourne(cfg)
+    # Le compte rechargé : relancée, la tâche commanderait l'objet sans qu'aucun bouton n'ait dit son prix.
+    monkeypatch.setattr(MeshySimule, "image_vers_3d", vraie)
+    assert client.get(f"/api/taches/{tache}").json()["etat"] == "echouee"
+    assert _peut_relancer(client, lid, tache) == [False, False]
+    _refuse_de_relancer(client, tache)
+    _worker_tourne(cfg)
+    assert _commandes_meshy(cfg) == 0
+
+    carte = _carte(client, lid, oid)
+    assert carte["statut"] == "En échec"
+    assert _boutons(carte) == [REFAIRE_30, AUTRE_IMAGE, RETIRER]
+    refaire = _bouton(carte, REFAIRE_30)
+    assert client.post(refaire["post"], json=refaire["corps"]).status_code == 202
+    _worker_tourne(cfg)
+    assert _commandes_meshy(cfg) == 1
+
+
+def test_le_travail_d_une_fabrication_remplacee_ne_se_relance_plus(client, conn, cfg):
+    # Un travail qui porte une fabrication sans la fabriquer (l'avis de l'IA sur elle).
     lid, oid = _objet_recu(client, conn, cfg)
     _worker_tourne(cfg)
-    premiere = db.une(conn, "SELECT id FROM taches WHERE type = 'finir_ia'")["id"]
-    # Tant que sa fabrication est la dernière de l'objet, la tâche échouée se relance.
-    assert _peut_relancer(client, lid, premiere) == [True, True]
+    essai = _essai(conn, oid)
+    tid = taches.creer_tache(
+        conn, "avis_ia", "api", lot_id=lid, objet_id=oid, essai_id=essai["id"], cfg=cfg
+    )
+    conn.execute("UPDATE taches SET etat = 'echouee' WHERE id = ?", (tid,))
+    assert _peut_relancer(client, lid, tid) == [True, True]
 
     r = client.post(f"/api/lots/{lid}/fabriquer", json={"objet_id": oid})  # « Refaire »
-    seconde = r.json()["taches"][0]
-    assert _peut_relancer(client, lid, premiere) == [False, False]
-    r = client.post(f"/api/taches/{premiere}/relancer")
-    assert r.status_code == 409
-    assert r.json()["erreur"] == (
-        "cette fabrication a été remplacée par une plus récente : sa tâche ne se relance plus"
+    assert r.status_code == 202
+    assert _peut_relancer(client, lid, tid) == [False, False]
+    _refuse_de_relancer(
+        client,
+        tid,
+        "cette fabrication a été remplacée par une plus récente : sa tâche ne se relance plus",
     )
-    assert client.get(f"/api/taches/{premiere}").json()["etat"] == "echouee"
-
-    # La tâche de la fabrication en cours, elle, se relance une fois échouée.
-    _worker_tourne(cfg)
-    assert _peut_relancer(client, lid, seconde) == [True, True]
-    assert client.post(f"/api/taches/{seconde}/relancer").status_code == 200
-    # Relancée, elle travaille pour l'objet : il n'est plus en échec.
-    assert _carte(client, lid, oid)["statut"] != "En échec"
 
 
 def test_une_tache_sans_fabrication_se_relance_comme_avant(conn):
@@ -722,6 +814,152 @@ def test_une_tache_sans_fabrication_se_relance_comme_avant(conn):
     assert taches.peut_relancer(conn, tache)
     assert taches.relancer_tache(conn, tid)["etat"] == "en_attente"
     assert not taches.peut_relancer(conn, taches.lire_tache(conn, tid))
+
+
+# --- « Annuler » sur la tâche d'une fabrication : l'objet est en échec, il repart depuis sa carte -----------
+
+ARRETEE = "Tu as arrêté cette fabrication · Refaire"
+
+
+def _annuler(client, tid) -> None:
+    r = client.post(f"/api/taches/{tid}/annuler")
+    assert r.status_code == 200 and r.json()["etat"] == "annulee"
+
+
+def test_annuler_la_finition_en_file_met_l_objet_en_echec(client, conn, cfg):
+    lid, oid = _objet_recu(client, conn, cfg)
+    tache = db.une(conn, "SELECT id FROM taches WHERE type = 'finir_ia'")["id"]
+    _annuler(client, tache)
+
+    vue = client.get(f"/api/lots/{lid}/generation").json()
+    carte = next(o for o in vue["objets"] if o["id"] == oid)
+    assert (carte["statut"], carte["detail"]) == ("En échec", ARRETEE)
+    # L'objet reçu de Meshy n'a pas été jugé : il se reprend, sans rien commander.
+    assert _boutons(carte) == [REFAIRE_GRATUIT, AUTRE_IMAGE, RETIRER]
+    assert vue["tuiles"]["en_cours"] == 0 and vue["tuiles"]["en_echec"] == 1
+    assert vue["annonce"]["texte"] == "1 objet a échoué : il t'attend"
+    # C'est son geste : aucune notification d'échec.
+    assert _notifications(client, evenements.OBJET_ECHEC) == []
+    assert client.post(f"/api/taches/{tache}/annuler").status_code == 409
+    assert _peut_relancer(client, lid, tache) == [False, False]
+    _refuse_de_relancer(client, tache)
+    _worker_tourne(cfg)
+    assert _carte(client, lid, oid)["detail"] == ARRETEE
+
+    r = client.post(f"/api/lots/{lid}/fabriquer", json={"objet_id": oid})
+    assert taches.lire_tache(conn, r.json()["taches"][0])["type"] == "finir_ia"
+    assert _commandes_meshy(cfg) == 1
+    assert _carte(client, lid, oid)["statut"] != "En échec"
+
+
+def test_annuler_la_commande_avant_qu_elle_parte(client, conn, cfg):
+    lid, oid = _objet_ia_choisi(client, cfg)
+    tache = client.post(f"/api/lots/{lid}/lancer").json()["taches"][0]
+    _annuler(client, tache)
+    _worker_tourne(cfg)
+
+    carte = _carte(client, lid, oid)
+    assert (carte["statut"], carte["detail"]) == ("En échec", ARRETEE)
+    # Rien n'a été commandé : refaire commande l'objet, et le bouton le dit.
+    assert _commandes_meshy(cfg) == 0
+    assert _boutons(carte) == [REFAIRE_30, AUTRE_IMAGE, RETIRER]
+    en_tete = client.get(f"/api/lots/{lid}?etape=generation").json()
+    assert "0 en cours · 1 en échec" in en_tete["ligne_etat"]
+
+
+def test_annuler_pendant_que_blender_tourne_arrete_la_fabrication(
+    client, conn, cfg, monkeypatch
+):
+    lid, oid = _objet_recu(client, conn, cfg)
+    tache = db.une(conn, "SELECT id FROM taches WHERE type = 'finir_ia'")["id"]
+    recues: list[str] = []
+
+    def lancer(commande, entree, cfg_, dossier, *, arret=None, **_):
+        recues.append(commande)
+        if commande == "finir":
+            # « Annuler » arrive pendant que Blender finit l'objet : le lanceur le lit et arrête Blender.
+            autre = db.connexion()
+            try:
+                assert fabrication.annuler(autre, tache)["etat"] == "annulee"
+            finally:
+                autre.close()
+            assert arret()
+            raise InterruptedError("Blender arrêté pendant « finir »")
+        return {"blend": str(Path(dossier) / "objet.blend"), "tris": 12}
+
+    monkeypatch.setattr(blender, "lancer", lancer)
+    _worker_tourne(cfg)
+
+    assert recues == ["importer", "finir"]
+    # La tâche reste annulée (elle ne repart pas en file), et l'objet n'est pas « en cours » sans travail.
+    assert taches.lire_tache(conn, tache)["etat"] == "annulee"
+    assert not db.une(conn, "SELECT 1 FROM taches WHERE etat = 'en_attente'")
+    carte = _carte(client, lid, oid)
+    assert (carte["statut"], carte["detail"]) == ("En échec", ARRETEE)
+    assert _boutons(carte) == [REFAIRE_GRATUIT, AUTRE_IMAGE, RETIRER]
+    assert _notifications(client, evenements.OBJET_ECHEC) == []
+
+
+def test_une_fabrication_arretee_avant_une_etape_ne_la_commence_pas(
+    client, conn, cfg, monkeypatch
+):
+    lid, oid = _objet_recu(client, conn, cfg)
+    tache = db.une(conn, "SELECT id FROM taches WHERE type = 'finir_ia'")["id"]
+    recues: list[str] = []
+
+    def lancer(commande, entree, cfg_, dossier, **_):
+        recues.append(commande)
+        # « Annuler » arrive à la fin de l'import, que Blender mène au bout.
+        taches.annuler_tache(conn, tache)
+        return {"blend": str(Path(dossier) / "objet.blend"), "tris": 12}
+
+    monkeypatch.setattr(blender, "lancer", lancer)
+    _prendre(conn, tache)
+    with pytest.raises(InterruptedError):
+        fabrication.executer(conn, cfg, {"essai_id": _essai(conn, oid)["id"]}, tache)
+    assert recues == ["importer"]
+    carte = _carte(client, lid, oid)
+    assert (carte["statut"], carte["detail"]) == ("En échec", ARRETEE)
+
+
+def test_une_fabrication_arretee_pendant_les_controles_ne_commande_rien(
+    client, conn, cfg
+):
+    lid, oid = _objet_recu(client, conn, cfg)
+    tache = db.une(conn, "SELECT id FROM taches WHERE type = 'finir_ia'")["id"]
+    _prendre(conn, tache)
+    essai = _essai(conn, oid)
+    # « Annuler » pendant que les contrôles jugent l'objet ; ils ratent.
+    assert fabrication.annuler(conn, tache)["etat"] == "annulee"
+    with pytest.raises(InterruptedError):
+        fabrication._echec_qualite(
+            conn,
+            cfg,
+            essai,
+            True,
+            "contrôles en échec : Maillage fermé",
+            {"controles": []},
+            tache,
+        )
+    # Aucune relance automatique : pas de nouvelle fabrication, rien de commandé à Meshy.
+    assert (
+        db.une(conn, "SELECT COUNT(*) AS n FROM essais WHERE objet_id = ?", (oid,))["n"]
+        == 1
+    )
+    assert not db.une(conn, "SELECT 1 FROM taches WHERE etat = 'en_attente'")
+    assert _commandes_meshy(cfg) == 1
+    carte = _carte(client, lid, oid)
+    assert carte["statut"] == "En échec"
+    # Les contrôles ont jugé l'objet reçu : le refaire en commande un autre, et le bouton le dit.
+    assert REFAIRE_30 in _boutons(carte) and REFAIRE_GRATUIT not in _boutons(carte)
+
+
+def test_annuler_un_autre_travail_ne_touche_a_aucune_fabrication(client, conn, cfg):
+    lid, oid = _objet_recu(client, conn, cfg)
+    tid = taches.creer_tache(conn, "attendre", "api", lot_id=lid, objet_id=oid, cfg=cfg)
+    _annuler(client, tid)
+    assert _essai(conn, oid)["etat"] != "echec"
+    assert client.post("/api/taches/999/annuler").status_code == 404
 
 
 # --- retirer du projet, remettre ---------------------------------------------------------------------------
@@ -799,11 +1037,15 @@ def test_retirer_du_projet_puis_remettre(client, conn, cfg):
     assert client.post(f"/api/lots/{lid}/objets/{oid}/remettre").status_code == 409
 
 
-def test_la_tache_d_un_objet_retire_ne_se_relance_pas(client, conn, cfg):
+def test_le_travail_d_un_objet_retire_ne_se_relance_pas(client, conn, cfg):
     lid, oid = _objet_recu(client, conn, cfg)
     _second_objet(conn, lid)
     _worker_tourne(cfg)
-    tache = db.une(conn, "SELECT id FROM taches WHERE type = 'finir_ia'")["id"]
+    # Un travail de l'objet qui n'est pas sa fabrication (les images de son Look), en échec.
+    tache = taches.creer_tache(
+        conn, "references_images", "meshy", lot_id=lid, objet_id=oid, cfg=cfg
+    )
+    conn.execute("UPDATE taches SET etat = 'echouee' WHERE id = ?", (tache,))
     assert _peut_relancer(client, lid, tache) == [True, True]
     commandes = _commandes_meshy(cfg)
 
@@ -811,18 +1053,18 @@ def test_la_tache_d_un_objet_retire_ne_se_relance_pas(client, conn, cfg):
     r = client.post(f"/api/lots/{lid}/objets/{oid}/retirer", json={"confirme": True})
     assert r.status_code == 200
     assert _peut_relancer(client, lid, tache) == [False, False]
-    r = client.post(f"/api/taches/{tache}/relancer")
-    assert r.status_code == 409
-    assert r.json()["erreur"] == (
-        "cet objet a été retiré du projet : remets-le dans le projet pour relancer son travail"
+    _refuse_de_relancer(
+        client,
+        tache,
+        "cet objet a été retiré du projet : remets-le dans le projet pour relancer son travail",
     )
-    assert client.get(f"/api/taches/{tache}").json()["etat"] == "echouee"
     assert _commandes_meshy(cfg) == commandes
 
-    # Remis dans le projet, son travail se relance de nouveau.
+    # Remis dans le projet, ce travail se relance de nouveau ; sa fabrication, elle, repart depuis sa carte.
     assert client.post(f"/api/lots/{lid}/objets/{oid}/remettre").status_code == 200
     assert _peut_relancer(client, lid, tache) == [True, True]
-    assert client.post(f"/api/taches/{tache}/relancer").status_code == 200
+    finition = db.une(conn, "SELECT id FROM taches WHERE type = 'finir_ia'")["id"]
+    assert _peut_relancer(client, lid, finition) == [False, False]
 
 
 def test_seul_un_objet_en_echec_se_retire_depuis_la_fabrication(client, conn, cfg):

@@ -27,6 +27,14 @@ ETATS_FINAUX = ("terminee", "echouee", "annulee")
 BACKOFF_BASE_S = 5.0
 BACKOFF_MAX_S = 300.0
 VERROU_PERIME_S = 120
+# Les tâches d'une fabrication : le script d'un objet (fabrication.TYPE_TACHE), la commande à Meshy et la finition
+# (fabrication_ia.TYPE_GENERATION, TYPE_FINITION). Échouées ou annulées, elles ne se relancent pas : leur objet repart
+# depuis sa carte, à l'écran Fabrication, au prix qu'elle affiche.
+TYPES_FABRICATION = ("fabriquer_code", "generer_ia", "finir_ia")
+PAR_LA_CARTE = (
+    "une fabrication ne se relance pas depuis sa tâche : fais repartir l'objet depuis sa carte, à l'écran "
+    "Fabrication, au prix qu'elle affiche"
+)
 
 
 class TacheIntrouvable(LookupError):
@@ -434,6 +442,12 @@ def annuler_tache(conn: sqlite3.Connection, tache_id: int) -> dict:
     return lire_tache(conn, tache_id)
 
 
+def est_annulee(conn: sqlite3.Connection, tache_id: int) -> bool:
+    """« Annuler » a été demandé sur cette tâche. Elle peut encore tourner : son travail s'arrête dès qu'il le lit."""
+    r = db.une(conn, "SELECT etat FROM taches WHERE id = ?", (tache_id,))
+    return r is not None and r["etat"] == "annulee"
+
+
 def fabrication_remplacee(conn: sqlite3.Connection, t: dict) -> bool:
     """La tâche porte une fabrication qui n'est plus la dernière de son objet (« Refaire », une relance automatique,
     une autre image l'ont remplacée) : la relancer referait tourner une fabrication dont l'objet ne veut plus.
@@ -462,10 +476,12 @@ def objet_retire(conn: sqlite3.Connection, t: dict) -> bool:
 
 
 def peut_relancer(conn: sqlite3.Connection, t: dict) -> bool:
-    """« Relancer » : une tâche échouée ou annulée, dont la fabrication n'a pas été remplacée et dont l'objet est
-    toujours dans le projet."""
+    """« Relancer » : une tâche échouée ou annulée qui n'est pas celle d'une fabrication (son objet repart depuis sa
+    carte, au prix affiché), dont la fabrication n'a pas été remplacée et dont l'objet est toujours dans le projet.
+    """
     return (
         t["etat"] in ("echouee", "annulee")
+        and t["type"] not in TYPES_FABRICATION
         and not fabrication_remplacee(conn, t)
         and not objet_retire(conn, t)
     )
@@ -473,7 +489,8 @@ def peut_relancer(conn: sqlite3.Connection, t: dict) -> bool:
 
 def relancer_tache(conn: sqlite3.Connection, tache_id: int) -> dict:
     """Remet une tâche échouée ou annulée en attente, compteur de tentatives à zéro (la reprise est gardée).
-    Refusé pour la tâche d'une fabrication remplacée, et pour celle d'un objet retiré du projet.
+    Refusé pour la tâche d'une fabrication (l'objet repart depuis sa carte), pour celle d'une fabrication remplacée,
+    et pour celle d'un objet retiré du projet.
     """
     with db.transaction(conn):
         t = lire_tache(conn, tache_id)
@@ -481,6 +498,8 @@ def relancer_tache(conn: sqlite3.Connection, tache_id: int) -> dict:
             raise TransitionInterdite(
                 f"tâche {tache_id} est {t['etat']} : seule une tâche échouée ou annulée se relance"
             )
+        if t["type"] in TYPES_FABRICATION:
+            raise TransitionInterdite(PAR_LA_CARTE)
         if fabrication_remplacee(conn, t):
             raise TransitionInterdite(
                 "cette fabrication a été remplacée par une plus récente : sa tâche ne se relance plus"
