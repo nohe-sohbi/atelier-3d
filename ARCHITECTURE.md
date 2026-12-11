@@ -8,7 +8,7 @@ la référence fonctionnelle et ne se modifie pas ici. `make memoire` vérifie q
 | Service | Ce qu'il fait | Où il tourne |
 |---|---|---|
 | L'API | FastAPI, point d'entrée `api/main.py` (`create_app`) ; sert aussi l'interface construite (web/dist) | uvicorn, lancé par `dev.py`, port 8000 |
-| Le worker | Boucle sur la table `taches` (files gpu, meshy, blender, api) ; un gestionnaire par type dans `worker/handlers` | `worker/main.py`, lancé par `dev.py` |
+| Le worker | Boucle sur la table `taches` (files gpu, meshy, blender, api) ; un gestionnaire par type dans `worker/handlers` ; teste Blender et le vérificateur de fichiers à son démarrage | `worker/main.py`, lancé par `dev.py`, qui le relance quand il s'arrête : 3 fois au plus en 5 minutes, puis sur demande de l'app (« Relancer ») ; l'API lancée seule (`python -m api`) le lance elle-même |
 | La base | SQLite (`atelier.db`, WAL), migrations versionnées dans `api/migrations` | fichier local, chemin dans `api/chemins.py` |
 | L'interface | Vite + React + TypeScript (`web/src`), ne lit que l'API | Vite en développement (port 5173), sinon web/dist servi par l'API |
 | Blender 5.2 LTS | Génère, finit, rend et dessine les versions, et exporte les .fbx du pack pour Unity et Unreal, sans fenêtre (`pipeline/blender.py`, `pipeline/bpy_principal.py`) | lancé par le worker, un à la fois |
@@ -67,7 +67,11 @@ api/            API FastAPI. Point d'entrée : api/main.py (app = create_app()).
                 remplacée ne se relance plus), evenements.py
                 (journal et notifications), credits.py (solde Meshy, une seule source), outils.py (Blender,
                 glTF-Validator, butler, Git LFS), style_yaml.py (chargeur de style.yaml), styles.py (écran Styles),
-                couts.py (coûts Meshy et Claude, dépense du mois, plafond), workers.py (battement du worker),
+                couts.py (coûts Meshy et Claude, dépense du mois, plafond), workers.py (battement du worker,
+                « L'app ne fabrique plus », la demande de relance que le lanceur lit), derniers_tests.py (le
+                dernier test de chaque outil et service, gardé et daté ; « Tester » ce qui est tapé sans
+                l'enregistrer), reprises.py (« Relancer les N travaux en échec » d'un outil réparé : refait
+                chaque objet comme « Refaire », jamais en commandant), bandeaux.py (les bandeaux de l'accueil),
                 generation.py (écran Génération d'un lot, tâches récentes de Réglages), references.py (écran
                 Références : propositions, consigne, image donnée, lancement), images_meshy.py (demander des
                 images à Meshy sans jamais payer deux fois), fabrication.py (voie code), echecs.py (la cause
