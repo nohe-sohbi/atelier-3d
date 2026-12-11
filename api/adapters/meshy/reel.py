@@ -13,6 +13,7 @@ from pathlib import Path
 from api.adapters import _commun
 from api.adapters.meshy.base import (
     CREDITS_IMAGE,
+    CommandeInconnue,
     CreditsInsuffisants,
     Images,
     Meshy,
@@ -30,6 +31,8 @@ CHEMINS_IMAGE = {
 }
 # Codes HTTP pour lesquels relancer la même demande n'y changera rien.
 CREDITS_EPUISES = 402
+# Meshy ne connaît pas, ou plus, la commande demandée.
+INTROUVABLE = 404
 REFUS = {
     400: "demande refusée par Meshy",
     401: "clé API Meshy refusée",
@@ -132,6 +135,10 @@ class MeshyReel(Meshy):
         chemin, brut = self._id_meshy(task_id)
         with self._client() as c:
             r = c.get(chemin + brut)
+            if r.status_code == INTROUVABLE:
+                raise CommandeInconnue(
+                    f"commande {task_id} inconnue de Meshy (HTTP {INTROUVABLE})"
+                )
             r.raise_for_status()
             return r.json()
 

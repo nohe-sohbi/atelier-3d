@@ -12,7 +12,11 @@ import httpx
 import pytest
 
 from api.adapters import _commun
-from api.adapters.meshy.base import CreditsInsuffisants, RefusMeshy
+from api.adapters.meshy.base import (
+    CommandeInconnue,
+    CreditsInsuffisants,
+    RefusMeshy,
+)
 from api.adapters.meshy.reel import MeshyReel
 from api.services import fabrication_ia, style_yaml
 
@@ -59,6 +63,8 @@ class FauxMeshy:
             self.etats[tid] = {"genre": genre, "lectures": 0}
             return httpx.Response(202, json={"result": tid})
         tid = chemin.rsplit("/", 1)[-1]
+        if tid not in self.etats:  # une commande que Meshy ne connaît pas, ou plus
+            return httpx.Response(404, json={"message": "Task not found"})
         e = self.etats[tid]
         e["lectures"] += 1
         if e["lectures"] < 2:
@@ -237,6 +243,19 @@ def test_trop_de_requetes_se_relance(faux, tmp_path):
     )
     with pytest.raises(httpx.HTTPStatusError):
         _meshy().image_vers_3d(_image(tmp_path), {})
+
+
+def test_une_commande_que_meshy_ne_connait_plus_le_dit(faux, tmp_path):
+    meshy = _meshy()
+    # Introuvable (expirée, identifiant inconnu) : une erreur à elle, que l'app ne prend pas pour une panne de réseau.
+    with pytest.raises(CommandeInconnue, match="018a-expiree"):
+        meshy.etat_tache("018a-expiree")
+    with pytest.raises(CommandeInconnue):
+        meshy.telecharger("018a-expiree", tmp_path)
+    assert not list(tmp_path.iterdir())
+    # Une autre erreur du service reste une erreur du service.
+    tid = meshy.image_vers_3d(_image(tmp_path), {})
+    assert meshy.etat_tache(tid)["status"] == "IN_PROGRESS"
 
 
 def test_sans_cle_refus_clair(faux, tmp_path):

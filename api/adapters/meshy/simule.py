@@ -14,6 +14,7 @@ from api.adapters import _commun
 from api.adapters.meshy.base import (
     CREDITS_3D,
     CREDITS_IMAGE,
+    CommandeInconnue,
     CreditsInsuffisants,
     Images,
     Meshy,
@@ -91,7 +92,7 @@ class MeshySimule(Meshy):
         with self.etat.modifier() as e:
             t = e.get("taches", {}).get(task_id)
             if t is None:
-                raise LookupError(f"tâche Meshy inconnue : {task_id}")
+                raise CommandeInconnue(f"commande {task_id} inconnue de Meshy simulé")
             t["appels"] += 1
             t["progress"] = min(100, t["appels"] * PAS_PROGRESSION)
             t["status"] = "SUCCEEDED" if t["progress"] >= 100 else "IN_PROGRESS"
@@ -118,7 +119,7 @@ class MeshySimule(Meshy):
     def telecharger(self, task_id: str, dossier: str | Path) -> Path:
         t = self.etat.charger().get("taches", {}).get(task_id)
         if t is None:
-            raise LookupError(f"tâche Meshy inconnue : {task_id}")
+            raise CommandeInconnue(f"commande {task_id} inconnue de Meshy simulé")
         if t["status"] != "SUCCEEDED":
             raise RuntimeError(
                 f"tâche {task_id} pas finie ({t['status']}, {t['progress']} %)"

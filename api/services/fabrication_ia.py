@@ -32,7 +32,11 @@ from typing import Any
 
 from api import chemins, db
 from api import config as cfgmod
-from api.adapters.meshy.base import CreditsInsuffisants, RefusMeshy
+from api.adapters.meshy.base import (
+    CommandeInconnue,
+    CreditsInsuffisants,
+    RefusMeshy,
+)
 from api.services import couts, echecs, evenements, fabrication, taches
 from api.services import lots as lots_svc
 from api.services import references as references_svc
@@ -63,6 +67,14 @@ class MeshyEnRetard(fabrication.ErreurPassagere):
 class MeshyARate(fabrication.ErreurPassagere):
     """Meshy dit que sa fabrication a échoué ou a été annulée : la commande est perdue (Meshy la rembourse), et la
     file en passe une autre."""
+
+    cause = echecs.MESHY_ECHEC
+
+
+class CommandeIntrouvable(fabrication.ErreurPassagere):
+    """Meshy ne connaît pas, ou plus, la commande (expirée, introuvable). La file la relit, sans en passer une autre :
+    toujours inconnue à la dernière tentative, elle est perdue, et « Refaire » en commande une nouvelle, au prix
+    affiché."""
 
     cause = echecs.MESHY_ECHEC
 
@@ -243,7 +255,8 @@ def _a_reprendre(
     On regarde ce que l'essai contient, pas son état : une fabrication arrêtée par une coupure garde l'étape où elle
     en était. Un essai jugé par les contrôles (rapport en échec) ou réussi ne se reprend pas : il faut un autre
     objet. Un fichier reçu qui n'est pas entier non plus : le reprendre le retrouverait abîmé. Une commande que Meshy
-    a ratée, ou qui n'a livré qu'un fichier abîmé, n'est plus gardée avec la fabrication (`_oublier_commande`).
+    a ratée, qu'il ne connaît plus, ou qui n'a livré qu'un fichier abîmé, n'est plus gardée avec la fabrication
+    (`_oublier_commande`).
     """
     from pipeline import pack_glb
 
@@ -353,8 +366,9 @@ def executer_generation(
         echec = fabrication.abandon(conn, essai, tache_id, e)
         if echec is None:
             raise
-        if isinstance(e, FichierIncomplet):
-            # La commande n'a livré qu'un fichier abîmé, à chaque tentative : « Refaire » en commande un autre.
+        if isinstance(e, (FichierIncomplet, CommandeIntrouvable)):
+            # La commande n'a livré qu'un fichier abîmé, à chaque tentative, ou Meshy ne la connaît plus : elle ne
+            # livrera pas, « Refaire » en commande un autre.
             _oublier_commande(conn, essai["id"])
         raise echec from e
 
@@ -499,7 +513,10 @@ def _generer(
     for _ in range(max_lectures):
         if arret is not None and arret():
             raise InterruptedError(f"arrêt du worker pendant l'attente de {service}")
-        etat = meshy.etat_tache(meshy_id)
+        try:
+            etat = meshy.etat_tache(meshy_id)
+        except CommandeInconnue as e:
+            raise CommandeIntrouvable(f"{service} : {e}") from e
         statut = etat.get("status")
         if statut == "SUCCEEDED":
             break
@@ -522,6 +539,8 @@ def _generer(
     dossier = fabrication.dossier_essai(essai) / "source"
     try:
         glb = Path(meshy.telecharger(meshy_id, dossier))
+    except CommandeInconnue as e:
+        raise CommandeIntrouvable(f"{service} : {e}") from e
     except Exception as e:
         # L'objet est prêt chez Meshy, son téléchargement a échoué : la commande reste gardée, elle peut livrer.
         raise MeshyEnRetard(

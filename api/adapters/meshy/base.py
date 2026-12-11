@@ -23,6 +23,11 @@ class CreditsInsuffisants(RefusMeshy):
     """Le refus vient du solde : il ne reste pas assez de crédits Meshy pour cette demande."""
 
 
+class CommandeInconnue(LookupError):
+    """Meshy ne connaît pas, ou plus, cette commande (identifiant introuvable, commande expirée) : elle ne livrera
+    pas."""
+
+
 def liste_images(images: Images) -> list[str | Path]:
     if images is None:
         return []
@@ -50,7 +55,8 @@ class Meshy(ABC):
     @abstractmethod
     def etat_tache(self, task_id: str) -> dict:
         """{"id", "status": PENDING|IN_PROGRESS|SUCCEEDED|FAILED|CANCELED, "progress": 0-100,
-        "consumed_credits"?, "task_error"?, "model_urls" | "image_urls", ...}"""
+        "consumed_credits"?, "task_error"?, "model_urls" | "image_urls", ...}
+        Lève CommandeInconnue quand Meshy ne connaît pas, ou plus, cette commande."""
 
     @abstractmethod
     def telecharger(self, task_id: str, dossier: str | Path) -> Path:

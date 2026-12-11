@@ -9,7 +9,11 @@ import pytest
 
 from api import db
 from api.adapters import get_meshy
-from api.adapters.meshy.base import CreditsInsuffisants, RefusMeshy
+from api.adapters.meshy.base import (
+    CommandeInconnue,
+    CreditsInsuffisants,
+    RefusMeshy,
+)
 from api.adapters.meshy.simule import MeshySimule
 from api.services import (
     echecs,
@@ -617,6 +621,97 @@ def test_une_commande_notee_dans_la_tache_seule_est_gardee_avec_la_fabrication(
     assert json.loads(_essai(conn, oid)["source_json"])["meshy_id"] == commande
     carte = _carte(client, lid, oid)
     assert carte["detail"] == PAS_LIVRE and REFAIRE_GRATUIT in _boutons(carte)
+
+
+MESHY_A_RATE = "Meshy n'a pas réussi à fabriquer l'objet · Refaire"
+
+
+def _meshy_oublie_la_commande(monkeypatch, fois: int | None = None) -> dict:
+    """Meshy simulé ne connaît plus la commande qu'on lui relit (expirée, introuvable) : `fois` fois, ou toujours."""
+    oubli = {"lectures": 0}
+    monkeypatch.setattr("api.adapters.meshy.simule.PAS_PROGRESSION", 100)
+    vrai = MeshySimule.etat_tache
+
+    def etat_tache(self, task_id):
+        oubli["lectures"] += 1
+        if fois is None or oubli["lectures"] <= fois:
+            raise CommandeInconnue(f"commande {task_id} inconnue de Meshy simulé")
+        return vrai(self, task_id)
+
+    monkeypatch.setattr(MeshySimule, "etat_tache", etat_tache)
+    return oubli
+
+
+def test_une_commande_que_meshy_ne_connait_plus_est_perdue(
+    client, conn, cfg, monkeypatch
+):
+    lid, oid = _objet_ia_choisi(client, cfg)
+    oubli = _meshy_oublie_la_commande(monkeypatch)
+    tache = client.post(f"/api/lots/{lid}/lancer").json()["taches"][0]
+    _worker_presse(cfg)
+
+    # La file a relu la même commande à chaque tentative, sans en passer une autre.
+    t = taches.lire_tache(conn, tache)
+    assert (t["etat"], t["tentatives"]) == ("echouee", t["max_tentatives"])
+    assert oubli["lectures"] == 4 and _commandes_meshy(cfg) == 1
+    carte = _carte(client, lid, oid)
+    assert (carte["statut"], carte["detail"]) == ("En échec", MESHY_A_RATE)
+    assert "inconnue de Meshy" in carte["essai"]["erreur"]
+    # Elle ne livrera pas : elle n'est plus gardée, et refaire en commande une autre, au prix affiché.
+    assert "meshy_id" not in json.loads(_essai(conn, oid)["source_json"])
+    assert _boutons(carte) == [REFAIRE_30, AUTRE_IMAGE, RETIRER]
+    # Meshy l'avait débitée : elle reste comptée.
+    assert _credits_comptes(conn, lid) == 30
+
+    refaire = _bouton(carte, REFAIRE_30)
+    assert client.post(refaire["post"], json=refaire["corps"]).status_code == 202
+    assert taches.lire_tache(conn, _derniere_tache(conn, oid))["type"] == "generer_ia"
+
+
+def _derniere_tache(conn, oid) -> int:
+    return db.une(
+        conn,
+        "SELECT id FROM taches WHERE objet_id = ? ORDER BY id DESC LIMIT 1",
+        (oid,),
+    )["id"]
+
+
+def test_une_commande_reprise_que_meshy_ne_connait_plus_ne_reste_pas_gratuite(
+    client, conn, cfg, monkeypatch
+):
+    lid, oid = _objet_ia_choisi(client, cfg)
+    panne = _meshy_ne_livre_pas(monkeypatch, "lent")
+    client.post(f"/api/lots/{lid}/lancer")
+    _worker_presse(cfg)
+    carte = _carte(client, lid, oid)
+    assert carte["detail"] == PAS_LIVRE and REFAIRE_GRATUIT in _boutons(carte)
+
+    # « Refaire · gratuit » reprend la commande ; entre-temps, Meshy ne la connaît plus.
+    panne["dure"] = False
+    _meshy_oublie_la_commande(monkeypatch)
+    refaire = _bouton(carte, REFAIRE_GRATUIT)
+    assert client.post(refaire["post"], json=refaire["corps"]).status_code == 202
+    _worker_presse(cfg)
+
+    # Le bouton ne tourne pas en rond : la commande est perdue, et la carte dit le prix d'un nouvel objet.
+    assert _commandes_meshy(cfg) == 1
+    carte = _carte(client, lid, oid)
+    assert (carte["essai"]["numero"], carte["detail"]) == (2, MESHY_A_RATE)
+    assert _boutons(carte) == [REFAIRE_30, AUTRE_IMAGE, RETIRER]
+
+
+def test_une_commande_inconnue_un_instant_n_est_pas_repassee(
+    client, conn, cfg, monkeypatch
+):
+    lid, oid = _objet_ia_choisi(client, cfg)
+    # Meshy ne retrouve pas la commande à la première lecture, puis la retrouve.
+    _meshy_oublie_la_commande(monkeypatch, fois=1)
+    tache = client.post(f"/api/lots/{lid}/lancer").json()["taches"][0]
+    _worker_presse(cfg)
+    t = taches.lire_tache(conn, tache)
+    assert (t["etat"], t["tentatives"]) == ("terminee", 2)
+    assert _commandes_meshy(cfg) == 1 and _credits_comptes(conn, lid) == 30
+    assert pack_glb.est_entier(_recu(conn, oid))
 
 
 def test_une_autre_image_commande_un_autre_objet(client, conn, cfg, monkeypatch):
