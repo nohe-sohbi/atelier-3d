@@ -1,7 +1,8 @@
 """Fabrication : un objet lancé devient un fichier 3D fini, contrôlé et rendu, ou reste en échec. Pendant qu'elle
 travaille, la carte de chaque objet dit où il en est, les crédits prévus suivent ce qui est commandé, et une
 notification arrive dès qu'un objet est prêt. Un objet en échec ne repart que depuis sa carte, au prix affiché, et
-un objet retiré ne bouge plus tant qu'il n'est pas remis."""
+un objet retiré ne bouge plus tant qu'il n'est pas remis. Un objet fait par IA en échec peut repartir par son script,
+quand il en a un."""
 
 import hashlib
 import re
@@ -1615,4 +1616,130 @@ def test_le_script_d_un_objet_qui_echoue_le_dit(atelier):
         ligne["statut"] == EN_ECHEC and ligne.get("detail") == ARRETE_A_LA_CONSTRUCTION,
         f"Blender arrêté sans rien rapporter pendant qu'il construit « {objet['nom']} », sa carte devrait dire "
         f"« {EN_ECHEC} » avec « {ARRETE_A_LA_CONSTRUCTION} » : elle dit {_dit(ligne)}",
+    )
+
+
+# --- changer de façon : un objet fait par IA en échec repart par son script ---------------------------------
+
+REFAIRE_PAR_SCRIPT = "Refaire par script · gratuit"
+
+
+def _histoire(atelier, lot_id: int, objet: dict) -> list[dict]:
+    """L'histoire de l'objet, telle que la Validation la donne : ses fabrications, de la n° 1 à la dernière, chacune
+    avec sa façon (« par Meshy », « par script ») et ce qu'elle est devenue."""
+    o = next((x for x in atelier.validation(lot_id)["objets"] if x["id"] == objet["id"]), None) or {}
+    return [h for h in o.get("histoire") or [] if isinstance(h, dict)]
+
+
+def _raconte(histoire: list[dict]) -> str:
+    """Une histoire en clair, pour un message : « n° 1 par Meshy (remplacée), n° 2 par script (à valider) »."""
+    return ", ".join(f"n° {h.get('numero')} {h.get('facon')} ({h.get('devenue')})" for h in histoire) or "rien"
+
+
+@phrase(
+    "F-24",
+    "Un objet fait par IA en échec, pour lequel un script existe, propose « Refaire par script · gratuit », qui "
+    "demande une confirmation ; confirmé, il repasse par le Look, où Blender dessine 4 versions sans crédit, puis "
+    "par la Fabrication ; son histoire garde la fabrication n° 1, faite par Meshy.",
+    statut="validated",
+)
+def test_un_objet_ia_en_echec_se_refait_par_script(atelier):
+    # Un objet que l'app donne à un script (une amphore), passé « par IA » sur sa ligne avant de valider la liste.
+    # Blender tombe en panne à sa finition.
+    atelier.programmer("blender", "finir", erreur="panne de Blender programmée")
+    lot_id = atelier.creer_projet(BESOIN)["id"]
+    coches = [o for o in atelier.objets(lot_id)["objets"] if not o["retire"]]
+    objet = next((o for o in coches if o["voie"] == "code"), None)
+    attendu(
+        objet is not None,
+        f"la liste proposée devrait avoir un objet fait par script : {[(o['nom'], o['voie']) for o in coches]}",
+    )
+    r = atelier.modifier_objet(lot_id, objet["id"], voie="ia")
+    attendu(r.code == 200, f"passer « {objet['nom']} » par IA sur sa ligne devrait être accepté : {r!r}")
+    for o in coches:
+        if o["id"] != objet["id"]:
+            atelier.modifier_objet(lot_id, o["id"], retenu=False)
+    r = atelier.valider_objets(lot_id)
+    attendu(r.code == 200, f"la liste du projet {lot_id} devrait se valider : {r!r}")
+    _choisir_la_premiere(atelier, lot_id, objet)
+    r = atelier.lancer_fabrication(lot_id)
+    attendu(r.code == 202, f"la fabrication du projet {lot_id} devrait se lancer : {r!r}")
+
+    ligne = _carte(atelier, lot_id, objet)
+    attendu(
+        ligne["voie"] == "ia" and ligne["statut"] == EN_ECHEC and _commandes(atelier) == 1,
+        f"« {objet['nom']} », fait par IA, devrait être « {EN_ECHEC} » après un objet commandé à Meshy : voie "
+        f"{ligne['voie']!r}, sa carte dit {_dit(ligne)}, {_commandes(atelier)} objet(s) 3D commandé(s)",
+    )
+    par_script = _bouton(ligne, REFAIRE_PAR_SCRIPT)
+    attendu(
+        par_script is not None and par_script.get("post"),
+        f"un script existe pour « {objet['nom']} » : sa carte devrait proposer « {REFAIRE_PAR_SCRIPT} » ; elle "
+        f"propose {_boutons(ligne)}",
+    )
+    avant, solde_avant = _credits(atelier, lot_id), _solde(atelier)
+    dessines = len(atelier.appels("blender", "apercus"))
+
+    # « Refaire par script · gratuit » pose d'abord sa question ; sans le oui, rien ne part.
+    attendu(
+        par_script.get("confirmation"),
+        f"« {REFAIRE_PAR_SCRIPT} » devrait demander une confirmation (la question que le bouton pose) : "
+        f"{par_script!r}",
+    )
+    r = _cliquer(atelier, par_script)
+    atelier.travailler()
+    ligne = _carte(atelier, lot_id, objet)
+    attendu(
+        r.code == 409 and ligne["voie"] == "ia" and ligne["statut"] == EN_ECHEC,
+        f"sans confirmation, « {REFAIRE_PAR_SCRIPT} » devrait être refusé (409) et ne rien changer : l'app "
+        f"répond {r.code} ; « {objet['nom']} » est en voie {ligne['voie']!r}, sa carte dit {_dit(ligne)}",
+    )
+
+    # Confirmé : l'objet repasse par le Look, où Blender dessine ses versions.
+    r = _cliquer(atelier, par_script, confirme=True)
+    attendu(r.code in (200, 202), f"confirmé, « {REFAIRE_PAR_SCRIPT} » devrait être accepté : {r!r}")
+    atelier.travailler()
+    vue = next((o for o in atelier.look(lot_id)["objets"] if o["id"] == objet["id"]), None) or {}
+    versions = [p for p in vue.get("propositions") or [] if p.get("genre") == "variante"]
+    attendu(
+        vue.get("genre") == "variantes" and len(versions) == 4,
+        f"« {objet['nom']} » devrait repasser par le Look avec 4 versions : le Look en montre {len(versions)} "
+        f"(genre {vue.get('genre')!r})",
+    )
+    au_look, solde_au_look = _credits(atelier, lot_id), _solde(atelier)
+    attendu(
+        len(atelier.appels("blender", "apercus")) > dessines and au_look == avant and solde_au_look == solde_avant,
+        f"les 4 versions de « {objet['nom']} » devraient être dessinées par Blender, sans crédit : "
+        f"{len(atelier.appels('blender', 'apercus')) - dessines} dessin(s) de Blender ; le projet compte {avant} "
+        f"crédits avant, {au_look} après ; Meshy en a {solde_avant} restants avant, {solde_au_look} après",
+    )
+
+    # Une version choisie, puis « Lancer la fabrication » : Blender construit l'objet par son script.
+    r = atelier.choisir_look(lot_id, objet["id"], versions[0]["id"])
+    attendu(r.code == 200, f"choisir une version pour « {objet['nom']} » devrait être accepté : {r!r}")
+    r = atelier.lancer_fabrication(lot_id)
+    attendu(r.code == 202, f"la fabrication de « {objet['nom']} » devrait se lancer : {r!r}")
+    _pret_a_garder(atelier, lot_id, objet)
+    apres, solde_apres = _credits(atelier, lot_id), _solde(atelier)
+    attendu(
+        atelier.appels("blender", "generer")
+        and _commandes(atelier) == 1
+        and apres == avant
+        and solde_apres == solde_avant,
+        f"refait par script, « {objet['nom']} » devrait être construit par Blender, sans objet commandé à Meshy "
+        f"ni crédit de plus : {len(atelier.appels('blender', 'generer'))} construction(s) par script, "
+        f"{_commandes(atelier) - 1} objet(s) 3D de plus ; le projet compte {avant} crédits avant, {apres} après ; "
+        f"Meshy en a {solde_avant} restants avant, {solde_apres} après",
+    )
+
+    histoire = _histoire(atelier, lot_id, objet)
+    numeros = [h.get("numero") for h in histoire]
+    facons = [str(h.get("facon") or "").casefold() for h in histoire]
+    attendu(
+        numeros == [1, 2]
+        and "par meshy" in facons[0]
+        and "par script" in facons[1]
+        and all(h.get("devenue") for h in histoire),
+        f"l'histoire de « {objet['nom']} » devrait garder sa fabrication n° 1, faite par Meshy, avant la n° 2, "
+        f"faite par script, chacune avec ce qu'elle est devenue : elle dit {_raconte(histoire)}",
     )
