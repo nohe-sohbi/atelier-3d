@@ -4,62 +4,81 @@ import { api, messageErreur } from "../../api/client";
 import type {
   AlertePct,
   DepenseClaude,
+  DernierTest,
   ModeleClaude,
-  PresenceOutils,
   Reglages as ReglagesApi,
   ReglagesEnvoyes,
   RenouvellementJour,
   ResultatTest,
-  ServiceTestable,
+  ServiceEnLigne,
 } from "../../api/types";
 import { Chargement, Erreur } from "../../components/Etats";
+import { BoutonAction } from "../Lots/BoutonAction";
 import {
   ChampCle,
   Interrupteur,
   Ligne,
   Pastille,
-  type EtatPastille,
+  type TonPastille,
 } from "./Composants";
 import { FileDeTaches } from "./FileDeTaches";
 import "./Reglages.css";
 
 type ServiceAvecCle = "meshy" | "claude" | "itchio";
 type Brouillon = Omit<ReglagesApi, "etat">;
+/** Les cartes qui ont une pastille et un bouton « Tester ». */
+type Carte = ServiceEnLigne | "blender" | "gltf_validator" | "git_lfs";
+/** Les outils dont la carte porte des boutons donnés par l'API (« Utiliser », « Relancer les N travaux en échec »). */
+type OutilReparable = "blender" | "gltf_validator";
 
-interface EtatService {
-  etat: EtatPastille;
+/** Le résultat d'un clic sur « Tester » pour ce qui était tapé à ce moment-là (`signature`) : il ne vaut que tant
+ *  que la carte n'a pas changé, et n'est jamais vert, puisque rien n'est enregistré. */
+interface Essai {
+  signature: string;
+  etat: string;
   message: string;
   ok: boolean | null;
 }
 
-const SERVICES_TESTABLES: ServiceTestable[] = [
-  "meshy",
-  "claude",
-  "comfyui",
-  "itchio",
-  "blender",
-  "gltf_validator",
-  "git_lfs",
-];
-const OUTILS = ["blender", "gltf_validator", "git_lfs"] as const;
-const ETAT_INITIAL: EtatService = { etat: "Non testé", message: "", ok: null };
-
-/** À l'ouverture : « Non testé », sauf un outil absent de la machine, dit « Introuvable » tout de suite. */
-function testsInitiaux(
-  presence: PresenceOutils | undefined,
-): Record<ServiceTestable, EtatService> {
-  const base = Object.fromEntries(
-    SERVICES_TESTABLES.map((s) => [s, ETAT_INITIAL]),
-  ) as Record<ServiceTestable, EtatService>;
-  if (presence) {
-    for (const outil of OUTILS) {
-      if (!presence[outil].present)
-        base[outil] = { etat: "Introuvable", message: "", ok: false };
-    }
-  }
-  return base;
-}
+const NON_TESTE = "Non testé";
 const DUREE_CONFIRMATION_MS = 4000;
+
+/** Ce que le test d'une carte éprouve, tel qu'il est tapé : son chemin, ou les réglages de son service (avec la clé
+ *  tapée). Dès qu'il change, la pastille de la carte repasse à « Non testé ». */
+function signature(
+  carte: Carte,
+  b: Brouillon,
+  cle = "",
+  effacee = false,
+): string {
+  const s = b.services;
+  switch (carte) {
+    case "blender":
+      return b.outils.blender.chemin;
+    case "gltf_validator":
+      return b.outils.gltf_validator.chemin;
+    case "git_lfs":
+      return "";
+    case "meshy":
+      return JSON.stringify([s.meshy.mode, cle, effacee]);
+    case "claude":
+      return JSON.stringify([s.claude.mode, s.claude.modele, cle, effacee]);
+    case "comfyui":
+      return JSON.stringify([s.comfyui.mode, s.comfyui.url]);
+    case "itchio":
+      return JSON.stringify([
+        s.itchio.mode,
+        s.itchio.compte,
+        b.outils.butler.chemin,
+        cle,
+        effacee,
+      ]);
+  }
+}
+
+function tonDuTest(ok: boolean | null): TonPastille {
+  return ok === true ? "succes" : ok === false ? "erreur" : "neutre";
+}
 
 const formatNombre = new Intl.NumberFormat("fr-FR");
 
@@ -127,8 +146,10 @@ export function Reglages() {
     claude: false,
     itchio: false,
   });
-  const [tests, setTests] = useState<Record<ServiceTestable, EtatService>>(() =>
-    testsInitiaux(undefined),
+  const [essais, setEssais] = useState<Partial<Record<Carte, Essai>>>({});
+  const [enTest, setEnTest] = useState<Partial<Record<Carte, boolean>>>({});
+  const [refus, setRefus] = useState<Partial<Record<OutilReparable, string>>>(
+    {},
   );
   const [enregistrement, setEnregistrement] = useState(false);
   const [confirmation, setConfirmation] = useState<string | null>(null);
@@ -142,7 +163,8 @@ export function Reglages() {
       setBrouillon(sansEtat(r));
       setCles({ meshy: "", claude: "", itchio: "" });
       setEffacees({ meshy: false, claude: false, itchio: false });
-      setTests(testsInitiaux(r.etat.outils));
+      setEssais({});
+      setRefus({});
     } catch (e) {
       setErreurChargement(messageErreur(e));
     }
@@ -193,6 +215,7 @@ export function Reglages() {
       setBrouillon(sansEtat(r));
       setCles({ meshy: "", claude: "", itchio: "" });
       setEffacees({ meshy: false, claude: false, itchio: false });
+      setEssais({});
       setConfirmation("Réglages enregistrés");
       window.clearTimeout(refMinuteur.current);
       refMinuteur.current = window.setTimeout(
@@ -206,24 +229,93 @@ export function Reglages() {
     }
   };
 
-  const tester = async (service: ServiceTestable) => {
-    setTests((t) => ({
-      ...t,
-      [service]: { etat: "Test en cours…", message: "", ok: null },
-    }));
+  /** Ce qui est tapé dans la carte, envoyé à « Tester » : il l'essaie sans rien enregistrer. */
+  const tape = (carte: Carte, b: Brouillon): object | undefined => {
+    switch (carte) {
+      case "blender":
+      case "gltf_validator":
+        return { chemin: b.outils[carte].chemin };
+      case "git_lfs":
+        return undefined;
+      case "meshy":
+      case "claude":
+        return { ...b.services[carte], ...cleEnvoyee(carte) };
+      case "comfyui":
+        return { ...b.services.comfyui };
+      case "itchio":
+        return {
+          ...b.services.itchio,
+          ...cleEnvoyee("itchio"),
+          butler: b.outils.butler.chemin,
+        };
+    }
+  };
+
+  const signatureTapee = (carte: Carte, b: Brouillon) =>
+    carte === "meshy" || carte === "claude" || carte === "itchio"
+      ? signature(carte, b, cles[carte], effacees[carte])
+      : signature(carte, b);
+
+  const tester = async (carte: Carte) => {
+    if (!brouillon) return;
+    const testee = signatureTapee(carte, brouillon);
+    const corps = tape(carte, brouillon);
+    setEnTest((t) => ({ ...t, [carte]: true }));
     try {
-      const r = await api<ResultatTest>(`/reglages/tester/${service}`, {
+      const r = await api<ResultatTest>(`/reglages/tester/${carte}`, {
         method: "POST",
+        ...(corps ? { body: JSON.stringify(corps) } : {}),
       });
-      setTests((t) => ({
-        ...t,
-        [service]: { etat: r.etat, message: r.message, ok: r.ok },
-      }));
+      const garde = r.enregistre ? r.test : undefined;
+      if (garde) {
+        // C'est la valeur enregistrée qui a été testée : le serveur a gardé son test, la pastille le montre daté.
+        setCharge((c) => (c ? avecTest(c, carte, garde) : c));
+        setEssais((e) => ({ ...e, [carte]: undefined }));
+      } else {
+        setEssais((e) => ({
+          ...e,
+          [carte]: {
+            signature: testee,
+            etat: r.etat,
+            message: r.message,
+            ok: r.ok,
+          },
+        }));
+      }
     } catch (e) {
-      setTests((t) => ({
-        ...t,
-        [service]: { etat: "Erreur", message: messageErreur(e), ok: false },
+      setEssais((es) => ({
+        ...es,
+        [carte]: {
+          signature: testee,
+          etat: "Erreur",
+          message: messageErreur(e),
+          ok: false,
+        },
       }));
+    } finally {
+      setEnTest((t) => ({ ...t, [carte]: false }));
+    }
+  };
+
+  /** Après un geste d'une carte (« Utiliser », « Relancer les N travaux en échec ») : l'écran relit ses pastilles
+   *  et ses boutons. Un chemin que le geste a enregistré remplace ce qui était tapé ; le reste du brouillon est
+   *  gardé. */
+  const relire = async (outil: OutilReparable) => {
+    const avant = charge;
+    try {
+      const r = await api<ReglagesApi>("/reglages");
+      setCharge(r);
+      setBrouillon((b) => {
+        if (!b || !avant) return b;
+        const copie = JSON.parse(JSON.stringify(b)) as Brouillon;
+        for (const o of ["blender", "gltf_validator", "butler"] as const)
+          if (avant.outils[o].chemin !== r.outils[o].chemin)
+            copie.outils[o].chemin = r.outils[o].chemin;
+        return copie;
+      });
+      setRefus((x) => ({ ...x, [outil]: undefined }));
+    } catch (e) {
+      setRefus((x) => ({ ...x, [outil]: messageErreur(e) }));
     }
   };
 
@@ -248,15 +340,87 @@ export function Reglages() {
   const { etat } = charge;
   const solde = etat.meshy_solde;
 
-  const messageTest = (service: ServiceTestable) => {
-    const t = tests[service];
-    if (!t.message) return null;
+  const enregistres = sansEtat(charge);
+
+  /** Ce que la pastille d'une carte dit. La carte telle qu'elle est enregistrée : son dernier test, gardé par le
+   *  serveur et daté. Dès qu'elle change : « Non testé », puis le résultat de « Tester » pour ce qui est tapé, qui
+   *  n'est jamais vert tant que rien n'est enregistré. */
+  const affichage = (
+    carte: Carte,
+  ): { texte: string; ton: TonPastille; message: string; rate: boolean } => {
+    if (enTest[carte])
+      return {
+        texte: "Test en cours…",
+        ton: "neutre",
+        message: "",
+        rate: false,
+      };
+    const tapee = signatureTapee(carte, brouillon);
+    const essai = essais[carte];
+    if (essai && essai.signature === tapee)
+      return {
+        texte: essai.etat,
+        ton: essai.ok === false ? "erreur" : "neutre",
+        message: essai.ok
+          ? `${essai.message} · pas encore enregistré`
+          : essai.message,
+        rate: essai.ok === false,
+      };
+    if (tapee !== signature(carte, enregistres))
+      return { texte: NON_TESTE, ton: "neutre", message: "", rate: false };
+    const test = testGarde(etat, carte);
+    return {
+      texte: test.texte,
+      ton: tonDuTest(test.ok),
+      message: test.message,
+      rate: test.ok === false,
+    };
+  };
+
+  const pastille = (carte: Carte) => {
+    const a = affichage(carte);
+    return <Pastille texte={a.texte} ton={a.ton} />;
+  };
+
+  const messageTest = (carte: Carte) => {
+    const a = affichage(carte);
+    if (!a.message) return null;
     return (
       <span
-        className={`reglages__message-test${t.ok === false ? " reglages__message-test--erreur" : ""}`}
+        className={`reglages__message-test${a.rate ? " reglages__message-test--erreur" : ""}`}
       >
-        {t.message}
+        {a.message}
       </span>
+    );
+  };
+
+  /** Les boutons que l'API propose sur la carte d'un outil : « Utiliser » (Blender trouvé ailleurs sur la machine),
+   *  « Relancer les N travaux en échec » (l'outil réparé). Un geste refusé se dit dans la carte. */
+  const boutonsOutil = (outil: OutilReparable, nom: string) => {
+    const actions = etat.outils[outil].actions;
+    const refuse = refus[outil];
+    if (actions.length === 0 && !refuse) return null;
+    return (
+      <div className="reglages__gestes">
+        {actions.map((a) => (
+          <BoutonAction
+            key={a.texte}
+            action={a}
+            className="bouton bouton--petit"
+            ariaLabel={`${a.texte} : ${nom}`}
+            onFait={() => relire(outil)}
+            onErreur={(m) => setRefus((x) => ({ ...x, [outil]: m }))}
+          />
+        ))}
+        {refuse ? (
+          <span
+            role="alert"
+            className="reglages__message-test reglages__message-test--erreur"
+          >
+            {refuse}
+          </span>
+        ) : null}
+      </div>
     );
   };
 
@@ -279,7 +443,7 @@ export function Reglages() {
         <div className="reglages__carte">
           <div className="reglages__entete">
             <h3>Meshy</h3>
-            <Pastille etat={tests.meshy.etat} />
+            {pastille("meshy")}
             <span className="reglages__description">
               Voie IA et images de référence
             </span>
@@ -293,7 +457,7 @@ export function Reglages() {
               type="button"
               className="bouton bouton--petit"
               onClick={() => tester("meshy")}
-              disabled={tests.meshy.etat === "Test en cours…"}
+              disabled={enTest.meshy === true}
             >
               Tester la connexion
             </button>
@@ -315,13 +479,11 @@ export function Reglages() {
             <Ligne libelle="Solde">
               {solde ? (
                 <span>
-                  <span className="mono">
-                    {formatNombre.format(solde.restants)} /{" "}
-                    {formatNombre.format(solde.total)}
-                  </span>{" "}
-                  crédits restants{" "}
+                  {solde.texte} sur {formatNombre.format(solde.total)}{" "}
                   <span className="secondaire">
-                    · lu par l'API à l'ouverture de l'app
+                    {solde.mode === "simule"
+                      ? "· rien n'est relié à Meshy, rien n'est payé"
+                      : "· lu par l'API à l'ouverture de l'app"}
                   </span>
                 </span>
               ) : (
@@ -394,7 +556,7 @@ export function Reglages() {
         <div className="reglages__carte">
           <div className="reglages__entete">
             <h3>API Claude</h3>
-            <Pastille etat={tests.claude.etat} />
+            {pastille("claude")}
             <span className="reglages__description">
               Liste du brief et avis IA ; distincte de ton abonnement Claude
               Code
@@ -409,7 +571,7 @@ export function Reglages() {
               type="button"
               className="bouton bouton--petit"
               onClick={() => tester("claude")}
-              disabled={tests.claude.etat === "Test en cours…"}
+              disabled={enTest.claude === true}
             >
               Tester la connexion
             </button>
@@ -477,7 +639,7 @@ export function Reglages() {
         <div className="reglages__carte">
           <div className="reglages__entete">
             <h3>itch.io</h3>
-            <Pastille etat={tests.itchio.etat} />
+            {pastille("itchio")}
             <span className="reglages__description">
               Publication des packs avec butler
             </span>
@@ -491,7 +653,7 @@ export function Reglages() {
               type="button"
               className="bouton bouton--petit"
               onClick={() => tester("itchio")}
-              disabled={tests.itchio.etat === "Test en cours…"}
+              disabled={enTest.itchio === true}
             >
               Tester butler
             </button>
@@ -577,12 +739,12 @@ export function Reglages() {
           <div className="reglages__carte reglages__carte--outil">
             <div className="reglages__entete reglages__entete--outil">
               <h3>Blender</h3>
-              <Pastille etat={tests.blender.etat} />
+              {pastille("blender")}
               <button
                 type="button"
                 className="bouton bouton--petit"
                 onClick={() => tester("blender")}
-                disabled={tests.blender.etat === "Test en cours…"}
+                disabled={enTest.blender === true}
               >
                 Tester
               </button>
@@ -600,32 +762,23 @@ export function Reglages() {
                 modifier((b) => (b.outils.blender.chemin = e.target.value))
               }
             />
-            {!outils.blender.chemin && etat.outils.blender.suggestion ? (
-              <button
-                type="button"
-                className="bouton bouton--petit"
-                onClick={() =>
-                  modifier(
-                    (b) =>
-                      (b.outils.blender.chemin =
-                        etat.outils.blender.suggestion ?? ""),
-                  )
-                }
-              >
-                Utiliser ce chemin :{" "}
+            {etat.outils.blender.suggestion ? (
+              <p className="reglages__trouve">
+                Blender trouvé sur cette machine :{" "}
                 <span className="mono">{etat.outils.blender.suggestion}</span>
-              </button>
+              </p>
             ) : null}
+            {boutonsOutil("blender", "Blender")}
             <p className="note">
-              Générateurs code, finition, tests, rendus et export FBX. Version
-              figée : tous les projets passent par le même Blender.
+              Générateurs code, finition, contrôles, rendus et export FBX.
+              Version figée : tous les projets passent par le même Blender.
             </p>
           </div>
 
           <div className="reglages__carte reglages__carte--outil">
             <div className="reglages__entete reglages__entete--outil">
               <h3>ComfyUI</h3>
-              <Pastille etat={tests.comfyui.etat} />
+              {pastille("comfyui")}
               <Interrupteur
                 nom="comfyui"
                 libelle="Mode ComfyUI"
@@ -636,7 +789,7 @@ export function Reglages() {
                 type="button"
                 className="bouton bouton--petit"
                 onClick={() => tester("comfyui")}
-                disabled={tests.comfyui.etat === "Test en cours…"}
+                disabled={enTest.comfyui === true}
               >
                 Tester
               </button>
@@ -663,12 +816,12 @@ export function Reglages() {
           <div className="reglages__carte reglages__carte--outil">
             <div className="reglages__entete reglages__entete--outil">
               <h3>glTF-Validator</h3>
-              <Pastille etat={tests.gltf_validator.etat} />
+              {pastille("gltf_validator")}
               <button
                 type="button"
                 className="bouton bouton--petit"
                 onClick={() => tester("gltf_validator")}
-                disabled={tests.gltf_validator.etat === "Test en cours…"}
+                disabled={enTest.gltf_validator === true}
               >
                 Tester
               </button>
@@ -688,21 +841,22 @@ export function Reglages() {
                 )
               }
             />
+            {boutonsOutil("gltf_validator", "glTF-Validator")}
             <p className="note">
               Vérifie chaque GLB contre la norme glTF 2.0 ; son rapport JSON
-              alimente les tests.
+              alimente les contrôles.
             </p>
           </div>
 
           <div className="reglages__carte reglages__carte--outil">
             <div className="reglages__entete reglages__entete--outil">
               <h3>Bibliothèque</h3>
-              <Pastille etat={tests.git_lfs.etat} />
+              {pastille("git_lfs")}
               <button
                 type="button"
                 className="bouton bouton--petit"
                 onClick={() => tester("git_lfs")}
-                disabled={tests.git_lfs.etat === "Test en cours…"}
+                disabled={enTest.git_lfs === true}
               >
                 Tester Git LFS
               </button>
@@ -798,7 +952,8 @@ export function Reglages() {
               {optionsTaches([1, 2], files.blender)}
             </select>
             <span className="note">
-              Générateurs code, finition, tests et rendus, sur ton processeur.
+              Générateurs code, finition, contrôles et rendus, sur ton
+              processeur.
             </span>
           </Ligne>
           <Ligne libelle="Relances automatiques" htmlFor="q-retries">
@@ -880,6 +1035,28 @@ export function Reglages() {
       </div>
     </form>
   );
+}
+
+/** Le dernier test de la valeur enregistrée d'une carte, tel que le serveur le garde. */
+function testGarde(etat: ReglagesApi["etat"], carte: Carte): DernierTest {
+  return carte === "blender" ||
+    carte === "gltf_validator" ||
+    carte === "git_lfs"
+    ? etat.outils[carte].test
+    : etat.services[carte].test;
+}
+
+/** Réglages avec le dernier test d'une carte remplacé (« Tester » vient de le refaire sur la valeur enregistrée). */
+function avecTest(
+  r: ReglagesApi,
+  carte: Carte,
+  test: DernierTest,
+): ReglagesApi {
+  const copie = JSON.parse(JSON.stringify(r)) as ReglagesApi;
+  if (carte === "blender" || carte === "gltf_validator" || carte === "git_lfs")
+    copie.etat.outils[carte].test = test;
+  else copie.etat.services[carte].test = test;
+  return copie;
 }
 
 function Entete() {

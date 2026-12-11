@@ -9,6 +9,7 @@ import {
   LOTS,
   LOTS_ARCHIVES,
   LOTS_AUCUN_GARDE,
+  LOTS_ECHEC,
   LOTS_TERMINE,
   LOTS_VIDES,
   LOT_ARCHIVE,
@@ -102,6 +103,27 @@ describe("Lots", () => {
       "aria-pressed",
       "true",
     );
+  });
+
+  it("un projet dont un objet est en échec : « 1 objet en échec », et « Réparer » ouvre sa Fabrication", async () => {
+    mockApi({ ...BASE, "GET /api/lots": LOTS_ECHEC });
+    rendreApp("/lots");
+    await screen.findByRole("table", { name: "Projets" });
+    const lot = LOTS_ECHEC.lots.find((l) => l.ton === "echec")!;
+    expect(lot.statut).toBe("1 objet en échec");
+    const reparer = screen.getByRole("link", { name: `Réparer : ${lot.nom}` });
+    expect(reparer).toHaveAttribute("href", `/lots/${lot.id}/generation`);
+    const ligne = within(reparer.closest("tr")!);
+    // L'échec se lit en mots, pas seulement à sa couleur.
+    expect(ligne.getByText("1 objet en échec")).toHaveClass("ton--echec");
+    expect(ligne.getByText(lot.detail)).toBeInTheDocument();
+    expect(ligne.getByText(lot.libelle_etape)).toBeInTheDocument();
+    // Les autres lignes disent ce qui les attend, avec leur geste.
+    for (const l of LOTS_ECHEC.lots)
+      for (const a of l.actions)
+        expect(
+          screen.getByRole("link", { name: `${a.texte} : ${l.nom}` }),
+        ).toHaveAttribute("href", a.vers);
   });
 
   it("un projet terminé : « Télécharger à nouveau » donne son pack, son nom ouvre l'étape Jeu", async () => {
@@ -272,11 +294,23 @@ describe("En-tête de projet", () => {
         .map((li) =>
           li.textContent?.replace(/\(terminée\)/, "").replace(/^\S/, ""),
         ),
-    ).toEqual(["Objets", "Look", "Fabrication", "Validation", "Essai", "Jeu"]);
+    ).toEqual([
+      // L'étape affichée est celle où en est le projet : la frise le dit en toutes lettres aux lecteurs d'écran.
+      "Objets (en cours)",
+      "Look",
+      "Fabrication",
+      "Validation",
+      "Essai",
+      "Jeu",
+    ]);
     expect(etapes.getByText("Objets").closest("li")).toHaveAttribute(
       "aria-current",
       "step",
     );
+    // On regarde l'étape où en est le projet : rien à rejoindre.
+    expect(
+      screen.queryByRole("link", { name: "Aller à l'étape en cours" }),
+    ).not.toBeInTheDocument();
     for (const nom of [/Look/, /Fabrication/, /Validation/, /Essai/, /Jeu/])
       expect(etapes.getByRole("link", { name: nom })).toHaveAttribute(
         "aria-disabled",
@@ -392,6 +426,63 @@ describe("Brief", () => {
     expect(
       screen.getByText(`${OBJETS.resume.retenus} objets retenus`),
     ).toBeInTheDocument();
+  });
+
+  it("chaque ligne dit sa façon de fabriquer avec son prix ; un objet d'avant, « mixte », offre les façons qu'il peut prendre", async () => {
+    const parIa = OBJETS.objets.find((o) => o.voie === "ia")!;
+    expect(parIa.voie_texte).toBe("Par IA · 42 crédits");
+    // Dérivé du contrat (même forme) : un objet resté « mixte » dans une liste d'avant, pas encore validée.
+    const mixte = {
+      ...parIa,
+      voie: "mixte" as const,
+      voie_texte: null,
+      facons: [
+        { texte: "Par IA · 42 crédits", voie: "ia" as const },
+        { texte: "Par script · gratuit", voie: "code" as const },
+      ],
+    };
+    const avant = {
+      ...OBJETS,
+      objets: OBJETS.objets.map((o) => (o.id === parIa.id ? mixte : o)),
+    };
+    const { appels } = mockApi({
+      ...BRIEF,
+      [`GET /api/lots/${LID}/objets`]: avant,
+      [`PATCH /api/lots/${LID}/objets/${parIa.id}`]: OBJETS,
+    });
+    const utilisateur = userEvent.setup();
+    rendreApp(`/lots/${LID}/brief`);
+    const liste = within(
+      await screen.findByRole("list", { name: "Objets proposés" }),
+    );
+    // Les autres lignes disent leur façon et leur prix, telles que l'API les donne.
+    for (const o of avant.objets.filter((x) => x.voie_texte && !x.retire))
+      expect(
+        within(liste.getByText(o.nom).closest("li")!).getByText(o.voie_texte!),
+      ).toBeInTheDocument();
+    const choix = within(
+      liste.getByRole("group", { name: `Façon de fabriquer ${mixte.nom}` }),
+    );
+    expect(choix.getAllByRole("button").map((b) => b.textContent)).toEqual([
+      "Par IA · 42 crédits",
+      "Par script · gratuit",
+    ]);
+    await utilisateur.click(
+      choix.getByRole("button", { name: "Par script · gratuit" }),
+    );
+    await waitFor(() =>
+      expect(appels.find((a) => a.methode === "PATCH")?.corps).toEqual({
+        voie: "code",
+      }),
+    );
+    // La liste relue : l'objet a sa façon, sa ligne n'offre plus de choix.
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("group", {
+          name: `Façon de fabriquer ${mixte.nom}`,
+        }),
+      ).not.toBeInTheDocument(),
+    );
   });
 
   it("décocher envoie PATCH {retenu: false} et le compteur suit la réponse", async () => {
@@ -566,11 +657,13 @@ describe("Demande pour Claude Code", () => {
     expect(appels.find((a) => a.methode === "PATCH")?.corps).toEqual({
       voie: "ia",
     });
+    // Sa ligne dit sa façon, avec son prix.
     const apres = OBJETS_PASSE_EN_IA.objets.find((o) => o.id === A_CREER.id)!;
+    expect(apres.voie_texte).toBe("Par IA · 42 crédits");
     expect(
       await within(
         (await screen.findByText(A_CREER.nom)).closest("li")!,
-      ).findByText(apres.voie === "ia" ? "IA" : apres.voie),
+      ).findByText(apres.voie_texte!),
     ).toBeInTheDocument();
   });
 });

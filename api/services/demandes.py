@@ -244,7 +244,7 @@ def scanner(conn: sqlite3.Connection) -> list[str]:
 
         for lot in db.toutes(
             conn,
-            "SELECT DISTINCT lot_id FROM objets WHERE etape = 'brief' AND voie IN ('a_creer', 'mixte') AND voie_forcee = 0",
+            "SELECT DISTINCT lot_id FROM objets WHERE etape = 'brief' AND voie = 'a_creer' AND voie_forcee = 0",
         ):
             brief.rerouter_lot(conn, lot["lot_id"], generateurs)
     return detectes

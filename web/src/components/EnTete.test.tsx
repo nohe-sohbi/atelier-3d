@@ -10,6 +10,7 @@ import {
   reponseErreur,
 } from "../test/api-mock";
 import { rendreApp } from "../test/rendre";
+import { PERIODE_TRAVAIL_MS } from "./EnTete";
 
 beforeEach(() => {
   localStorage.clear();
@@ -43,8 +44,10 @@ describe("En-tête", () => {
       within(onglets.getByRole("link", { name: /Projets/ })).getByText("3"),
     ).toBeInTheDocument();
 
-    // On affiche le solde restant (940) ; la jauge dit ce qui est utilisé (60 sur 1 000).
-    expect(screen.getByText("940")).toBeInTheDocument();
+    // Le compteur dit le solde restant en toutes lettres, simulé compris, au doigt comme à la souris ; la jauge dit
+    // ce qui est utilisé (60 sur 1 000).
+    expect(MENU_REMPLI.credits!.texte).toBe("940 crédits (simulé)");
+    expect(screen.getByText("940 crédits (simulé)")).toBeVisible();
     const jauge = screen.getByRole("progressbar", {
       name: "Crédits Meshy utilisés",
     });
@@ -53,6 +56,55 @@ describe("En-tête", () => {
     // Le solde vient du simulateur : l'écran le dit.
     expect(screen.getByText(/solde simulé/)).toBeInTheDocument();
     expect(appels.some((a) => a.chemin === "/api/menu")).toBe(true);
+  });
+
+  it("le compteur de crédits suit une dépense sans recharger la page, tant que l'app travaille", async () => {
+    // L'app travaille : le menu le dit, et l'en-tête le relit à intervalle court. Une dépense part entre deux
+    // lectures (les 4 images d'un objet, 12 crédits).
+    let credits = { ...MENU_REMPLI.credits!, restants: 1000, utilises: 0 };
+    credits.texte = "1\u202f000 crédits (simulé)";
+    const { appels } = mockApi({
+      "GET /api/menu": () => ({
+        ...MENU_REMPLI,
+        credits,
+        travail_en_cours: true,
+      }),
+      "GET /api/notifications": NOTIFICATIONS,
+    });
+    rendreApp("/");
+    expect(await screen.findByText(/^1.000 crédits \(simulé\)$/)).toBeVisible();
+    const lectures = () =>
+      appels.filter((a) => a.chemin === "/api/menu").length;
+    const avant = lectures();
+    credits = {
+      ...credits,
+      restants: 988,
+      utilises: 12,
+      texte: "988 crédits (simulé)",
+    };
+    // Sans rien toucher : l'en-tête se relit de lui-même et montre le nouveau solde.
+    expect(
+      await screen.findByText(
+        "988 crédits (simulé)",
+        {},
+        { timeout: PERIODE_TRAVAIL_MS + 2000 },
+      ),
+    ).toBeVisible();
+    expect(lectures()).toBeGreaterThan(avant);
+  });
+
+  it("quand l'app ne travaille pas, le menu ne se relit pas à intervalle court", async () => {
+    const { appels } = mockApi({
+      "GET /api/menu": { ...MENU_REMPLI, travail_en_cours: false },
+      "GET /api/notifications": NOTIFICATIONS,
+    });
+    rendreApp("/");
+    await screen.findByText("940 crédits (simulé)");
+    const lectures = () =>
+      appels.filter((a) => a.chemin === "/api/menu").length;
+    const avant = lectures();
+    await new Promise((r) => setTimeout(r, PERIODE_TRAVAIL_MS + 500));
+    expect(lectures()).toBe(avant);
   });
 
   it("sans badge : aucun badge n'est affiché", async () => {

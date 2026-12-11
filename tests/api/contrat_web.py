@@ -24,7 +24,11 @@ from unittest import mock
 RACINE = Path(__file__).resolve().parents[2]
 CHEMIN_CONTRAT = RACINE / "web" / "src" / "test" / "contrat.json"
 DATE_FIGEE = "2026-10-18T08:00:00Z"
+# L'heure d'un dernier test, à l'horloge de la machine : figée à celle de DATE_FIGEE en temps universel.
+TESTE_FIGE = "testé à 8 h 00"
 RENOUVELLEMENT_FIGE = "Renouvelés le 1er novembre"
+# Où la machine figée trouve Blender quand il n'est pas à son chemin enregistré.
+BLENDER_AILLEURS = "/opt/blender-5.2/blender"
 POIDS_ZIP_FIGE = 54_000
 SERVICES_TESTES = ("meshy", "claude", "comfyui", "itchio", "blender", "gltf_validator")
 
@@ -45,6 +49,13 @@ def _remplir(conn, client) -> None:
             "INSERT INTO lots(nom, theme, etat, cree_le, maj_le) VALUES (?, 'TST', ?, ?, ?)",
             (nom, etat, DATE_FIGEE, DATE_FIGEE),
         )
+        if etat == "en_cours":
+            # Un look à choisir : le projet attend un geste, le badge « Projets » du menu le compte.
+            conn.execute(
+                "INSERT INTO objets(lot_id, nom, type_objet, etape, voie) "
+                "SELECT id, 'Objet test', 'objet', 'references', 'ia' FROM lots WHERE nom = ?",
+                (nom,),
+            )
     for aid, nom, statut in (
         ("TST_PROP_Un_A", "Un", "garde"),
         ("TST_PROP_Deux_A", "Deux", "garde"),
@@ -74,8 +85,8 @@ def _remplir(conn, client) -> None:
     n1 = evenements.ecrire(
         conn,
         evenements.REVUE_PRETE,
-        "À valider · Lot test",
-        "4 objets à regarder",
+        "4 objets à valider · Lot test",
+        "Amphore, Caisse, Lanterne et 1 autre",
         lien="/lots/1/revue",
     )
     n2 = evenements.ecrire(
@@ -194,6 +205,14 @@ def _lots(client, contrat: dict, pilote: int) -> None:
     contrat["POST /api/lots/{id}/proposition"] = client.post(
         f"/api/lots/{lid}/proposition"
     ).json()
+    # Tant que Claude n'a pas répondu : l'étape Objets dit ce que l'app fait, le projet porte le début de la demande.
+    contrat["GET /api/lots/{id}/objets#attente"] = client.get(
+        f"/api/lots/{lid}/objets"
+    ).json()
+    contrat["GET /api/lots/{id}#attente"] = client.get(
+        f"/api/lots/{lid}", params={"etape": "brief"}
+    ).json()
+    contrat["GET /api/lots#attente"] = client.get("/api/lots").json()
     _faire_tourner_le_worker()
     objets = client.get(f"/api/lots/{lid}/objets").json()
     contrat["GET /api/lots/{id}/objets#propose"] = objets
@@ -280,6 +299,9 @@ def _lots(client, contrat: dict, pilote: int) -> None:
     ).json()
     contrat["GET /api/worker"] = client.get("/api/worker").json()
     contrat["GET /api/worker/taches"] = client.get("/api/worker/taches").json()
+    # Des travaux attendent et le worker est arrêté : l'accueil le dit, et « Relancer » enregistre sa demande.
+    contrat["GET /api/menu#ne_fabrique_plus"] = client.get("/api/menu").json()
+    contrat["POST /api/worker/relancer"] = client.post("/api/worker/relancer").json()
     contrat["GET /api/lots#rempli"] = client.get("/api/lots").json()
     contrat["POST /api/lots/{id}/dupliquer"] = client.post(
         f"/api/lots/{lid}/dupliquer"
@@ -301,7 +323,9 @@ def _reglages_remplis(client, defaut: dict) -> dict:
     corps["services"]["itchio"].update(
         {"cle_api": "itch-secret-zz99", "compte": "mon-compte"}
     )
-    corps["outils"]["blender"]["chemin"] = "/usr/bin/blender"
+    # Un chemin qui n'existe sur aucune machine : enregistrer un chemin le teste, et le contrat doit dire la même
+    # chose partout (« Introuvable »), sans jamais lancer le Blender de la machine.
+    corps["outils"]["blender"]["chemin"] = "/chemin/sans/blender/blender"
     r = client.put("/api/reglages", json=corps)
     assert r.status_code == 200, r.text
     return r.json()
@@ -381,6 +405,8 @@ def generer() -> dict:
                 _planche_et_taches(client, contrat, pilote)
                 _lots(client, contrat, pilote)
                 _validation(client, contrat, racine)
+                _echecs(client, contrat)
+                _outils(client, contrat)
     return normaliser(contrat)
 
 
@@ -589,12 +615,121 @@ def _jeu(client, contrat: dict, lid: int) -> None:
     contrat["GET /api/lots#termine"] = client.get("/api/lots").json()
 
 
+def _echecs(client, contrat: dict) -> None:
+    """Le projet lancé par `_lots`, une fois le worker passé : sans Blender (machine figée), ses deux objets sont
+    en échec. La Fabrication, l'en-tête, Projets, « À toi de jouer » et la Validation le disent ; l'un est retiré
+    du projet puis remis ; l'autre est refait depuis sa carte, et l'API refuse de relancer la tâche de sa première
+    fabrication (une fabrication ne repart que depuis la carte de son objet). Pas la cloche : ces échecs sont arrivés
+    pendant d'autres travaux du worker, et l'ordre de leurs notifications en dépend.
+    """
+    lid = contrat["GET /api/lots/{id}/generation"]["lot_id"]
+    echecs = client.get(f"/api/lots/{lid}/generation").json()
+    reste, retire = (o["id"] for o in echecs["objets"])
+    assert all(o["en_echec"] for o in echecs["objets"]), echecs["objets"]
+    contrat["GET /api/lots/{id}/generation#echecs"] = echecs
+    contrat["POST /api/lots/{id}/objets/{oid}/retirer#409"] = client.post(
+        f"/api/lots/{lid}/objets/{retire}/retirer"
+    ).json()
+    contrat["POST /api/lots/{id}/objets/{oid}/retirer"] = client.post(
+        f"/api/lots/{lid}/objets/{retire}/retirer", json={"confirme": True}
+    ).json()
+    contrat["GET /api/lots/{id}/generation#echec"] = client.get(
+        f"/api/lots/{lid}/generation"
+    ).json()
+    contrat["GET /api/lots/{id}#echec"] = client.get(
+        f"/api/lots/{lid}", params={"etape": "generation"}
+    ).json()
+    contrat["GET /api/lots#echec"] = client.get("/api/lots").json()
+    contrat["GET /api/lots#a_toi"] = client.get(
+        "/api/lots", params={"groupe": "a_toi"}
+    ).json()
+    contrat["GET /api/lots/{id}/validation#echec"] = client.get(
+        f"/api/lots/{lid}/validation"
+    ).json()
+    contrat["POST /api/lots/{id}/objets/{oid}/remettre"] = client.post(
+        f"/api/lots/{lid}/objets/{retire}/remettre"
+    ).json()
+    # « Refaire » : une fabrication n° 2. La tâche de la première, comme toute tâche de fabrication, ne se relance pas.
+    premiere = next(
+        t["id"]
+        for t in echecs["taches"]
+        if t["type"] == "finir_ia" and t["objet_id"] == reste
+    )
+    contrat["POST /api/lots/{id}/fabriquer"] = client.post(
+        f"/api/lots/{lid}/fabriquer", json={"objet_id": reste}
+    ).json()
+    contrat["GET /api/lots/{id}/generation#refait"] = client.get(
+        f"/api/lots/{lid}/generation"
+    ).json()
+    contrat["POST /api/taches/{id}/relancer#409"] = client.post(
+        f"/api/taches/{premiere}/relancer"
+    ).json()
+
+
+def _outils(client, contrat: dict) -> None:
+    """Réglages quand Blender n'est pas à son chemin enregistré mais ailleurs sur la machine : sa carte le propose
+    (« Utiliser »), et « Tester » essaie un chemin tapé sans l'enregistrer. Puis la machine figée a un Blender à
+    cet endroit, qui répond sa version : « Utiliser » l'enregistre et le trouve, et sa carte propose de relancer
+    l'objet du projet de `_echecs` resté en échec faute de lui."""
+    from subprocess import CompletedProcess
+
+    from api.services import outils
+
+    resoudre, tester = outils.resoudre_chemin, outils.tester_blender
+
+    def resoudre_fige(chemin, which=None):
+        return chemin if chemin == BLENDER_AILLEURS else resoudre(chemin, which)
+
+    def version(args, timeout, cwd=None):
+        return CompletedProcess(args, 0, stdout="Blender 5.2.2 LTS", stderr="")
+
+    with mock.patch(
+        "api.services.outils.detecter_blender", lambda *a, **k: BLENDER_AILLEURS
+    ):
+        contrat["GET /api/reglages#blender_ailleurs"] = client.get(
+            "/api/reglages"
+        ).json()
+        contrat["POST /api/reglages/tester/blender#tape"] = client.post(
+            "/api/reglages/tester/blender", json={"chemin": "/ailleurs/blender"}
+        ).json()
+        with (
+            mock.patch("api.services.outils.resoudre_chemin", resoudre_fige),
+            mock.patch(
+                "api.services.outils.tester_blender",
+                lambda cfg: tester(cfg, lancer=version),
+            ),
+        ):
+            contrat["POST /api/reglages/tester/blender#tape_trouve"] = client.post(
+                "/api/reglages/tester/blender", json={"chemin": BLENDER_AILLEURS}
+            ).json()
+            contrat["POST /api/reglages/utiliser/blender"] = client.post(
+                "/api/reglages/utiliser/blender", json={"chemin": BLENDER_AILLEURS}
+            ).json()
+            contrat["POST /api/reglages/relancer/blender"] = client.post(
+                "/api/reglages/relancer/blender"
+            ).json()
+
+
+def _figer_les_tests(valeur) -> None:
+    """Le texte daté d'un dernier test (« Introuvable · testé à 10 h 00 ») dépend du fuseau de la machine : figé."""
+    if isinstance(valeur, list):
+        for element in valeur:
+            _figer_les_tests(element)
+    elif isinstance(valeur, dict):
+        if valeur.get("teste_le") and "texte" in valeur and "etat" in valeur:
+            valeur["texte"] = f"{valeur['etat']} · {TESTE_FIGE}"
+        for element in valeur.values():
+            _figer_les_tests(element)
+
+
 def normaliser(contrat: dict) -> dict:
     """Fige ce qui dépend du jour (texte de renouvellement de la jauge) et de la machine (durée d'une tâche, poids
-    d'un .zip : sa compression dépend de la zlib de la machine)."""
+    d'un .zip : sa compression dépend de la zlib de la machine ; l'heure locale d'un dernier test).
+    """
     from api.services import pack
 
     contrat = copy.deepcopy(contrat)
+    _figer_les_tests(contrat)
     for cle, valeur in contrat.items():
         if isinstance(valeur, dict) and isinstance(valeur.get("pack"), dict):
             if valeur["pack"].get("poids_octets"):

@@ -4,9 +4,11 @@ Chargé par le lanceur (acceptance_lanceur.py) comme greffon pytest, à la place
 
 - L'app : l'API FastAPI réelle (create_app, son cycle de vie, ses routes, ses erreurs), appelée par son client de
   test aux mêmes adresses que l'interface ; le worker réel, poussé tour par tour par le scénario (jamais par une
-  horloge) jusqu'à ce qu'il n'ait plus rien à faire.
+  horloge) : jusqu'à ce qu'il n'ait plus rien à faire (travailler), ou un tour à la fois (un_tour), pour voir l'app
+  entre deux tours ; arrêté (arreter), il ne tourne plus jusqu'au tour suivant.
 - Les données : une base SQLite, une config, des styles, des générateurs et un dossier de projets neufs par scénario,
-  copiés depuis le dépôt (config.local.example.yaml, style/, generators/) dans un dossier temporaire.
+  copiés depuis le dépôt (config.local.example.yaml, style/, generators/) dans un dossier temporaire. Un scénario
+  peut y ajouter un script (ecrire_script), comme Claude Code en écrit un pour un objet « à créer ».
 - Les services payants (Meshy, API Claude, ComfyUI, itch.io) restent en mode simulé : c'est le réglage par défaut de
   l'app, et celui de l'objectif en cours. Leurs adaptateurs réels ne sont pas joués ici.
 - Meshy simulé est observé sans être changé : pour un objet 3D, l'image envoyée et l'objet livré sont notés avec
@@ -25,6 +27,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import socket
 import stat
@@ -40,6 +43,23 @@ DOUBLURES = Path(__file__).with_name("acceptance_doublures.py")
 STATUTS = ("observed", "validated", "rejected")
 TOURS_MAX = 60
 ATTENTE_TOUR_S = 120
+# Un script écrit pendant un scénario (Atelier.ecrire_script) : celui d'un script du dépôt, chargé depuis son fichier,
+# sous un autre nom et pour un autre type d'objet.
+SCRIPT_DU_BANC = '''"""Script écrit par le banc d'essai pendant un scénario, comme Claude Code en écrit un pour un objet « à créer » :
+celui de « {modele} », sous un autre nom et pour un autre type d'objet."""
+
+import importlib.util
+from pathlib import Path
+
+_spec = importlib.util.spec_from_file_location(
+    "atelier_generateur_modele_{modele}", Path(__file__).with_name("{modele}.py")
+)
+_modele = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(_modele)
+
+MANIFESTE = {{**_modele.MANIFESTE, "nom": {nom!r}, "titre": {titre!r}, "types": [{type_objet!r}]}}
+build = _modele.build
+'''
 
 
 # --- le registre des phrases ---------------------------------------------------------------------------------
@@ -183,15 +203,23 @@ class Atelier:
             self._worker = Worker(verrou="banc-d-essai", tick_s=0.05, backoff_base_s=0)
         return self._worker
 
+    def un_tour(self) -> int:
+        """Un seul tour du worker : il prend les tâches que ses files permettent et les mène au bout. Ce qui reste (la
+        suite qu'une tâche vient de mettre en file, une tâche au-delà de la limite de sa file, une nouvelle
+        tentative) attend le tour suivant : un scénario voit ainsi l'app entre deux tours, comme l'écran la montre
+        pendant qu'elle travaille. Renvoie le nombre de tâches prises."""
+        w = self.worker()
+        prises = w.tour()
+        if not w.attendre_fin(ATTENTE_TOUR_S):
+            ko(f"le worker n'a pas fini ses tâches en {ATTENTE_TOUR_S} s")
+        return prises
+
     def travailler(self) -> None:
         """Fait tourner le worker jusqu'à ce qu'il n'y ait plus de tâche à prendre ni en cours."""
         from api import db
 
-        w = self.worker()
         for _ in range(TOURS_MAX):
-            w.tour()
-            if not w.attendre_fin(ATTENTE_TOUR_S):
-                ko(f"le worker n'a pas fini ses tâches en {ATTENTE_TOUR_S} s")
+            self.un_tour()
             conn = db.connexion()
             try:
                 reste = db.une(
@@ -207,6 +235,8 @@ class Atelier:
         )
 
     def arreter(self) -> None:
+        """Le worker s'arrête, comme quand l'app ne fabrique plus : ce qui est en file y reste. Le tour suivant
+        (un_tour, travailler) le fait repartir."""
         if self._worker is not None:
             self._worker.arreter(delai_s=5)
             self._worker = None
@@ -215,7 +245,9 @@ class Atelier:
     def appels(self, outil: str, commande: str | None = None) -> list[dict]:
         """Ce que l'app a demandé à une doublure (blender, gltf_validator), ou à Meshy et Claude simulés sous l'œil du
         banc (meshy : image_vers_3d avec l'image envoyée, telecharger avec l'objet 3D livré, chacun avec son
-        empreinte ; claude : voir demandes_claude).
+        empreinte ; claude : voir demandes_claude). Un import de Blender (« importer ») note le fichier ouvert : son
+        chemin (glb), l'empreinte de son contenu, ce qu'il pèse sur le disque (taille) et ce que son en-tête de .glb
+        annonce (annonce), en octets : les deux sont égaux pour un fichier entier, différents pour un fichier tronqué.
         """
         journal = self.doublures / "appels.jsonl"
         if not journal.is_file():
@@ -234,13 +266,35 @@ class Atelier:
         pour « finir », pied=0.03 : l'objet fini flotte à 3 cm du sol ; couleur="#3C78C4" : il est peint de cette
         couleur, tous ses niveaux de détail ; proportions=[1, 0.5, 1] : il est fini aussi large que haut, à sa plus
         grande dimension prévue ; pour « exporter », pied=0.03 : le .fbx sort 3 cm au-dessus du sol ; echelle=100 :
-        il sort 100 fois trop grand)."""
+        il sort 100 fois trop grand ; pour « importer », tronque=True : le fichier reçu est tronqué pour de bon sur le
+        disque, coupé à la moitié de ses octets comme un téléchargement arrêté en route ; son import échoue comme dans
+        le vrai Blender, et tout import suivant de ce fichier aussi)."""
         # Le dossier des doublures n'existe qu'après leur premier appel : un scénario programme souvent avant.
         self.doublures.mkdir(parents=True, exist_ok=True)
         fichier = self.doublures / f"file_{outil}.json"
         file = json.loads(fichier.read_text(encoding="utf-8")) if fichier.is_file() else []
         file.append({"commande": commande, **reponse})
         fichier.write_text(json.dumps(file, ensure_ascii=False), encoding="utf-8")
+
+    # --- les scripts de l'app --------------------------------------------------------------------------
+    def ecrire_script(self, type_objet: str, modele: str = "caisse") -> str:
+        """Un script de plus dans le dossier des scripts de l'app, comme Claude Code en écrit un à la demande d'un
+        objet « à créer » : il sait fabriquer `type_objet`. Le banc ne sait pas écrire un vrai script : c'est celui de
+        `modele`, un script du dépôt, sous le nom du type. L'app le trouve pour les listes proposées ensuite. Renvoie
+        le nom du script."""
+        from api.services.generateurs_registre import normaliser_type
+
+        type_objet = normaliser_type(type_objet)
+        nom = type_objet.replace(" ", "_")
+        if not re.fullmatch(r"[a-z][a-z0-9_]*", nom):
+            ko(f"le banc ne sait pas nommer un script pour le type d'objet {type_objet!r}")
+        dossier = self.dossier / "generators"
+        if not (dossier / f"{modele}.py").is_file():
+            ko(f"le script « {modele} », que le banc reprend, n'est pas dans {dossier}")
+        titre = f"Script du banc pour « {type_objet} »"
+        script = SCRIPT_DU_BANC.format(modele=modele, nom=nom, titre=titre, type_objet=type_objet)
+        (dossier / f"{nom}.py").write_text(script, encoding="utf-8")
+        return nom
 
     # --- les services simulés ------------------------------------------------------------------------
     def demandes_meshy(self, genre: str | None = None) -> list[dict]:

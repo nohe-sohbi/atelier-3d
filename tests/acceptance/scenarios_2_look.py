@@ -189,3 +189,33 @@ def test_au_lancement_les_objets_sans_image_sont_retires(atelier):
         f"« {choisi['nom']} », avec son image choisie, devrait être fabriqué et à valider : "
         f"{validation.get(choisi['id'], {}).get('etat')!r}",
     )
+
+
+# Ce que le Look dit du prix des images quand Meshy est simulé.
+RIEN_N_EST_PAYE = "Rien n'est payé : le compteur simulé baisse comme en réel"
+
+
+@phrase(
+    "L-05",
+    "En simulé, le Look dit « Rien n'est payé : le compteur simulé baisse comme en réel », à côté du prix des "
+    "images.",
+    statut="validated",
+)
+def test_en_simule_le_look_dit_que_rien_n_est_paye(atelier):
+    lot_id = atelier.creer_projet(BESOIN)["id"]
+    ia = _ne_garder_que(atelier, lot_id, "ia")
+    attendu(ia, f"la liste proposée devrait avoir un objet fait par IA, elle en a {len(ia)}")
+    r = atelier.valider_objets(lot_id)
+    attendu(r.code == 200, f"la liste du projet {lot_id} devrait se valider : {r!r}")
+
+    look = atelier.look(lot_id)
+    attendu(
+        look.get("meshy_simule") is True and look.get("credits_serie") == 12,
+        f"le Look devrait donner le prix de 4 images (12 crédits), Meshy en mode simulé : prix "
+        f"{look.get('credits_serie')!r}, simulé {look.get('meshy_simule')!r}",
+    )
+    note = look.get("credits_note")
+    attendu(
+        note == RIEN_N_EST_PAYE,
+        f"en simulé, le Look devrait dire « {RIEN_N_EST_PAYE} », à côté du prix des images : il dit {note!r}",
+    )

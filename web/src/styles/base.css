@@ -208,3 +208,8 @@ select.champ {
   background: var(--neutre);
   color: var(--texte-secondaire);
 }
+/* En échec : les couleurs de la pastille d'erreur. */
+.ton--echec {
+  background: var(--erreur-fond);
+  color: var(--erreur);
+}

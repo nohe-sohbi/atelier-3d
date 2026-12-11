@@ -24,7 +24,17 @@ export interface MenuCredits {
   restants: number;
   /** Mode de l'adaptateur qui a donné ce solde : « simule » doit se voir à l'écran. */
   mode: "simule" | "reel";
+  /** Le compteur, en toutes lettres, donné par le serveur : « 988 crédits (simulé) », « 988 crédits » en réel. */
+  texte: string;
   renouvellement: string | null;
+}
+
+/** Ce que l'app dit d'elle-même en tête de l'accueil : « Blender est introuvable : rien ne peut être fabriqué »
+ *  (avec « Régler »), « L'app ne fabrique plus » (avec « Relancer »). */
+export interface Bandeau {
+  id: string;
+  texte: string;
+  actions: ActionApi[];
 }
 
 export interface Menu {
@@ -32,6 +42,9 @@ export interface Menu {
   collections: MenuCollection[];
   /** null quand le solde Meshy n'a pas pu être lu : on le dit, on n'invente rien. */
   credits: MenuCredits | null;
+  bandeaux: Bandeau[];
+  /** L'app travaille (un travail tourne ou attend son tour) : le compteur de crédits se relit plus souvent. */
+  travail_en_cours: boolean;
 }
 
 export interface Notification {
@@ -133,21 +146,46 @@ export interface MeshySolde {
   utilises: number;
   /** Mode de l'adaptateur qui a donné ce solde : « simule » doit se voir à l'écran. */
   mode: "simule" | "reel";
+  /** Le solde, en toutes lettres : « 988 crédits (simulé) », « 988 crédits » en réel. */
+  texte: string;
 }
 
-/** Présence des outils, sans les lancer (à l'ouverture de l'écran). Blender absent → un chemin suggéré. */
-export interface PresenceOutils {
-  blender: { present: boolean; suggestion: string | null };
-  gltf_validator: { present: boolean };
-  butler: { present: boolean };
-  git_lfs: { present: boolean };
+/** Le dernier test de la valeur enregistrée d'un outil ou d'un service, gardé par le serveur : son mot (`etat` :
+ *  « Trouvé », « Introuvable », « Connecté », « Erreur », ou « Non testé »), le même avec sa date (`texte` :
+ *  « Trouvé · testé à 9 h 12 »), et s'il a réussi (`ok` : null quand rien n'a été éprouvé). */
+export interface DernierTest {
+  etat: string;
+  texte: string;
+  ok: boolean | null;
+  message: string;
+  teste_le: string | null;
 }
+
+/** La carte d'un outil : sa présence (sans le lancer), le dernier test de son chemin enregistré, et ses boutons
+ *  (« Utiliser », « Relancer les 2 travaux en échec »). */
+export interface CarteOutil {
+  present: boolean;
+  test: DernierTest;
+  actions: ActionApi[];
+}
+
+/** Blender introuvable à son chemin enregistré, mais trouvé ailleurs sur la machine : `suggestion`. */
+export interface PresenceOutils {
+  blender: CarteOutil & { suggestion: string | null };
+  gltf_validator: CarteOutil;
+  butler: CarteOutil;
+  git_lfs: CarteOutil;
+}
+
+export type ServiceEnLigne = "meshy" | "claude" | "comfyui" | "itchio";
 
 export interface ReglagesEtat {
   meshy_solde: MeshySolde | null;
   /** Dépense réelle de l'API Claude ce mois (les appels simulés sont comptés à part, gratuits). */
   claude_depense_mois: DepenseClaude;
   outils: PresenceOutils;
+  /** Un service n'est testé qu'au clic : son dernier test, s'il a porté sur ses réglages enregistrés. */
+  services: Record<ServiceEnLigne, { test: DernierTest }>;
 }
 
 export interface Reglages {
@@ -185,19 +223,17 @@ export type ServiceTestable =
   | "butler"
   | "git_lfs";
 
-/** « Introuvable » : l'outil n'est pas sur la machine ; jamais affiché en vert. */
-export type EtatTest =
-  | "Connecté"
-  | "Détecté"
-  | "Joignable"
-  | "Introuvable"
-  | "Erreur";
-
+/** La réponse de « Tester » : ce qui était tapé dans la carte a été essayé, sans être enregistré. `etat` : le mot
+ *  du résultat (« Trouvé », « Introuvable », « Connecté », « Erreur » ; pour un chemin tapé et pas enregistré,
+ *  « Trouvé à cet endroit » ou « Introuvable à cet endroit »). `enregistre` : ce qui a été testé est la valeur
+ *  enregistrée ; son test est alors gardé, daté (`test`). Sinon rien n'est gardé, et rien n'est vert. */
 export interface ResultatTest {
-  ok: boolean;
-  etat: EtatTest;
+  ok: boolean | null;
+  etat: string;
   message: string;
   details: Record<string, unknown>;
+  enregistre: boolean;
+  test?: DernierTest;
 }
 
 /* ---------- Styles (étape 2) ---------- */
@@ -348,8 +384,11 @@ export type GroupeLots =
   | "en_cours"
   | "termines"
   | "brouillons"
-  | "archives";
-export type TonLot = "accent" | "run" | "warn" | "good" | "idle";
+  | "archives"
+  /** « À toi de jouer » : les projets qui attendent un geste (un objet en échec, à valider, un look à choisir, un
+   *  pack à télécharger). L'accueil et la pastille du menu comptent comme lui. */
+  | "a_toi";
+export type TonLot = "accent" | "run" | "warn" | "good" | "idle" | "echec";
 export type CleEtapeLot =
   | "brief"
   | "references"
@@ -382,6 +421,8 @@ export interface CompteursLot {
   a_creer: number;
   references_a_choisir: number;
   en_generation: number;
+  /** Les objets dont la dernière fabrication a échoué, sans travail en cours : jamais comptés « en génération ». */
+  en_echec: number;
   prets_revue: number;
   gardes: number;
   rejetes: number;
@@ -389,11 +430,15 @@ export interface CompteursLot {
 }
 
 /** Une action proposée par l'API : un lien (`vers`, un écran de l'app ou une adresse /api/… à télécharger), ou une
- *  requête à envoyer (`post`, une adresse /api/…), après quoi l'écran se relit. */
+ *  requête à envoyer (`post`, une adresse /api/…, avec son `corps` s'il y en a un), après quoi l'écran se relit, ou
+ *  s'ouvre sur `puis`. `confirmation` : la question à poser d'abord ; la requête part alors avec `confirme: true`. */
 export interface ActionApi {
   texte: string;
   vers?: string;
   post?: string;
+  corps?: Record<string, unknown>;
+  confirmation?: string;
+  puis?: string;
 }
 
 /** Où en est un lot : étape 1 à 6, 7 = terminé ; statut, ton et lien calculés par l'API. Le lien mène à l'écran où
@@ -409,6 +454,8 @@ export interface SituationLot {
   lien: string;
   action: string;
   actions: ActionApi[];
+  /** Le projet attend un geste : il est dans « À toi de jouer ». */
+  a_toi: boolean;
   compteurs: CompteursLot;
 }
 
@@ -478,9 +525,17 @@ export interface ObjetLot {
   nature: string;
   voie: Voie;
   raison_voie: string;
+  /** La façon de fabriquer l'objet, avec son prix : « Par IA · 42 crédits », « Par script · gratuit » ; null pour une
+   *  voie qui n'est pas une façon de fabriquer (à créer, réutilisé, hors périmètre). */
+  voie_texte: string | null;
+  /** Un objet « mixte » ou « cc0 » d'une liste d'avant, pas encore validée : les façons qu'il peut prendre, avec
+   *  leur prix. Vide pour tout autre objet. */
+  facons: Array<{ texte: string; voie: "ia" | "code" }>;
   voie_forcee: boolean;
   retire: boolean;
   etape: string;
+  /** Sa dernière fabrication a échoué et aucun travail ne tourne pour lui. */
+  en_echec: boolean;
   dimensions: {
     largeur: number;
     profondeur: number;
@@ -507,7 +562,13 @@ export interface ObjetsLot {
   lot_id: number;
   objets: ObjetLot[];
   resume: ResumeBrief;
-  proposition: { id: number; etat: EtatTache; erreur: string | null } | null;
+  /** La liste demandée à Claude. `texte` : « Claude écrit ta liste… » tant qu'il n'a pas répondu. */
+  proposition: {
+    id: number;
+    etat: EtatTache;
+    erreur: string | null;
+    texte: string | null;
+  } | null;
   simule: boolean;
 }
 
@@ -557,6 +618,10 @@ export interface EtatWorker {
   arrete_le: string | null;
   en_cours: number;
   en_attente: number;
+  /** « L'app ne fabrique plus » quand des travaux attendent et que rien ne les prend, avec « Relancer » dans
+   *  `actions` ; null dès qu'elle refabrique ou que rien n'attend. */
+  texte: string | null;
+  actions: ActionApi[];
 }
 
 export interface TacheVue {
@@ -611,9 +676,24 @@ export interface ObjetGeneration {
   voie: Voie;
   fournisseur: string;
   etapes: PuceEtape[];
+  /** « En échec », « Retiré », « Prêt à valider », ou l'étape où il en est, seule : « Meshy », « Script »,
+   *  « Import », « Finition », « Contrôles », « Rendus ». */
   statut: string;
+  /** Pendant la fabrication : l'heure du serveur où l'objet est entré dans cette étape ; null sinon. */
+  depuis: string | null;
   ton: TonLot;
   pct: number;
+  en_echec: boolean;
+  /** Retiré du projet depuis sa carte en échec : il reste visible, avec « Remettre dans le projet ». */
+  retire: boolean;
+  /** En échec : ce qui ne va pas · quoi faire. Le texte brut de l'outil reste dans `essai.erreur`. */
+  detail: string | null;
+  /** Les boutons de la carte, chacun avec son prix : « Refaire · gratuit », « Choisir une autre image · 30 crédits »,
+   *  « Retirer du projet »… */
+  actions: ActionApi[];
+  /** Sous les boutons d'un objet fait par IA en échec : ce que l'app peut commander seule après le clic, et son
+   *  prix. Le prix d'un bouton, lui, est celui du clic. */
+  ensuite: string | null;
   /** Le dernier essai de fabrication (étape 5), s'il y en a un. */
   essai: {
     id: number;
@@ -634,10 +714,15 @@ export interface ObjetGeneration {
 /** GET /api/lots/{id}/generation */
 export interface Generation {
   lot_id: number;
+  /** Ce que l'écran dit d'abord quand des objets sont en échec, avec le geste de reprise quand il n'y en a qu'un. */
+  annonce: { texte: string; actions: ActionApi[] } | null;
+  /** Ce que l'app fait d'un objet qui échoue, avec le réglage des relances et le tarif de Meshy. */
+  aide: string;
   tuiles: {
     prets_revue: number;
     fabriques: number;
     en_cours: number;
+    en_echec: number;
     relances: number;
     credits_utilises: number;
     credits_simules: boolean;
@@ -653,7 +738,6 @@ export interface Generation {
     ton: TonLot;
   }>;
   worker: EtatWorker;
-  fabrication: { autres_voies: number; raison_ia: string };
   limites_files: Record<string, number>;
 }
 
@@ -711,6 +795,8 @@ export interface References {
   /** Crédits Meshy d'une série de 4 images. */
   credits_serie: number;
   meshy_simule: boolean;
+  /** À côté du prix des images, en simulé : « Rien n'est payé : le compteur simulé baisse comme en réel ». */
+  credits_note: string | null;
   style: {
     id: number;
     code: string;
@@ -729,7 +815,8 @@ export interface Lancement {
   lances: number;
   par_code: number;
   par_ia: number;
-  /** Objets mixtes et imports : en attente de la suite de l'étape 7. */
+  /** Objets lancés d'une façon que l'app ne sait pas fabriquer (des données d'avant) : ils sont en échec, et leur
+   *  carte propose de les refaire par IA ou par script. */
   en_attente: number;
   mis_de_cote: string[];
 }
@@ -740,6 +827,7 @@ export type EtatObjetValidation =
   | "garde"
   | "jete"
   | "en_fabrication"
+  | "en_echec"
   | "look";
 export type DecisionObjet =
   | "garder"
@@ -821,6 +909,12 @@ export interface ObjetValidation {
   verdict: VerdictObjet | null;
   faits: FaitsObjet | null;
   avis: AvisObjet | null;
+  /** Jeté, l'objet peut repartir par l'autre façon, au prix affiché : « Refaire par IA · 42 crédits », « Refaire par
+   *  script · gratuit ». Chaque bouton porte sa question. */
+  actions: ActionApi[];
+  /** Ses fabrications, de la n° 1 à la dernière : leur façon (« par Meshy », « par script ») et ce qu'elles sont
+   *  devenues (« jetée · Proportions », « en échec · … », « remplacée », « à valider », « gardée »). */
+  histoire: Array<{ numero: number; facon: string; devenue: string }>;
 }
 export interface ValidationVue {
   lot_id: number;

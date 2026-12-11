@@ -1,6 +1,8 @@
 """Les .glb du pack, en Python pur : le fichier maître, le .glb pour Godot ; et l'export .fbx de Blender pour Unity et
 Unreal (tests marqués `blender`)."""
 
+import struct
+
 import numpy as np
 import pytest
 import trimesh
@@ -45,6 +47,43 @@ def _glb_range_sous_un_parent():
     gltf["scenes"] = [{"nodes": [len(gltf["nodes"]) - 1]}]
     gltf["scene"] = 0
     return pack_glb.ecrire(gltf, binaire)
+
+
+def test_un_glb_entier_et_ceux_qui_ne_le_sont_pas(tmp_path):
+    entier = pack_glb.ecrire({"asset": {"version": "2.0"}}, b"\x01\x02\x03\x04")
+    debut_json = (
+        20  # 12 octets d'en-tête, puis 8 pour la taille et le genre du premier bloc
+    )
+
+    def est_entier(octets: bytes) -> bool:
+        chemin = tmp_path / "objet.glb"
+        chemin.write_bytes(octets)
+        return pack_glb.est_entier(chemin)
+
+    assert est_entier(entier)
+    assert est_entier(_glb_range_sous_un_parent())
+    # Un téléchargement coupé en route : l'en-tête annonce toujours le fichier entier.
+    assert not est_entier(entier[: len(entier) // 2])
+    assert not est_entier(entier[:-1])
+    assert not est_entier(entier[:10])
+    assert not est_entier(b"")
+    # Plus d'octets que l'en-tête n'en annonce.
+    assert not est_entier(entier + b"\0\0\0\0")
+    # Ni la marque « glTF », ni la version 2.
+    assert not est_entier(b"GLTF" + entier[4:])
+    assert not est_entier(entier[:4] + struct.pack("<I", 1) + entier[8:])
+    # Le premier bloc n'est pas le JSON, ou son JSON ne se lit pas, ou ce n'est pas un objet.
+    assert not est_entier(
+        entier[:16] + struct.pack("<I", pack_glb.BLOC_BIN) + entier[debut_json:]
+    )
+    assert not est_entier(entier[:debut_json] + b"{{" + entier[debut_json + 2 :])
+    assert not est_entier(entier[:debut_json] + b"\xff" + entier[debut_json + 1 :])
+    liste = pack_glb.ecrire({}, b"")
+    assert not est_entier(liste[:debut_json] + b"[]" + liste[debut_json + 2 :])
+    # Un bloc JSON qui annonce plus d'octets que le fichier n'en a.
+    assert not est_entier(entier[:12] + struct.pack("<I", 10_000) + entier[16:])
+    assert not pack_glb.est_entier(tmp_path / "absent.glb")
+    assert not pack_glb.est_entier(tmp_path)
 
 
 def test_le_fichier_maitre_ne_montre_que_le_niveau_le_plus_fin(tmp_path):

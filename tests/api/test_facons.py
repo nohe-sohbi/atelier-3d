@@ -1,0 +1,563 @@
+"""La façon de fabriquer un objet (par IA, par script) : dite avec son prix, choisie sur sa ligne, changée depuis sa
+carte en échec ou jetée, et l'histoire de ses fabrications."""
+
+import json
+import shutil
+
+import pytest
+
+from api import chemins, db
+from api.adapters import get_meshy
+from api.adapters.meshy.simule import MeshySimule
+from api.services import brief, facons, taches, validation
+from tests.api.test_echecs import (
+    RETIRER,
+    _bouton,
+    _boutons,
+    _carte,
+    _commandes_meshy,
+    _objet_recu,
+)
+from tests.api.test_fabrication import BESOIN, _worker_tourne
+from tests.api.test_validation import _projet
+from tests.fabrique_generateur import ecrire_generateur
+
+PAR_IA = "Par IA · 42 crédits"
+PAR_SCRIPT = "Par script · gratuit"
+REFAIRE_PAR_IA = "Refaire par IA · 42 crédits"
+REFAIRE_PAR_SCRIPT = "Refaire par script · gratuit"
+
+
+@pytest.fixture
+def avec_scutum(atelier):
+    """Le script du scutum du dépôt, dans le dossier de scripts du test."""
+    shutil.copy(
+        chemins.racine() / "generators" / "scutum.py", atelier.generateurs / "scutum.py"
+    )
+
+
+def _liste(client, cfg) -> tuple[int, list[dict]]:
+    """Un projet et sa liste proposée (Claude simulé) : un scutum par script, des objets par IA, « à créer »…"""
+    lot = client.post("/api/lots", json={"theme": "Thème", "besoin": BESOIN}).json()
+    client.post(f"/api/lots/{lot['id']}/proposition")
+    _worker_tourne(cfg)
+    return lot["id"], client.get(f"/api/lots/{lot['id']}/objets").json()["objets"]
+
+
+# --- la ligne d'un objet dit sa façon, avec son prix -------------------------------------------------------
+
+
+def test_la_ligne_d_un_objet_dit_sa_facon_et_son_prix(
+    client, cfg, avec_scutum, monkeypatch
+):
+    lid, objets = _liste(client, cfg)
+    par_voie = {o["voie"]: o for o in objets}
+    assert par_voie["code"]["voie_texte"] == PAR_SCRIPT
+    assert par_voie["ia"]["voie_texte"] == PAR_IA
+    # Une voie qui n'est pas une façon de fabriquer ne dit pas de prix.
+    assert par_voie["a_creer"]["voie_texte"] is None
+    assert par_voie["hors_perimetre"]["voie_texte"] is None
+    # Aucune liste proposée ne donne « mixte » ni « cc0 ».
+    assert not {"mixte", "cc0"} & set(par_voie)
+
+    # Le prix vient du tarif de Meshy : 4 images, puis l'objet.
+    monkeypatch.setattr(MeshySimule, "credits_image", 2)
+    monkeypatch.setattr(MeshySimule, "credits_3d", 20)
+    objets = client.get(f"/api/lots/{lid}/objets").json()["objets"]
+    assert {o["voie_texte"] for o in objets if o["voie"] == "ia"} == {
+        "Par IA · 28 crédits"
+    }
+
+
+def test_passer_par_script_sur_sa_ligne_retrouve_le_script_de_l_objet(
+    client, cfg, avec_scutum
+):
+    lid, objets = _liste(client, cfg)
+    scutum = next(o for o in objets if o["type_objet"] == "scutum")
+    assert (scutum["voie"], scutum["generateur"]) == ("code", "scutum")
+
+    def passer(objet_id: int, voie: str):
+        r = client.patch(f"/api/lots/{lid}/objets/{objet_id}", json={"voie": voie})
+        ligne = (
+            next(o for o in r.json()["objets"] if o["id"] == objet_id)
+            if r.status_code == 200
+            else None
+        )
+        return r, ligne
+
+    _, ligne = passer(scutum["id"], "ia")
+    assert (ligne["voie"], ligne["generateur"], ligne["voie_texte"]) == (
+        "ia",
+        "meshy",
+        PAR_IA,
+    )
+    # De retour par script : c'est son script qui le construit, pas « meshy ».
+    _, ligne = passer(scutum["id"], "code")
+    assert (ligne["voie"], ligne["generateur"], ligne["voie_texte"]) == (
+        "code",
+        "scutum",
+        PAR_SCRIPT,
+    )
+    # Sans script pour lui, un objet ne se fait pas par script.
+    autre = next(o for o in objets if o["voie"] == "ia")
+    r, _ = passer(autre["id"], "code")
+    assert r.status_code == 422 and "aucun script" in r.json()["erreur"]
+    objets = client.get(f"/api/lots/{lid}/objets").json()["objets"]
+    assert next(o for o in objets if o["id"] == autre["id"])["voie"] == "ia"
+
+
+def test_la_facon_ne_se_change_sur_la_ligne_que_tant_que_la_liste_n_est_pas_validee(
+    client, conn, cfg, avec_scutum
+):
+    lid, objets = _liste(client, cfg)
+    scutum = next(o for o in objets if o["type_objet"] == "scutum")
+    for o in objets:
+        if o["id"] != scutum["id"] and not o["retire"]:
+            client.patch(f"/api/lots/{lid}/objets/{o['id']}", json={"retenu": False})
+    ligne = f"/api/lots/{lid}/objets/{scutum['id']}"
+    # Avant de valider la liste, sa ligne choisit sa façon.
+    assert client.patch(ligne, json={"voie": "ia"}).status_code == 200
+    assert client.patch(ligne, json={"voie": "code"}).status_code == 200
+    assert client.post(f"/api/lots/{lid}/valider-brief").status_code == 200
+
+    # La liste validée : changer de façon change le prix, il passe par le bouton qui le dit et sa confirmation.
+    r = client.patch(ligne, json={"voie": "ia"})
+    assert r.status_code == 409
+    assert r.json()["erreur"] == (
+        "la façon d'un objet lancé ne se change plus sur sa ligne : elle se change depuis sa carte, à la "
+        "Fabrication, ou depuis la Validation, au prix affiché"
+    )
+    objet = db.une(conn, "SELECT * FROM objets WHERE id = ?", (scutum["id"],))
+    assert (objet["voie"], objet["generateur"], objet["etape"]) == (
+        "code",
+        "scutum",
+        "references",
+    )
+    # Décocher et recocher l'objet reste possible : seule sa façon est tenue.
+    assert client.patch(ligne, json={"retenu": False}).status_code == 200
+    assert client.patch(ligne, json={"retenu": True}).status_code == 200
+    r = client.patch(ligne, json={"retenu": True, "voie": "ia"})
+    assert r.status_code == 409
+    assert (
+        db.une(conn, "SELECT voie FROM objets WHERE id = ?", (scutum["id"],))["voie"]
+        == "code"
+    )
+
+
+def test_un_objet_mixte_d_avant_n_est_pas_converti_en_silence(
+    client, conn, cfg, avec_scutum
+):
+    lid, objets = _liste(client, cfg)
+    ia = next(o for o in objets if o["voie"] == "ia")
+    # Une liste d'avant, pas encore validée : cet objet y est resté « mixte ».
+    conn.execute(
+        "UPDATE objets SET voie = 'mixte', generateur = NULL WHERE id = ?", (ia["id"],)
+    )
+    conn.commit()
+    # Un script apparaît, les objets « à créer » repassent par les règles : lui ne bouge pas.
+    brief.rerouter_lot(conn, lid)
+    objets = client.get(f"/api/lots/{lid}/objets").json()["objets"]
+    ligne = next(o for o in objets if o["id"] == ia["id"])
+    assert ligne["voie"] == "mixte" and ligne["voie_texte"] is None
+
+
+# --- des données d'avant : un objet « mixte » ou « cc0 » -------------------------------------------------------
+
+
+def test_une_liste_d_avant_ne_se_valide_pas_avec_un_objet_mixte(
+    client, conn, cfg, avec_scutum
+):
+    lid, objets = _liste(client, cfg)
+    scutum = next(o for o in objets if o["type_objet"] == "scutum")
+    ia = next(o for o in objets if o["voie"] == "ia")
+    # Comme une version d'avant les aurait laissés : l'un « mixte », l'autre « cc0 », dans une liste pas validée.
+    conn.execute(
+        "UPDATE objets SET voie = 'mixte', generateur = NULL WHERE id = ?", (ia["id"],)
+    )
+    conn.execute(
+        "UPDATE objets SET voie = 'cc0', generateur = NULL WHERE id = ?",
+        (scutum["id"],),
+    )
+    conn.execute(
+        "UPDATE objets SET retire = 1 WHERE lot_id = ? AND id NOT IN (?, ?)",
+        (lid, ia["id"], scutum["id"]),
+    )
+    conn.commit()
+
+    lignes = {
+        o["id"]: o for o in client.get(f"/api/lots/{lid}/objets").json()["objets"]
+    }
+    # Sa ligne offre les façons qu'il peut prendre, avec leur prix ; « par script » seulement s'il a un script.
+    assert lignes[ia["id"]]["facons"] == [{"texte": PAR_IA, "voie": "ia"}]
+    assert lignes[scutum["id"]]["facons"] == [
+        {"texte": PAR_IA, "voie": "ia"},
+        {"texte": PAR_SCRIPT, "voie": "code"},
+    ]
+    assert lignes[ia["id"]]["voie_texte"] is None
+
+    # La liste ne se valide pas tant qu'il n'a pas l'une des deux : le refus nomme ces objets.
+    r = client.post(f"/api/lots/{lid}/valider-brief")
+    assert r.status_code == 409
+    assert ia["nom"] in r.json()["erreur"] and scutum["nom"] in r.json()["erreur"]
+    assert "façon de fabriquer à choisir" in r.json()["erreur"]
+    assert client.get(f"/api/lots/{lid}").json()["etape"] == 1
+
+    # La façon choisie sur sa ligne, la liste se valide.
+    for objet_id, voie in ((ia["id"], "ia"), (scutum["id"], "code")):
+        r = client.patch(f"/api/lots/{lid}/objets/{objet_id}", json={"voie": voie})
+        assert r.status_code == 200
+    lignes = {
+        o["id"]: o for o in client.get(f"/api/lots/{lid}/objets").json()["objets"]
+    }
+    assert (lignes[ia["id"]]["voie_texte"], lignes[ia["id"]]["facons"]) == (PAR_IA, [])
+    assert (lignes[scutum["id"]]["voie_texte"], lignes[scutum["id"]]["generateur"]) == (
+        PAR_SCRIPT,
+        "scutum",
+    )
+    assert client.post(f"/api/lots/{lid}/valider-brief").status_code == 200
+
+
+def _lance_avant(conn, lid, oid, voie: str) -> None:
+    """L'objet, comme une version d'avant l'aurait laissé une fois lancé « mixte » ou « cc0 » : à la Fabrication,
+    sans fabrication ni travail."""
+    conn.execute("DELETE FROM taches WHERE objet_id = ?", (oid,))
+    conn.execute("DELETE FROM essais WHERE objet_id = ?", (oid,))
+    conn.execute(
+        "UPDATE objets SET voie = ?, generateur = NULL, etape = 'generation' WHERE id = ?",
+        (voie, oid),
+    )
+    conn.execute(
+        "DELETE FROM couts WHERE lot_id = ? AND type = 'generation_3d'", (lid,)
+    )
+    conn.commit()
+
+
+@pytest.mark.parametrize("voie", ["mixte", "cc0"])
+def test_un_objet_lance_mixte_ou_cc0_avant_est_en_echec(client, conn, cfg, voie):
+    lid, oid = _objet_recu(client, conn, cfg)
+    _lance_avant(conn, lid, oid, voie)
+
+    vue = client.get(f"/api/lots/{lid}/generation").json()
+    carte = next(o for o in vue["objets"] if o["id"] == oid)
+    # Aucun travail ne part pour lui : il n'attend pas « en cours », il est en échec, avec ce qu'il faut faire.
+    assert (carte["statut"], carte["detail"]) == (
+        "En échec",
+        "L'app ne sait pas fabriquer cet objet ainsi · Refaire par IA",
+    )
+    assert _boutons(carte) == [REFAIRE_PAR_IA, RETIRER]
+    assert vue["tuiles"]["en_echec"] == 1 and vue["tuiles"]["en_cours"] == 0
+    assert vue["annonce"]["texte"] == "1 objet a échoué : il t'attend"
+    assert "fabrication" not in vue  # plus de promesse d'une fabrication à venir
+    assert "étape 7" not in json.dumps(vue, ensure_ascii=False)
+    ligne = client.get("/api/lots").json()["lots"][0]
+    assert (ligne["statut"], ligne["a_toi"]) == ("1 objet en échec", True)
+    validation_ = client.get(f"/api/lots/{lid}/validation").json()
+    assert [o["etat"] for o in validation_["objets"]] == ["en_echec"]
+
+    # « Retirer du projet », comme tout objet en échec ; remis, il est de nouveau en échec.
+    retirer = _bouton(carte, RETIRER)
+    assert client.post(retirer["post"], json={"confirme": True}).status_code == 200
+    assert _carte(client, lid, oid)["statut"] == "Retiré"
+    assert client.post(f"/api/lots/{lid}/objets/{oid}/remettre").status_code == 200
+    carte = _carte(client, lid, oid)
+    assert carte["statut"] == "En échec"
+
+    # « Refaire par IA · 42 crédits » : confirmé, il repasse par le Look, où ses 4 images se préparent.
+    par_ia = _bouton(carte, REFAIRE_PAR_IA)
+    solde = get_meshy(cfg).solde()["restants"]
+    r = client.post(par_ia["post"], json={**par_ia["corps"], "confirme": True})
+    assert r.status_code == 202
+    _worker_tourne(cfg)
+    assert solde - get_meshy(cfg).solde()["restants"] == 12
+    look = client.get(f"/api/lots/{lid}/references").json()["objets"][0]
+    assert (look["genre"], look["choix_id"]) == ("images", None)
+    assert len([p for p in look["propositions"] if p["genre"] == "image"]) >= 4
+    objet = db.une(conn, "SELECT * FROM objets WHERE id = ?", (oid,))
+    assert (objet["voie"], objet["generateur"], objet["etape"]) == (
+        "ia",
+        "meshy",
+        "references",
+    )
+
+
+def test_un_objet_lance_mixte_avant_avec_un_script_propose_les_deux_facons(
+    client, conn, cfg, atelier
+):
+    lid, oid = _objet_recu(client, conn, cfg)
+    _lance_avant(conn, lid, oid, "mixte")
+    type_objet = db.une(conn, "SELECT type_objet FROM objets WHERE id = ?", (oid,))[
+        "type_objet"
+    ]
+    ecrire_generateur(atelier.generateurs, "colonne", types=[type_objet])
+    carte = _carte(client, lid, oid)
+    # Un script existe pour lui : c'est le geste que nomme son motif, et il est gratuit.
+    assert carte["detail"] == (
+        "L'app ne sait pas fabriquer cet objet ainsi · Refaire par script"
+    )
+    assert _boutons(carte) == [REFAIRE_PAR_SCRIPT, REFAIRE_PAR_IA, RETIRER]
+    assert carte["ensuite"] is None
+
+
+# --- changer de façon : la question, les refus -----------------------------------------------------------------
+
+
+def _jete(client, conn, atelier, voie: str) -> tuple[int, int]:
+    """Un projet d'un objet fabriqué (une amphore) puis jeté à la Validation pour ses proportions."""
+    lid, oid, _ = _projet(client, conn, atelier, voie=voie)
+    r = client.post(
+        f"/api/lots/{lid}/objets/{oid}/decision",
+        json={"decision": "jeter", "motif": "proportions"},
+    )
+    assert r.status_code == 200 and r.json()["etat"] == "jete"
+    return lid, oid
+
+
+def _a_la_validation(client, lid, oid) -> dict:
+    vue = client.get(f"/api/lots/{lid}/validation").json()
+    return next(o for o in vue["objets"] if o["id"] == oid)
+
+
+def test_la_question_dit_ce_qui_va_se_passer_et_ce_qui_se_paie(
+    client, conn, atelier, monkeypatch
+):
+    lid, oid = _jete(client, conn, atelier, "code")
+    par_ia = _bouton(_a_la_validation(client, lid, oid), REFAIRE_PAR_IA)
+    question = (
+        "« Amphore » repart par IA : 4 images maintenant (12 crédits), puis l'objet (30 crédits) quand tu "
+        "lances sa fabrication. Le projet revient au Look."
+    )
+    assert par_ia == {
+        "texte": REFAIRE_PAR_IA,
+        "post": f"/api/lots/{lid}/objets/{oid}/facon",
+        "corps": {"voie": "ia"},
+        "confirmation": question,
+        "puis": f"/lots/{lid}/references",
+    }
+    # À la Fabrication, sa carte ne le propose pas : l'autre façon d'un objet jeté se prend à la Validation.
+    assert REFAIRE_PAR_IA not in _boutons(_carte(client, lid, oid))
+    # Sans le oui : refusé avec la question, et rien ne change ni ne se paie.
+    for corps in ({"voie": "ia"}, {"voie": "ia", "confirme": False}):
+        r = client.post(par_ia["post"], json=corps)
+        assert r.status_code == 409 and r.json()["erreur"] == question
+    assert _a_la_validation(client, lid, oid)["etat"] == "jete"
+    assert not db.une(conn, "SELECT 1 FROM taches WHERE objet_id = ?", (oid,))
+
+    # Le bouton et la question suivent le tarif de Meshy.
+    monkeypatch.setattr(MeshySimule, "credits_image", 2)
+    monkeypatch.setattr(MeshySimule, "credits_3d", 20)
+    par_ia = _a_la_validation(client, lid, oid)["actions"][0]
+    assert par_ia["texte"] == "Refaire par IA · 28 crédits"
+    assert (
+        "4 images maintenant (8 crédits), puis l'objet (20 crédits)"
+        in par_ia["confirmation"]
+    )
+
+
+def test_la_question_dit_que_l_essai_accepte_sera_a_refaire(client, conn, atelier):
+    # Refaire un objet jeté par l'autre façon ramène le projet au Look : son essai accepté sera à refaire. La question
+    # le dit avant le oui, comme celle de « Revenir dessus ». (L'essai est marqué accepté à la main : seule la
+    # question est lue ici.)
+    lid, oid = _jete(client, conn, atelier, "code")
+    conn.execute("UPDATE lots SET essai_fait = 1 WHERE id = ?", (lid,))
+    par_ia = _bouton(_a_la_validation(client, lid, oid), REFAIRE_PAR_IA)
+    assert par_ia["confirmation"].endswith(
+        "Le projet revient au Look. L'essai accepté sera à refaire."
+    )
+    r = client.post(par_ia["post"], json={"voie": "ia"})
+    assert r.status_code == 409 and r.json()["erreur"] == par_ia["confirmation"]
+    assert _a_la_validation(client, lid, oid)["etat"] == "jete"
+
+
+def test_un_objet_fait_par_ia_jete_repart_par_script(client, conn, cfg, atelier):
+    lid, oid = _jete(client, conn, atelier, "ia")
+    # Sans script pour son type, rien à proposer ; le script écrit, il peut repartir par lui.
+    assert _a_la_validation(client, lid, oid)["actions"] == []
+    ecrire_generateur(atelier.generateurs, "amphore")
+    # Il avait reçu une image de l'utilisateur, quand il était fait par IA.
+    db.inserer(
+        conn,
+        "propositions",
+        {
+            "objet_id": oid,
+            "serie": 0,
+            "rang": 0,
+            "genre": "perso",
+            "fichier": "perso-1.png",
+            "legende": "Ton image",
+            "params_json": "{}",
+            "credits": 0,
+            "simule": 0,
+            "cree_le": db.maintenant(),
+        },
+    )
+    conn.commit()
+    par_script = _bouton(_a_la_validation(client, lid, oid), REFAIRE_PAR_SCRIPT)
+    assert par_script["confirmation"] == (
+        "« Amphore » repart par script : Blender dessine 4 versions, sans crédit. Le projet revient au Look."
+    )
+    solde = get_meshy(cfg).solde()
+    r = client.post(par_script["post"], json={**par_script["corps"], "confirme": True})
+    assert r.status_code == 202
+    tache = taches.lire_tache(conn, r.json()["tache_id"])
+    assert (tache["type"], tache["objet_id"]) == ("references_variantes", oid)
+    objet = db.une(conn, "SELECT * FROM objets WHERE id = ?", (oid,))
+    assert (objet["voie"], objet["generateur"], objet["etape"]) == (
+        "code",
+        "amphore",
+        "references",
+    )
+    assert objet["reference_id"] is None and objet["voie_forcee"] == 1
+    # Au Look, fait par script, il ne montre que ses versions : pas l'image donnée quand il était fait par IA.
+    look = client.get(f"/api/lots/{lid}/references").json()["objets"][0]
+    assert look["genre"] == "variantes"
+    assert [p["genre"] for p in look["propositions"] if p["genre"] != "variante"] == []
+    # Le projet revient au Look avec lui, et rien n'est commandé ni payé.
+    assert client.get(f"/api/lots/{lid}").json()["libelle_etape"] == (
+        "Étape 2 sur 6 · Look"
+    )
+    assert get_meshy(cfg).solde() == solde
+    # Son histoire garde la fabrication jetée, avec sa façon et son motif.
+    histoire = _a_la_validation(client, lid, oid)["histoire"]
+    assert histoire == [
+        {"numero": 1, "facon": "par Meshy", "devenue": "jetée · Proportions"}
+    ]
+    # Le motif du jet continue de partir avec les demandes de liste, tant que l'objet n'est pas gardé.
+    style_id = db.une(conn, "SELECT style_id FROM lots WHERE id = ?", (lid,))[
+        "style_id"
+    ]
+    assert validation.jetes_avec_motif(conn, style_id) == [
+        {"nom": "Amphore", "motif": "Proportions"}
+    ]
+    conn.execute("UPDATE objets SET etape = 'garde' WHERE id = ?", (oid,))
+    assert validation.jetes_avec_motif(conn, style_id) == []
+
+
+def test_changer_de_facon_est_refuse_pendant_un_travail_et_un_double_clic_ne_commande_rien(
+    client, conn, cfg, atelier
+):
+    lid, oid = _jete(client, conn, atelier, "code")
+    adresse = f"/api/lots/{lid}/objets/{oid}/facon"
+    oui = {"voie": "ia", "confirme": True}
+    # Un travail attend pour l'objet (l'avis de l'IA sur lui, par exemple) : refusé, avec la raison.
+    travail = taches.creer_tache(
+        conn, "attendre", "api", lot_id=lid, objet_id=oid, cfg=cfg
+    )
+    r = client.post(adresse, json=oui)
+    assert r.status_code == 409
+    assert r.json()["erreur"] == (
+        "un travail tourne pour cet objet : attends qu'il finisse pour changer de façon"
+    )
+    assert _a_la_validation(client, lid, oid)["actions"] == []
+    taches.annuler_tache(conn, travail)
+
+    # Le premier clic part ; le second, pendant que les images se préparent, est refusé : une seule série.
+    assert client.post(adresse, json=oui).status_code == 202
+    r = client.post(adresse, json=oui)
+    assert r.status_code == 409
+    assert (
+        db.une(
+            conn,
+            "SELECT COUNT(*) AS n FROM taches WHERE objet_id = ? AND type = 'references_images'",
+            (oid,),
+        )["n"]
+        == 1
+    )
+    _worker_tourne(cfg)
+    images = db.une(
+        conn,
+        "SELECT COUNT(*) AS n, SUM(credits) AS credits FROM propositions WHERE objet_id = ? AND genre = 'image'",
+        (oid,),
+    )
+    assert (images["n"], images["credits"]) == (4, 12)
+    # Il n'est plus jeté : la façon ne se change plus d'ici, ni par l'une ni par l'autre.
+    for voie in ("ia", "code"):
+        r = client.post(adresse, json={"voie": voie, "confirme": True})
+        assert r.status_code == 409
+    assert (
+        client.post(adresse, json={"voie": "mixte", "confirme": True}).status_code
+        == 422
+    )
+    assert client.post(f"/api/lots/{lid}/objets/999/facon", json=oui).status_code == 404
+
+
+def test_un_objet_retire_ne_change_pas_de_facon(client, conn, cfg, atelier):
+    lid, oid = _objet_recu(client, conn, cfg)
+    _worker_tourne(cfg)  # sans Blender, sa finition échoue
+    type_objet = db.une(conn, "SELECT type_objet FROM objets WHERE id = ?", (oid,))[
+        "type_objet"
+    ]
+    ecrire_generateur(atelier.generateurs, "colonne", types=[type_objet])
+    carte = _carte(client, lid, oid)
+    par_script = _bouton(carte, REFAIRE_PAR_SCRIPT)
+    # Le bouton est à sa place : après les reprises, avant « Retirer du projet ».
+    assert _boutons(carte)[-2:] == [REFAIRE_PAR_SCRIPT, RETIRER]
+    r = client.post(_bouton(carte, RETIRER)["post"], json={"confirme": True})
+    assert r.status_code == 200
+    assert _boutons(_carte(client, lid, oid)) == ["Remettre dans le projet"]
+
+    # Un écran resté ouvert : le bouton d'avant le retrait est refusé, et l'objet ne bouge pas.
+    r = client.post(par_script["post"], json={**par_script["corps"], "confirme": True})
+    assert r.status_code == 409
+    assert r.json()["erreur"] == (
+        "objet retiré du projet : remets-le d'abord dans le projet"
+    )
+    objet = db.une(conn, "SELECT voie, etape FROM objets WHERE id = ?", (oid,))
+    assert (objet["voie"], objet["etape"]) == ("ia", "generation")
+    assert _commandes_meshy(cfg) == 1
+
+
+# --- l'histoire d'un objet -------------------------------------------------------------------------------------
+
+
+def test_l_histoire_dit_la_facon_de_chaque_fabrication_et_ce_qu_elle_est_devenue(
+    client, conn, atelier
+):
+    lid, oid, _ = _projet(client, conn, atelier, voie="code")
+
+    def histoire() -> list[tuple]:
+        o = next(x for x in lots_objets(conn, lid) if x["id"] == oid)
+        return [
+            (h["numero"], h["facon"], h["devenue"]) for h in facons.histoire(conn, o)
+        ]
+
+    def lots_objets(conn, lid):
+        from api.services import lots as lots_svc
+
+        return lots_svc.objets_du_lot(conn, lid)
+
+    assert histoire() == [(1, "par script", "à valider")]
+    # Jetée sans motif, puis la décision défaite, puis gardée.
+    decider = f"/api/lots/{lid}/objets/{oid}/decision"
+    assert client.post(decider, json={"decision": "jeter"}).status_code == 200
+    assert histoire() == [(1, "par script", "jetée")]
+    assert client.post(decider, json={"decision": "annuler"}).status_code == 200
+    assert histoire() == [(1, "par script", "à valider")]
+    assert client.post(decider, json={"decision": "garder"}).status_code == 200
+    assert histoire() == [(1, "par script", "gardée")]
+
+    # Des fabrications de plus, comme les aurait laissées la suite : par Meshy simulé, en échec, puis en cours.
+    conn.execute(
+        "UPDATE objets SET etape = 'finition', voie = 'ia' WHERE id = ?", (oid,)
+    )
+    conn.execute(
+        "INSERT INTO essais(objet_id, numero, generateur, etat, dossier, source_json, echec_json) "
+        "VALUES (?, 2, 'meshy', 'echec', 'x', ?, ?)",
+        (
+            oid,
+            json.dumps({"simule": True}),
+            json.dumps({"cause": "blender_arrete", "etape": "finition"}),
+        ),
+    )
+    conn.execute(
+        "INSERT INTO essais(objet_id, numero, generateur, etat, dossier) VALUES (?, 3, 'meshy', 'finition', 'y')",
+        (oid,),
+    )
+    assert histoire() == [
+        (1, "par script", "remplacée"),
+        (
+            2,
+            "par Meshy (simulé)",
+            "en échec · Blender s'est arrêté pendant la finition",
+        ),
+        (3, "par Meshy", "en cours"),
+    ]

@@ -125,7 +125,7 @@ export function NouveauStyle({
   // Une image par objet à dessiner : les types saisis à la main, ou ceux du style de référence.
   const imagesAvant = manuel
     ? Math.min(maxImages, Object.keys(lireDimensions(dimensions)).length)
-    : ref?.images_planche ?? 0;
+    : (ref?.images_planche ?? 0);
   const imagesPlanche = cree?.images_planche ?? imagesAvant;
   const gardees = cree?.planche.filter((i) => i.gardee).length ?? 0;
   const titre = styleExistant
@@ -561,7 +561,7 @@ export function NouveauStyle({
               <p role="status" className="fenetre-style__progression">
                 {tache.resultat?.progression?.texte || ETATS_TACHE[tache.etat]}
                 {enAttenteMs >= ATTENTE_WORKER_MS
-                  ? ` · en attente depuis ${Math.round(enAttenteMs / 1000)} s : le worker la prendra dès qu'il tourne (python dev.py le lance avec l'API).`
+                  ? ` · en attente depuis ${Math.round(enAttenteMs / 1000)} s : l'app la prendra dès qu'elle fabrique de nouveau.`
                   : ""}
               </p>
             ) : null}

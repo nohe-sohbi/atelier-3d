@@ -43,6 +43,8 @@ from api.services.taches import TacheDefinitive
 TYPE_IMAGES = "references_images"
 TYPE_VARIANTES = "references_variantes"
 PAR_SERIE = IMAGES_REFERENCE_PAR_OBJET  # 4 propositions par série
+# Ce que le Look dit du prix des images quand Meshy est simulé.
+CREDITS_SIMULES = "Rien n'est payé : le compteur simulé baisse comme en réel"
 MAX_MODELES_STYLE = 4  # images de la planche envoyées à Meshy avec la consigne (limite de l'API : 5 en tout)
 MAX_CONSIGNE = 1000
 MAX_IMAGE_OCTETS = 20 * 1024 * 1024  # limite de Meshy pour une image
@@ -838,11 +840,16 @@ def fichier_public(proposition_id: int) -> Path:
 
 def rouvrir(conn: sqlite3.Connection, lot_id: int, objet_id: int) -> dict:
     """« Choisir une autre référence » depuis Génération : un objet dont la fabrication a échoué revient aux Références
-    (un générateur refait toujours le même objet ; pour l'IA, une autre image change tout).
+    (un générateur refait toujours le même objet ; pour l'IA, une autre image change tout). Un objet retiré du projet
+    ne bouge pas tant qu'il n'est pas remis.
     """
     from api.services import fabrication_ia
 
     o = _objet(conn, lot_id, objet_id)
+    if o["retire"]:
+        raise ReferenceImpossible(
+            "objet retiré du projet : remets-le d'abord dans le projet"
+        )
     if o["voie"] not in ("code", "ia") or o["etape"] not in fabrication.ETAPES:
         raise ReferenceImpossible(
             "seul un objet en échec de fabrication revient aux Références"
@@ -874,7 +881,8 @@ def lancer(conn: sqlite3.Connection, cfg: dict, lot_id: int) -> dict:
     """« Lancer la génération 3D » : chaque objet aux Références part avec sa référence choisie.
 
     Code : fabrication par Blender avec la variante choisie. IA : l'image choisie part à Meshy, puis la même chaîne.
-    Mixte et import CC0 : en attente de leur fabrication (suite de l'étape 7). Sans référence choisie : mis de côté.
+    Un objet « mixte » ou « cc0 » (des données d'avant) passe à la Fabrication sans travail : il y est en échec, et sa
+    carte propose de le refaire par IA ou par script. Sans référence choisie : mis de côté.
     """
     objets = [
         o
@@ -1001,6 +1009,9 @@ def objet_vue(conn: sqlite3.Connection, lot_id: int, objet_id: int, style=None) 
     choisie = next((p for p in toutes if p["id"] == o["reference_id"]), None)
     if choisie is not None and choisie not in visibles:
         visibles.insert(0, choisie)
+    if genre == "variantes":
+        # Un objet passé par IA avant d'être refait par script garde ses images : son script ne s'en sert pas.
+        visibles = [p for p in visibles if p["genre"] == "variante"]
     active = _tache_active(conn, objet_id)
     progression = (
         (active["resultat"] or {}).get("progression")
@@ -1061,6 +1072,10 @@ def vue(conn: sqlite3.Connection, cfg: dict, lot_id: int) -> dict:
         or any(not genre_de(o) and o["etape"] == "references" for o in tous),
         "credits_serie": meshy.credits_image * PAR_SERIE,
         "meshy_simule": cfgmod.mode(cfg, "meshy") == "simule",
+        # À côté du prix des images : en simulé, rien n'est payé, et le compteur baisse quand même.
+        "credits_note": (
+            CREDITS_SIMULES if cfgmod.mode(cfg, "meshy") == "simule" else None
+        ),
         "style": {
             "id": detail["id"],
             "code": detail["code"],

@@ -120,6 +120,10 @@ test.describe("Étape 3 · Projets et Objets", () => {
       name: new RegExp(nom.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")),
     });
     await expect(ligne.getByText("Étape 2 sur 6 · Look")).toBeVisible();
-    await expect(ligne.getByText("À toi")).toBeVisible();
+    // La ligne dit ce qui attend : les looks à choisir, avec « Choisir ».
+    await expect(ligne.getByText(/^\d+ looks? à choisir$/)).toBeVisible();
+    await expect(
+      ligne.getByRole("link", { name: /^Choisir : / }),
+    ).toBeVisible();
   });
 });

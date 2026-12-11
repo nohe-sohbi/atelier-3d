@@ -27,7 +27,14 @@ from typing import Any
 from api import config as cfgmod
 from api import db
 from api.adapters.meshy.base import CREDITS_IMAGE
-from api.services import avis, evenements, fabrication, references
+from api.services import (
+    a_valider,
+    avis,
+    evenements,
+    fabrication,
+    facons,
+    references,
+)
 from api.services import lots as lots_svc
 from pipeline import validate
 
@@ -247,6 +254,9 @@ def verdict(verifs: dict) -> dict:
 
 
 def _etat(o: dict) -> str:
+    if o.get("en_echec"):
+        # Sa dernière fabrication a échoué et rien ne tourne pour lui : il attend un geste à la Fabrication.
+        return "en_echec"
     return {"revue": "a_valider", "garde": "garde", "rejete": "jete"}.get(
         o["etape"], "en_fabrication" if o["etape"] in fabrication.ETAPES else "look"
     )
@@ -257,14 +267,17 @@ def _nombre(n: int, un: str, plusieurs: str) -> str:
 
 
 def reste_a_decider(objets: list[dict]) -> str | None:
-    """Le compte de ce qui reste à décider, le même à la Validation et à l'Essai : « 2 objets à valider, 1 encore en
-    fabrication, 1 encore au Look », ou None quand chaque objet fabriqué est gardé ou jeté. `objets` : ceux du projet
-    (`lots.objets_du_lot`) ; les objets repris de la Bibliothèque ne se décident pas ici.
+    """Le compte de ce qui reste à décider, le même à la Validation et à l'Essai : « 2 objets à valider, 1 en échec,
+    1 encore en fabrication, 1 encore au Look », ou None quand chaque objet fabriqué est gardé ou jeté. `objets` :
+    ceux du projet (`lots.objets_du_lot`) ; les objets repris de la Bibliothèque ne se décident pas ici. Un objet en
+    échec ne compte pas « en fabrication » : rien ne tourne pour lui.
     """
     etats = [_etat(o) for o in lots_svc._fabriques(objets)]
     parties = []
     if n := etats.count("a_valider"):
         parties.append(_nombre(n, "objet à valider", "objets à valider"))
+    if n := etats.count("en_echec"):
+        parties.append(f"{n} en échec")
     if n := etats.count("en_fabrication"):
         parties.append(f"{n} encore en fabrication")
     if n := etats.count("look"):
@@ -281,8 +294,12 @@ def _decision_texte(etat: str, motif: str | None) -> str | None:
 
 
 def _source(o: dict, essai: dict) -> str:
+    """D'où vient l'objet, en toutes lettres. Fait par Meshy simulé, il le dit : c'est la fabrication qui le note
+    (`source_json`), pas le mode du jour."""
     if o["voie"] == "ia":
-        return f"Faite par Meshy d'après ton look · fabrication n° {essai['numero']}"
+        simule = bool(json.loads(essai.get("source_json") or "{}").get("simule"))
+        meshy = "Meshy (simulé)" if simule else "Meshy"
+        return f"Faite par {meshy} d'après ton look · fabrication n° {essai['numero']}"
     return f"Faite par script ({o['generateur'] or 'sans nom'}) · fabrication n° {essai['numero']}"
 
 
@@ -315,6 +332,14 @@ def _objet_vue(conn: sqlite3.Connection, cfg: dict | None, o: dict) -> dict:
         "source": None,
         "avis": None,
         "essai_id": None,
+        # Jeté, il peut repartir par l'autre façon, au prix affiché (« Refaire par IA · 42 crédits »).
+        "actions": (
+            facons.actions(conn, cfg, o["lot_id"], o)
+            if etat == "jete" and cfg is not None
+            else []
+        ),
+        # Ses fabrications, de la n° 1 à la dernière : leur façon, et ce qu'elles sont devenues.
+        "histoire": facons.histoire(conn, o),
     }
     if o.get("reference_id"):
         vue["reference"] = f"/api/fichiers/references/{o['reference_id']}"
@@ -377,7 +402,7 @@ def vue(conn: sqlite3.Connection, lot_id: int, cfg: dict | None = None) -> dict:
     objets = [_objet_vue(conn, cfg, o) for o in lots_svc._fabriques(tous)]
     compte = {
         e: sum(1 for o in objets if o["etat"] == e)
-        for e in ("a_valider", "garde", "jete", "en_fabrication", "look")
+        for e in ("a_valider", "garde", "jete", "en_fabrication", "en_echec", "look")
     }
     decides = compte["garde"] + compte["jete"]
     texte = reste_a_decider(tous)
@@ -415,7 +440,7 @@ def vue(conn: sqlite3.Connection, lot_id: int, cfg: dict | None = None) -> dict:
             "a_valider": compte["a_valider"],
             "gardes": compte["garde"],
             "jetes": compte["jete"],
-            "pas_prets": compte["en_fabrication"] + compte["look"],
+            "pas_prets": compte["en_fabrication"] + compte["en_echec"] + compte["look"],
             "texte": texte,
         },
         "termine": bool(objets) and decides == len(objets),
@@ -430,7 +455,8 @@ def jetes_avec_motif(
 ) -> list[dict]:
     """Les objets jetés avec un motif dans les projets du même style (sa famille : toutes ses versions), les plus
     récents d'abord : [{"nom", "motif"}], le motif en mots de l'écran. Un motif effacé (« Revenir dessus ») n'y est
-    plus."""
+    plus. Un objet jeté puis refait d'une autre façon y reste tant qu'il n'est pas gardé.
+    """
     if style_id is None:
         return []
     cles = list(MOTIFS_JET)
@@ -438,7 +464,7 @@ def jetes_avec_motif(
         conn,
         "SELECT o.nom, o.motif_jet FROM objets o JOIN lots l ON l.id = o.lot_id JOIN styles s ON s.id = l.style_id "
         "WHERE COALESCE(s.racine_id, s.id) = (SELECT COALESCE(racine_id, id) FROM styles WHERE id = ?) "
-        f"AND o.etape = 'rejete' AND o.retire = 0 AND o.motif_jet IN ({', '.join('?' for _ in cles)}) "
+        f"AND o.etape != 'garde' AND o.retire = 0 AND o.motif_jet IN ({', '.join('?' for _ in cles)}) "
         "ORDER BY o.jete_le DESC, o.id DESC LIMIT ?",
         (style_id, *cles, limite),
     )
@@ -544,6 +570,12 @@ def decider(
                     "UPDATE assets SET statut = 'archive', maj_le = ? WHERE id = ?",
                     (maintenant, asset["id"]),
                 )
+            # Le jet est gardé avec la fabrication jetée : l'histoire de l'objet le relit s'il est refait.
+            conn.execute(
+                "UPDATE essais SET jet_json = ? WHERE id = (SELECT id FROM essais WHERE objet_id = ? "
+                "AND etat = 'pret' ORDER BY numero DESC LIMIT 1)",
+                (json.dumps({"le": maintenant, "motif": motif}), objet_id),
+            )
             evenements.ecrire(
                 conn,
                 "objet_jete",
@@ -564,6 +596,11 @@ def decider(
             # motif d'un objet jeté s'efface avec la décision.
             conn.execute(
                 "UPDATE objets SET etape = 'revue', motif_jet = NULL, jete_le = NULL WHERE id = ?",
+                (objet_id,),
+            )
+            conn.execute(
+                "UPDATE essais SET jet_json = NULL WHERE id = (SELECT id FROM essais WHERE objet_id = ? "
+                "AND etat = 'pret' ORDER BY numero DESC LIMIT 1)",
                 (objet_id,),
             )
             if asset:
@@ -629,5 +666,8 @@ def decider(
             references.preparer(conn, cfg, lot_id, objet_id)
 
     lots_svc.synchroniser_etat(conn, lot_id)
+    # Un objet décidé, ou reparti au Look, n'attend plus ; revenu d'une décision, il attend de nouveau : la
+    # notification du projet (« 2 objets à valider · … ») suit le compte.
+    a_valider.suivre(conn, lot_id)
     conn.commit()
     return _objet_vue(conn, cfg, _objet(conn, lot_id, objet_id))

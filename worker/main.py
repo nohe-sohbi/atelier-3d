@@ -7,6 +7,8 @@
 - Arrêt propre (SIGINT/SIGTERM) : on ne prend plus de tâche, celles en cours finissent
   (les handlers consultent ctx.arret_demande()) ou repassent en attente.
 - Travaux périodiques hors file (worker/periodiques.py) : exécutés à chaque tour quand leur période est écoulée.
+- Au démarrage, Blender et le vérificateur de fichiers sont testés et leur test gardé : Réglages et l'accueil disent
+  l'état des outils sans attendre un clic.
 """
 
 from __future__ import annotations
@@ -25,7 +27,7 @@ from datetime import UTC, datetime
 from api import config as cfgmod
 from api import db
 from api.adapters import get_claude, get_comfyui, get_itchio, get_meshy
-from api.services import taches, workers
+from api.services import derniers_tests, taches, workers
 from worker import handlers
 from worker.periodiques import Periodiques
 
@@ -121,12 +123,22 @@ class Worker:
                 len(reprises),
                 reprises,
             )
+        self._tester_les_outils()
         log.info(
             "worker %s prêt ; handlers : %s",
             self.verrou,
             ", ".join(sorted(self.handlers)) or "aucun",
         )
         return reprises
+
+    def _tester_les_outils(self) -> None:
+        """Au démarrage de l'app : Blender et le vérificateur de fichiers sont testés d'eux-mêmes, et leur test est
+        gardé, daté (les pastilles de Réglages, le bandeau de l'accueil). Un test qui plante n'empêche pas de
+        démarrer."""
+        try:
+            derniers_tests.rafraichir(self._conn, self.config(), force=True)
+        except Exception:  # noqa: BLE001
+            log.warning("test des outils au démarrage :\n%s", traceback.format_exc())
 
     def boucle(self) -> None:
         if self._conn is None:
@@ -251,7 +263,7 @@ class Worker:
                 taches.remettre_en_attente(conn, t["id"], f"interrompue : {e}")
                 log.info("tâche %s (%s) remise en attente", t["id"], t["type"])
             except taches.TacheDefinitive as e:
-                taches.echouer_definitivement(conn, t["id"], str(e))
+                taches.echouer_definitivement(conn, t["id"], str(e), e.annoncee)
                 log.warning(
                     "tâche %s (%s) impossible, sans relance : %s", t["id"], t["type"], e
                 )

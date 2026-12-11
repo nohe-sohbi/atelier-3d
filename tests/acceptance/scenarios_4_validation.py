@@ -1,5 +1,6 @@
 """Validation : garder, jeter ou corriger chaque objet fabriqué ; le projet suit le moins avancé. Les vérifications
-d'un objet et l'avis de l'IA ; un projet dont tous les objets sont jetés s'archive."""
+d'un objet et l'avis de l'IA ; un projet dont tous les objets sont jetés s'archive. Un objet fait par script, jeté,
+peut repartir par IA, au prix affiché ; son histoire garde ses fabrications."""
 
 import hashlib
 import re
@@ -17,8 +18,10 @@ REVENIR = "Revenir dessus"
 AUCUN_GARDE = "Aucun objet gardé"
 ARCHIVER = "Archiver ce projet"
 DESARCHIVER = "Désarchiver"
-# Les filtres de Projets autres que « Archivés » ; « À toi de jouer » (l'accueil) lit « en_cours ».
+# Les filtres de Projets autres que « Archivés ».
 FILTRES = ("tous", "en_cours", "termines", "brouillons")
+# « À toi de jouer » (l'accueil) : les projets qui attendent un geste, tels que l'API les sert.
+A_TOI = "a_toi"
 # Les deux premiers objets du besoin, faits par IA et déclarés symétriques : 10 contrôles exécutés (« Densité de
 # texels » ne l'est pas sans texture, « Critique IA » n'est pas une vérification), dont « Dimensions », qui juge la
 # ligne de taille sans en avoir une à lui, puis la taille, la pose au sol et le centrage : 12 lignes.
@@ -57,8 +60,8 @@ def _dans(liste: dict, lot_id: int) -> dict | None:
 
 
 def _filtres(atelier, lot_id: int) -> list[str]:
-    """Les filtres de Projets (hors « Archivés ») qui listent le projet."""
-    return [g for g in FILTRES if _dans(atelier.projets(g), lot_id)]
+    """Les filtres de Projets (hors « Archivés ») et « À toi de jouer » qui listent le projet."""
+    return [g for g in (*FILTRES, A_TOI) if _dans(atelier.projets(g), lot_id)]
 
 
 def _action(actions: list[dict] | None, texte: str) -> dict | None:
@@ -345,8 +348,8 @@ def test_archiver_puis_desarchiver_un_projet(atelier):
     filtres = _filtres(atelier, lot_id)
     compteurs = atelier.projets("tous")["compteurs"]
     attendu(
-        "en_cours" in filtres,
-        f"avant l'archivage, le projet {lot_id} devrait être dans « À toi de jouer » (groupe en_cours) : il est "
+        A_TOI in filtres,
+        f"avant l'archivage, le projet {lot_id} devrait être dans « À toi de jouer » (groupe {A_TOI}) : il est "
         f"dans {filtres}",
     )
 
@@ -573,4 +576,157 @@ def test_l_avis_de_l_ia_simule_lit_les_5_vues_et_ne_coute_rien(atelier):
     attendu(
         apres == depense,
         f"la dépense réelle de Claude ne devrait pas bouger : {depense} avant l'avis, {apres} après",
+    )
+
+
+# Ce que la Validation dit d'un objet fait par IA quand Meshy est simulé : d'où il vient, en toutes lettres.
+FAITE_PAR_MESHY_SIMULE = "Faite par Meshy (simulé) d'après ton look · fabrication n° 1"
+
+
+@phrase(
+    "V-10",
+    "En simulé, la Validation dit d'un objet fait par IA « Faite par Meshy (simulé) d'après ton look · fabrication "
+    "n° 1 ».",
+    statut="validated",
+)
+def test_en_simule_la_validation_dit_faite_par_meshy_simule(atelier):
+    mode = atelier.lire("/reglages")["services"]["meshy"]["mode"]
+    attendu(mode == "simule", f"Meshy devrait être en mode simulé (le réglage du banc) : mode {mode!r}")
+    lot_id, objets = atelier.projet_a_valider(BESOIN, 1)
+    objet = _a_la_validation(atelier, lot_id, objets[0])
+    attendu(
+        objet["voie"] == "ia" and objet["etat"] == "a_valider",
+        f"« {objet['nom']} » devrait être fait par IA et à valider : voie {objet['voie']!r}, état "
+        f"{objet['etat']!r}",
+    )
+    source = objet.get("source")
+    attendu(
+        source == FAITE_PAR_MESHY_SIMULE,
+        f"en simulé, la Validation devrait dire de « {objet['nom']} » « {FAITE_PAR_MESHY_SIMULE} » : elle dit "
+        f"« {source} »",
+    )
+
+
+# --- changer de façon : un objet fait par script, jeté, repart par IA ---------------------------------------
+
+REFAIRE_PAR_IA = "Refaire par IA · 42 crédits"
+LOOK = "Étape 2 sur 6 · Look"
+
+
+def _solde(atelier) -> int | None:
+    """Les crédits Meshy restants, tels que Réglages les montre (le solde de Meshy simulé)."""
+    return ((atelier.lire("/reglages").get("etat") or {}).get("meshy_solde") or {}).get("restants")
+
+
+def _raconte(histoire: list[dict]) -> str:
+    """Une histoire en clair, pour un message : « n° 1 par script (jetée), n° 2 par Meshy (à valider) »."""
+    return ", ".join(f"n° {h.get('numero')} {h.get('facon')} ({h.get('devenue')})" for h in histoire) or "rien"
+
+
+@phrase(
+    "V-11",
+    "Un objet fait par script, jeté à la Validation, propose « Refaire par IA · 42 crédits », qui demande une "
+    "confirmation ; confirmé, il repasse par le Look (4 images, 12 crédits), puis par la Fabrication (30 crédits), "
+    "et son histoire garde sa fabrication par script.",
+    statut="validated",
+)
+def test_un_objet_par_script_jete_se_refait_par_ia(atelier):
+    # Un projet d'un seul objet, fait par script : fabriqué, puis jeté à la Validation.
+    lot_id = atelier.creer_projet(BESOIN)["id"]
+    coches = [o for o in atelier.objets(lot_id)["objets"] if not o["retire"]]
+    objet = next((o for o in coches if o["voie"] == "code"), None)
+    attendu(
+        objet is not None,
+        f"la liste proposée devrait avoir un objet fait par script : {[(o['nom'], o['voie']) for o in coches]}",
+    )
+    for o in coches:
+        if o["id"] != objet["id"]:
+            atelier.modifier_objet(lot_id, o["id"], retenu=False)
+    r = atelier.valider_objets(lot_id)
+    attendu(r.code == 200, f"la liste du projet {lot_id} devrait se valider : {r!r}")
+    vue = next((o for o in atelier.look(lot_id)["objets"] if o["id"] == objet["id"]), None)
+    attendu(vue and vue["propositions"], f"« {objet['nom']} » devrait avoir des versions au Look : {vue!r}")
+    atelier.choisir_look(lot_id, objet["id"], vue["propositions"][0]["id"])
+    r = atelier.lancer_fabrication(lot_id)
+    attendu(r.code == 202, f"la fabrication du projet {lot_id} devrait se lancer : {r!r}")
+    _decider(atelier, lot_id, objet, "jeter", motif="proportions")
+    jete = _a_la_validation(atelier, lot_id, objet)
+    attendu(
+        jete["voie"] == "code" and jete["etat"] == "jete",
+        f"« {objet['nom']} » devrait être fait par script, et jeté : voie {jete['voie']!r}, état {jete['etat']!r}",
+    )
+
+    par_ia = _action(jete.get("actions"), REFAIRE_PAR_IA)
+    attendu(
+        par_ia is not None and par_ia.get("post"),
+        f"jeté, « {objet['nom']} », fait par script, devrait proposer « {REFAIRE_PAR_IA} » : il propose "
+        f"{[a.get('texte') for a in jete.get('actions') or []]}",
+    )
+    avant, solde_avant = _credits(atelier, lot_id), _solde(atelier)
+    attendu(avant == 0, f"un objet fait par script n'a rien coûté : le projet compte {avant} crédit(s)")
+
+    # « Refaire par IA · 42 crédits » pose d'abord sa question ; sans le oui, rien ne part et rien n'est payé.
+    attendu(
+        par_ia.get("confirmation"),
+        f"« {REFAIRE_PAR_IA} » devrait demander une confirmation (la question que le bouton pose) : {par_ia!r}",
+    )
+    adresse, corps = str(par_ia["post"]).removeprefix("/api"), par_ia.get("corps") or {}
+    r = atelier.appeler("POST", adresse, json=corps or None)
+    atelier.travailler()
+    encore, credits, solde = _a_la_validation(atelier, lot_id, objet), _credits(atelier, lot_id), _solde(atelier)
+    attendu(
+        r.code == 409 and encore["etat"] == "jete" and credits == avant and solde == solde_avant,
+        f"sans confirmation, « {REFAIRE_PAR_IA} » devrait être refusé (409) et ne rien changer ni coûter : l'app "
+        f"répond {r.code} ; « {objet['nom']} » est {encore['etat']!r} ; le projet compte {credits} crédit(s), Meshy "
+        f"en a {solde} restants ({solde_avant} avant)",
+    )
+
+    # Confirmé, comme l'interface : le corps du bouton, avec le oui.
+    r = atelier.appeler("POST", adresse, json={**corps, "confirme": True})
+    attendu(r.code in (200, 202), f"confirmé, « {REFAIRE_PAR_IA} » devrait être accepté : {r!r}")
+    atelier.travailler()
+    _etape(atelier, lot_id, 2, LOOK)
+    vue = next((o for o in atelier.look(lot_id)["objets"] if o["id"] == objet["id"]), None) or {}
+    images = [p for p in vue.get("propositions") or [] if p.get("genre") == "image"]
+    attendu(
+        vue.get("genre") == "images" and len(images) == 4,
+        f"« {objet['nom']} » devrait repasser par le Look avec 4 images : le Look en montre {len(images)} (genre "
+        f"{vue.get('genre')!r})",
+    )
+    au_look, solde_au_look = _credits(atelier, lot_id), _solde(atelier)
+    attendu(
+        au_look - avant == 12 and solde_avant - solde_au_look == 12,
+        f"les 4 images de « {objet['nom']} » devraient coûter 12 crédits : le projet en compte {avant} avant, "
+        f"{au_look} après ; Meshy en a {solde_avant} restants avant, {solde_au_look} après",
+    )
+
+    # Une image choisie, puis « Lancer la fabrication » : Meshy fabrique l'objet.
+    r = atelier.choisir_look(lot_id, objet["id"], images[0]["id"])
+    attendu(r.code == 200, f"choisir une image pour « {objet['nom']} » devrait être accepté : {r!r}")
+    r = atelier.lancer_fabrication(lot_id)
+    attendu(r.code == 202, f"la fabrication de « {objet['nom']} » devrait se lancer : {r!r}")
+    refait = _a_la_validation(atelier, lot_id, objet)
+    apres, solde_apres = _credits(atelier, lot_id), _solde(atelier)
+    commandes = len(atelier.appels("meshy", "image_vers_3d"))
+    attendu(
+        refait["voie"] == "ia"
+        and refait["etat"] == "a_valider"
+        and commandes == 1
+        and apres - au_look == 30
+        and solde_au_look - solde_apres == 30,
+        f"refait par IA, « {objet['nom']} » devrait être commandé à Meshy (30 crédits) et arriver à valider : voie "
+        f"{refait['voie']!r}, état {refait['etat']!r}, {commandes} objet(s) 3D commandé(s) ; le projet compte "
+        f"{au_look} crédits avant, {apres} après ; Meshy en a {solde_au_look} restants avant, {solde_apres} après",
+    )
+
+    histoire = [h for h in refait.get("histoire") or [] if isinstance(h, dict)]
+    numeros = [h.get("numero") for h in histoire]
+    facons = [str(h.get("facon") or "").casefold() for h in histoire]
+    attendu(
+        numeros == [1, 2]
+        and "par script" in facons[0]
+        and "par meshy" in facons[1]
+        and all(h.get("devenue") for h in histoire),
+        f"l'histoire de « {objet['nom']} » devrait garder sa fabrication n° 1, faite par script, avant la n° 2, "
+        f"faite par Meshy, chacune avec ce qu'elle est devenue : elle dit {_raconte(histoire)}",
     )

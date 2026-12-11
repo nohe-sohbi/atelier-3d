@@ -14,6 +14,7 @@ import type {
   Lots,
   Menu,
   Notifications,
+  ObjetLot,
   ObjetsLot,
   ObjetReferences,
   Recherche,
@@ -125,6 +126,25 @@ export const TACHE_TERMINEE = depuis<Tache>("GET /api/taches/{id}");
 export const TACHE_ECHOUEE = depuis<Tache>("GET /api/taches/{id}#echouee");
 export const TEST_CONNEXION = (service: string) =>
   depuis<ResultatTest>(`POST /api/reglages/tester/${service}`);
+/** Réglages quand Blender n'est pas à son chemin enregistré mais ailleurs sur la machine : sa carte propose
+ *  « Utiliser ». « Tester » avec un chemin tapé, pas enregistré : introuvable, puis trouvé « à cet endroit ».
+ *  « Utiliser » : le chemin est enregistré et trouvé, et la carte propose de relancer l'objet resté en échec faute
+ *  de Blender ; puis l'écran une fois relancé. */
+export const REGLAGES_BLENDER_AILLEURS = depuis<Reglages>(
+  "GET /api/reglages#blender_ailleurs",
+);
+export const TEST_CHEMIN_TAPE = depuis<ResultatTest>(
+  "POST /api/reglages/tester/blender#tape",
+);
+export const TEST_CHEMIN_TAPE_TROUVE = depuis<ResultatTest>(
+  "POST /api/reglages/tester/blender#tape_trouve",
+);
+export const REGLAGES_BLENDER_UTILISE = depuis<Reglages>(
+  "POST /api/reglages/utiliser/blender",
+);
+export const REGLAGES_RELANCES = depuis<Reglages & { taches: number[] }>(
+  "POST /api/reglages/relancer/blender",
+);
 
 /* Un lot de bout en bout (vraie API, Claude simulé, vrai passage du worker) : créé vide, brief rempli, liste proposée,
    demande pour Claude Code écrite, un objet décoché, validation refusée puis acceptée, version plus récente du style. */
@@ -147,6 +167,15 @@ export const REFUS_VALIDATION = depuis<{ erreur: string; detail: unknown }>(
   "POST /api/lots/{id}/valider-brief#409",
 );
 export const OBJETS_VIDES = depuis<ObjetsLot>("GET /api/lots/{id}/objets");
+/** Juste après « Proposer les objets », tant que Claude n'a pas répondu : l'étape dit « Claude écrit ta liste… »,
+ *  et le projet porte le début de la demande pour nom. */
+export const OBJETS_EN_ATTENTE = depuis<ObjetsLot>(
+  "GET /api/lots/{id}/objets#attente",
+);
+export const LOT_ENTETE_EN_ATTENTE = depuis<EnTeteLot>(
+  "GET /api/lots/{id}#attente",
+);
+export const LOTS_EN_ATTENTE = depuis<Lots>("GET /api/lots#attente");
 export const OBJETS = depuis<ObjetsLot>("GET /api/lots/{id}/objets#propose");
 export const OBJETS_UN_DECOCHE = depuis<ObjetsLot>(
   "PATCH /api/lots/{id}/objets/{oid}",
@@ -197,8 +226,51 @@ export const LOT_ENTETE_REFERENCES = depuis<EnTeteLot>(
 export const LANCEMENT = depuis<Lancement>("POST /api/lots/{id}/lancer");
 export const GENERATION = depuis<Generation>("GET /api/lots/{id}/generation");
 export const JOURNAL = depuis<JournalTache>("GET /api/taches/{id}/journal");
+/** Le worker arrêté alors que des travaux attendent : « L'app ne fabrique plus », avec « Relancer ». Le menu le dit
+ *  aussi, en bandeau de l'accueil ; « Relancer » enregistre la demande et répond l'état du worker. */
 export const WORKER_ARRETE = depuis<EtatWorker>("GET /api/worker");
 export const TACHES_RECENTES = depuis<TachesRecentes>("GET /api/worker/taches");
+export const MENU_NE_FABRIQUE_PLUS = depuis<Menu>(
+  "GET /api/menu#ne_fabrique_plus",
+);
+export const RELANCE_DEMANDEE = depuis<{ worker: EtatWorker }>(
+  "POST /api/worker/relancer",
+);
+
+/** Le projet du lancement, sur une machine sans Blender : ses deux objets en échec à la Fabrication (l'annonce au
+ *  pluriel), puis l'un retiré du projet (la question d'abord, « Retiré » ensuite) ;
+ *  le projet dans Projets et dans « À toi de jouer », son en-tête, sa Validation ; l'objet remis, l'autre refait
+ *  (« Refaire · gratuit ») : la tâche de la fabrication remplacée ne se relance plus. */
+export const GENERATION_ECHECS = depuis<Generation>(
+  "GET /api/lots/{id}/generation#echecs",
+);
+export const REFUS_RETRAIT = depuis<{ erreur: string; detail: unknown }>(
+  "POST /api/lots/{id}/objets/{oid}/retirer#409",
+);
+export const OBJET_RETIRE = depuis<ObjetLot>(
+  "POST /api/lots/{id}/objets/{oid}/retirer",
+);
+export const GENERATION_ECHEC = depuis<Generation>(
+  "GET /api/lots/{id}/generation#echec",
+);
+export const LOT_ENTETE_ECHEC = depuis<EnTeteLot>("GET /api/lots/{id}#echec");
+export const LOTS_ECHEC = depuis<Lots>("GET /api/lots#echec");
+export const LOTS_A_TOI = depuis<Lots>("GET /api/lots#a_toi");
+export const VALIDATION_ECHEC = depuis<ValidationVue>(
+  "GET /api/lots/{id}/validation#echec",
+);
+export const OBJET_REMIS = depuis<ObjetLot>(
+  "POST /api/lots/{id}/objets/{oid}/remettre",
+);
+export const FABRICATION_RELANCEE = depuis<{ taches: number[] }>(
+  "POST /api/lots/{id}/fabriquer",
+);
+export const GENERATION_REFAIT = depuis<Generation>(
+  "GET /api/lots/{id}/generation#refait",
+);
+export const REFUS_RELANCE = depuis<{ erreur: string; detail: unknown }>(
+  "POST /api/taches/{id}/relancer#409",
+);
 
 /** La Validation d'un projet : un objet net et un objet « à regarder », mesurés sur un vrai fichier 3D. */
 export const VALIDATION = depuis<ValidationVue>(

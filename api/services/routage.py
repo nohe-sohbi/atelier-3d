@@ -3,6 +3,10 @@
 Claude classe l'objet (nature : geometrique, ornemental, mixte, personnage) ; les règles, lues en base
 dans l'ordre, choisissent la voie : bibliothèque d'abord, puis équivalent CC0, code si un générateur
 sait le faire, mixte, IA, « à créer », hors périmètre. Une voie choisie à la main n'est jamais écrasée.
+
+L'app ne propose pas ce qu'elle ne sait pas fabriquer : un objet que les règles classeraient « mixte » ou « cc0 »
+arrive par script quand un script existe pour son type à lui (celui d'une de ses pièces ne suffit pas), sinon par IA
+(`fabricable`).
 """
 
 from __future__ import annotations
@@ -23,6 +27,9 @@ CONDITIONS = (
     "personnage",
 )
 VOIES_SANS_FABRICATION = ("reutilise", "hors_perimetre")
+# Les voies que l'app ne sait pas fabriquer : aucune liste proposée ne les donne plus (des données déjà là les portent).
+VOIES_PAS_CONSTRUITES = ("mixte", "cc0")
+GENERATEUR_IA = "meshy"
 
 
 def regles(conn: sqlite3.Connection, actives_seulement: bool = True) -> list[dict]:
@@ -58,6 +65,27 @@ def asset_reutilisable(conn: sqlite3.Connection, type_objet: str) -> dict | None
 def catalogue_cc0(conn: sqlite3.Connection, type_objet: str) -> dict | None:
     """Catalogue CC0 : arrive avec la fabrication IA (étape 7). Aucune correspondance pour l'instant."""
     return None
+
+
+def fabricable(decision: dict, generateur_code: str | None) -> dict:
+    """La décision, sans voie que l'app ne sait pas fabriquer : « mixte » et « cc0 » deviennent « code » quand un
+    script existe pour le type de l'objet (`generateur_code`), sinon « ia », l'objet fait d'un seul tenant.
+    """
+    if decision["voie"] not in VOIES_PAS_CONSTRUITES:
+        return decision
+    if generateur_code:
+        return {
+            **decision,
+            "voie": "code",
+            "generateur": generateur_code,
+            "raison": "Un script sait le construire d'un seul tenant",
+        }
+    return {
+        **decision,
+        "voie": "ia",
+        "generateur": GENERATEUR_IA,
+        "raison": "Fait par IA, d'un seul tenant",
+    }
 
 
 def router(
@@ -96,10 +124,7 @@ def router(
         elif c == "equivalent_cc0":
             cc0 = catalogue_cc0(conn, type_objet)
             if cc0:
-                decision["raison"] = (
-                    "Équivalent CC0 trouvé : importé, puis fini, testé et revu comme le reste"
-                )
-                return decision
+                return fabricable(decision, generateur_code)
         elif c == "geometrique_avec_generateur":
             if nature == "geometrique" and generateur_code:
                 decision["generateur"] = generateur_code
@@ -116,6 +141,9 @@ def router(
                         p["voie"], p["generateur"] = (
                             ("code", g) if g else ("a_creer", None)
                         )
+                if generateur_code:
+                    # Un script existe pour l'objet lui-même : il le construit, quelles que soient ses pièces.
+                    return fabricable(decision, generateur_code)
                 sans_generateur = [p for p in pieces if p["voie"] == "a_creer"]
                 if sans_generateur:
                     # Honnête : tant que la pièce géométrique n'a pas de générateur, l'objet est « à créer ».
@@ -123,22 +151,13 @@ def router(
                         {
                             "voie": "a_creer",
                             "generateur": None,
-                            "raison": "Mixte : pièce « "
+                            "raison": f"{len(pieces)} pièces, dont « "
                             + str(sans_generateur[0].get("nom", "")).lower()
                             + " » sans générateur : à écrire avec Claude Code, ou passer en voie IA",
                         }
                     )
                     return decision
-                en_code = [
-                    str(p.get("nom", "")).lower() for p in pieces if p["voie"] == "code"
-                ]
-                en_ia = [
-                    str(p.get("nom", "")).lower() for p in pieces if p["voie"] == "ia"
-                ]
-                decision["raison"] = (
-                    f"{len(pieces)} pièces : {', '.join(en_code)} en code, {', '.join(en_ia)} en IA"
-                )
-                return decision
+                return fabricable(decision, generateur_code)
         elif c == "ornemental":
             if nature == "ornemental":
                 return decision

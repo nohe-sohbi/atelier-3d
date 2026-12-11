@@ -27,6 +27,8 @@ from api.services import styles as styles_svc
 from api.services.taches import TacheDefinitive
 
 TYPE_TACHE_PROPOSITION = "proposer_liste"
+# Ce que l'étape Objets dit tant que Claude n'a pas répondu.
+CLAUDE_ECRIT = "Claude écrit ta liste…"
 NATURES = ("geometrique", "ornemental", "mixte", "personnage")
 CATEGORIES = ("petit_prop", "prop_moyen", "grand_prop", "module_archi")
 MAX_OBJETS = 20
@@ -180,6 +182,13 @@ def prompt_utilisateur(lot: dict) -> str:
 
 
 # --- demande (API) ----------------------------------------------------------------------
+
+
+def texte_attente(etat_tache: str) -> str | None:
+    """Ce que l'étape Objets dit de la liste demandée : « Claude écrit ta liste… » tant que sa tâche attend ou
+    tourne ; rien une fois qu'il a répondu, ou échoué (l'erreur de la tâche le dit alors).
+    """
+    return CLAUDE_ECRIT if etat_tache in ("en_attente", "en_cours") else None
 
 
 def proposer(conn: sqlite3.Connection, cfg: dict, lot_id: int) -> int:
@@ -509,29 +518,17 @@ def executer_proposition(
 def rerouter_lot(
     conn: sqlite3.Connection, lot_id: int, generateurs: dict | None = None
 ) -> list[int]:
-    """Refait passer les règles sur les objets « à créer » non forcés (un script est apparu) ; renvoie les objets changés."""
+    """Refait passer les règles sur les objets « à créer » non forcés (un script est apparu) ; renvoie les objets
+    changés. Un objet « mixte » ou « cc0 » d'une liste d'avant n'est pas converti ici : changer de façon change le
+    prix, c'est le geste de l'utilisateur, sur sa ligne."""
     if generateurs is None:
         generateurs, _ = generateurs_registre.manifestes()
     changes = []
     for o in lots_svc.objets_du_lot(conn, lot_id):
-        if (
-            o["voie_forcee"]
-            or o["etape"] != "brief"
-            or o["voie"] not in ("a_creer", "mixte")
-        ):
+        if o["voie_forcee"] or o["etape"] != "brief" or o["voie"] != "a_creer":
             continue
         decision = routage.router(conn, o, generateurs)
-        pieces_changees = (
-            [p for p in decision["pieces"]] if o["voie"] == "mixte" else []
-        )
-        if (
-            decision["voie"] == o["voie"]
-            and decision["generateur"] == o["generateur"]
-            and not any(
-                p.get("voie") != q["voie"]
-                for p, q in zip(pieces_changees, o["pieces"], strict=False)
-            )
-        ):
+        if decision["voie"] == o["voie"] and decision["generateur"] == o["generateur"]:
             continue
         conn.execute(
             "UPDATE objets SET voie = ?, generateur = ?, regle_id = ?, raison_voie = ? WHERE id = ?",

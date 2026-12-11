@@ -965,13 +965,24 @@ def verifier_licences(licence: Any, sources: list[Any]) -> dict[str, Any]:
     }
 
 
-def conformite_gltf(glb: Path, config: dict[str, Any] | None) -> Controle:
-    """glTF-Validator sur un .glb (le chemin de l'outil vient de Réglages) ; « non exécuté » sans l'outil."""
-    nom = "Conformité du fichier"
+GLTF_INTROUVABLE = "glTF-Validator introuvable : renseigne son chemin dans Réglages (Outils sur ta machine)"
+
+
+def executable_gltf(config: dict[str, Any] | None) -> str | None:
+    """Le glTF-Validator réglé (Réglages : un chemin de fichier, ou une commande du PATH) ; None s'il est
+    introuvable. Un outil absent n'est pas un contrôle raté : la fabrication le demande avant de contrôler.
+    """
     chemin = ((config or {}).get("gltf_validator") or {}).get("chemin") or ""
     executable = shutil.which(chemin) if chemin else None
     if not executable and chemin and Path(chemin).is_file():
         executable = chemin
+    return executable or None
+
+
+def conformite_gltf(glb: Path, config: dict[str, Any] | None) -> Controle:
+    """glTF-Validator sur un .glb (le chemin de l'outil vient de Réglages) ; « non exécuté » sans l'outil."""
+    nom = "Conformité du fichier"
+    executable = executable_gltf(config)
     if not executable:
         # Bloquant (cahier des charges) : sans l'outil, l'asset ne peut pas être déclaré conforme.
         return Controle(
@@ -980,7 +991,7 @@ def conformite_gltf(glb: Path, config: dict[str, Any] | None) -> Controle:
             "0 erreur",
             True,
             False,
-            "glTF-Validator introuvable : renseigne son chemin dans Réglages (Outils sur ta machine)",
+            GLTF_INTROUVABLE,
             etat="non exécuté",
         )
     if not glb.is_file():

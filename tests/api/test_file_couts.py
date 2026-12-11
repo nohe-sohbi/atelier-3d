@@ -238,10 +238,8 @@ def _lot_valide(client, cfg):
 def test_generation_avant_la_fabrication(client, conn, cfg):
     lid = _lot_valide(client, cfg)
     g = client.get(f"/api/lots/{lid}/generation").json()
-    f = g[
-        "fabrication"
-    ]  # objets simulés passés en voie IA : ni mixte ni import à attendre
-    assert f["autres_voies"] == 0 and "étape 7" in f["raison_ia"]
+    # L'écran ne promet plus une fabrication que l'app ne sait pas faire (objets mixtes, import).
+    assert "fabrication" not in g and "étape 7" not in json.dumps(g, ensure_ascii=False)
     assert all(
         not o["peut_fabriquer"] and "choisis d'abord sa référence" in o["motif"]
         for o in g["objets"]
@@ -249,7 +247,15 @@ def test_generation_avant_la_fabrication(client, conn, cfg):
     assert g["objets"] and all(
         o["statut"].startswith("Attend sa référence") for o in g["objets"]
     )
-    assert all([p["etat"] for p in o["etapes"]] == ["a_faire"] * 4 for o in g["objets"])
+    # Rien n'a commencé : chaque objet fait par IA montre son parcours, tout à faire.
+    assert all(
+        [(p["libelle"], p["etat"]) for p in o["etapes"]]
+        == [
+            (mot, "a_faire")
+            for mot in ("Meshy", "Import", "Finition", "Contrôles", "Rendus")
+        ]
+        for o in g["objets"]
+    )
     # « Générer les références » : une tâche d'images de référence par objet, après la proposition de la liste.
     types = [t["type"] for t in g["taches"]]
     assert types[-1] == "proposer_liste" and types[:-1] == ["references_images"] * len(
@@ -259,15 +265,16 @@ def test_generation_avant_la_fabrication(client, conn, cfg):
         g["taches"][-1]["etat"] == "terminee"
         and g["taches"][-1]["peut_relancer"] is False
     )
-    lot = client.get(f"/api/lots/{lid}").json()
     assert g["tuiles"] == {
         "prets_revue": 0,
         "fabriques": len(g["objets"]),
         "en_cours": 0,
+        "en_echec": 0,
         "relances": 0,
         "credits_utilises": 0,
         "credits_simules": False,
-        "credits_prevus": lot["credits_prevus"],
+        # Rien n'est payé ; prévu : ce qui est lancé, les 4 images de look de chaque objet (12 crédits la série).
+        "credits_prevus": 12 * len(g["objets"]),
     }
     assert [x["nom"] for x in g["generateurs"]] == [
         "Générateurs par code",
@@ -294,12 +301,15 @@ def test_generation_suit_les_etapes_les_relances_et_les_credits(client, conn, cf
     couts.enregistrer(conn, "meshy", "generation", simule=True, credits=60, lot_id=lid)
     g = client.get(f"/api/lots/{lid}/generation").json()
     par_id = {o["id"]: o for o in g["objets"]}
-    assert [p["etat"] for p in par_id[ids[0]]["etapes"]] == [
-        "fait",
-        "en_cours",
-        "a_faire",
-        "a_faire",
+    # À la finition : Meshy et l'import sont faits, la carte dit l'étape seule.
+    assert [(p["libelle"], p["etat"]) for p in par_id[ids[0]]["etapes"]] == [
+        ("Meshy", "fait"),
+        ("Import", "fait"),
+        ("Finition", "en_cours"),
+        ("Contrôles", "a_faire"),
+        ("Rendus", "a_faire"),
     ]
+    assert (par_id[ids[0]]["statut"], par_id[ids[0]]["pct"]) == ("Finition", 40)
     assert par_id[ids[1]]["statut"] == "Prêt à valider" and par_id[ids[1]]["pct"] == 100
     t = g["tuiles"]
     # En cours : l'objet en finition ; celui à « generation » sans essai est un objet IA qui attend l'étape 7.
@@ -326,10 +336,44 @@ def test_taches_recentes_pour_reglages(client, conn, cfg):
         "libelle": "Style rome-stylise-v0",
         "lien": "/styles?style=rome-stylise-v0",
     }
+    # Le lien du projet ouvre l'étape où ce travail compte : la proposition de liste, ses Objets.
+    # Un projet sans nom se dit par le début de sa demande.
     assert contextes["proposer_liste"] == {
-        "libelle": f"Lot n° {lid}",
-        "lien": f"/lots/{lid}/generation",
-    }  # lot sans nom
+        "libelle": "Des contenants, du mobilier et un peu de…",
+        "lien": f"/lots/{lid}/brief",
+    }
+
+
+def test_le_lien_d_une_tache_ouvre_l_etape_de_son_travail():
+    from api.services import generation
+    from worker.handlers import HANDLERS
+
+    attendus = {
+        "proposer_liste": "brief",  # Objets
+        "references_images": "references",  # Look
+        "references_variantes": "references",
+        "fabriquer_code": "generation",  # Fabrication
+        "generer_ia": "generation",
+        "finir_ia": "generation",
+        "avis_ia": "revue",  # Validation
+        "preparer_pack": "jeu",  # Jeu
+    }
+    for type_, ecran in attendus.items():
+        assert (
+            generation.lien_du_travail({"type": type_, "lot_id": 7})
+            == f"/lots/7/{ecran}"
+        ), type_
+    # Chaque travail d'un projet que le worker sait faire a son étape : aucun n'est oublié par la règle.
+    du_projet = set(HANDLERS) - {"planche_style", "attendre", "echec"}
+    assert du_projet <= set(generation.ETAPE_DU_TRAVAIL), du_projet - set(
+        generation.ETAPE_DU_TRAVAIL
+    )
+    # Un travail sans projet n'a pas de lien de projet ; un travail inconnu ouvre la Fabrication.
+    assert generation.lien_du_travail({"type": "planche_style", "lot_id": None}) is None
+    assert (
+        generation.lien_du_travail({"type": "autre", "lot_id": 7})
+        == "/lots/7/generation"
+    )
 
 
 def test_journal_d_une_tache(client, conn, cfg):

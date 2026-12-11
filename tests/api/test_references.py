@@ -138,7 +138,7 @@ def test_references_pretes_une_seule_notification(client, conn, cfg):
         == 1
     )
     e = client.get(f"/api/lots/{lid}").json()
-    assert e["etape_courante"] == 2 and e["detail"].endswith("à choisir")
+    assert e["etape_courante"] == 2 and e["statut"].endswith("à choisir")
 
 
 def test_quatre_autres_consigne_et_choix(client, conn, cfg):
@@ -335,10 +335,10 @@ def test_lancer_la_generation(client, conn, cfg, avec_scutum):
     assert all(lignes[i]["retire"] for i in objets if i not in choisis)
     g = client.get(f"/api/lots/{lid}/generation").json()
     attente = next(x for x in g["objets"] if x["id"] == ia[0]["id"])
-    assert (
-        attente["statut"] == "Génération en cours"
-        and attente["etapes"][0]["etat"] == "en_cours"
-    )
+    assert attente["statut"] == "Meshy" and (
+        attente["etapes"][0]["libelle"],
+        attente["etapes"][0]["etat"],
+    ) == ("Meshy", "en_cours")
     assert (
         attente["vignette"]
         == f"/api/fichiers/references/{ia[0]['propositions'][2]['id']}"
@@ -494,3 +494,23 @@ def test_deux_apercus_identiques_sont_reconnus(tmp_path):
     assert references._meme_image(lisse, encore) and not references._meme_image(
         lisse, chapiteau
     )
+
+
+def test_le_look_dit_que_rien_n_est_paye_en_simule_et_rien_en_reel(client, atelier):
+    from tests.conftest import ecrire_config
+
+    lot = client.post("/api/lots", json={"theme": "T", "besoin": "Des caisses."}).json()
+    vue = client.get(f"/api/lots/{lot['id']}/references").json()
+    assert vue["meshy_simule"] is True and vue["credits_serie"] == 12
+    assert (
+        vue["credits_note"]
+        == "Rien n'est payé : le compteur simulé baisse comme en réel"
+    )
+    # En réel, les images se paient : aucune note, aucun « simulé ».
+    ecrire_config(
+        atelier.config,
+        lambda c: c["services"]["meshy"].update({"mode": "reel", "cle_api": "msy-cle"}),
+    )
+    vue = client.get(f"/api/lots/{lot['id']}/references").json()
+    assert vue["meshy_simule"] is False and vue["credits_note"] is None
+    assert "imulé" not in json.dumps(vue, ensure_ascii=False)

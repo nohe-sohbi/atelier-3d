@@ -6,7 +6,8 @@ import shutil
 import pytest
 
 from api import chemins, db
-from api.services import fabrication, outils
+from api.services import evenements, fabrication, outils
+from pipeline import blender
 from tests.conftest import ecrire_config
 from worker.main import Worker
 
@@ -160,9 +161,19 @@ def test_sans_blender_echec_definitif_puis_nouvel_essai(
     )
     g = client.get(f"/api/lots/{lid}/generation").json()
     o = next(x for x in g["objets"] if x["id"] == scutum)
-    assert o["essai"]["etat"] == "echec" and o["statut"].startswith(
-        "Échec à l'étape Génération"
-    )
+    assert o["essai"]["etat"] == "echec" and o["statut"] == "En échec"
+    assert o["detail"] == "Blender est introuvable · Régler Blender"
+    # Un objet fait par script se refait et change de version sans crédit ; il peut aussi repartir par IA, au prix
+    # affiché.
+    assert [a["texte"] for a in o["actions"]] == [
+        "Régler Blender",
+        "Refaire · gratuit",
+        "Choisir une autre version · gratuit",
+        "Refaire par IA · 42 crédits",
+        "Retirer du projet",
+    ]
+    # Rien n'est jamais commandé pour lui : sa carte ne prévient d'aucun objet commandé ensuite.
+    assert o["ensuite"] is None
     assert [p["etat"] for p in o["etapes"]] == [
         "echec",
         "a_faire",
@@ -181,6 +192,94 @@ def test_sans_blender_echec_definitif_puis_nouvel_essai(
         (2, "en_attente"),
     ]
     assert essais[1]["dossier"] == f"{lid}/{scutum}/essai-2"
+
+
+def _carte(client, lid, oid) -> dict:
+    vue = client.get(f"/api/lots/{lid}/generation").json()
+    return next(o for o in vue["objets"] if o["id"] == oid)
+
+
+def _panne_a_la_construction(monkeypatch, panne: Exception) -> None:
+    """Blender doublé : il lève cette panne quand il construit l'objet par son script."""
+
+    def lancer(commande, entree, cfg, dossier, **_):
+        assert commande == "generer"
+        raise panne
+
+    monkeypatch.setattr(blender, "lancer", lancer)
+
+
+def test_le_script_d_un_objet_qui_echoue_le_dit(
+    client, conn, cfg, avec_scutum, monkeypatch
+):
+    lid, scutum, tid = _lancer_scutum(client, conn, cfg)
+    # Blender tourne, et le script de l'objet rapporte son erreur.
+    brut = "ValueError: courbure hors bornes"
+    _panne_a_la_construction(monkeypatch, blender.ErreurRapportee(brut))
+    _worker_tourne(cfg)
+
+    # Rejouer le même script avec les mêmes réglages redonnerait la même erreur : la file ne retente pas.
+    t = client.get(f"/api/taches/{tid}").json()
+    assert (t["etat"], t["tentatives"]) == ("echouee", 1)
+    vue = client.get(f"/api/lots/{lid}/generation").json()
+    carte = next(o for o in vue["objets"] if o["id"] == scutum)
+    assert (carte["statut"], carte["detail"]) == (
+        "En échec",
+        "Le script n'a pas pu construire l'objet · Choisir une autre version",
+    )
+    assert carte["essai"]["erreur"] == brut  # le texte brut, pour « Détails »
+    # Pas de « Refaire » : seule une autre version peut passer, et elle est gratuite.
+    autre = {
+        "texte": "Choisir une autre version · gratuit",
+        "post": f"/api/lots/{lid}/objets/{scutum}/rouvrir",
+        "puis": f"/lots/{lid}/references",
+    }
+    assert carte["actions"][0] == autre
+    assert [a["texte"] for a in carte["actions"]] == [
+        "Choisir une autre version · gratuit",
+        "Refaire par IA · 42 crédits",
+        "Retirer du projet",
+    ]
+    assert carte["ensuite"] is None
+    # L'annonce porte le geste que nomme le motif, et la notification dit le même motif.
+    assert vue["annonce"] == {
+        "texte": "1 objet a échoué : il t'attend",
+        "actions": [autre],
+    }
+    notes = [
+        n
+        for n in client.get("/api/notifications").json()["notifications"]
+        if n["type"] == evenements.OBJET_ECHEC
+    ]
+    assert [n["texte"] for n in notes] == [carte["detail"]]
+
+    # « Choisir une autre version » ramène l'objet au Look, d'où il repart.
+    assert client.post(autre["post"]).status_code == 200
+    look = client.get(f"/api/lots/{lid}/references").json()["objets"]
+    assert [o["id"] for o in look if o["peut_changer"]] == [scutum]
+
+
+def test_blender_s_arrete_pendant_qu_il_construit_l_objet(
+    client, conn, cfg, avec_scutum, monkeypatch
+):
+    lid, scutum, _tid = _lancer_scutum(client, conn, cfg)
+    # Blender s'arrête sans rien rapporter : la machine, pas le script.
+    _panne_a_la_construction(
+        monkeypatch,
+        blender.EchecBlender("Blender s'est arrêté sans rapport (code 134) : …"),
+    )
+    _worker_tourne(cfg)
+    carte = _carte(client, lid, scutum)
+    assert (carte["statut"], carte["detail"]) == (
+        "En échec",
+        "Blender s'est arrêté pendant la construction · Refaire",
+    )
+    assert [a["texte"] for a in carte["actions"]] == [
+        "Refaire · gratuit",
+        "Choisir une autre version · gratuit",
+        "Refaire par IA · 42 crédits",
+        "Retirer du projet",
+    ]
 
 
 def test_identifiants_d_asset(conn):
@@ -252,7 +351,7 @@ def test_scutum_fabrique_par_le_worker_jusqu_a_la_revue(
     assert client.get(f"/api/lots/{lid}").json()["etape_courante"] == 4
     notifs = client.get("/api/notifications").json()["notifications"]
     assert [n["titre"] for n in notifs if n["type"] == "revue_prete"] == [
-        f"À valider · {client.get(f'/api/lots/{lid}').json()['nom']}"
+        f"1 objet à valider · {client.get(f'/api/lots/{lid}').json()['nom']}"
     ]
 
 

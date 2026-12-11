@@ -2,9 +2,9 @@
 
 Règle de chemin unique pour tous les outils : un réglage « chemin » est soit un chemin de fichier
 (il contient un séparateur ou existe tel quel : il doit alors exister), soit un nom de commande
-résolu dans le PATH. `presence_outils()` ne lance aucun programme (l'écran l'appelle à
-l'ouverture) ; `tester_*()` lance l'outil et lit sa version (au clic sur « Tester »).
-Un outil absent est dit « Introuvable », jamais vert.
+résolu dans le PATH. `presence_outils()` ne lance aucun programme ; `tester_*()` lance l'outil et lit sa version
+(au clic sur « Tester », et de lui-même pour Blender et le vérificateur de fichiers : `derniers_tests`).
+Un outil qui répond est dit « Trouvé » ; un outil absent, « Introuvable », jamais vert.
 """
 
 from __future__ import annotations
@@ -22,6 +22,7 @@ from api.resultat import resultat_test
 VERSION_BLENDER_ATTENDUE = (
     "5.2"  # CLAUDE.md : Blender 5.2 LTS, figé pour tout le projet
 )
+TROUVE = "Trouvé"
 INTROUVABLE = "Introuvable"
 EXTENSIONS_LFS = (".blend", ".glb", ".fbx", ".png")
 Which = Callable[[str], str | None]
@@ -138,18 +139,19 @@ def blender_disponible(cfg: dict) -> bool:
 
 
 def tester_blender(cfg: dict, lancer: Lancer = _lancer) -> dict:
-    """`<chemin> -b --version` ; Introuvable (avec une suggestion) si rien n'est configuré ou trouvable."""
+    """`<chemin> -b --version` ; Introuvable si rien n'est configuré ou trouvable. Le Blender trouvé ailleurs sur la
+    machine est dans les détails (`suggestion`) : la carte de Réglages le propose avec « Utiliser ».
+    """
     chemin = cfg.get("blender", {}).get("chemin", "")
     exe = resoudre_chemin(chemin)
     if exe is None:
-        suggestion = detecter_blender()
         if chemin:
             message = f"Blender introuvable à « {chemin} »"
         else:
             message = "Aucun Blender renseigné : installe Blender 5.2 LTS (blender.org) ou colle le chemin de l'exécutable"
-        if suggestion:
-            message += f" ; trouvé sur cette machine : {suggestion}"
-        return resultat_test(False, INTROUVABLE, message, {"suggestion": suggestion})
+        return resultat_test(
+            False, INTROUVABLE, message, {"suggestion": detecter_blender()}
+        )
     try:
         r = lancer([exe, "-b", "--version"], 90)
     except subprocess.TimeoutExpired:
@@ -175,7 +177,7 @@ def tester_blender(cfg: dict, lancer: Lancer = _lancer) -> dict:
         message += f" trouvé ; le projet attend Blender {VERSION_BLENDER_ATTENDUE} LTS"
     return resultat_test(
         True,
-        "Détecté",
+        TROUVE,
         message,
         {"version": version, "version_ok": version_ok, "chemin": exe},
     )
@@ -185,15 +187,20 @@ def tester_blender(cfg: dict, lancer: Lancer = _lancer) -> dict:
 
 
 def tester_gltf_validator(cfg: dict, lancer: Lancer = _lancer) -> dict:
-    """`<chemin> --version` (ou la commande gltf_validator du PATH)."""
-    chemin = cfg.get("gltf_validator", {}).get("chemin", "") or "gltf_validator"
+    """`<chemin> --version`. Un chemin vide est introuvable, comme pour la fabrication (`validate.executable_gltf`) :
+    le test dit ce que la fabrication trouvera."""
+    chemin = (cfg.get("gltf_validator") or {}).get("chemin", "") or ""
     exe = resoudre_chemin(chemin)
     if exe is None:
         return resultat_test(
             False,
             INTROUVABLE,
-            f"glTF-Validator introuvable ({chemin}) : installe-le depuis "
-            "github.com/KhronosGroup/glTF-Validator et renseigne son chemin",
+            (
+                f"glTF-Validator introuvable ({chemin})"
+                if chemin
+                else "Aucun glTF-Validator renseigné (introuvable)"
+            )
+            + " : installe-le depuis github.com/KhronosGroup/glTF-Validator et renseigne son chemin",
         )
     try:
         r = lancer([exe, "--version"], 30)
@@ -212,7 +219,7 @@ def tester_gltf_validator(cfg: dict, lancer: Lancer = _lancer) -> dict:
     version = m.group(1) if m else sortie.splitlines()[0][:40] if sortie else "?"
     return resultat_test(
         True,
-        "Détecté",
+        TROUVE,
         f"glTF-Validator {version}",
         {"version": version, "chemin": exe},
     )
@@ -290,7 +297,7 @@ def tester_git_lfs(
         )
     return resultat_test(
         True,
-        "Détecté",
+        TROUVE,
         f"Git LFS {version}, suit " + ", ".join(suivies),
         {"version": version, "suivies": suivies},
     )

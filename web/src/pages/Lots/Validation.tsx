@@ -49,12 +49,20 @@ const NOMS_VUES: Record<string, string> = {
   dos: "Dos",
   dessus: "Dessus",
 };
-const BADGES: Record<string, string> = { garde: "✓", jete: "✕", look: "↻" };
+const BADGES: Record<string, string> = {
+  garde: "✓",
+  jete: "✕",
+  look: "↻",
+  en_echec: "!",
+};
 const DEJA_FAIT: Record<string, string> = {
   garde: "Gardé",
   jete: "Jeté",
   look: "Retourné au Look",
+  en_echec: "En échec",
 };
+/** Rien à valider pour eux : l'app y travaille encore, ou l'objet en échec attend un geste à la Fabrication. */
+const PAS_PRETS = new Set(["en_fabrication", "en_echec"]);
 
 type Reponse = "oui" | "non";
 type Question = "look" | "tour" | "taille";
@@ -263,7 +271,7 @@ export function Validation({ lotId, onChangement }: Props) {
   const gardesSeuls = gardesDemandes && gardes.length > 0;
   const montres = gardesSeuls ? gardes : donnees.objets;
   const courant = montres.find((o) => o.id === courantId) ?? montres[0]!;
-  const dansLaFile = montres.filter((o) => o.etat !== "en_fabrication");
+  const dansLaFile = montres.filter((o) => !PAS_PRETS.has(o.etat));
 
   if (donnees.fin && objetDemande === null && !gardesSeuls) {
     return (
@@ -316,7 +324,7 @@ export function Validation({ lotId, onChangement }: Props) {
                 aria-label={`${o.nom}${o.etat === "a_valider" ? "" : ` : ${etatTexte(o)}`}`}
                 aria-current={o.id === courant.id ? "true" : undefined}
                 onClick={() => setCourantId(o.id)}
-                disabled={o.etat === "en_fabrication"}
+                disabled={PAS_PRETS.has(o.etat)}
               >
                 {vignette(o) ? (
                   <img src={vignette(o)!} alt="" />
@@ -524,6 +532,8 @@ function FicheObjet({
   const [notes, setNotes] = useState<string[]>([]);
   const [texte, setTexte] = useState("");
   const [motif, setMotif] = useState<MotifJet | null>(null);
+  /** Le refus d'un changement de façon (« Refaire par IA »), dit là où le bouton a été cliqué. */
+  const [refus, setRefus] = useState<string | null>(null);
   const panneauRef = useRef<HTMLDivElement>(null);
   const sceneRef = useRef<HTMLDivElement>(null);
 
@@ -759,6 +769,19 @@ function FicheObjet({
           {objet.source ? <p className="secondaire">{objet.source}</p> : null}
         </div>
 
+        {objet.histoire?.length > 1 ? (
+          <div className="validation__histoire">
+            <p className="validation__histoire-titre">Son histoire</p>
+            <ol role="list" aria-label={`Fabrications de ${objet.nom}`}>
+              {objet.histoire.map((h) => (
+                <li key={h.numero}>
+                  Fabrication n° {h.numero} {h.facon} : {h.devenue}
+                </li>
+              ))}
+            </ol>
+          </div>
+        ) : null}
+
         {verdict ? (
           <div className={`verdict verdict--${verdict.etat}`}>
             <p className="verdict__titre">
@@ -798,6 +821,28 @@ function FicheObjet({
                   Revenir dessus
                 </button>
               </>
+            ) : null}
+            {objet.actions?.length ? (
+              /* Jeté : il peut repartir par l'autre façon, au prix que dit le bouton ; sa question le redit. */
+              <div className="validation__facons">
+                {objet.actions.map((a) => (
+                  <BoutonAction
+                    key={a.texte}
+                    action={a}
+                    className="bouton"
+                    onFait={() => {
+                      setRefus(null);
+                      onRelire();
+                    }}
+                    onErreur={setRefus}
+                  />
+                ))}
+              </div>
+            ) : null}
+            {refus ? (
+              <p role="alert" className="entete-lot__message">
+                {refus}
+              </p>
             ) : null}
           </div>
         ) : (

@@ -1,4 +1,7 @@
-"""Créer et Objets : un besoin devient un projet et sa liste d'objets, validée avant le Look."""
+"""Créer et Objets : un besoin devient un projet et sa liste d'objets, validée avant le Look. Chaque objet de la liste
+a une façon d'être fabriqué, par IA ou par script, avec son prix."""
+
+import re
 
 from tests.acceptance.acceptance_banc import attendu, phrase
 
@@ -196,4 +199,218 @@ def test_un_objet_jete_avec_un_motif_part_avec_la_demande_de_liste_du_meme_style
         jete["nom"] not in demande,
         f"la demande de liste du projet {ailleurs}, d'un autre style (« {autre.get('nom')} »), ne devrait pas citer "
         f"« {jete['nom']} », jeté dans un projet « {style.get('nom')} » : elle dit {_fin(demande)}",
+    )
+
+
+# --- en attendant la liste de Claude ----------------------------------------------------------------------
+
+# Ce que l'étape Objets dit tant que Claude n'a pas répondu.
+CLAUDE_ECRIT = "Claude écrit ta liste…"
+# Ce que rien ne doit dire d'un projet dont la liste est en train de s'écrire.
+SANS_NOM, AUCUNE_LISTE = "Projet sans nom", "Aucune liste pour l'instant"
+ZERO_OBJET = re.compile(r"(?<!\d)0 objet")
+
+
+def _textes(valeur) -> list[str]:
+    """Tous les textes d'une réponse de l'API, à tout niveau : ce qu'un écran peut en afficher."""
+    if isinstance(valeur, str):
+        return [valeur]
+    if isinstance(valeur, dict):
+        return [t for v in valeur.values() for t in _textes(v)]
+    if isinstance(valeur, list):
+        return [t for v in valeur for t in _textes(v)]
+    return []
+
+
+def _debut_de(nom, demande: str) -> bool:
+    """Le nom est le début de la demande : au moins ses deux premiers mots, coupé ou non (« … » à la fin)."""
+    debut = str(nom or "").rstrip().removesuffix("…").removesuffix("...").rstrip()
+    return len(debut.split()) >= 2 and demande.startswith(debut)
+
+
+@phrase(
+    "O-04",
+    "Juste après « Proposer les objets », tant que Claude n'a pas répondu, l'étape Objets dit « Claude écrit ta "
+    "liste… » et le projet porte le début de ta demande pour nom ; rien ne dit « Projet sans nom », « 0 objet » ni "
+    "« Aucune liste pour l'instant ».",
+    statut="validated",
+)
+def test_en_attendant_claude_l_etape_objets_dit_ce_que_l_app_fait(atelier):
+    # L'app tourne : son travail de fond est en marche, sans rien à faire.
+    atelier.un_tour()
+    # « Proposer les objets » : le projet est créé et sa liste demandée. Le travail de fond n'a pas encore fait son
+    # tour : Claude n'a rien reçu, il n'a pas répondu.
+    lot_id = atelier.appeler("POST", "/lots", 201, json={"besoin": BESOIN, "theme": "", "nom": ""}).corps["id"]
+    atelier.appeler("POST", f"/lots/{lot_id}/proposition", 202)
+    liste = atelier.objets(lot_id)
+    proposition = liste.get("proposition") or {}
+    attendu(
+        proposition.get("etat") in ("en_attente", "en_cours")
+        and not liste["objets"]
+        and not atelier.demandes_claude("completer_json"),
+        f"Claude ne devrait pas encore avoir répondu pour le projet {lot_id} : proposition {proposition!r}, "
+        f"{len(liste['objets'])} objet(s), {len(atelier.demandes_claude('completer_json'))} demande(s) reçue(s)",
+    )
+
+    attendu(
+        proposition.get("texte") == CLAUDE_ECRIT,
+        f"tant que Claude n'a pas répondu, l'étape Objets devrait dire « {CLAUDE_ECRIT} » : elle dit "
+        f"{proposition.get('texte')!r} (sa proposition : {proposition!r})",
+    )
+    projet = atelier.projet(lot_id)
+    ligne = next((x for x in atelier.projets("tous")["lots"] if x["id"] == lot_id), None)
+    attendu(ligne is not None, f"Projets devrait lister le projet {lot_id}")
+    for ecran, nom in (("l'étape Objets", projet.get("nom")), ("Projets", ligne.get("nom"))):
+        attendu(
+            _debut_de(nom, BESOIN),
+            f"en attendant Claude, {ecran} devrait nommer le projet par le début de ta demande (« {BESOIN} ») : "
+            f"le projet s'y appelle {nom!r}",
+        )
+    provisoire = projet["nom"]
+    for ecran, reponse in (("l'étape Objets", [projet, liste]), ("Projets", ligne)):
+        dits = _textes(reponse)
+        interdits = [
+            t
+            for t in dits
+            if SANS_NOM.casefold() in t.casefold() or AUCUNE_LISTE.casefold() in t.casefold() or ZERO_OBJET.search(t)
+        ]
+        attendu(
+            not interdits,
+            f"en attendant Claude, rien ne devrait dire « {SANS_NOM} », « 0 objet » ni « {AUCUNE_LISTE} » : "
+            f"{ecran} dit {interdits}",
+        )
+
+    # Claude répond : la liste s'affiche, et le projet prend le nom qu'il propose.
+    atelier.travailler()
+    liste = atelier.objets(lot_id)
+    proposition = liste.get("proposition") or {}
+    attendu(
+        liste["objets"] and proposition.get("texte") != CLAUDE_ECRIT,
+        f"Claude a répondu : la liste du projet {lot_id} devrait s'afficher à la place de « {CLAUDE_ECRIT} » : "
+        f"{len(liste['objets'])} objet(s), proposition {proposition!r}",
+    )
+    projet = atelier.projet(lot_id)
+    attendu(
+        projet["nom"] and projet["nom"] == projet.get("nom_propose") and projet["nom"] != provisoire,
+        f"Claude a répondu : le projet {lot_id} devrait porter le nom qu'il propose "
+        f"(« {projet.get('nom_propose')} ») à la place de « {provisoire} » : il s'appelle « {projet['nom']} »",
+    )
+
+
+# --- chaque objet d'une liste a une façon d'être fabriqué --------------------------------------------------
+
+# Ce que la ligne d'un objet dit de sa façon d'être fabriqué, avec son prix : par IA, 4 images (12 crédits) puis
+# l'objet 3D (30 crédits) ; par script, rien.
+PAR_IA = "Par IA · 42 crédits"
+PAR_SCRIPT = "Par script · gratuit"
+# Les façons que l'app ne sait pas fabriquer, telles que l'API les nomme et que l'écran les écrit.
+SANS_FABRICATION = {"mixte": "Mixte", "cc0": "CC0"}
+
+
+def _en_deux_pieces(atelier, lot_id: int) -> dict:
+    """L'objet de la liste que Claude dit fait de deux pièces, l'une géométrique, l'autre ornementale (sa nature :
+    « mixte ») ; KO si la liste n'en propose pas."""
+    liste = atelier.objets(lot_id)["objets"]
+    objet = next((o for o in liste if o.get("nature") == "mixte"), None)
+    attendu(
+        objet is not None,
+        f"la liste proposée devrait avoir un objet en deux pièces (nature « mixte ») : "
+        f"{[(o['nom'], o.get('nature')) for o in liste]}",
+    )
+    return objet
+
+
+def _classes_sans_fabrication(atelier, lot_id: int) -> list[str]:
+    """Les objets de la liste classés « Mixte » ou « CC0 »."""
+    return [
+        f"« {o['nom']} » : « {SANS_FABRICATION[o['voie']]} »"
+        for o in atelier.objets(lot_id)["objets"]
+        if o["voie"] in SANS_FABRICATION
+    ]
+
+
+def _fabriquer_seul(atelier, lot_id: int, objet: dict) -> dict:
+    """Seul cet objet reste coché ; la liste validée, sa première proposition choisie au Look, la fabrication lancée
+    et menée au bout. Renvoie l'objet tel que la Validation le montre."""
+    for o in atelier.objets(lot_id)["objets"]:
+        if o["id"] != objet["id"] and not o["retire"]:
+            atelier.modifier_objet(lot_id, o["id"], retenu=False)
+    r = atelier.valider_objets(lot_id)
+    attendu(r.code == 200, f"la liste du projet {lot_id}, avec « {objet['nom']} » seul, devrait se valider : {r!r}")
+    vue = next((o for o in atelier.look(lot_id)["objets"] if o["id"] == objet["id"]), None)
+    attendu(vue and vue["propositions"], f"« {objet['nom']} » devrait avoir des propositions au Look : {vue!r}")
+    atelier.choisir_look(lot_id, objet["id"], vue["propositions"][0]["id"])
+    r = atelier.lancer_fabrication(lot_id)
+    attendu(r.code == 202, f"la fabrication de « {objet['nom']} » devrait se lancer : {r!r}")
+    return next((o for o in atelier.validation(lot_id)["objets"] if o["id"] == objet["id"]), None) or {}
+
+
+@phrase(
+    "O-05",
+    "Dans une liste proposée, aucun objet n'est « Mixte » ni « CC0 » : l'objet que l'app classait ainsi arrive "
+    "« Par IA · 42 crédits », ou « Par script · gratuit » quand un script existe pour lui ; lancé, il est fabriqué "
+    "comme les autres.",
+    statut="validated",
+)
+def test_aucun_objet_n_est_mixte_ni_cc0(atelier):
+    # Une première liste : Claude y propose un objet en deux pièces. Le script de sa pièce géométrique est écrit :
+    # c'est ce qui faisait classer cet objet « Mixte » dans les listes suivantes.
+    premier = atelier.creer_projet(BESOIN)["id"]
+    objet = _en_deux_pieces(atelier, premier)
+    piece = next((p for p in objet.get("pieces") or [] if p.get("nature") == "geometrique"), None)
+    attendu(
+        piece is not None and piece.get("type_objet"),
+        f"« {objet['nom']} » devrait avoir une pièce géométrique, avec son type : {objet.get('pieces')!r}",
+    )
+    atelier.ecrire_script(piece["type_objet"])
+
+    # La liste d'un nouveau projet, pour le même besoin.
+    lot_id = atelier.creer_projet(BESOIN)["id"]
+    classes = _classes_sans_fabrication(atelier, lot_id)
+    attendu(
+        not classes,
+        f"dans une liste proposée, aucun objet ne devrait être « Mixte » ni « CC0 » : {', '.join(classes)}",
+    )
+    objet = _en_deux_pieces(atelier, lot_id)
+    attendu(
+        objet.get("voie_texte") == PAR_IA,
+        f"« {objet['nom']} », que l'app classait « Mixte », devrait arriver « {PAR_IA} » : sa ligne dit "
+        f"{objet.get('voie_texte')!r}",
+    )
+    # Lancé, il est fabriqué comme un autre objet fait par IA : 4 images, puis un objet commandé à Meshy.
+    fabrique = _fabriquer_seul(atelier, lot_id, objet)
+    credits = atelier.fabrication(lot_id)["tuiles"]["credits_utilises"]
+    commandes = len(atelier.appels("meshy", "image_vers_3d"))
+    attendu(
+        fabrique.get("etat") == "a_valider" and commandes == 1 and credits == 42,
+        f"lancé, « {objet['nom']} » devrait être fabriqué comme les autres objets faits par IA (un objet commandé "
+        f"à Meshy, 42 crédits, puis à valider) : il est {fabrique.get('etat')!r}, {commandes} objet(s) 3D "
+        f"commandé(s), {credits} crédit(s)",
+    )
+
+    # Un script est écrit pour cet objet lui-même. La liste d'un nouveau projet, pour le même besoin.
+    atelier.ecrire_script(objet["type_objet"])
+    lot_id = atelier.creer_projet(BESOIN)["id"]
+    classes = _classes_sans_fabrication(atelier, lot_id)
+    attendu(
+        not classes,
+        f"dans une liste proposée, aucun objet ne devrait être « Mixte » ni « CC0 » : {', '.join(classes)}",
+    )
+    objet = _en_deux_pieces(atelier, lot_id)
+    attendu(
+        objet.get("voie_texte") == PAR_SCRIPT,
+        f"un script existe pour « {objet['nom']} » : il devrait arriver « {PAR_SCRIPT} » ; sa ligne dit "
+        f"{objet.get('voie_texte')!r}",
+    )
+    # Lancé, il est fabriqué comme un autre objet fait par script : par Blender, sans crédit.
+    fabrique = _fabriquer_seul(atelier, lot_id, objet)
+    credits = atelier.fabrication(lot_id)["tuiles"]["credits_utilises"]
+    encore = len(atelier.appels("meshy", "image_vers_3d"))
+    attendu(
+        fabrique.get("etat") == "a_valider" and atelier.appels("blender", "generer") and encore == commandes
+        and credits == 0,
+        f"lancé, « {objet['nom']} » devrait être fabriqué comme les autres objets faits par script (par Blender, "
+        f"sans crédit, puis à valider) : il est {fabrique.get('etat')!r}, {len(atelier.appels('blender', 'generer'))} "
+        f"objet(s) construit(s) par script, {encore - commandes} objet(s) 3D commandé(s) à Meshy, {credits} "
+        f"crédit(s)",
     )

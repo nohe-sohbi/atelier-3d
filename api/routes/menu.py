@@ -1,4 +1,5 @@
-"""Menu de gauche : badges et collections épinglées (base), jauge de crédits Meshy (adaptateur).
+"""Menu de gauche : badges et collections épinglées (base), jauge de crédits Meshy (adaptateur), et les bandeaux
+de l'accueil (Blender introuvable, l'app qui ne fabrique plus).
 
 `credits` vaut None quand le solde n'a pas pu être lu : l'interface le dit, sans chiffre inventé.
 """
@@ -12,7 +13,9 @@ from fastapi import APIRouter
 from api import config as cfgmod
 from api import db
 from api.dependances import Config, Db
+from api.services import bandeaux, workers
 from api.services import credits as credits_svc
+from api.services import lots as lots_svc
 
 router = APIRouter(tags=["menu"])
 
@@ -49,7 +52,8 @@ def menu(conn: Db, cfg: Config) -> dict:
         return int(db.une(conn, sql)["n"])
 
     badges = {
-        "lots": n("SELECT COUNT(*) AS n FROM lots WHERE etat = 'en_cours'"),
+        # Les projets qui attendent un geste : le même compte que « À toi de jouer ».
+        "lots": lots_svc.nombre_a_toi(conn),
         "bibliotheque": n("SELECT COUNT(*) AS n FROM assets WHERE statut = 'garde'"),
         "generateurs": n(
             "SELECT COUNT(*) AS n FROM bancs WHERE etat = 'termine' AND decision IS NULL"
@@ -81,4 +85,14 @@ def menu(conn: Db, cfg: Config) -> dict:
             "renouvellement": texte_renouvellement(jour) if jour in (1, 15) else None,
         }
     )
-    return {"badges": badges, "collections": collections, "credits": credits}
+    worker = workers.etat(conn)
+    return {
+        "badges": badges,
+        "collections": collections,
+        "credits": credits,
+        "bandeaux": bandeaux.lister(conn, cfg),
+        # L'app travaille : un travail tourne ou attend son tour, et quelqu'un le prend. L'en-tête relit alors le
+        # menu plus souvent, et le compteur de crédits suit chaque dépense sans recharger la page.
+        "travail_en_cours": worker["actif"]
+        and worker["en_cours"] + worker["en_attente"] > 0,
+    }

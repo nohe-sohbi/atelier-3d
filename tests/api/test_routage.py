@@ -54,18 +54,57 @@ def test_ornemental_va_en_ia(conn, generateurs):
     assert d["voie"] == "ia" and d["generateur"] == "meshy" and d["regle_id"] == 5
 
 
-def test_mixte_deux_pieces_code_et_ia(conn, generateurs):
+def test_deux_pieces_sans_script_pour_l_objet_va_en_ia(conn, generateurs):
+    # L'app ne sait pas assembler un objet en deux pièces : elle ne le propose plus « mixte », elle le fait par IA.
     pieces = [
         {"nom": "Fût", "nature": "geometrique", "type_objet": "coffre"},
         {"nom": "Chapiteau", "nature": "ornemental", "type_objet": "chapiteau"},
     ]
     d = routage.router(conn, _objet("mixte", "colonne", pieces), generateurs)
-    assert d["voie"] == "mixte" and d["regle_id"] == 4
+    assert (d["voie"], d["generateur"], d["regle_id"]) == ("ia", "meshy", 4)
+    assert d["raison"] == "Fait par IA, d'un seul tenant"
+    # Ses pièces gardent ce que les règles en disent.
     assert [(p["voie"], p["generateur"]) for p in d["pieces"]] == [
         ("code", "caisse"),
         ("ia", "meshy"),
     ]
-    assert d["raison"] == "2 pièces : fût en code, chapiteau en IA"
+
+
+def test_deux_pieces_avec_un_script_pour_l_objet_va_en_code(conn, generateurs, atelier):
+    pieces = [
+        {"nom": "Fût", "nature": "geometrique", "type_objet": "fut cannele"},
+        {"nom": "Chapiteau", "nature": "ornemental", "type_objet": "chapiteau"},
+    ]
+    # Le script d'une pièce ne suffit pas : il faut celui de l'objet lui-même.
+    ecrire_generateur(atelier.generateurs, "colonne", types=["colonne"])
+    avec, _ = reg.manifestes()
+    d = routage.router(conn, _objet("mixte", "colonne", pieces), avec)
+    assert (d["voie"], d["generateur"]) == ("code", "colonne")
+
+
+def test_aucune_liste_ne_propose_mixte_ni_cc0(conn, generateurs, monkeypatch):
+    # Même si le catalogue CC0 trouvait un équivalent, l'objet arriverait par script ou par IA.
+    monkeypatch.setattr(routage, "catalogue_cc0", lambda conn, t: {"id": "cc0-1"})
+    pieces = [
+        {"nom": "Fût", "nature": "geometrique", "type_objet": "coffre"},
+        {"nom": "Chapiteau", "nature": "ornemental", "type_objet": "chapiteau"},
+    ]
+    decisions = [
+        routage.router(conn, _objet(nature, type_objet, p), generateurs)
+        for nature, type_objet, p in (
+            ("geometrique", "coffre", ()),
+            ("geometrique", "ratelier", ()),
+            ("ornemental", "amphore", ()),
+            ("mixte", "colonne", pieces),
+        )
+    ]
+    assert [(d["voie"], d["generateur"], d["regle_id"]) for d in decisions] == [
+        ("code", "caisse", 2),
+        ("ia", "meshy", 2),
+        ("ia", "meshy", 2),
+        ("ia", "meshy", 2),
+    ]
+    assert not {d["voie"] for d in decisions} & set(routage.VOIES_PAS_CONSTRUITES)
 
 
 def test_mixte_sans_generateur_pour_la_piece_geometrique_est_a_creer(conn, generateurs):
@@ -76,7 +115,9 @@ def test_mixte_sans_generateur_pour_la_piece_geometrique_est_a_creer(conn, gener
     d = routage.router(conn, _objet("mixte", "colonne", pieces), generateurs)
     assert d["voie"] == "a_creer" and d["generateur"] is None and d["regle_id"] == 4
     assert d["pieces"][0]["voie"] == "a_creer" and d["pieces"][1]["voie"] == "ia"
-    assert "fût" in d["raison"] and "Claude Code" in d["raison"]
+    assert d["raison"] == (
+        "2 pièces, dont « fût » sans générateur : à écrire avec Claude Code, ou passer en voie IA"
+    )
 
 
 def test_personnage_hors_perimetre(conn, generateurs):

@@ -62,9 +62,16 @@ describe("Références", () => {
         carte.getByRole("button", { name: /4 autres · 12 crédits/ }),
       ).toBeDisabled();
     }
+    // En simulé, à côté du prix des images : rien n'est payé, et le compteur baisse quand même.
+    expect(REFERENCES_EN_PREPARATION.credits_note).toBe(
+      "Rien n'est payé : le compteur simulé baisse comme en réel",
+    );
     expect(
-      screen.getByText(/Images simulées : Meshy est en mode simulé/),
+      screen.getByText(
+        /Rien n'est payé : le compteur simulé baisse comme en réel/,
+      ),
     ).toBeInTheDocument();
+    expect(screen.queryByText(/Images simulées/)).not.toBeInTheDocument();
     expect(
       screen.getByRole("button", { name: "Lancer la fabrication 3D" }),
     ).toBeDisabled();

@@ -454,3 +454,23 @@ def test_un_motif_efface_ne_part_plus_avec_la_demande_de_liste(
     brief.executer_proposition(conn, espion, {"lot_id": autre}, cfg=cfg)
     assert "Amphore : Détails flous" not in espion.systemes[-1]
     assert "ont été jetés à la validation" not in espion.systemes[-1]
+
+
+def test_la_source_dit_simule_quand_la_fabrication_l_etait_et_jamais_en_reel():
+    objet = {"voie": "ia", "generateur": None}
+    simule = {"numero": 1, "source_json": json.dumps({"simule": True})}
+    assert (
+        validation._source(objet, simule)
+        == "Faite par Meshy (simulé) d'après ton look · fabrication n° 1"
+    )
+    # En réel : aucun « simulé ». Une fabrication qui n'a rien noté n'est pas dite simulée non plus.
+    for source in ({"simule": False}, {}, None):
+        essai = {"numero": 2, "source_json": json.dumps(source) if source else None}
+        assert (
+            validation._source(objet, essai)
+            == "Faite par Meshy d'après ton look · fabrication n° 2"
+        )
+    script = {"voie": "code", "generateur": "amphore"}
+    assert validation._source(script, simule) == (
+        "Faite par script (amphore) · fabrication n° 1"
+    )

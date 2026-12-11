@@ -72,6 +72,9 @@
 .validation__badge--look {
   background: var(--accent);
 }
+.validation__badge--en_echec {
+  background: var(--erreur);
+}
 .validation__restant {
   flex: 1 1 auto;
   margin: 0;
@@ -844,6 +847,30 @@
 }
 .validation__deja p {
   margin: 0;
+}
+.validation__facons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+/* Les fabrications de l'objet, de la n° 1 à la dernière. */
+.validation__histoire {
+  display: grid;
+  gap: 4px;
+  font-size: 13px;
+  color: var(--texte-secondaire);
+}
+.validation__histoire-titre {
+  margin: 0;
+  font-weight: 600;
+  color: var(--texte);
+}
+.validation__histoire ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 2px;
 }
 
 /* ---- notification, fin ---- */

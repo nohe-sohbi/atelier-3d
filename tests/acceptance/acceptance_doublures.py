@@ -35,6 +35,15 @@ Pour « exporter », l'objet fini ne change pas : c'est le .fbx sorti qui change
 - `echelle` : mis à cette échelle depuis l'origine (`dimensions_m`, `bas_m` et `centre_m` multipliés par elle : un
   .fbx sorti à la mauvaise unité, pour un scénario qui le veut) ;
 - `pied` : puis soulevé de `pied` mètres (`bas_m` monte, le reste ne bouge pas : un .fbx sorti au-dessus du sol).
+Pour « importer », `tronque` : le fichier reçu est tronqué pour de bon, sur le disque (un téléchargement coupé, pour
+un scénario qui le veut). La doublure le coupe à la moitié de ses octets avant de l'ouvrir : son en-tête de .glb
+annonce toujours la longueur du fichier entier, que le disque n'a plus. Puis elle fait ce que ferait le vrai Blender
+devant un tel fichier : l'import échoue, avec le message que le vrai script rapporte (`GLB_TRONQUE`). Elle n'en garde
+aucune mémoire : elle le lit sur le fichier lui-même (`glb_tronque`). Tout import suivant de ce fichier échoue donc de
+même, sans consommer de réponse programmée, et un autre fichier (un nouvel objet reçu) s'importe comme d'habitude. Le
+journal note chaque import avec ce que le fichier pèse et ce que son en-tête annonce (`taille`, `annonce`) et
+l'empreinte de son contenu, lus après la coupe : un scénario peut prouver que le fichier ouvert était tronqué, ou
+intact. Une autre commande refuse `tronque`, comme les réglages.
 
 Couleurs : la doublure écrit, comme le vrai Blender, un facteur de couleur de base glTF en valeurs linéaires (la
 spécification glTF ; une texture, elle, serait en sRGB). Un objet peint « #3C78C4 » porte donc le facteur linéaire de
@@ -64,6 +73,11 @@ COULEUR_DEFAUT = (180, 160, 130, 255)
 REGLAGES = {"finir": ("pied", "couleur", "proportions"), "exporter": ("echelle", "pied")}
 # Les moteurs de jeu pour lesquels « exporter » écrit un .fbx.
 MOTEURS_FBX = ("unity", "unreal")
+# Ce que le vrai script (pipeline/bpy_principal.py) rapporte quand on lui fait importer un .glb tronqué : l'importeur
+# glTF de Blender refuse le fichier (« Bad GLB: file size doesn't match ») et bpy.ops lève une RuntimeError.
+GLB_TRONQUE = "RuntimeError: Error: Bad GLB: file size doesn't match"
+# L'en-tête d'un .glb, en octets : la marque « glTF », la version, la longueur du fichier (4 octets chacune).
+ENTETE_GLB = 12
 
 
 def facteur_lineaire(hexa: str) -> tuple[float, float, float, float]:
@@ -124,6 +138,40 @@ def reponse_programmee(outil: str, commande: str) -> dict | None:
                 fichier.write_text(json.dumps(file, ensure_ascii=False), encoding="utf-8")
                 return r
     return None
+
+
+def mesure_glb(chemin: str | Path) -> tuple[int | None, int | None]:
+    """Ce qu'un .glb pèse sur le disque et ce que son en-tête annonce : (taille, annonce), en octets. L'en-tête d'un
+    .glb tient en 12 octets : la marque « glTF », la version, puis la longueur du fichier entier. `annonce` vaut None
+    si le fichier ne porte pas cette marque ; les deux valent None s'il ne se lit pas."""
+    try:
+        with Path(chemin).open("rb") as f:
+            entete = f.read(ENTETE_GLB)
+            taille = os.fstat(f.fileno()).st_size
+    except OSError:
+        return None, None
+    if entete[:4] != b"glTF":
+        return taille, None
+    # Un en-tête coupé avant la fin de sa longueur annonce ce qu'il en reste : jamais la taille du fichier.
+    return taille, int.from_bytes(entete[8:ENTETE_GLB], "little")
+
+
+def glb_tronque(chemin: str | Path) -> bool:
+    """Un .glb coupé (un téléchargement qui s'est arrêté avant la fin) : il porte la marque « glTF », mais son en-tête
+    annonce une autre longueur que celle du fichier. Lu sur le fichier lui-même, à chaque fois : le vrai Blender
+    refuse un tel fichier (`GLB_TRONQUE`)."""
+    taille, annonce = mesure_glb(chemin)
+    return annonce is not None and annonce != taille
+
+
+def _tronquer(chemin: str | Path) -> bool:
+    """Coupe le fichier à la moitié de ses octets, sur le disque, comme un téléchargement arrêté en route : le début
+    reste, en-tête compris. Renvoie False s'il ne se lit pas ou n'est pas un .glb entier (rien n'est alors coupé)."""
+    taille, annonce = mesure_glb(chemin)
+    if taille is None or annonce != taille:
+        return False
+    os.truncate(chemin, taille // 2)
+    return True
 
 
 # --- géométrie ---------------------------------------------------------------------------------------------
@@ -536,16 +584,57 @@ def blender(args: list[str]) -> int:
     entree = json.loads(Path(chemin_entree).read_text(encoding="utf-8"))
     commande = str(entree.get("commande"))
     appel = {"commande": commande, "id": entree.get("id")}
+    programmee = None
     if commande == "importer":
-        # Le GLB importé et l'empreinte de son contenu : un scénario peut prouver que Blender reprend l'objet déjà
-        # reçu de Meshy (même contenu) ou en importe un nouveau.
         glb = str(entree.get("glb") or "")
-        appel.update({"glb": os.path.abspath(glb) if glb else "", "empreinte": empreinte(glb)})
+        # Un fichier déjà tronqué le reste, sans consommer de réponse programmée. Sinon, la réponse programmée
+        # `tronque` le coupe pour de bon, sur le disque, avant qu'il soit ouvert.
+        if not glb_tronque(glb):
+            programmee = reponse_programmee("blender", commande)
+            if programmee is not None and programmee.get("tronque"):
+                _tronquer(glb)
+        # Le GLB importé, l'empreinte de son contenu, ce qu'il pèse et ce que son en-tête annonce, lus après la
+        # coupe : un scénario peut prouver que Blender reprend l'objet déjà reçu de Meshy (même contenu) ou en
+        # importe un nouveau, et que le fichier ouvert était tronqué (taille ≠ annonce) ou intact.
+        taille, annonce = mesure_glb(glb)
+        appel.update(
+            {
+                "glb": os.path.abspath(glb) if glb else "",
+                "empreinte": empreinte(glb),
+                "taille": taille,
+                "annonce": annonce,
+            }
+        )
     elif commande == "exporter":
         # Le moteur demandé : un scénario peut prouver que l'app exporte chaque objet pour Unity ou pour Unreal.
         appel["moteur"] = entree.get("moteur")
     noter("blender", appel)
-    programmee = reponse_programmee("blender", commande)
+    if commande == "importer":
+        if glb_tronque(glb):
+            # Comme le vrai Blender devant un .glb coupé, que la doublure vienne de le couper ou qu'il l'ait été avant.
+            _ecrire(chemin_sortie, {"ok": False, "erreur": GLB_TRONQUE})
+            return 1
+        if programmee is not None and programmee.get("tronque"):
+            _ecrire(
+                chemin_sortie,
+                {
+                    "ok": False,
+                    "erreur": f"« tronque » programmé, mais le fichier à importer n'est pas un .glb entier : {glb!r} "
+                    f"({taille!r} octets, {annonce!r} annoncés)",
+                },
+            )
+            return 1
+    else:
+        programmee = reponse_programmee("blender", commande)
+        if programmee is not None and programmee.get("tronque"):
+            _ecrire(
+                chemin_sortie,
+                {
+                    "ok": False,
+                    "erreur": f"« tronque » ne se programme que pour « importer », pas « {commande} »",
+                },
+            )
+            return 1
     reglages: dict = {}
     connus = sorted({k for ks in REGLAGES.values() for k in ks})
     if programmee is not None and any(k in programmee for k in connus):

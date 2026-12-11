@@ -5,7 +5,7 @@ from typing import Literal
 from fastapi import APIRouter, HTTPException, Query
 
 from api.dependances import Db
-from api.services import taches
+from api.services import fabrication, taches
 
 router = APIRouter(prefix="/taches", tags=["taches"])
 Etat = Literal["en_attente", "en_cours", "terminee", "echouee", "annulee"]
@@ -61,8 +61,9 @@ def relancer(tache_id: int, conn: Db) -> dict:
 
 @router.post("/{tache_id}/annuler")
 def annuler(tache_id: int, conn: Db) -> dict:
+    """« Annuler » : la tâche s'arrête ; celle d'une fabrication met son objet « En échec », d'où il repart."""
     try:
-        return taches.annuler_tache(conn, tache_id)
+        return fabrication.annuler(conn, tache_id)
     except taches.TacheIntrouvable as e:
         raise HTTPException(404, str(e)) from e
     except taches.TransitionInterdite as e:

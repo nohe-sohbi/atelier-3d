@@ -5,7 +5,7 @@ import type { TachesRecentes } from "../../api/types";
 import { Erreur } from "../../components/Etats";
 import { EtatDuWorker, ListeTaches } from "../../components/Taches";
 
-/** Réglages · File de tâches : le worker tourne-t-il, et les tâches actives ou récentes, tous projets et styles confondus. */
+/** Réglages · File de tâches : l'app fabrique-t-elle, et les tâches actives ou récentes, tous projets et styles confondus. */
 export function FileDeTaches() {
   const [donnees, setDonnees] = useState<TachesRecentes | null>(null);
   const [erreur, setErreur] = useState<string | null>(null);
@@ -28,7 +28,7 @@ export function FileDeTaches() {
   if (!donnees) return null;
   return (
     <div className="reglages__file">
-      <EtatDuWorker worker={donnees.worker} />
+      <EtatDuWorker worker={donnees.worker} onChangement={charger} />
       <h3 className="reglages__h3">Tâches récentes</h3>
       <ListeTaches
         taches={donnees.taches}

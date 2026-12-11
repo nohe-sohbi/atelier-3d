@@ -3,15 +3,25 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Generation, Reglages, TacheVue } from "../../api/types";
 import {
+  FABRICATION_RELANCEE,
   GENERATION,
+  GENERATION_ECHEC,
+  GENERATION_ECHECS,
+  GENERATION_REFAIT,
   JOURNAL,
+  LOT_ENTETE_ECHEC,
   LOT_ENTETE_PROPOSE,
   MENU_VIDE,
   NOTIFICATIONS_VIDES,
+  OBJET_REMIS,
+  OBJET_RETIRE,
   REFERENCES,
+  REFUS_RELANCE,
+  REFUS_RETRAIT,
   REGLAGES,
   TACHES_RECENTES,
   mockApi,
+  reponseErreur,
 } from "../../test/api-mock";
 import { rendreApp } from "../../test/rendre";
 
@@ -52,12 +62,12 @@ function avancee(): Generation {
     objets: [
       {
         ...a!,
-        statut: "Finition en cours",
+        statut: "Finition",
         ton: "run",
-        pct: 25,
+        pct: 40,
         etapes: a!.etapes.map((p, i) => ({
           ...p,
-          etat: i === 0 ? "fait" : i === 1 ? "en_cours" : "a_faire",
+          etat: i < 2 ? "fait" : i === 2 ? "en_cours" : "a_faire",
         })),
       },
       {
@@ -91,18 +101,28 @@ describe("Génération", () => {
     ).toBeInTheDocument();
     expect(
       tuiles.getByText(
-        new RegExp(`${GENERATION.tuiles.credits_prevus}.prévus`),
+        new RegExp(`sur ${GENERATION.tuiles.credits_prevus}.prévus`),
       ),
     ).toBeInTheDocument();
-    expect(screen.getByText(/Le worker ne tourne pas/)).toBeInTheDocument();
+    // Des travaux attendent et rien ne les prend : l'écran le dit, avec son geste, sans commande à taper.
+    expect(screen.getByText("L'app ne fabrique plus")).toHaveAttribute(
+      "role",
+      "alert",
+    );
     expect(
-      screen.queryByText(
-        new RegExp(GENERATION.fabrication.raison_ia.slice(0, 40)),
-      ),
-    ).not.toBeInTheDocument(); // ni mixte ni import
-    expect(screen.getAllByText("Génération en cours")).toHaveLength(
+      screen.getByRole("button", { name: "Relancer la fabrication" }),
+    ).toHaveTextContent("Relancer");
+    expect(screen.queryByText(/python dev\.py/)).not.toBeInTheDocument();
+    // Aucune promesse d'une fabrication que l'app ne sait pas faire.
+    expect(screen.queryByText(/étape 7/)).not.toBeInTheDocument();
+    // Chaque carte dit l'étape où en est l'objet, seule, et depuis quand (l'heure vient du serveur).
+    expect(GENERATION.objets.map((o) => o.statut)).toEqual(
+      GENERATION.objets.map(() => "Meshy"),
+    );
+    expect(screen.getAllByText(/^Meshy · depuis \d+ (min|h)$/)).toHaveLength(
       GENERATION.objets.length,
     );
+    expect(screen.queryByText("Génération en cours")).not.toBeInTheDocument();
     const objets = within(
       screen.getByRole("list", { name: "Objets du projet" }),
     );
@@ -113,10 +133,13 @@ describe("Génération", () => {
       const puces = within(
         screen.getByRole("list", { name: `Étapes de ${o.nom}` }),
       );
+      // Le parcours d'un objet fait par IA : Meshy, Import, Finition, Contrôles, Rendus.
       expect(puces.getAllByRole("listitem")[0]).toHaveTextContent(
-        "Génération : en cours",
+        "Meshy : en cours",
       );
-      expect(puces.getAllByText(/: à faire/)).toHaveLength(3);
+      expect(puces.getAllByText(/: à faire/)).toHaveLength(4);
+      expect(puces.getByText(/Contrôles/)).toBeInTheDocument();
+      expect(puces.queryByText(/Tests/)).not.toBeInTheDocument();
       // L'image choisie aux Références sert de vignette tant que l'objet n'est pas rendu.
       expect(
         screen
@@ -178,12 +201,20 @@ describe("Génération", () => {
     const puces = within(
       await screen.findByRole("list", { name: `Étapes de ${premier.nom}` }),
     );
-    expect(puces.getByText(/: fait/)).toBeInTheDocument();
-    expect(puces.getByText(/: en cours/)).toBeInTheDocument();
+    expect(puces.getAllByText(/: fait/)).toHaveLength(2);
+    expect(puces.getAllByRole("listitem")[2]).toHaveTextContent(
+      "Finition : en cours",
+    );
     expect(
       screen.getByRole("link", { name: "Valider les objets · 1 prêt" }),
     ).toHaveAttribute("href", `/lots/${LID}/revue`);
-    expect(screen.getByText(/utilisés · simulé/)).toBeInTheDocument();
+    // La tuile compare la dépense à la prévision, et dit que rien n'est payé en simulé.
+    expect(
+      screen.getByText(
+        new RegExp(`utilisés sur ${GENERATION.tuiles.credits_prevus} prévus`),
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/Simulé : rien n'est payé/)).toBeInTheDocument();
     expect(
       screen.getByText("RuntimeError: Meshy injoignable"),
     ).toBeInTheDocument();
@@ -271,7 +302,7 @@ describe("Génération · en-tête du lot", () => {
 });
 
 describe("Génération · fabrication par code", () => {
-  it("un échec : son motif, Refaire, ou Choisir une autre version (retour aux Références) ; un objet fini : vignette et planche", async () => {
+  it("un échec : « En échec », son motif, « Refaire · gratuit », ou « Choisir une autre version · gratuit » (retour aux Références) ; un objet fini : vignette et planche", async () => {
     const [a, b] = GENERATION.objets;
     const essai = (id: number, etat: string, erreur: string | null = null) => ({
       id,
@@ -279,6 +310,7 @@ describe("Génération · fabrication par code", () => {
       etat,
       erreur,
     });
+    // Dérivé du contrat (même forme) : le contrat n'a pas d'objet fait par script en échec.
     const g: Generation = {
       ...GENERATION,
       objets: [
@@ -289,8 +321,22 @@ describe("Génération · fabrication par code", () => {
           peut_rechoisir: true,
           motif: null,
           essai: essai(40, "echec", "contrôles en échec : Dimensions"),
-          ton: "warn",
-          statut: "Échec à l'étape Tests : contrôles en échec : Dimensions",
+          ton: "echec",
+          statut: "En échec",
+          en_echec: true,
+          detail: "Les contrôles ratent · Choisir une autre version",
+          actions: [
+            {
+              texte: "Choisir une autre version · gratuit",
+              post: `/api/lots/${LID}/objets/${a!.id}/rouvrir`,
+              puis: `/lots/${LID}/references`,
+            },
+            {
+              texte: "Refaire · gratuit",
+              post: `/api/lots/${LID}/fabriquer`,
+              corps: { objet_id: a!.id },
+            },
+          ],
           etapes: a!.etapes.map((p, i) => ({
             ...p,
             etat: i < 2 ? "fait" : i === 2 ? "echec" : "a_faire",
@@ -330,11 +376,16 @@ describe("Génération · fabrication par code", () => {
     ).toHaveAttribute("href", "/api/fichiers/essais/41/planche.png");
     expect(screen.getByText("TST_PROP_Objet_A")).toBeInTheDocument();
     expect(screen.getByText(/: en échec/)).toBeInTheDocument();
+    const carte = within(document.getElementById(`objet-${a!.id}`)!);
+    expect(carte.getByText("En échec")).toBeInTheDocument();
+    expect(
+      carte.getByText("Les contrôles ratent · Choisir une autre version"),
+    ).toBeInTheDocument();
     expect(
       screen.queryByRole("button", { name: /Fabriquer les objets code/ }),
     ).not.toBeInTheDocument(); // on lance depuis les Références
     await utilisateur.click(
-      screen.getByRole("button", { name: "Refaire (fabrication n° 2)" }),
+      screen.getByRole("button", { name: `Refaire · gratuit : ${a!.nom}` }),
     );
     await waitFor(() =>
       expect(
@@ -348,11 +399,484 @@ describe("Génération · fabrication par code", () => {
       appels.find((x) => x.chemin === `/api/lots/${LID}/fabriquer`)!.corps,
     ).toEqual({ objet_id: a!.id });
     await utilisateur.click(
-      screen.getByRole("button", { name: "Choisir une autre version" }),
+      screen.getByRole("button", {
+        name: `Choisir une autre version · gratuit : ${a!.nom}`,
+      }),
     );
     expect(
       await screen.findByRole("heading", { name: "Choisis un look par objet" }),
     ).toBeInTheDocument();
+    expect(
+      appels.some(
+        (x) =>
+          x.methode === "POST" &&
+          x.chemin === `/api/lots/${LID}/objets/${a!.id}/rouvrir`,
+      ),
+    ).toBe(true);
+  });
+});
+
+/* Le projet du contrat sur une machine sans Blender : un objet en échec, l'autre retiré du projet. */
+const EID = GENERATION_ECHEC.lot_id;
+const ECHOUE = GENERATION_ECHEC.objets.find((o) => o.en_echec && !o.retire)!;
+const RETIRE = GENERATION_ECHEC.objets.find((o) => o.retire)!;
+const BASE_ECHEC = {
+  "GET /api/menu": MENU_VIDE,
+  "GET /api/notifications": NOTIFICATIONS_VIDES,
+  [`GET /api/lots/${EID}`]: LOT_ENTETE_ECHEC,
+};
+const action = (o: typeof ECHOUE, debut: string) =>
+  o.actions.find((a) => a.texte.startsWith(debut))!;
+
+describe("Génération · changer de façon", () => {
+  it("« Refaire par script · gratuit » pose sa question dans une fenêtre ; confirmée, la façon part avec le oui et le Look s'ouvre", async () => {
+    const [a] = GENERATION.objets;
+    const texte = "Refaire par script · gratuit";
+    const question = `« ${a!.nom} » repart par script : Blender dessine 4 versions, sans crédit. Le projet revient au Look.`;
+    const adresse = `/api/lots/${LID}/objets/${a!.id}/facon`;
+    // Dérivé du contrat (même forme) : le contrat n'a pas d'objet en échec dont le type a un script.
+    const g: Generation = {
+      ...GENERATION,
+      objets: [
+        {
+          ...a!,
+          ton: "echec",
+          statut: "En échec",
+          en_echec: true,
+          detail: "Blender s'est arrêté pendant la finition · Refaire",
+          actions: [
+            {
+              texte: "Refaire · gratuit",
+              post: `/api/lots/${LID}/fabriquer`,
+              corps: { objet_id: a!.id },
+            },
+            {
+              texte,
+              post: adresse,
+              corps: { voie: "code" },
+              confirmation: question,
+              puis: `/lots/${LID}/references`,
+            },
+          ],
+        },
+      ],
+    };
+    const { appels } = mockApi({
+      ...BASE,
+      [`GET /api/lots/${LID}/generation`]: g,
+      [`POST ${adresse}`]: { tache_id: 9 },
+      [`GET /api/lots/${LID}/references`]: REFERENCES,
+    });
+    const envoyes = () => appels.filter((x) => x.methode === "POST");
+    const utilisateur = userEvent.setup();
+    rendreApp(`/lots/${LID}/generation`);
+    const bouton = await screen.findByRole("button", {
+      name: `${texte} : ${a!.nom}`,
+    });
+    // Le prix est sur le bouton ; la question dit ce qui va se passer, dans une vraie fenêtre.
+    await utilisateur.click(bouton);
+    const fenetre = within(await screen.findByRole("dialog", { name: texte }));
+    expect(fenetre.getByText(question)).toBeInTheDocument();
+    await utilisateur.click(fenetre.getByRole("button", { name: "Annuler" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(envoyes()).toEqual([]);
+    // Confirmée : la façon voulue part avec le oui, puis l'écran s'ouvre sur le Look.
+    await utilisateur.click(bouton);
+    await utilisateur.click(
+      within(await screen.findByRole("dialog")).getByRole("button", {
+        name: texte,
+      }),
+    );
+    await waitFor(() => expect(envoyes()).toHaveLength(1));
+    expect(envoyes()[0]!.chemin).toBe(adresse);
+    expect(envoyes()[0]!.corps).toEqual({ voie: "code", confirme: true });
+    expect(
+      await screen.findByRole("heading", { name: "Choisis un look par objet" }),
+    ).toBeInTheDocument();
+  });
+});
+
+describe("Génération · un objet en échec", () => {
+  it("commence par l'annonce et son bouton, avant l'aide ; la tuile « En échec » compte l'objet, l'en-tête aussi", async () => {
+    mockApi({
+      ...BASE_ECHEC,
+      [`GET /api/lots/${EID}/generation`]: GENERATION_ECHEC,
+    });
+    rendreApp(`/lots/${EID}/generation`);
+    const annonce = await screen.findByText(GENERATION_ECHEC.annonce!.texte);
+    expect(annonce).toHaveAttribute("role", "status");
+    expect(annonce).toHaveTextContent("1 objet a échoué : il t'attend");
+    // Le geste que nomme le motif de l'objet, à côté de l'annonce.
+    const geste = GENERATION_ECHEC.annonce!.actions[0]!;
+    expect(
+      within(annonce.parentElement!).getByRole("link", { name: geste.texte }),
+    ).toHaveAttribute("href", geste.vers);
+    expect(screen.queryByText(/Rien à faire ici/)).not.toBeInTheDocument();
+    // L'aide dit ce que l'app fait d'un échec, avec les nombres de l'API ; elle passe après l'annonce.
+    const aide = screen.getByRole("complementary", {
+      name: "Aide de cet écran",
+    });
+    expect(aide).toHaveTextContent(GENERATION_ECHEC.aide);
+    expect(aide).toHaveTextContent(
+      /3 fois au plus, 30 crédits par nouvel objet/,
+    );
+    expect(aide).not.toHaveTextContent(/rien à faire/i);
+    expect(
+      annonce.compareDocumentPosition(aide) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    const tuiles = within(
+      screen.getByRole("list", { name: "Où en est la fabrication" }),
+    );
+    expect(tuiles.getByText("En échec").closest("li")!).toHaveTextContent(
+      `En échec${GENERATION_ECHEC.tuiles.en_echec}`,
+    );
+    expect(tuiles.getByText("En cours").closest("li")!).toHaveTextContent(
+      "En cours0",
+    );
+    expect(
+      await screen.findByText(LOT_ENTETE_ECHEC.ligne_etat),
+    ).toHaveTextContent("1 en échec");
+  });
+
+  it("sa carte dit « En échec », ce qui ne va pas · quoi faire, et ses boutons avec leur prix ; le texte brut de l'outil est replié sous « Détails »", async () => {
+    mockApi({
+      ...BASE_ECHEC,
+      [`GET /api/lots/${EID}/generation`]: GENERATION_ECHEC,
+    });
+    rendreApp(`/lots/${EID}/generation`);
+    await screen.findByRole("list", { name: "Objets du projet" });
+    const carte = within(document.getElementById(`objet-${ECHOUE.id}`)!);
+    expect(carte.getByText("En échec")).toBeInTheDocument();
+    expect(carte.getByText(ECHOUE.detail!)).toBeInTheDocument();
+    expect(ECHOUE.detail).toBe("Blender est introuvable · Régler Blender");
+    expect(
+      carte.getByRole("link", { name: `Régler Blender : ${ECHOUE.nom}` }),
+    ).toHaveAttribute("href", "/reglages");
+    for (const texte of [
+      "Refaire · gratuit",
+      "Choisir une autre image · 30 crédits",
+      "Retirer du projet",
+    ])
+      expect(
+        carte.getByRole("button", { name: `${texte} : ${ECHOUE.nom}` }),
+      ).toHaveTextContent(texte);
+    // Tous les boutons que l'API propose, dans son ordre, et rien d'autre.
+    expect(
+      Array.from(
+        document
+          .getElementById(`objet-${ECHOUE.id}`)!
+          .querySelectorAll("a, button"),
+      ).map((b) => b.textContent),
+    ).toEqual(ECHOUE.actions.map((a) => a.texte));
+    const brut = carte.getByText(ECHOUE.essai!.erreur!);
+    const details = brut.closest("details")!;
+    expect(details).not.toHaveAttribute("open");
+    expect(within(details).getByText("Détails").tagName).toBe("SUMMARY");
+  });
+
+  it("sous ses boutons, la carte d'un objet fait par IA dit ce que l'app peut commander ensuite ; pas celle d'un objet retiré", async () => {
+    mockApi({
+      ...BASE_ECHEC,
+      [`GET /api/lots/${EID}/generation`]: GENERATION_ECHEC,
+    });
+    rendreApp(`/lots/${EID}/generation`);
+    await screen.findByRole("list", { name: "Objets du projet" });
+    expect(ECHOUE.ensuite).toBe(
+      "Ensuite, si les contrôles ratent, l'app commande seule un nouvel objet : 30 crédits, 3 fois au plus.",
+    );
+    expect(RETIRE.ensuite).toBeNull();
+    const carte = document.getElementById(`objet-${ECHOUE.id}`)!;
+    const texte = within(carte).getByText(ECHOUE.ensuite!);
+    // Après les boutons : leur prix est celui du clic, la suite se lit à côté.
+    const dernier = Array.from(carte.querySelectorAll("a, button")).at(-1)!;
+    expect(
+      dernier.compareDocumentPosition(texte) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(
+      within(document.getElementById(`objet-${RETIRE.id}`)!).queryByText(
+        /Ensuite/,
+      ),
+    ).not.toBeInTheDocument();
+  });
+
+  it("l'objet ne repart que depuis sa carte : « Refaire · gratuit » relance sa fabrication, et aucune tâche de fabrication n'a « Relancer »", async () => {
+    let g = GENERATION_ECHECS;
+    const { appels } = mockApi({
+      ...BASE_ECHEC,
+      [`GET /api/lots/${EID}/generation`]: () => g,
+      [`POST /api/lots/${EID}/fabriquer`]: () => {
+        g = GENERATION_REFAIT;
+        return FABRICATION_RELANCEE;
+      },
+    });
+    const utilisateur = userEvent.setup();
+    rendreApp(`/lots/${EID}/generation`);
+    await screen.findByRole("list", { name: "Objets du projet" });
+    // Les tâches échouées des deux fabrications sont listées, sans « Relancer » : l'API ne le propose pas. Un autre
+    // travail du projet (des images du Look, annulées) garde le sien.
+    const fabrications = (x: Generation) =>
+      x.taches.filter((t) =>
+        ["fabriquer_code", "generer_ia", "finir_ia"].includes(t.type),
+      );
+    const relancables = (x: Generation) =>
+      x.taches.filter((t) => t.peut_relancer);
+    expect(
+      fabrications(GENERATION_ECHECS).filter((t) => t.etat === "echouee"),
+    ).toHaveLength(2);
+    expect(fabrications(GENERATION_ECHECS).some((t) => t.peut_relancer)).toBe(
+      false,
+    );
+    expect(relancables(GENERATION_ECHECS).map((t) => t.type)).toEqual([
+      "references_images",
+    ]);
+    expect(screen.getAllByRole("button", { name: "Relancer" })).toHaveLength(1);
+    const refait = GENERATION_REFAIT.objets.find((o) => !o.en_echec)!;
+    const bouton = action(
+      GENERATION_ECHECS.objets.find((o) => o.id === refait.id)!,
+      "Refaire",
+    );
+    expect(bouton.texte).toBe("Refaire · gratuit");
+    await utilisateur.click(
+      screen.getByRole("button", { name: `${bouton.texte} : ${refait.nom}` }),
+    );
+    await waitFor(() =>
+      expect(
+        appels.find((x) => x.chemin === `/api/lots/${EID}/fabriquer`)?.corps,
+      ).toEqual({ objet_id: refait.id }),
+    );
+    // L'écran relu : l'objet refait n'est plus en échec, et sa tâche échouée ne se relance toujours pas.
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("button", {
+          name: `${bouton.texte} : ${refait.nom}`,
+        }),
+      ).not.toBeInTheDocument(),
+    );
+    expect(fabrications(GENERATION_REFAIT).some((t) => t.peut_relancer)).toBe(
+      false,
+    );
+    expect(screen.getAllByRole("button", { name: "Relancer" })).toHaveLength(
+      relancables(GENERATION_REFAIT).length,
+    );
+    expect(relancables(GENERATION_REFAIT)).toHaveLength(1);
+    expect(
+      screen.getByText(GENERATION_REFAIT.annonce!.texte),
+    ).toHaveTextContent("1 objet a échoué : il t'attend");
+  });
+
+  it("« Retirer du projet » pose d'abord sa question dans une fenêtre, fermable au clavier : rien ne part avant le oui", async () => {
+    let g = GENERATION_ECHECS;
+    const aRetirer = GENERATION_ECHECS.objets.find((o) => o.id === RETIRE.id)!;
+    const retrait = action(aRetirer, "Retirer");
+    const { appels } = mockApi({
+      ...BASE_ECHEC,
+      [`GET /api/lots/${EID}/generation`]: () => g,
+      [`POST ${retrait.post}`]: (init: RequestInit | undefined) => {
+        // Comme l'API : sans « confirme », 409 avec la question, et rien ne change.
+        const corps = init?.body ? JSON.parse(String(init.body)) : {};
+        if (!corps.confirme) return reponseErreur(409, REFUS_RETRAIT.erreur);
+        g = GENERATION_ECHEC;
+        return OBJET_RETIRE;
+      },
+    });
+    const retraits = () => appels.filter((x) => x.chemin === retrait.post);
+    const utilisateur = userEvent.setup();
+    rendreApp(`/lots/${EID}/generation`);
+    await screen.findByRole("list", { name: "Objets du projet" });
+    const bouton = screen.getByRole("button", {
+      name: `Retirer du projet : ${aRetirer.nom}`,
+    });
+    await utilisateur.click(bouton);
+    const fenetre = await screen.findByRole("dialog", {
+      name: "Retirer du projet",
+    });
+    expect(retrait.confirmation).toBe(
+      `Retirer « ${aRetirer.nom} » du projet ? Le projet avance sans lui. Rien n'est dépensé, et tu peux le remettre.`,
+    );
+    expect(retrait.confirmation).toBe(REFUS_RETRAIT.erreur);
+    expect(
+      within(fenetre).getByText(retrait.confirmation!),
+    ).toBeInTheDocument();
+    // Échap ferme la fenêtre : rien n'est parti, et le bouton reprend le focus.
+    await utilisateur.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(retraits()).toHaveLength(0);
+    expect(bouton).toHaveFocus();
+    // « Annuler » aussi.
+    await utilisateur.click(bouton);
+    await utilisateur.click(
+      within(await screen.findByRole("dialog")).getByRole("button", {
+        name: "Annuler",
+      }),
+    );
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(retraits()).toHaveLength(0);
+    // Le oui : la requête part avec « confirme », et l'objet reste visible, « Retiré ».
+    await utilisateur.click(bouton);
+    await utilisateur.click(
+      within(await screen.findByRole("dialog")).getByRole("button", {
+        name: "Retirer du projet",
+      }),
+    );
+    await waitFor(() => expect(retraits()).toHaveLength(1));
+    expect(retraits()[0]!.corps).toEqual({ confirme: true });
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    const carte = within(
+      await waitFor(() => {
+        const li = document.getElementById(`objet-${RETIRE.id}`)!;
+        expect(li).toHaveTextContent("Retiré");
+        return li;
+      }),
+    );
+    expect(carte.getByText(RETIRE.detail!)).toBeInTheDocument();
+    expect(
+      carte.getByRole("button", {
+        name: `Remettre dans le projet : ${RETIRE.nom}`,
+      }),
+    ).toBeInTheDocument();
+    expect(carte.queryByText("Détails")).not.toBeInTheDocument();
+    expect(screen.getByText(GENERATION_ECHEC.annonce!.texte)).toHaveTextContent(
+      "1 objet a échoué : il t'attend",
+    );
+  });
+
+  it("« Remettre dans le projet » remet l'objet retiré, sans rien demander", async () => {
+    let g = GENERATION_ECHEC;
+    const remise = action(RETIRE, "Remettre");
+    const { appels } = mockApi({
+      ...BASE_ECHEC,
+      [`GET /api/lots/${EID}/generation`]: () => g,
+      [`POST ${remise.post}`]: () => {
+        g = GENERATION_ECHECS;
+        return OBJET_REMIS;
+      },
+    });
+    const utilisateur = userEvent.setup();
+    rendreApp(`/lots/${EID}/generation`);
+    await utilisateur.click(
+      await screen.findByRole("button", {
+        name: `Remettre dans le projet : ${RETIRE.nom}`,
+      }),
+    );
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    await waitFor(() =>
+      expect(
+        appels.filter((x) => x.methode === "POST").map((x) => x.chemin),
+      ).toEqual([remise.post]),
+    );
+    expect(appels.find((x) => x.methode === "POST")!.corps).toBeUndefined();
+    // Remis, il est de nouveau « En échec » : l'annonce compte les deux objets, sans bouton.
+    const annonce = await screen.findByText(GENERATION_ECHECS.annonce!.texte);
+    expect(annonce).toHaveTextContent("2 objets ont échoué : ils t'attendent");
+    expect(within(annonce.parentElement!).queryByRole("button")).toBeNull();
+    expect(within(annonce.parentElement!).queryByRole("link")).toBeNull();
+  });
+
+  it("tous les objets retirés : l'écran le dit en tête, avec « Remettre dans le projet »", async () => {
+    // Dérivé du contrat (même forme) : le projet n'a plus que son objet retiré.
+    const remise = action(RETIRE, "Remettre");
+    const texte =
+      "Tous les objets du projet sont retirés : remets-en un pour continuer";
+    const g: Generation = {
+      ...GENERATION_ECHEC,
+      annonce: { texte, actions: [remise] },
+      objets: [RETIRE],
+    };
+    const { appels } = mockApi({
+      ...BASE_ECHEC,
+      [`GET /api/lots/${EID}/generation`]: g,
+      [`POST ${remise.post}`]: OBJET_REMIS,
+    });
+    const utilisateur = userEvent.setup();
+    rendreApp(`/lots/${EID}/generation`);
+    const annonce = await screen.findByText(texte);
+    expect(annonce).toHaveAttribute("role", "status");
+    expect(screen.queryByText(/Rien à faire ici/)).not.toBeInTheDocument();
+    await utilisateur.click(
+      within(annonce.parentElement!).getByRole("button", {
+        name: "Remettre dans le projet",
+      }),
+    );
+    await waitFor(() =>
+      expect(
+        appels.filter((x) => x.methode === "POST").map((x) => x.chemin),
+      ).toEqual([remise.post]),
+    );
+  });
+
+  it("le refus d'un geste de l'annonce se dit sous l'annonce, tel quel", async () => {
+    // Dérivé du contrat (même forme) : l'annonce porte le premier bouton de la carte, ici « Refaire · gratuit ».
+    const refaire = action(ECHOUE, "Refaire");
+    const g: Generation = {
+      ...GENERATION_ECHEC,
+      annonce: { ...GENERATION_ECHEC.annonce!, actions: [refaire] },
+    };
+    mockApi({
+      ...BASE_ECHEC,
+      [`GET /api/lots/${EID}/generation`]: g,
+      [`POST /api/lots/${EID}/fabriquer`]: () =>
+        reponseErreur(409, "déjà en cours de fabrication"),
+    });
+    const utilisateur = userEvent.setup();
+    rendreApp(`/lots/${EID}/generation`);
+    const annonce = await screen.findByText(g.annonce!.texte);
+    await utilisateur.click(
+      within(annonce.parentElement!).getByRole("button", {
+        name: refaire.texte,
+      }),
+    );
+    const refus = await screen.findByRole("alert");
+    expect(refus).toHaveTextContent("déjà en cours de fabrication");
+    expect(
+      annonce.compareDocumentPosition(refus) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(
+      refus.compareDocumentPosition(
+        screen.getByRole("list", { name: "Où en est la fabrication" }),
+      ) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+  });
+
+  it("la notification d'un échec ouvre l'écran sur son objet (?objet=)", async () => {
+    mockApi({
+      ...BASE_ECHEC,
+      [`GET /api/lots/${EID}/generation`]: GENERATION_ECHEC,
+    });
+    rendreApp(`/lots/${EID}/generation?objet=${ECHOUE.id}`);
+    await screen.findByRole("list", { name: "Objets du projet" });
+    await waitFor(() =>
+      expect(document.getElementById(`objet-${ECHOUE.id}`)).toHaveFocus(),
+    );
+  });
+
+  it("relancer la tâche d'une fabrication, sur un écran pas encore relu : le refus de l'API se dit tel quel", async () => {
+    // Dérivé du contrat (même forme) : l'écran montre encore « Relancer » sur une tâche que l'API refuse désormais.
+    const tache = {
+      ...GENERATION_ECHECS.taches.find(
+        (t) => t.type === "finir_ia" && t.etat === "echouee",
+      )!,
+      peut_relancer: true,
+    };
+    mockApi({
+      ...BASE_ECHEC,
+      [`GET /api/lots/${EID}/generation`]: {
+        ...GENERATION_ECHECS,
+        taches: [tache],
+      },
+      [`POST /api/taches/${tache.id}/relancer`]: () =>
+        reponseErreur(409, REFUS_RELANCE.erreur),
+    });
+    const utilisateur = userEvent.setup();
+    rendreApp(`/lots/${EID}/generation`);
+    await utilisateur.click(
+      await screen.findByRole("button", { name: "Relancer" }),
+    );
+    expect(REFUS_RELANCE.erreur).toMatch(
+      /une fabrication ne se relance pas depuis sa tâche : fais repartir l'objet depuis sa carte/,
+    );
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      REFUS_RELANCE.erreur,
+    );
   });
 });
 
