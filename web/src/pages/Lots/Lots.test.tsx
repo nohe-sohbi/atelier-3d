@@ -428,6 +428,63 @@ describe("Brief", () => {
     ).toBeInTheDocument();
   });
 
+  it("chaque ligne dit sa façon de fabriquer avec son prix ; un objet d'avant, « mixte », offre les façons qu'il peut prendre", async () => {
+    const parIa = OBJETS.objets.find((o) => o.voie === "ia")!;
+    expect(parIa.voie_texte).toBe("Par IA · 42 crédits");
+    // Dérivé du contrat (même forme) : un objet resté « mixte » dans une liste d'avant, pas encore validée.
+    const mixte = {
+      ...parIa,
+      voie: "mixte" as const,
+      voie_texte: null,
+      facons: [
+        { texte: "Par IA · 42 crédits", voie: "ia" as const },
+        { texte: "Par script · gratuit", voie: "code" as const },
+      ],
+    };
+    const avant = {
+      ...OBJETS,
+      objets: OBJETS.objets.map((o) => (o.id === parIa.id ? mixte : o)),
+    };
+    const { appels } = mockApi({
+      ...BRIEF,
+      [`GET /api/lots/${LID}/objets`]: avant,
+      [`PATCH /api/lots/${LID}/objets/${parIa.id}`]: OBJETS,
+    });
+    const utilisateur = userEvent.setup();
+    rendreApp(`/lots/${LID}/brief`);
+    const liste = within(
+      await screen.findByRole("list", { name: "Objets proposés" }),
+    );
+    // Les autres lignes disent leur façon et leur prix, telles que l'API les donne.
+    for (const o of avant.objets.filter((x) => x.voie_texte && !x.retire))
+      expect(
+        within(liste.getByText(o.nom).closest("li")!).getByText(o.voie_texte!),
+      ).toBeInTheDocument();
+    const choix = within(
+      liste.getByRole("group", { name: `Façon de fabriquer ${mixte.nom}` }),
+    );
+    expect(choix.getAllByRole("button").map((b) => b.textContent)).toEqual([
+      "Par IA · 42 crédits",
+      "Par script · gratuit",
+    ]);
+    await utilisateur.click(
+      choix.getByRole("button", { name: "Par script · gratuit" }),
+    );
+    await waitFor(() =>
+      expect(appels.find((a) => a.methode === "PATCH")?.corps).toEqual({
+        voie: "code",
+      }),
+    );
+    // La liste relue : l'objet a sa façon, sa ligne n'offre plus de choix.
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("group", {
+          name: `Façon de fabriquer ${mixte.nom}`,
+        }),
+      ).not.toBeInTheDocument(),
+    );
+  });
+
   it("décocher envoie PATCH {retenu: false} et le compteur suit la réponse", async () => {
     const { appels } = mockApi({
       ...BRIEF,

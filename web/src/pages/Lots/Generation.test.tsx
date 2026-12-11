@@ -428,6 +428,74 @@ const BASE_ECHEC = {
 const action = (o: typeof ECHOUE, debut: string) =>
   o.actions.find((a) => a.texte.startsWith(debut))!;
 
+describe("Génération · changer de façon", () => {
+  it("« Refaire par script · gratuit » pose sa question dans une fenêtre ; confirmée, la façon part avec le oui et le Look s'ouvre", async () => {
+    const [a] = GENERATION.objets;
+    const texte = "Refaire par script · gratuit";
+    const question = `« ${a!.nom} » repart par script : Blender dessine 4 versions, sans crédit. Le projet revient au Look.`;
+    const adresse = `/api/lots/${LID}/objets/${a!.id}/facon`;
+    // Dérivé du contrat (même forme) : le contrat n'a pas d'objet en échec dont le type a un script.
+    const g: Generation = {
+      ...GENERATION,
+      objets: [
+        {
+          ...a!,
+          ton: "echec",
+          statut: "En échec",
+          en_echec: true,
+          detail: "Blender s'est arrêté pendant la finition · Refaire",
+          actions: [
+            {
+              texte: "Refaire · gratuit",
+              post: `/api/lots/${LID}/fabriquer`,
+              corps: { objet_id: a!.id },
+            },
+            {
+              texte,
+              post: adresse,
+              corps: { voie: "code" },
+              confirmation: question,
+              puis: `/lots/${LID}/references`,
+            },
+          ],
+        },
+      ],
+    };
+    const { appels } = mockApi({
+      ...BASE,
+      [`GET /api/lots/${LID}/generation`]: g,
+      [`POST ${adresse}`]: { tache_id: 9 },
+      [`GET /api/lots/${LID}/references`]: REFERENCES,
+    });
+    const envoyes = () => appels.filter((x) => x.methode === "POST");
+    const utilisateur = userEvent.setup();
+    rendreApp(`/lots/${LID}/generation`);
+    const bouton = await screen.findByRole("button", {
+      name: `${texte} : ${a!.nom}`,
+    });
+    // Le prix est sur le bouton ; la question dit ce qui va se passer, dans une vraie fenêtre.
+    await utilisateur.click(bouton);
+    const fenetre = within(await screen.findByRole("dialog", { name: texte }));
+    expect(fenetre.getByText(question)).toBeInTheDocument();
+    await utilisateur.click(fenetre.getByRole("button", { name: "Annuler" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(envoyes()).toEqual([]);
+    // Confirmée : la façon voulue part avec le oui, puis l'écran s'ouvre sur le Look.
+    await utilisateur.click(bouton);
+    await utilisateur.click(
+      within(await screen.findByRole("dialog")).getByRole("button", {
+        name: texte,
+      }),
+    );
+    await waitFor(() => expect(envoyes()).toHaveLength(1));
+    expect(envoyes()[0]!.chemin).toBe(adresse);
+    expect(envoyes()[0]!.corps).toEqual({ voie: "code", confirme: true });
+    expect(
+      await screen.findByRole("heading", { name: "Choisis un look par objet" }),
+    ).toBeInTheDocument();
+  });
+});
+
 describe("Génération · un objet en échec", () => {
   it("commence par l'annonce et son bouton, avant l'aide ; la tuile « En échec » compte l'objet, l'en-tête aussi", async () => {
     mockApi({
