@@ -104,3 +104,38 @@ def test_le_menu_dit_quand_l_app_travaille(client, conn):
     assert client.get("/api/menu").json()["travail_en_cours"] is True
     conn.execute("UPDATE taches SET etat = 'terminee'")
     assert client.get("/api/menu").json()["travail_en_cours"] is False
+
+
+def test_en_reel_le_solde_garde_est_relu_des_qu_une_depense_part(
+    client, conn, atelier, monkeypatch
+):
+    """Le solde de Meshy réel est gardé une minute ; une dépense notée entre-temps le fait relire : le compteur de
+    l'en-tête suit chaque dépense, sans attendre."""
+    from api import config as cfgmod
+    from api.adapters.meshy.reel import MeshyReel
+    from api.services import couts, credits
+    from tests.conftest import ecrire_config
+
+    soldes = iter([{"restants": 500, "total": 1000}, {"restants": 470, "total": 1000}])
+    lectures = []
+
+    def solde(self):
+        lectures.append(1)
+        return next(soldes)
+
+    monkeypatch.setattr(MeshyReel, "solde", solde)
+    ecrire_config(
+        atelier.config,
+        lambda c: c["services"]["meshy"].update({"mode": "reel", "cle_api": "msy-cle"}),
+    )
+    credits.oublier_cache()
+    cfg = cfgmod.charger()
+    for _ in range(3):  # lu une fois, puis gardé
+        assert credits.solde_meshy(conn, cfg)["texte"] == "500 crédits"
+    assert len(lectures) == 1
+    # Un objet 3D payé : le solde gardé ne vaut plus.
+    couts.enregistrer(conn, "meshy", "generation_3d", simule=False, credits=30)
+    assert client.get("/api/menu").json()["credits"]["texte"] == "470 crédits"
+    assert credits.solde_meshy(conn, cfg)["restants"] == 470
+    assert len(lectures) == 2
+    credits.oublier_cache()

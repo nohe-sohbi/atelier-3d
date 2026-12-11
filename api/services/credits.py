@@ -28,11 +28,22 @@ def oublier_cache() -> None:
 def solde_meshy(conn: sqlite3.Connection, cfg: dict) -> dict | None:
     """{"restants", "total", "utilises", "mode", "texte"} ou None si le solde n'a pas pu être lu.
 
-    En mode réel, le solde est gardé une minute : le menu et Réglages le lisent à chaque ouverture.
+    En mode réel, le solde est gardé une minute (le menu et Réglages le lisent à chaque ouverture), sauf quand
+    une dépense Meshy vient d'être notée : il est alors relu.
     """
     mode = cfgmod.mode(cfg, "meshy")
     meshy = cfgmod.service(cfg, "meshy")
-    cle = (mode, cfgmod.apercu_cle(meshy.get("cle_api")), meshy.get("credits_mensuels"))
+    # La dernière dépense Meshy notée fait partie de la clé : dès qu'une dépense part (le worker la note dans la
+    # base), le solde gardé ne vaut plus et le compteur la suit, sans attendre la minute.
+    depense = conn.execute(
+        "SELECT COALESCE(MAX(id), 0) AS n FROM couts WHERE service = 'meshy'"
+    ).fetchone()["n"]
+    cle = (
+        mode,
+        cfgmod.apercu_cle(meshy.get("cle_api")),
+        meshy.get("credits_mensuels"),
+        depense,
+    )
     if (
         mode == "reel"
         and _cache["cle"] == cle
