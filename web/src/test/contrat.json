@@ -2094,6 +2094,224 @@
       "finis": 0
     }
   },
+  "GET /api/lots#attente": {
+    "compteurs": {
+      "tous": 5,
+      "en_cours": 3,
+      "termines": 1,
+      "brouillons": 1,
+      "archives": 0,
+      "a_toi": 3
+    },
+    "lots": [
+      {
+        "id": 5,
+        "nom": "Un besoin de test : des contenants, du…",
+        "theme": "Thème de test",
+        "nb_objets": 0,
+        "style": {
+          "id": 1,
+          "code": "rome-stylise-v0",
+          "nom": "Rome antique stylisée",
+          "version": 0,
+          "racine_id": 1
+        },
+        "etat": "brouillon",
+        "cree_le": "2026-10-18T08:00:00Z",
+        "maj_le": "2026-10-18T08:00:00Z",
+        "etape": 1,
+        "libelle_etape": "Étape 1 sur 6 · Objets",
+        "statut": "Brouillon",
+        "ton": "idle",
+        "detail": "Claude écrit ta liste…",
+        "lien": "/lots/5/brief",
+        "action": "Reprendre",
+        "actions": [
+          {
+            "texte": "Reprendre",
+            "vers": "/lots/5/brief"
+          }
+        ],
+        "a_toi": false,
+        "compteurs": {
+          "total": 0,
+          "fabriques": 0,
+          "reutilises": 0,
+          "hors_perimetre": 0,
+          "a_creer": 0,
+          "references_a_choisir": 0,
+          "references_choisies": 0,
+          "cc0": 0,
+          "en_generation": 0,
+          "en_echec": 0,
+          "prets_revue": 0,
+          "gardes": 0,
+          "rejetes": 0,
+          "finis": 0
+        }
+      },
+      {
+        "id": 4,
+        "nom": "Lot D",
+        "theme": "TST",
+        "nb_objets": 0,
+        "style": null,
+        "etat": "termine",
+        "cree_le": "2026-10-18T08:00:00Z",
+        "maj_le": "2026-10-18T08:00:00Z",
+        "etape": 1,
+        "libelle_etape": "Étape 1 sur 6 · Objets",
+        "statut": "Brouillon",
+        "ton": "idle",
+        "detail": "aucun objet pour l'instant",
+        "lien": "/lots/4/brief",
+        "action": "Reprendre",
+        "actions": [
+          {
+            "texte": "Reprendre",
+            "vers": "/lots/4/brief"
+          }
+        ],
+        "a_toi": false,
+        "compteurs": {
+          "total": 0,
+          "fabriques": 0,
+          "reutilises": 0,
+          "hors_perimetre": 0,
+          "a_creer": 0,
+          "references_a_choisir": 0,
+          "references_choisies": 0,
+          "cc0": 0,
+          "en_generation": 0,
+          "en_echec": 0,
+          "prets_revue": 0,
+          "gardes": 0,
+          "rejetes": 0,
+          "finis": 0
+        }
+      },
+      {
+        "id": 3,
+        "nom": "Lot C",
+        "theme": "TST",
+        "nb_objets": 1,
+        "style": null,
+        "etat": "en_cours",
+        "cree_le": "2026-10-18T08:00:00Z",
+        "maj_le": "2026-10-18T08:00:00Z",
+        "etape": 2,
+        "libelle_etape": "Étape 2 sur 6 · Look",
+        "statut": "1 look à choisir",
+        "ton": "warn",
+        "detail": "0 look choisi",
+        "lien": "/lots/3/references",
+        "action": "Choisir",
+        "actions": [
+          {
+            "texte": "Choisir",
+            "vers": "/lots/3/references"
+          }
+        ],
+        "a_toi": true,
+        "compteurs": {
+          "total": 1,
+          "fabriques": 1,
+          "reutilises": 0,
+          "hors_perimetre": 0,
+          "a_creer": 0,
+          "references_a_choisir": 1,
+          "references_choisies": 0,
+          "cc0": 0,
+          "en_generation": 0,
+          "en_echec": 0,
+          "prets_revue": 0,
+          "gardes": 0,
+          "rejetes": 0,
+          "finis": 0
+        }
+      },
+      {
+        "id": 2,
+        "nom": "Lot B",
+        "theme": "TST",
+        "nb_objets": 1,
+        "style": null,
+        "etat": "en_cours",
+        "cree_le": "2026-10-18T08:00:00Z",
+        "maj_le": "2026-10-18T08:00:00Z",
+        "etape": 2,
+        "libelle_etape": "Étape 2 sur 6 · Look",
+        "statut": "1 look à choisir",
+        "ton": "warn",
+        "detail": "0 look choisi",
+        "lien": "/lots/2/references",
+        "action": "Choisir",
+        "actions": [
+          {
+            "texte": "Choisir",
+            "vers": "/lots/2/references"
+          }
+        ],
+        "a_toi": true,
+        "compteurs": {
+          "total": 1,
+          "fabriques": 1,
+          "reutilises": 0,
+          "hors_perimetre": 0,
+          "a_creer": 0,
+          "references_a_choisir": 1,
+          "references_choisies": 0,
+          "cc0": 0,
+          "en_generation": 0,
+          "en_echec": 0,
+          "prets_revue": 0,
+          "gardes": 0,
+          "rejetes": 0,
+          "finis": 0
+        }
+      },
+      {
+        "id": 1,
+        "nom": "Lot A",
+        "theme": "TST",
+        "nb_objets": 1,
+        "style": null,
+        "etat": "en_cours",
+        "cree_le": "2026-10-18T08:00:00Z",
+        "maj_le": "2026-10-18T08:00:00Z",
+        "etape": 2,
+        "libelle_etape": "Étape 2 sur 6 · Look",
+        "statut": "1 look à choisir",
+        "ton": "warn",
+        "detail": "0 look choisi",
+        "lien": "/lots/1/references",
+        "action": "Choisir",
+        "actions": [
+          {
+            "texte": "Choisir",
+            "vers": "/lots/1/references"
+          }
+        ],
+        "a_toi": true,
+        "compteurs": {
+          "total": 1,
+          "fabriques": 1,
+          "reutilises": 0,
+          "hors_perimetre": 0,
+          "a_creer": 0,
+          "references_a_choisir": 1,
+          "references_choisies": 0,
+          "cc0": 0,
+          "en_generation": 0,
+          "en_echec": 0,
+          "prets_revue": 0,
+          "gardes": 0,
+          "rejetes": 0,
+          "finis": 0
+        }
+      }
+    ]
+  },
   "GET /api/lots/{id}/objets#propose": {
     "lot_id": 5,
     "objets": [
