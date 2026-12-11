@@ -525,6 +525,9 @@ export interface ObjetLot {
   nature: string;
   voie: Voie;
   raison_voie: string;
+  /** La façon de fabriquer l'objet, avec son prix : « Par IA · 42 crédits », « Par script · gratuit » ; null pour une
+   *  voie qui n'est pas une façon de fabriquer (à créer, réutilisé, hors périmètre). */
+  voie_texte: string | null;
   voie_forcee: boolean;
   retire: boolean;
   etape: string;

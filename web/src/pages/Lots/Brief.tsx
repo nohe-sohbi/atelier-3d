@@ -404,7 +404,7 @@ export function Brief({ lotId, onChangement }: Props) {
                     ) : null}
                   </div>
                   <span className={`voie voie--${o.voie}`}>
-                    {LIBELLES_VOIES[o.voie]}
+                    {o.voie_texte ?? LIBELLES_VOIES[o.voie]}
                   </span>
                   <span
                     className="brief__dimensions mono"

@@ -957,18 +957,18 @@ def retenir_objet(
     if voie is not None:
         if voie not in ("ia", "code", "a_creer"):
             raise ValueError("voie choisie à la main : ia, code ou a_creer")
+        # Import local : les façons lisent le routage et les scripts, pas l'inverse.
+        from api.services import facons
+
+        # Par script, c'est le script du type de l'objet qui le construit (pas ce qui le fabriquait avant).
+        generateur = None if voie == "a_creer" else facons.generateur_de(o, voie)
+        if voie == "code" and generateur is None:
+            raise ValueError(
+                "aucun script ne sait construire cet objet : il ne se fait pas par script"
+            )
         conn.execute(
             "UPDATE objets SET voie = ?, voie_forcee = 1, raison_voie = ?, generateur = ? WHERE id = ?",
-            (
-                voie,
-                "Voie choisie à la main",
-                (
-                    "meshy"
-                    if voie == "ia"
-                    else o["generateur"] if voie == "code" else None
-                ),
-                objet_id,
-            ),
+            (voie, "Voie choisie à la main", generateur, objet_id),
         )
     _touch(conn, lot_id)
     synchroniser_etat(conn, lot_id)

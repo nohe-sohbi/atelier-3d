@@ -15,6 +15,7 @@ from api.services import (
     essai,
     fabrication,
     fabrication_ia,
+    facons,
     pack,
     references,
     validation,
@@ -138,9 +139,12 @@ def proposition(lot_id: int, conn: Db, cfg: Config) -> dict:
     return {"tache_id": tache_id}
 
 
-def _objets(conn, lot_id: int) -> dict:
+def _objets(conn, cfg: dict, lot_id: int) -> dict:
     lot = lots_svc._ligne(conn, lot_id)
     objets = lots_svc.objets_du_lot(conn, lot_id)
+    for o in objets:
+        # La façon de fabriquer l'objet, avec son prix : « Par IA · 42 crédits », « Par script · gratuit ».
+        o["voie_texte"] = facons.texte(o["voie"], cfg)
     tache = None
     if lot["proposition_tache_id"]:
         from api.services import taches
@@ -173,14 +177,16 @@ def _objets(conn, lot_id: int) -> dict:
 
 
 @router.get("/{lot_id}/objets")
-def objets(lot_id: int, conn: Db) -> dict:
-    return _erreurs(_objets, conn, lot_id)
+def objets(lot_id: int, conn: Db, cfg: Config) -> dict:
+    return _erreurs(_objets, conn, cfg, lot_id)
 
 
 @router.patch("/{lot_id}/objets/{objet_id}")
-def modifier_objet(lot_id: int, objet_id: int, corps: ObjetModif, conn: Db) -> dict:
+def modifier_objet(
+    lot_id: int, objet_id: int, corps: ObjetModif, conn: Db, cfg: Config
+) -> dict:
     _erreurs(lots_svc.retenir_objet, conn, lot_id, objet_id, corps.retenu, corps.voie)
-    return _erreurs(_objets, conn, lot_id)
+    return _erreurs(_objets, conn, cfg, lot_id)
 
 
 @router.post("/{lot_id}/objets/{objet_id}/retirer")

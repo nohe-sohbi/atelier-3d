@@ -518,29 +518,17 @@ def executer_proposition(
 def rerouter_lot(
     conn: sqlite3.Connection, lot_id: int, generateurs: dict | None = None
 ) -> list[int]:
-    """Refait passer les règles sur les objets « à créer » non forcés (un script est apparu) ; renvoie les objets changés."""
+    """Refait passer les règles sur les objets « à créer » non forcés (un script est apparu) ; renvoie les objets
+    changés. Un objet « mixte » ou « cc0 » d'une liste d'avant n'est pas converti ici : changer de façon change le
+    prix, c'est le geste de l'utilisateur, sur sa ligne."""
     if generateurs is None:
         generateurs, _ = generateurs_registre.manifestes()
     changes = []
     for o in lots_svc.objets_du_lot(conn, lot_id):
-        if (
-            o["voie_forcee"]
-            or o["etape"] != "brief"
-            or o["voie"] not in ("a_creer", "mixte")
-        ):
+        if o["voie_forcee"] or o["etape"] != "brief" or o["voie"] != "a_creer":
             continue
         decision = routage.router(conn, o, generateurs)
-        pieces_changees = (
-            [p for p in decision["pieces"]] if o["voie"] == "mixte" else []
-        )
-        if (
-            decision["voie"] == o["voie"]
-            and decision["generateur"] == o["generateur"]
-            and not any(
-                p.get("voie") != q["voie"]
-                for p, q in zip(pieces_changees, o["pieces"], strict=False)
-            )
-        ):
+        if decision["voie"] == o["voie"] and decision["generateur"] == o["generateur"]:
             continue
         conn.execute(
             "UPDATE objets SET voie = ?, generateur = ?, regle_id = ?, raison_voie = ? WHERE id = ?",
