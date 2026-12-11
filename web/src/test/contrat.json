@@ -2354,7 +2354,9 @@
           "hauteur",
           "usure"
         ],
-        "en_echec": false
+        "en_echec": false,
+        "voie_texte": null,
+        "facons": []
       },
       {
         "id": 5,
@@ -2395,7 +2397,9 @@
           "hauteur",
           "usure"
         ],
-        "en_echec": false
+        "en_echec": false,
+        "voie_texte": null,
+        "facons": []
       },
       {
         "id": 6,
@@ -2432,7 +2436,9 @@
           "materiau"
         ],
         "parametres": [],
-        "en_echec": false
+        "en_echec": false,
+        "voie_texte": "Par IA · 42 crédits",
+        "facons": []
       },
       {
         "id": 7,
@@ -2493,7 +2499,9 @@
           "hauteur",
           "cannelures"
         ],
-        "en_echec": false
+        "en_echec": false,
+        "voie_texte": null,
+        "facons": []
       },
       {
         "id": 8,
@@ -2530,7 +2538,9 @@
           "materiau"
         ],
         "parametres": [],
-        "en_echec": false
+        "en_echec": false,
+        "voie_texte": null,
+        "facons": []
       }
     ],
     "resume": {
@@ -2734,7 +2744,9 @@
           "hauteur",
           "usure"
         ],
-        "en_echec": false
+        "en_echec": false,
+        "voie_texte": null,
+        "facons": []
       },
       {
         "id": 5,
@@ -2775,7 +2787,9 @@
           "hauteur",
           "usure"
         ],
-        "en_echec": false
+        "en_echec": false,
+        "voie_texte": null,
+        "facons": []
       },
       {
         "id": 6,
@@ -2812,7 +2826,9 @@
           "materiau"
         ],
         "parametres": [],
-        "en_echec": false
+        "en_echec": false,
+        "voie_texte": "Par IA · 42 crédits",
+        "facons": []
       },
       {
         "id": 7,
@@ -2873,7 +2889,9 @@
           "hauteur",
           "cannelures"
         ],
-        "en_echec": false
+        "en_echec": false,
+        "voie_texte": null,
+        "facons": []
       },
       {
         "id": 8,
@@ -2910,7 +2928,9 @@
           "materiau"
         ],
         "parametres": [],
-        "en_echec": false
+        "en_echec": false,
+        "voie_texte": null,
+        "facons": []
       }
     ],
     "resume": {
@@ -3067,7 +3087,9 @@
           "hauteur",
           "usure"
         ],
-        "en_echec": false
+        "en_echec": false,
+        "voie_texte": "Par IA · 42 crédits",
+        "facons": []
       },
       {
         "id": 5,
@@ -3108,7 +3130,9 @@
           "hauteur",
           "usure"
         ],
-        "en_echec": false
+        "en_echec": false,
+        "voie_texte": "Par IA · 42 crédits",
+        "facons": []
       },
       {
         "id": 6,
@@ -3145,7 +3169,9 @@
           "materiau"
         ],
         "parametres": [],
-        "en_echec": false
+        "en_echec": false,
+        "voie_texte": "Par IA · 42 crédits",
+        "facons": []
       },
       {
         "id": 7,
@@ -3206,7 +3232,9 @@
           "hauteur",
           "cannelures"
         ],
-        "en_echec": false
+        "en_echec": false,
+        "voie_texte": "Par IA · 42 crédits",
+        "facons": []
       },
       {
         "id": 8,
@@ -3243,7 +3271,9 @@
           "materiau"
         ],
         "parametres": [],
-        "en_echec": false
+        "en_echec": false,
+        "voie_texte": null,
+        "facons": []
       }
     ],
     "resume": {
@@ -4744,10 +4774,6 @@
         }
       ]
     },
-    "fabrication": {
-      "autres_voies": 0,
-      "raison_ia": "Les objets mixtes et l'import CC0 se fabriqueront ici avec la suite de l'étape 7 du plan"
-    },
     "limites_files": {
       "gpu": 1,
       "meshy": 1,
@@ -5670,7 +5696,15 @@
           "prix": null,
           "erreur": "il manque des vues de l'objet : profil, trois_quarts, dessus"
         },
-        "essai_id": 3
+        "essai_id": 3,
+        "actions": [],
+        "histoire": [
+          {
+            "numero": 1,
+            "facon": "par Meshy",
+            "devenue": "à valider"
+          }
+        ]
       },
       {
         "id": 15,
@@ -5764,7 +5798,15 @@
           "prix": null,
           "erreur": "il manque des vues de l'objet : profil, trois_quarts, dessus"
         },
-        "essai_id": 4
+        "essai_id": 4,
+        "actions": [],
+        "histoire": [
+          {
+            "numero": 1,
+            "facon": "par Meshy",
+            "devenue": "à valider"
+          }
+        ]
       }
     ],
     "resume": {
@@ -5895,7 +5937,15 @@
       "prix": null,
       "erreur": "il manque des vues de l'objet : profil, trois_quarts, dessus"
     },
-    "essai_id": 3
+    "essai_id": 3,
+    "actions": [],
+    "histoire": [
+      {
+        "numero": 1,
+        "facon": "par Meshy",
+        "devenue": "gardée"
+      }
+    ]
   },
   "POST /api/lots/{id}/objets/{oid}/decision#409": {
     "erreur": "Garder : cet objet n'est pas à valider",
@@ -6046,7 +6096,15 @@
       "prix": null,
       "erreur": "il manque des vues de l'objet : profil, trois_quarts, dessus"
     },
-    "essai_id": 4
+    "essai_id": 4,
+    "actions": [],
+    "histoire": [
+      {
+        "numero": 1,
+        "facon": "par Meshy",
+        "devenue": "jetée · Proportions"
+      }
+    ]
   },
   "GET /api/lots/{id}/validation#termine": {
     "lot_id": 7,
@@ -6162,7 +6220,15 @@
           "prix": null,
           "erreur": "il manque des vues de l'objet : profil, trois_quarts, dessus"
         },
-        "essai_id": 3
+        "essai_id": 3,
+        "actions": [],
+        "histoire": [
+          {
+            "numero": 1,
+            "facon": "par Meshy",
+            "devenue": "gardée"
+          }
+        ]
       },
       {
         "id": 15,
@@ -6256,7 +6322,15 @@
           "prix": null,
           "erreur": "il manque des vues de l'objet : profil, trois_quarts, dessus"
         },
-        "essai_id": 4
+        "essai_id": 4,
+        "actions": [],
+        "histoire": [
+          {
+            "numero": 1,
+            "facon": "par Meshy",
+            "devenue": "jetée · Proportions"
+          }
+        ]
       }
     ],
     "resume": {
@@ -7778,7 +7852,15 @@
           "prix": null,
           "erreur": null
         },
-        "essai_id": 3
+        "essai_id": 3,
+        "actions": [],
+        "histoire": [
+          {
+            "numero": 1,
+            "facon": "par Meshy",
+            "devenue": "gardée"
+          }
+        ]
       },
       {
         "id": 15,
@@ -7884,7 +7966,15 @@
           "prix": null,
           "erreur": null
         },
-        "essai_id": 4
+        "essai_id": 4,
+        "actions": [],
+        "histoire": [
+          {
+            "numero": 1,
+            "facon": "par Meshy",
+            "devenue": "jetée · Proportions"
+          }
+        ]
       }
     ],
     "resume": {
@@ -8037,7 +8127,15 @@
           "prix": null,
           "erreur": null
         },
-        "essai_id": 3
+        "essai_id": 3,
+        "actions": [],
+        "histoire": [
+          {
+            "numero": 1,
+            "facon": "par Meshy",
+            "devenue": "gardée"
+          }
+        ]
       },
       {
         "id": 15,
@@ -8143,7 +8241,15 @@
           "prix": null,
           "erreur": null
         },
-        "essai_id": 4
+        "essai_id": 4,
+        "actions": [],
+        "histoire": [
+          {
+            "numero": 1,
+            "facon": "par Meshy",
+            "devenue": "jetée · Proportions"
+          }
+        ]
       }
     ],
     "resume": {
@@ -8298,7 +8404,15 @@
           "prix": "simulé, gratuit",
           "erreur": null
         },
-        "essai_id": 3
+        "essai_id": 3,
+        "actions": [],
+        "histoire": [
+          {
+            "numero": 1,
+            "facon": "par Meshy",
+            "devenue": "gardée"
+          }
+        ]
       },
       {
         "id": 15,
@@ -8404,7 +8518,15 @@
           "prix": null,
           "erreur": null
         },
-        "essai_id": 4
+        "essai_id": 4,
+        "actions": [],
+        "histoire": [
+          {
+            "numero": 1,
+            "facon": "par Meshy",
+            "devenue": "jetée · Proportions"
+          }
+        ]
       }
     ],
     "resume": {
@@ -8563,7 +8685,15 @@
           "prix": "simulé, gratuit",
           "erreur": null
         },
-        "essai_id": 3
+        "essai_id": 3,
+        "actions": [],
+        "histoire": [
+          {
+            "numero": 1,
+            "facon": "par Meshy",
+            "devenue": "gardée"
+          }
+        ]
       },
       {
         "id": 15,
@@ -8669,7 +8799,15 @@
           "prix": null,
           "erreur": "l'avis de l'IA n'a pas pu être demandé : Claude ne répond pas"
         },
-        "essai_id": 4
+        "essai_id": 4,
+        "actions": [],
+        "histoire": [
+          {
+            "numero": 1,
+            "facon": "par Meshy",
+            "devenue": "jetée · Proportions"
+          }
+        ]
       }
     ],
     "resume": {
@@ -8824,7 +8962,15 @@
           "prix": "simulé, gratuit",
           "erreur": null
         },
-        "essai_id": 3
+        "essai_id": 3,
+        "actions": [],
+        "histoire": [
+          {
+            "numero": 1,
+            "facon": "par Meshy",
+            "devenue": "jetée · Hors du style"
+          }
+        ]
       },
       {
         "id": 15,
@@ -8930,7 +9076,15 @@
           "prix": null,
           "erreur": "l'avis de l'IA n'a pas pu être demandé : Claude ne répond pas"
         },
-        "essai_id": 4
+        "essai_id": 4,
+        "actions": [],
+        "histoire": [
+          {
+            "numero": 1,
+            "facon": "par Meshy",
+            "devenue": "jetée · Proportions"
+          }
+        ]
       }
     ],
     "resume": {
@@ -9762,10 +9916,6 @@
       "texte": null,
       "actions": []
     },
-    "fabrication": {
-      "autres_voies": 0,
-      "raison_ia": "Les objets mixtes et l'import CC0 se fabriqueront ici avec la suite de l'étape 7 du plan"
-    },
     "limites_files": {
       "gpu": 1,
       "meshy": 1,
@@ -10195,10 +10345,6 @@
       "en_attente": 0,
       "texte": null,
       "actions": []
-    },
-    "fabrication": {
-      "autres_voies": 0,
-      "raison_ia": "Les objets mixtes et l'import CC0 se fabriqueront ici avec la suite de l'étape 7 du plan"
     },
     "limites_files": {
       "gpu": 1,
@@ -10778,7 +10924,15 @@
         "faits": null,
         "source": null,
         "avis": null,
-        "essai_id": null
+        "essai_id": null,
+        "actions": [],
+        "histoire": [
+          {
+            "numero": 1,
+            "facon": "par Meshy (simulé)",
+            "devenue": "en échec · Blender est introuvable"
+          }
+        ]
       }
     ],
     "resume": {
@@ -11237,10 +11391,6 @@
           "post": "/api/worker/relancer"
         }
       ]
-    },
-    "fabrication": {
-      "autres_voies": 0,
-      "raison_ia": "Les objets mixtes et l'import CC0 se fabriqueront ici avec la suite de l'étape 7 du plan"
     },
     "limites_files": {
       "gpu": 1,

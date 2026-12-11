@@ -600,11 +600,13 @@ describe("Demande pour Claude Code", () => {
     expect(appels.find((a) => a.methode === "PATCH")?.corps).toEqual({
       voie: "ia",
     });
+    // Sa ligne dit sa façon, avec son prix.
     const apres = OBJETS_PASSE_EN_IA.objets.find((o) => o.id === A_CREER.id)!;
+    expect(apres.voie_texte).toBe("Par IA · 42 crédits");
     expect(
       await within(
         (await screen.findByText(A_CREER.nom)).closest("li")!,
-      ).findByText(apres.voie === "ia" ? "IA" : apres.voie),
+      ).findByText(apres.voie_texte!),
     ).toBeInTheDocument();
   });
 });
