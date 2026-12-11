@@ -323,7 +323,9 @@ def _reglages_remplis(client, defaut: dict) -> dict:
     corps["services"]["itchio"].update(
         {"cle_api": "itch-secret-zz99", "compte": "mon-compte"}
     )
-    corps["outils"]["blender"]["chemin"] = "/usr/bin/blender"
+    # Un chemin qui n'existe sur aucune machine : enregistrer un chemin le teste, et le contrat doit dire la même
+    # chose partout (« Introuvable »), sans jamais lancer le Blender de la machine.
+    corps["outils"]["blender"]["chemin"] = "/chemin/sans/blender/blender"
     r = client.put("/api/reglages", json=corps)
     assert r.status_code == 200, r.text
     return r.json()

@@ -764,7 +764,7 @@
     },
     "outils": {
       "blender": {
-        "chemin": "/usr/bin/blender"
+        "chemin": "/chemin/sans/blender/blender"
       },
       "gltf_validator": {
         "chemin": "gltf_validator"
@@ -811,7 +811,7 @@
             "etat": "Introuvable",
             "texte": "Introuvable · testé à 8 h 00",
             "ok": false,
-            "message": "Blender introuvable à « /usr/bin/blender »",
+            "message": "Blender introuvable à « /chemin/sans/blender/blender »",
             "teste_le": "2026-10-18T08:00:00Z"
           },
           "actions": []
@@ -11434,7 +11434,7 @@
     },
     "outils": {
       "blender": {
-        "chemin": "/usr/bin/blender"
+        "chemin": "/chemin/sans/blender/blender"
       },
       "gltf_validator": {
         "chemin": "gltf_validator"
@@ -11481,7 +11481,7 @@
             "etat": "Introuvable",
             "texte": "Introuvable · testé à 8 h 00",
             "ok": false,
-            "message": "Blender introuvable à « /usr/bin/blender »",
+            "message": "Blender introuvable à « /chemin/sans/blender/blender »",
             "teste_le": "2026-10-18T08:00:00Z"
           },
           "actions": [

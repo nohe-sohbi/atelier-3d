@@ -78,7 +78,7 @@ describe("Réglages", () => {
     expect(screen.getByLabelText("Canal")).toHaveValue("assets");
     expect(
       screen.getByLabelText("Exécutable", { selector: "#blender-path" }),
-    ).toHaveValue("/usr/bin/blender");
+    ).toHaveValue("/chemin/sans/blender/blender");
     expect(screen.getByLabelText("Adresse")).toHaveValue(
       "http://127.0.0.1:8188",
     );
@@ -166,7 +166,7 @@ describe("Réglages", () => {
       relances_max: 2,
     });
     expect(corps.notifications).toEqual({ app: true, bureau: true });
-    expect(corps.outils.blender.chemin).toBe("/usr/bin/blender");
+    expect(corps.outils.blender.chemin).toBe("/chemin/sans/blender/blender");
     expect(corps.bibliotheque).toEqual({
       dossier: "assets",
       purge_rejets_jours: 30,
