@@ -300,6 +300,19 @@ def _actions(
     return actions
 
 
+def _ensuite(cfg: dict, credits_3d: int) -> str | None:
+    """Ce que la carte d'un objet fait par IA en échec dit sous ses boutons : le prix d'un bouton est celui du clic,
+    ce qui peut suivre se dit à côté. Rien quand les relances automatiques sont réglées à 0.
+    """
+    relances = cfgmod.relances_max(cfg)
+    if not relances:
+        return None
+    return (
+        "Ensuite, si les contrôles ratent, l'app commande seule un nouvel objet : "
+        f"{lots_svc._pluriel(credits_3d, 'crédit', 'crédits')}, {relances} fois au plus."
+    )
+
+
 def _annonce(lignes: list[dict]) -> dict | None:
     """Ce que l'écran dit d'abord quand des objets sont en échec : ils attendent un geste. Pour un seul, avec le
     geste que nomme son motif (le premier bouton de sa carte)."""
@@ -434,6 +447,16 @@ def vue(conn: sqlite3.Connection, cfg: dict, lot_id: int) -> dict:
             detail = echecs.motif(echecs.lire(essai), o["voie"])
         else:
             detail = None
+        actions = _actions(
+            conn, lot_id, o, essai, motif is None, peut_rechoisir, credits_3d
+        )
+        # Un objet fait par IA qui repart peut encore rater ses contrôles : l'app en commande alors un autre, seule.
+        repart = (
+            o["en_echec"]
+            and not o["retire"]
+            and o["voie"] == "ia"
+            and any("corps" in a or "puis" in a for a in actions)
+        )
         lignes.append(
             {
                 "id": o["id"],
@@ -450,15 +473,9 @@ def vue(conn: sqlite3.Connection, cfg: dict, lot_id: int) -> dict:
                 "retire": o["retire"],
                 # En échec : ce qui ne va pas · quoi faire. Le texte brut de l'outil reste dans essai.erreur.
                 "detail": detail,
-                "actions": _actions(
-                    conn,
-                    lot_id,
-                    o,
-                    essai,
-                    motif is None,
-                    peut_rechoisir,
-                    credits_3d,
-                ),
+                "actions": actions,
+                # Sous les boutons : ce qui peut suivre le clic, et son prix.
+                "ensuite": _ensuite(cfg, credits_3d) if repart else None,
                 "essai": (
                     {
                         "id": essai["id"],

@@ -685,6 +685,9 @@ export interface ObjetGeneration {
   /** Les boutons de la carte, chacun avec son prix : « Refaire · gratuit », « Choisir une autre image · 30 crédits »,
    *  « Retirer du projet »… */
   actions: ActionApi[];
+  /** Sous les boutons d'un objet fait par IA en échec : ce que l'app peut commander seule après le clic, et son
+   *  prix. Le prix d'un bouton, lui, est celui du clic. */
+  ensuite: string | null;
   /** Le dernier essai de fabrication (étape 5), s'il y en a un. */
   essai: {
     id: number;

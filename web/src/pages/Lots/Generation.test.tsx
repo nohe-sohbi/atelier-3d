@@ -509,6 +509,36 @@ describe("Génération · un objet en échec", () => {
     expect(within(details).getByText("Détails").tagName).toBe("SUMMARY");
   });
 
+  it("sous ses boutons, la carte d'un objet fait par IA dit ce que l'app peut commander ensuite ; pas celle d'un objet retiré", async () => {
+    const ensuite =
+      "Ensuite, si les contrôles ratent, l'app commande seule un nouvel objet : 30 crédits, 3 fois au plus.";
+    mockApi({
+      ...BASE_ECHEC,
+      // dérivé du contrat (même forme) : l'avertissement de l'objet en échec
+      [`GET /api/lots/${EID}/generation`]: {
+        ...GENERATION_ECHEC,
+        objets: GENERATION_ECHEC.objets.map((o) => ({
+          ...o,
+          ensuite: o.id === ECHOUE.id ? ensuite : null,
+        })),
+      },
+    });
+    rendreApp(`/lots/${EID}/generation`);
+    await screen.findByRole("list", { name: "Objets du projet" });
+    const carte = document.getElementById(`objet-${ECHOUE.id}`)!;
+    const texte = within(carte).getByText(ensuite);
+    // Après les boutons : leur prix est celui du clic, la suite se lit à côté.
+    const dernier = Array.from(carte.querySelectorAll("a, button")).at(-1)!;
+    expect(
+      dernier.compareDocumentPosition(texte) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(
+      within(document.getElementById(`objet-${RETIRE.id}`)!).queryByText(
+        /Ensuite/,
+      ),
+    ).not.toBeInTheDocument();
+  });
+
   it("« Refaire · gratuit » relance la fabrication de l'objet ; la tâche de la fabrication remplacée n'a plus « Relancer »", async () => {
     let g = GENERATION_ECHECS;
     const { appels } = mockApi({

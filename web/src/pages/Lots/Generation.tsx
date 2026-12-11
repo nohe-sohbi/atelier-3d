@@ -298,6 +298,9 @@ export function Generation({ lotId, onChangement }: Props) {
                             o.nom,
                           )}
                         </div>
+                        {o.ensuite ? (
+                          <p className="generation__ensuite">{o.ensuite}</p>
+                        ) : null}
                       </div>
                     ) : (
                       <div className="generation__statut">

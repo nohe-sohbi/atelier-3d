@@ -817,6 +817,11 @@ textarea.brief__saisie {
   flex-wrap: wrap;
   gap: 8px;
 }
+/* Sous les boutons : ce qui peut suivre le clic, et son prix. */
+.generation__ensuite {
+  font-size: 12.5px;
+  color: var(--texte-secondaire);
+}
 
 /* --- Références --- */
 .references {

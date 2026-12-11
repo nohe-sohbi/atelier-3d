@@ -169,6 +169,8 @@ def test_sans_blender_echec_definitif_puis_nouvel_essai(
         "Choisir une autre version · gratuit",
         "Retirer du projet",
     ]
+    # Rien n'est jamais commandé pour lui : sa carte ne prévient d'aucun objet commandé ensuite.
+    assert o["ensuite"] is None
     assert [p["etat"] for p in o["etapes"]] == [
         "echec",
         "a_faire",

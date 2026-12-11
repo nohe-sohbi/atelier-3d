@@ -22,6 +22,7 @@ from api.services import (
 from api.services import lots as lots_svc
 from pipeline import blender, pack_glb
 from tests.api.test_fabrication_ia import _objet_ia_choisi, _prendre, _worker_tourne
+from tests.conftest import ecrire_config
 
 DELAI = "Blender ne finit pas « finir » (délai dépassé : 900 s)"
 GLB_ABIME = "RuntimeError: Error: Bad GLB: file size doesn't match"
@@ -648,6 +649,39 @@ def test_le_prix_vient_du_tarif_de_meshy(client, conn, cfg, monkeypatch):
         "Refaire · 1 crédit",
         "Choisir une autre image · 1 crédit",
     ]
+
+
+ENSUITE = "Ensuite, si les contrôles ratent, l'app commande seule un nouvel objet : 30 crédits, 3 fois au plus."
+
+
+def test_la_carte_dit_ce_qui_peut_suivre_le_clic(
+    client, conn, cfg, atelier, monkeypatch
+):
+    lid, oid = _objet_recu(client, conn, cfg)
+    # Tant qu'il se fabrique, la carte ne prévient de rien.
+    assert _carte(client, lid, oid)["ensuite"] is None
+    _worker_tourne(cfg)
+    carte = _carte(client, lid, oid)
+    # Le prix du bouton est celui du clic ; ce que l'app peut commander ensuite, seule, se dit sous les boutons.
+    assert REFAIRE_GRATUIT in _boutons(carte) and carte["ensuite"] == ENSUITE
+
+    # Ses nombres viennent du tarif de Meshy et du réglage des relances automatiques.
+    monkeypatch.setattr(MeshySimule, "credits_3d", 1)
+    ecrire_config(atelier.config, lambda c: c["files"].update({"relances_max": 1}))
+    assert _carte(client, lid, oid)["ensuite"] == (
+        "Ensuite, si les contrôles ratent, l'app commande seule un nouvel objet : 1 crédit, 1 fois au plus."
+    )
+    # Réglées à 0, l'app ne commande rien seule : la carte ne le promet pas.
+    ecrire_config(atelier.config, lambda c: c["files"].update({"relances_max": 0}))
+    assert _carte(client, lid, oid)["ensuite"] is None
+    ecrire_config(atelier.config, lambda c: c["files"].update({"relances_max": 3}))
+    monkeypatch.setattr(MeshySimule, "credits_3d", 30)
+    assert _carte(client, lid, oid)["ensuite"] == ENSUITE
+
+    # Retiré du projet, l'objet ne repart pas : rien à prévenir.
+    r = client.post(f"/api/lots/{lid}/objets/{oid}/retirer", json={"confirme": True})
+    assert r.status_code == 200
+    assert _carte(client, lid, oid)["ensuite"] is None
 
 
 def test_l_aide_dit_ce_que_l_app_fait_d_un_echec(client, conn, cfg):
