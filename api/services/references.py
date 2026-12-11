@@ -1009,6 +1009,9 @@ def objet_vue(conn: sqlite3.Connection, lot_id: int, objet_id: int, style=None) 
     choisie = next((p for p in toutes if p["id"] == o["reference_id"]), None)
     if choisie is not None and choisie not in visibles:
         visibles.insert(0, choisie)
+    if genre == "variantes":
+        # Un objet passé par IA avant d'être refait par script garde ses images : son script ne s'en sert pas.
+        visibles = [p for p in visibles if p["genre"] == "variante"]
     active = _tache_active(conn, objet_id)
     progression = (
         (active["resultat"] or {}).get("progression")

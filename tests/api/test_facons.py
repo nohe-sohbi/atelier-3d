@@ -333,6 +333,8 @@ def test_la_question_dit_ce_qui_va_se_passer_et_ce_qui_se_paie(
         "confirmation": question,
         "puis": f"/lots/{lid}/references",
     }
+    # À la Fabrication, sa carte ne le propose pas : l'autre façon d'un objet jeté se prend à la Validation.
+    assert REFAIRE_PAR_IA not in _boutons(_carte(client, lid, oid))
     # Sans le oui : refusé avec la question, et rien ne change ni ne se paie.
     for corps in ({"voie": "ia"}, {"voie": "ia", "confirme": False}):
         r = client.post(par_ia["post"], json=corps)
@@ -356,6 +358,24 @@ def test_un_objet_fait_par_ia_jete_repart_par_script(client, conn, cfg, atelier)
     # Sans script pour son type, rien à proposer ; le script écrit, il peut repartir par lui.
     assert _a_la_validation(client, lid, oid)["actions"] == []
     ecrire_generateur(atelier.generateurs, "amphore")
+    # Il avait reçu une image de l'utilisateur, quand il était fait par IA.
+    db.inserer(
+        conn,
+        "propositions",
+        {
+            "objet_id": oid,
+            "serie": 0,
+            "rang": 0,
+            "genre": "perso",
+            "fichier": "perso-1.png",
+            "legende": "Ton image",
+            "params_json": "{}",
+            "credits": 0,
+            "simule": 0,
+            "cree_le": db.maintenant(),
+        },
+    )
+    conn.commit()
     par_script = _bouton(_a_la_validation(client, lid, oid), REFAIRE_PAR_SCRIPT)
     assert par_script["confirmation"] == (
         "« Amphore » repart par script : Blender dessine 4 versions, sans crédit. Le projet revient au Look."
@@ -372,6 +392,10 @@ def test_un_objet_fait_par_ia_jete_repart_par_script(client, conn, cfg, atelier)
         "references",
     )
     assert objet["reference_id"] is None and objet["voie_forcee"] == 1
+    # Au Look, fait par script, il ne montre que ses versions : pas l'image donnée quand il était fait par IA.
+    look = client.get(f"/api/lots/{lid}/references").json()["objets"][0]
+    assert look["genre"] == "variantes"
+    assert [p["genre"] for p in look["propositions"] if p["genre"] != "variante"] == []
     # Le projet revient au Look avec lui, et rien n'est commandé ni payé.
     assert client.get(f"/api/lots/{lid}").json()["libelle_etape"] == (
         "Étape 2 sur 6 · Look"

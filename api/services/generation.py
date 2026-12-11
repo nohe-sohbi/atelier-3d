@@ -464,7 +464,8 @@ def vue(conn: sqlite3.Connection, cfg: dict, lot_id: int) -> dict:
             peut_rechoisir,
             credits_3d,
             lots_svc.dernier_objet(tous, o["id"]),
-            facons.actions(conn, cfg, lot_id, o, manifestes),
+            # L'autre façon se propose ici pour un objet en échec ; pour un objet jeté, à la Validation.
+            facons.actions(conn, cfg, lot_id, o, manifestes) if o["en_echec"] else [],
         )
         # Un objet fait par IA qui repart peut encore rater ses contrôles : l'app en commande alors un autre, seule.
         repart = (

@@ -151,7 +151,7 @@ def router(
                         {
                             "voie": "a_creer",
                             "generateur": None,
-                            "raison": "Mixte : pièce « "
+                            "raison": f"{len(pieces)} pièces, dont « "
                             + str(sans_generateur[0].get("nom", "")).lower()
                             + " » sans générateur : à écrire avec Claude Code, ou passer en voie IA",
                         }

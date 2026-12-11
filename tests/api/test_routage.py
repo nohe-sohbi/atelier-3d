@@ -115,7 +115,9 @@ def test_mixte_sans_generateur_pour_la_piece_geometrique_est_a_creer(conn, gener
     d = routage.router(conn, _objet("mixte", "colonne", pieces), generateurs)
     assert d["voie"] == "a_creer" and d["generateur"] is None and d["regle_id"] == 4
     assert d["pieces"][0]["voie"] == "a_creer" and d["pieces"][1]["voie"] == "ia"
-    assert "fût" in d["raison"] and "Claude Code" in d["raison"]
+    assert d["raison"] == (
+        "2 pièces, dont « fût » sans générateur : à écrire avec Claude Code, ou passer en voie IA"
+    )
 
 
 def test_personnage_hors_perimetre(conn, generateurs):
