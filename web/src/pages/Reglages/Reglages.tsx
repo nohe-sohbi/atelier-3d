@@ -770,8 +770,8 @@ export function Reglages() {
             ) : null}
             {boutonsOutil("blender", "Blender")}
             <p className="note">
-              Générateurs code, finition, tests, rendus et export FBX. Version
-              figée : tous les projets passent par le même Blender.
+              Générateurs code, finition, contrôles, rendus et export FBX.
+              Version figée : tous les projets passent par le même Blender.
             </p>
           </div>
 
@@ -844,7 +844,7 @@ export function Reglages() {
             {boutonsOutil("gltf_validator", "glTF-Validator")}
             <p className="note">
               Vérifie chaque GLB contre la norme glTF 2.0 ; son rapport JSON
-              alimente les tests.
+              alimente les contrôles.
             </p>
           </div>
 
@@ -952,7 +952,8 @@ export function Reglages() {
               {optionsTaches([1, 2], files.blender)}
             </select>
             <span className="note">
-              Générateurs code, finition, tests et rendus, sur ton processeur.
+              Générateurs code, finition, contrôles et rendus, sur ton
+              processeur.
             </span>
           </Ligne>
           <Ligne libelle="Relances automatiques" htmlFor="q-retries">
