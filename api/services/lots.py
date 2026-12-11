@@ -945,7 +945,9 @@ def retenir_objet(
     retenu: bool | None = None,
     voie: str | None = None,
 ) -> dict:
-    """Case à cocher (retire l'objet du lot) et choix manuel de la voie (« Passer en voie IA »)."""
+    """Case à cocher (retire l'objet du lot) et choix manuel de la voie (« Passer en voie IA »). La voie ne se choisit
+    ici que tant que la liste n'est pas validée : ensuite l'objet change de façon depuis sa carte ou depuis la
+    Validation, au prix affiché et après confirmation (api/services/facons.py)."""
     o = db.une(
         conn, "SELECT * FROM objets WHERE id = ? AND lot_id = ?", (objet_id, lot_id)
     )
@@ -964,6 +966,8 @@ def retenir_objet(
         # Import local : les façons lisent le routage et les scripts, pas l'inverse.
         from api.services import facons
 
+        if o["etape"] != "brief":
+            raise facons.ChangementImpossible(facons.PAR_LA_CARTE)
         # Par script, c'est le script du type de l'objet qui le construit (pas ce qui le fabriquait avant).
         generateur = None if voie == "a_creer" else facons.generateur_de(o, voie)
         if voie == "code" and generateur is None:

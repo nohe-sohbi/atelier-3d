@@ -106,6 +106,44 @@ def test_passer_par_script_sur_sa_ligne_retrouve_le_script_de_l_objet(
     assert next(o for o in objets if o["id"] == autre["id"])["voie"] == "ia"
 
 
+def test_la_facon_ne_se_change_sur_la_ligne_que_tant_que_la_liste_n_est_pas_validee(
+    client, conn, cfg, avec_scutum
+):
+    lid, objets = _liste(client, cfg)
+    scutum = next(o for o in objets if o["type_objet"] == "scutum")
+    for o in objets:
+        if o["id"] != scutum["id"] and not o["retire"]:
+            client.patch(f"/api/lots/{lid}/objets/{o['id']}", json={"retenu": False})
+    ligne = f"/api/lots/{lid}/objets/{scutum['id']}"
+    # Avant de valider la liste, sa ligne choisit sa façon.
+    assert client.patch(ligne, json={"voie": "ia"}).status_code == 200
+    assert client.patch(ligne, json={"voie": "code"}).status_code == 200
+    assert client.post(f"/api/lots/{lid}/valider-brief").status_code == 200
+
+    # La liste validée : changer de façon change le prix, il passe par le bouton qui le dit et sa confirmation.
+    r = client.patch(ligne, json={"voie": "ia"})
+    assert r.status_code == 409
+    assert r.json()["erreur"] == (
+        "la façon d'un objet lancé ne se change plus sur sa ligne : elle se change depuis sa carte, à la "
+        "Fabrication, ou depuis la Validation, au prix affiché"
+    )
+    objet = db.une(conn, "SELECT * FROM objets WHERE id = ?", (scutum["id"],))
+    assert (objet["voie"], objet["generateur"], objet["etape"]) == (
+        "code",
+        "scutum",
+        "references",
+    )
+    # Décocher et recocher l'objet reste possible : seule sa façon est tenue.
+    assert client.patch(ligne, json={"retenu": False}).status_code == 200
+    assert client.patch(ligne, json={"retenu": True}).status_code == 200
+    r = client.patch(ligne, json={"retenu": True, "voie": "ia"})
+    assert r.status_code == 409
+    assert (
+        db.une(conn, "SELECT voie FROM objets WHERE id = ?", (scutum["id"],))["voie"]
+        == "code"
+    )
+
+
 def test_un_objet_mixte_d_avant_n_est_pas_converti_en_silence(
     client, conn, cfg, avec_scutum
 ):

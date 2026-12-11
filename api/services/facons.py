@@ -33,6 +33,13 @@ FACONS = (IA, SCRIPT)
 NOMS = {IA: "par IA", SCRIPT: "par script"}
 
 
+# La façon d'un objet se choisit sur sa ligne tant que sa liste n'est pas validée ; ensuite, seulement par `changer`.
+PAR_LA_CARTE = (
+    "la façon d'un objet lancé ne se change plus sur sa ligne : elle se change depuis sa carte, à la Fabrication, "
+    "ou depuis la Validation, au prix affiché"
+)
+
+
 class ChangementImpossible(RuntimeError):
     """Changer de façon est refusé (409). Sans confirmation, le message est la question à poser."""
 
