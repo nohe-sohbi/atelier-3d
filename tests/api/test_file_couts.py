@@ -328,10 +328,11 @@ def test_taches_recentes_pour_reglages(client, conn, cfg):
         "lien": "/styles?style=rome-stylise-v0",
     }
     # Le lien du projet ouvre l'étape où ce travail compte : la proposition de liste, ses Objets.
+    # Un projet sans nom se dit par le début de sa demande.
     assert contextes["proposer_liste"] == {
-        "libelle": f"Lot n° {lid}",
+        "libelle": "Des contenants, du mobilier et un peu de…",
         "lien": f"/lots/{lid}/brief",
-    }  # lot sans nom
+    }
 
 
 def test_le_lien_d_une_tache_ouvre_l_etape_de_son_travail():

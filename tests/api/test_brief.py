@@ -192,6 +192,7 @@ def test_une_proposition_en_cours_n_est_pas_doublee(client, conn, cfg):
         "id": t1,
         "etat": "en_attente",
         "erreur": None,
+        "texte": "Claude écrit ta liste…",
     }
 
 

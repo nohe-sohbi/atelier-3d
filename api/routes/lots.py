@@ -147,7 +147,13 @@ def _objets(conn, lot_id: int) -> dict:
 
         try:
             t = taches.lire_tache(conn, lot["proposition_tache_id"])
-            tache = {"id": t["id"], "etat": t["etat"], "erreur": t["erreur"]}
+            tache = {
+                "id": t["id"],
+                "etat": t["etat"],
+                "erreur": t["erreur"],
+                # « Claude écrit ta liste… » tant qu'il n'a pas répondu : l'écran le dit tel quel.
+                "texte": brief.texte_attente(t["etat"]),
+            }
         except taches.TacheIntrouvable:
             tache = None
     # La liste affichée vient de la dernière proposition : simulée si son appel à Claude l'était.

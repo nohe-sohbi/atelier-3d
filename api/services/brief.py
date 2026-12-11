@@ -27,6 +27,8 @@ from api.services import styles as styles_svc
 from api.services.taches import TacheDefinitive
 
 TYPE_TACHE_PROPOSITION = "proposer_liste"
+# Ce que l'étape Objets dit tant que Claude n'a pas répondu.
+CLAUDE_ECRIT = "Claude écrit ta liste…"
 NATURES = ("geometrique", "ornemental", "mixte", "personnage")
 CATEGORIES = ("petit_prop", "prop_moyen", "grand_prop", "module_archi")
 MAX_OBJETS = 20
@@ -180,6 +182,13 @@ def prompt_utilisateur(lot: dict) -> str:
 
 
 # --- demande (API) ----------------------------------------------------------------------
+
+
+def texte_attente(etat_tache: str) -> str | None:
+    """Ce que l'étape Objets dit de la liste demandée : « Claude écrit ta liste… » tant que sa tâche attend ou
+    tourne ; rien une fois qu'il a répondu, ou échoué (l'erreur de la tâche le dit alors).
+    """
+    return CLAUDE_ECRIT if etat_tache in ("en_attente", "en_cours") else None
 
 
 def proposer(conn: sqlite3.Connection, cfg: dict, lot_id: int) -> int:

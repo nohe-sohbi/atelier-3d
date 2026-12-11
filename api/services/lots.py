@@ -406,12 +406,37 @@ def situation(
     }
 
 
+# Le nom d'un projet à qui Claude n'a pas encore proposé de nom : le début de sa demande, pas plus long que ça.
+NOM_PROVISOIRE_MAX = 40
+
+
+def nom_provisoire(besoin: str | None) -> str:
+    """Le début de la demande, mot pour mot : sa première ligne, coupée à un mot entier quand elle est longue, avec
+    « … » quand il en reste. Vide sans demande."""
+    demande = (besoin or "").strip()
+    debut = demande.split("\n", 1)[0].rstrip()
+    if len(debut) > NOM_PROVISOIRE_MAX:
+        debut = debut[: NOM_PROVISOIRE_MAX + 1]
+        debut = debut[: debut.rfind(" ")] if " " in debut else debut[:-1]
+    debut = debut.rstrip(" ,;:.!?-")
+    return f"{debut}…" if debut and len(debut) < len(demande.rstrip(" .!?")) else debut
+
+
+def nom_affiche(lot: dict) -> str:
+    """Le nom du projet, partout où il s'affiche : le sien ; tant qu'il n'en a pas (Claude écrit sa liste), le début
+    de sa demande. Dès que Claude répond, le projet prend le nom qu'il propose (`brief.appliquer`).
+    """
+    return (lot["nom"] or "").strip() or nom_provisoire(lot.get("besoin"))
+
+
 def ligne_etat(lot: dict, objets: list[dict], etape_courante: str) -> str:
     """La ligne sous le titre de l'en-tête, selon l'onglet ouvert (jamais de chiffre inventé)."""
     c = _compter(objets)
     n = _pluriel(c["total"], "objet", "objets")
     if etape_courante == "brief":
-        return f"{n} · créé le {_date_courte(lot['cree_le'])}"
+        cree = f"créé le {_date_courte(lot['cree_le'])}"
+        # Sans liste (Claude l'écrit, ou rien n'est encore demandé), l'en-tête ne compte pas « 0 objet ».
+        return f"{n} · {cree}" if c["total"] else cree
     if etape_courante == "references":
         sans = c["reutilises"] + c["hors_perimetre"] + c["cc0"]
         choisies = _pluriel(c["references_choisies"], "look choisi", "looks choisis")
@@ -498,7 +523,7 @@ def resume(conn: sqlite3.Connection, lot: dict) -> dict:
     style = _style(conn, lot["style_id"])
     return {
         "id": lot["id"],
-        "nom": lot["nom"],
+        "nom": nom_affiche(lot),
         "theme": lot["theme"],
         "nb_objets": sit["compteurs"]["total"],
         "style": style,
@@ -584,7 +609,7 @@ def en_tete(
         )
     return {
         "id": lot_id,
-        "nom": lot["nom"],
+        "nom": nom_affiche(lot),
         "theme": lot["theme"],
         "besoin": lot["besoin"],
         "style": style,

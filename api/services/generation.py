@@ -471,8 +471,11 @@ def taches_recentes(conn: sqlite3.Connection, limite: int = 20) -> list[dict]:
         t = taches._charger(r)
         vue_t = tache_vue(conn, t)
         if t["lot_id"]:
-            lot = db.une(conn, "SELECT nom FROM lots WHERE id = ?", (t["lot_id"],))
-            nom = lot["nom"] if lot and lot["nom"] else f"Lot n° {t['lot_id']}"
+            lot = db.une(
+                conn, "SELECT nom, besoin FROM lots WHERE id = ?", (t["lot_id"],)
+            )
+            # Le nom du projet tel qu'il s'affiche partout : le début de sa demande tant que Claude écrit sa liste.
+            nom = (lots_svc.nom_affiche(lot) if lot else "") or f"Lot n° {t['lot_id']}"
             vue_t["contexte"] = {"libelle": nom, "lien": lien_du_travail(t)}
         elif t["type"] == "planche_style" and isinstance(t["params"], dict):
             code = t["params"].get("code", "")
