@@ -1,4 +1,5 @@
-"""Ce que l'app dit d'elle-même en tête de l'accueil : Blender introuvable, l'app qui ne fabrique plus.
+"""Ce que l'app dit d'elle-même en tête de l'accueil : Blender introuvable ou qui ne répond pas, l'app qui ne
+fabrique plus.
 
 Chaque bandeau : {id, texte, actions}. Celui de Blender suit le dernier test gardé de son chemin enregistré
 (`derniers_tests`) : lire le menu ne lance jamais Blender. Celui du worker est son état même (`workers.etat`).
@@ -11,7 +12,9 @@ import sqlite3
 from api.services import derniers_tests, outils, workers
 
 SANS_BLENDER = "Blender est introuvable : rien ne peut être fabriqué"
+BLENDER_MUET = "Blender ne répond pas : rien ne peut être fabriqué"
 REGLER = {"texte": "Régler", "vers": "/reglages"}
+ERREUR = "Erreur"  # l'état d'un outil trouvé qui ne répond pas (api/services/outils.py)
 
 
 def blender_introuvable(conn: sqlite3.Connection, cfg: dict) -> bool:
@@ -23,6 +26,13 @@ def blender_introuvable(conn: sqlite3.Connection, cfg: dict) -> bool:
     return not outils.blender_disponible(cfg)
 
 
+def blender_muet(conn: sqlite3.Connection, cfg: dict) -> bool:
+    """Le dernier test du chemin enregistré de Blender dit « Erreur » : il est là, mais il n'a pas répondu, ou sans
+    version lisible. Rien ne se fabriquera davantage qu'avec un Blender introuvable."""
+    test = derniers_tests.lire(conn, cfg, "blender")
+    return test is not None and test["etat"] == ERREUR
+
+
 def lister(conn: sqlite3.Connection, cfg: dict) -> list[dict]:
     bandeaux = []
     if blender_introuvable(conn, cfg):
@@ -30,6 +40,14 @@ def lister(conn: sqlite3.Connection, cfg: dict) -> list[dict]:
             {
                 "id": "blender_introuvable",
                 "texte": SANS_BLENDER,
+                "actions": [dict(REGLER)],
+            }
+        )
+    elif blender_muet(conn, cfg):
+        bandeaux.append(
+            {
+                "id": "blender_muet",
+                "texte": BLENDER_MUET,
                 "actions": [dict(REGLER)],
             }
         )

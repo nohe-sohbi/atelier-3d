@@ -540,7 +540,7 @@ def _bandeaux(client) -> list[dict]:
     return [
         b
         for b in client.get("/api/menu").json()["bandeaux"]
-        if b["id"] == "blender_introuvable"
+        if b["id"].startswith("blender")
     ]
 
 
@@ -568,8 +568,15 @@ def test_le_bandeau_de_blender_suit_le_dernier_test_garde(
     for _ in range(3):
         client.get("/api/menu")
     assert outils_factices.lances == []
-    # Un Blender qui répond mal n'est pas « introuvable » : sa carte le dit dans Réglages, pas ce bandeau.
+    # Un Blender trouvé qui ne répond pas empêche aussi de fabriquer : l'accueil le dit, avec ses mots à lui.
     conn.execute(
         "UPDATE derniers_tests SET ok = 0, etat = 'Erreur' WHERE nom = 'blender'"
     )
-    assert _bandeaux(client) == []
+    assert _bandeaux(client) == [
+        {
+            "id": "blender_muet",
+            "texte": "Blender ne répond pas : rien ne peut être fabriqué",
+            "actions": [{"texte": "Régler", "vers": "/reglages"}],
+        }
+    ]
+    assert outils_factices.lances == []
