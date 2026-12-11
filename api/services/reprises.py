@@ -28,7 +28,7 @@ def _refaire_est_gratuit(conn: sqlite3.Connection, o: dict, manifestes: dict) ->
     if o["voie"] == "ia":
         return fabrication_ia.motif_refus(
             conn, o
-        ) is None and fabrication_ia.reprend_l_objet_recu(conn, o)
+        ) is None and fabrication_ia.reprend_sans_commander(conn, o)
     return fabrication.motif_refus(conn, o, manifestes) is None
 
 

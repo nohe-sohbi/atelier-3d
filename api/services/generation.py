@@ -92,7 +92,9 @@ def _parcours(o: dict, essai: dict | None) -> tuple[list[tuple[str, str]], int]:
     if o["etape"] in FINIES:
         rang = len(etapes)
     elif o["etape"] == "generation" and essai is None and o["voie"] != "code":
-        rang = -1  # lancé sans fabrication (« mixte », « cc0 ») : aucune étape n'a commencé
+        rang = (
+            -1
+        )  # lancé sans fabrication (« mixte », « cc0 ») : aucune étape n'a commencé
     elif o["etape"] == "generation":
         rang = 1 if o["voie"] == "ia" and _recu_de_meshy(essai) else 0
     elif o["etape"] in ETAPES:
@@ -186,7 +188,7 @@ def credits_a_venir(
     en file ou en cours qui paieront à l'arrivée (une série d'images de look, un objet 3D commandé : au lancement,
     par « Refaire », par une relance automatique), et l'objet 3D de chaque look choisi qui n'est pas encore lancé,
     quand son lancement en commandera un (pas quand il reprendra l'objet déjà reçu : la règle du lancement,
-    `fabrication_ia.reprend_l_objet_recu`). Un objet retiré ne compte plus. La prévision de la tuile « Crédits »
+    `fabrication_ia.reprend_sans_commander`). Un objet retiré ne compte plus. La prévision de la tuile « Crédits »
     est la dépense plus ceci : elle suit chaque commande, et la dépense ne la dépasse jamais.
     """
     en_file = {
@@ -208,7 +210,7 @@ def credits_a_venir(
         and not o["retire"]
         and o["etape"] == "references"
         and o.get("reference_id") is not None
-        and not fabrication_ia.reprend_l_objet_recu(conn, o)
+        and not fabrication_ia.reprend_sans_commander(conn, o)
     )
     return (
         en_file.get(TYPE_IMAGES_DE_LOOK, 0)
