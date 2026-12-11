@@ -11008,7 +11008,7 @@
   "POST /api/reglages/tester/blender#tape": {
     "ok": false,
     "etat": "Introuvable à cet endroit",
-    "message": "Blender introuvable à « /ailleurs/blender » ; trouvé sur cette machine : /opt/blender-5.2/blender",
+    "message": "Blender introuvable à « /ailleurs/blender »",
     "details": {
       "suggestion": "/opt/blender-5.2/blender"
     },
