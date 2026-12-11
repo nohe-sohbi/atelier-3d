@@ -473,23 +473,6 @@ export function Brief({ lotId, onChangement }: Props) {
                 disabled={occupe || resume.retenus === 0}
               >
                 Choisir les looks →
-                <svg
-                  width="16"
-                  height="16"
-                  viewBox="0 0 16 16"
-                  aria-hidden="true"
-                >
-                  <path
-                    d="M3 8 H13 M9 4 L13 8 L9 12"
-                    style={{
-                      fill: "none",
-                      stroke: "currentColor",
-                      strokeWidth: 1.8,
-                      strokeLinecap: "round",
-                      strokeLinejoin: "round",
-                    }}
-                  />
-                </svg>
               </button>
             </div>
           ) : null}
