@@ -600,6 +600,25 @@ def test_refaire_reprend_la_commande_dont_l_objet_n_est_pas_arrive(
     assert carte["detail"] == "Blender est introuvable · Régler Blender"
 
 
+def test_une_commande_notee_dans_la_tache_seule_est_gardee_avec_la_fabrication(
+    client, conn, cfg, monkeypatch
+):
+    lid, oid = _objet_ia_choisi(client, cfg)
+    tache = client.post(f"/api/lots/{lid}/lancer").json()["taches"][0]
+    # Une tâche d'avant ce changement : sa commande est passée, notée dans la tâche et pas avec la fabrication.
+    commande = get_meshy(cfg).image_vers_3d("image.png", {})
+    taches.noter_reprise(conn, tache, {"meshy_id": commande})
+    assert "meshy_id" not in json.loads(_essai(conn, oid)["source_json"])
+    _meshy_ne_livre_pas(monkeypatch, "lent")
+    _worker_presse(cfg)
+
+    # Elle n'a pas été passée une seconde fois, et « Refaire » la reprend.
+    assert _commandes_meshy(cfg) == 1
+    assert json.loads(_essai(conn, oid)["source_json"])["meshy_id"] == commande
+    carte = _carte(client, lid, oid)
+    assert carte["detail"] == PAS_LIVRE and REFAIRE_GRATUIT in _boutons(carte)
+
+
 def test_une_autre_image_commande_un_autre_objet(client, conn, cfg, monkeypatch):
     lid, oid = _objet_ia_choisi(client, cfg)
     panne = _meshy_ne_livre_pas(monkeypatch, "lent")

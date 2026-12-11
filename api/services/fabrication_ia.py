@@ -486,6 +486,14 @@ def _generer(
                 (json.dumps(source, ensure_ascii=False), essai["id"]),
             )
             _compter(conn, objet, essai, tache_id, meshy_id, meshy.credits_3d, simule)
+    elif source.get("meshy_id") != meshy_id:
+        # Une commande notée dans la tâche seulement (une tâche d'avant qu'elle soit gardée avec la fabrication).
+        source["meshy_id"] = meshy_id
+        conn.execute(
+            "UPDATE essais SET source_json = ? WHERE id = ?",
+            (json.dumps(source, ensure_ascii=False), essai["id"]),
+        )
+        conn.commit()
     avancer(5, "objet 3D demandé")
     etat: dict = {}
     for _ in range(max_lectures):
