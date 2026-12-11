@@ -232,7 +232,11 @@ def garder_le_worker(
     worker = procs["worker"]
     decision = garde.decider(worker.poll() is None, demande, maintenant)
     if decision == RELANCER:
-        dire(f"le worker s'est arrêté (code {worker.returncode}) : il est relancé")
+        dire(
+            "« Relancer » demandé depuis l'app : le worker est relancé"
+            if demande
+            else f"le worker s'est arrêté (code {worker.returncode}) : il est relancé"
+        )
         procs["worker"] = lancer_worker()
     elif decision == ABANDONNER:
         dire(

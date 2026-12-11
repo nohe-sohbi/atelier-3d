@@ -190,6 +190,7 @@ def test_au_dela_de_trois_relances_l_app_reste_ouverte_et_repart_sur_une_demande
         == dev.RELANCER
     )
     assert len(lances) == 4 and procs["worker"].poll() is None
+    assert "« Relancer » demandé depuis l'app" in capsys.readouterr().out
     assert (
         dev.garder_le_worker(procs, garde, lancer_worker_qui_tient, False, 61.0)
         == dev.RIEN
