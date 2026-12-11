@@ -257,7 +257,8 @@ def _actions(
 ) -> list[dict]:
     """Les boutons de la carte d'un objet, le geste que nomme son motif en premier. Les boutons de reprise disent
     leur prix : « Refaire » est gratuit pour un objet fait par script et quand il reprend l'objet déjà reçu de
-    Meshy ; une autre image commande un nouvel objet, une autre version du script est gratuite.
+    Meshy ; une autre image commande un nouvel objet, une autre version du script est gratuite. Pas de « Refaire »
+    quand le script de l'objet a échoué : avec les mêmes réglages, il échouerait de même.
     """
     objet = f"/api/lots/{lot_id}/objets/{o['id']}"
     if o["retire"]:
@@ -265,7 +266,7 @@ def _actions(
     ia = o["voie"] == "ia"
     cause = echecs.cause(essai) if o["en_echec"] else None
     reprises = []
-    if peut_fabriquer and essai is not None:
+    if peut_fabriquer and essai is not None and cause != echecs.SCRIPT:
         gratuit = not ia or fabrication_ia.reprend_l_objet_recu(conn, o)
         reprises.append(
             {

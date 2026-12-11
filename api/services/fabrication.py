@@ -789,6 +789,14 @@ def _fabriquer(
             # « Abîmé » se décide sur le fichier lui-même : il lui manque des octets, le reprendre le retrouverait
             # tel quel. Un fichier entier que Blender n'a pas ouvert, c'est une panne de Blender à l'import.
             cause = {"cause": echecs.FICHIER_ABIME}
+        elif (
+            not ia
+            and etape_courante == "generation"
+            and isinstance(e, blender.ErreurRapportee)
+        ):
+            # Blender a tourné et le script de l'objet rapporte son erreur : avec les mêmes réglages, il la
+            # redonnerait. Une autre version peut passer.
+            cause = {"cause": echecs.SCRIPT}
         else:
             cause = {
                 "cause": echecs.BLENDER_ARRETE,

@@ -18,6 +18,7 @@ BLENDER_INTROUVABLE = "blender_introuvable"
 BLENDER_TROP_LONG = "blender_trop_long"  # précision : fois (les tentatives de la file)
 BLENDER_ARRETE = "blender_arrete"  # précision : etape (une clé de PENDANT)
 FICHIER_ABIME = "fichier_abime"
+SCRIPT = "script"  # le script de l'objet rapporte une erreur : le refaire tel quel la redonnerait
 CONTROLES = "controles"  # précision : nouveaux_objets (commandés à Meshy avant l'arrêt)
 MESHY_CREDITS = "meshy_credits"
 VERIFICATEUR_INTROUVABLE = "verificateur_introuvable"
@@ -30,10 +31,11 @@ OUTILS = {
     VERIFICATEUR_INTROUVABLE: "Régler le vérificateur",
 }
 REGLAGES = "/reglages"
-# Où Blender s'est arrêté, tel que la phrase le dit.
+# Où Blender s'est arrêté, tel que la phrase le dit. « generation » : l'étape où Blender construit un objet par son
+# script (l'objet reçu de Meshy, lui, s'importe).
 PENDANT = {
     "import": "l'import",
-    "generation": "la génération",
+    "generation": "la construction",
     "finition": "la finition",
     "tests": "les contrôles",
     "rendus": "les rendus",
@@ -70,6 +72,8 @@ def motif(echec: dict | None, voie: str = "ia") -> str:
         return f"Blender s'est arrêté{f' pendant {ou}' if ou else ''} · Refaire"
     if quoi == FICHIER_ABIME:
         return "Le fichier reçu de Meshy est abîmé · Refaire"
+    if quoi == SCRIPT:
+        return "Le script n'a pas pu construire l'objet · Choisir une autre version"
     if quoi == CONTROLES:
         n = int(echec.get("nouveaux_objets") or 0)
         apres = (

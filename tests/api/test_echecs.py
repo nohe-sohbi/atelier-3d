@@ -67,9 +67,24 @@ REMETTRE = "Remettre dans le projet"
             "Blender s'est arrêté pendant les rendus · Refaire",
         ),
         (
+            {"cause": echecs.BLENDER_ARRETE, "etape": "generation"},
+            "code",
+            "Blender s'est arrêté pendant la construction · Refaire",
+        ),
+        (
             {"cause": echecs.BLENDER_ARRETE},
             "code",
             "Blender s'est arrêté · Refaire",
+        ),
+        (
+            {"cause": echecs.SCRIPT},
+            "code",
+            "Le script n'a pas pu construire l'objet · Choisir une autre version",
+        ),
+        (
+            {"cause": echecs.ARRETEE},
+            "ia",
+            "Tu as arrêté cette fabrication · Refaire",
         ),
         (
             {"cause": echecs.FICHIER_ABIME},
@@ -108,6 +123,12 @@ REMETTRE = "Remettre dans le projet"
 )
 def test_la_phrase_de_chaque_cause(echec, voie, phrase):
     assert echecs.motif(echec, voie) == phrase
+    # « Génération » ne s'écrit dans aucun motif : Blender construit un objet par son script, ou importe l'objet reçu.
+    assert "génération" not in phrase.casefold()
+
+
+def test_aucune_etape_ne_se_dit_generation():
+    assert "génération" not in " ".join(echecs.PENDANT.values()).casefold()
 
 
 def test_le_lien_de_chaque_cause():
@@ -117,8 +138,10 @@ def test_le_lien_de_chaque_cause():
         echecs.BLENDER_TROP_LONG,
         echecs.BLENDER_ARRETE,
         echecs.FICHIER_ABIME,
+        echecs.SCRIPT,
         echecs.CONTROLES,
         echecs.MESHY_CREDITS,
+        echecs.ARRETEE,
         echecs.AUTRE,
     ):
         assert echecs.lien({"cause": cause}, 3, 7) == "/lots/3/generation?objet=7"
