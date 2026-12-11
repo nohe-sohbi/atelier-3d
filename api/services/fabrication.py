@@ -55,8 +55,18 @@ class FabricationImpossible(RuntimeError):
     pass
 
 
-class DelaiDepasse(RuntimeError):
+class ErreurPassagere(RuntimeError):
+    """Une erreur que la file retente : une nouvelle tentative peut passer. `cause` : ce que la fabrication garde
+    (api/services/echecs.py) quand la dernière tentative de la tâche échoue de même (`abandon`).
+    """
+
+    cause = echecs.AUTRE
+
+
+class DelaiDepasse(ErreurPassagere):
     """Blender n'a pas fini dans son délai : une machine occupée, la file retente (une relance peut passer)."""
+
+    cause = echecs.BLENDER_TROP_LONG
 
 
 # --- identifiants et dossiers ---------------------------------------------------------------------------
@@ -355,8 +365,10 @@ def abandon(
     actuel = db.une(conn, "SELECT etat FROM essais WHERE id = ?", (essai["id"],))
     if actuel is None or actuel["etat"] == "pret":
         return None  # l'objet est rangé : l'erreur est celle de la tâche, pas de sa fabrication
-    if isinstance(erreur, DelaiDepasse):
-        cause = {"cause": echecs.BLENDER_TROP_LONG, "fois": t["tentatives"]}
+    if isinstance(erreur, ErreurPassagere):
+        cause = {"cause": erreur.cause}
+        if isinstance(erreur, DelaiDepasse):
+            cause["fois"] = t["tentatives"]
         return _echec(conn, essai, str(erreur), cause, tache_id=tache_id)
     return _echec(conn, essai, f"{type(erreur).__name__}: {erreur}", tache_id=tache_id)
 
@@ -449,7 +461,7 @@ def _fabriquer(
     progression,
     arret,
 ) -> dict[str, Any]:
-    from pipeline import blender, meta, planche
+    from pipeline import blender, meta, pack_glb, planche
 
     objet = db.une(conn, "SELECT * FROM objets WHERE id = ?", (essai["objet_id"],))
     lot = lots_svc._ligne(conn, objet["lot_id"])
@@ -483,6 +495,8 @@ def _fabriquer(
     dossier = dossier_essai(essai)
     asset = dossier / "asset"
     infos = {**m, "id": id_asset}
+    # Voie IA : l'objet 3D reçu de Meshy, que Blender importe.
+    recu = dossier / str(source.get("glb") or "")
 
     def noter(nom: str, donnees: dict | None = None) -> None:
         faites.append(nom)
@@ -500,8 +514,7 @@ def _fabriquer(
             _etape(conn, essai, etape_courante := "generation")
             if ia:
                 avancer(5, "import : l'objet 3D reçu de Meshy")
-                glb = dossier / str(source.get("glb") or "")
-                if not source.get("glb") or not glb.is_file():
+                if not source.get("glb") or not recu.is_file():
                     raise _echec(
                         conn,
                         essai,
@@ -510,7 +523,7 @@ def _fabriquer(
                     )
                 r = blender.lancer(
                     "importer",
-                    {"glb": str(glb), "id": id_asset, "dossier": str(dossier)},
+                    {"glb": str(recu), "id": id_asset, "dossier": str(dossier)},
                     cfg,
                     dossier,
                     style=style,
@@ -692,8 +705,13 @@ def _fabriquer(
             # Une machine occupée : une relance peut passer (`abandon` à la dernière tentative).
             raise DelaiDepasse(str(e)) from e
         importe = ia and etape_courante == "generation"
-        if importe and isinstance(e, blender.ErreurRapportee):
-            # Blender a tourné et n'a pas ouvert le fichier reçu de Meshy : le reprendre le retrouverait tel quel.
+        if (
+            importe
+            and isinstance(e, blender.ErreurRapportee)
+            and not pack_glb.est_entier(recu)
+        ):
+            # « Abîmé » se décide sur le fichier lui-même : il lui manque des octets, le reprendre le retrouverait
+            # tel quel. Un fichier entier que Blender n'a pas ouvert, c'est une panne de Blender à l'import.
             cause = {"cause": echecs.FICHIER_ABIME}
         else:
             cause = {

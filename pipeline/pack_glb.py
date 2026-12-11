@@ -10,13 +10,17 @@ Le .glb fini porte les niveaux de détail « <id>_LOD0 » (le plus fin) à « <i
   et octets des autres niveaux sont retirés. Godot fait lui-même ses niveaux de détail.
 
 Un niveau rangé sous un autre nœud devient une racine, avec sa position dans le monde.
+
+`est_entier` dit si un .glb est arrivé en entier (l'objet reçu de Meshy), sans l'ouvrir dans Blender.
 """
 
 from __future__ import annotations
 
 import copy
 import json
+import os
 import struct
+from pathlib import Path
 from typing import Any
 
 import numpy as np
@@ -57,6 +61,29 @@ def lire(octets: bytes) -> tuple[dict[str, Any], bytes]:
     if gltf is None:
         raise GlbIllisible("le .glb n'a pas de bloc JSON")
     return gltf, binaire
+
+
+def est_entier(chemin: str | Path) -> bool:
+    """Un .glb entier : la marque « glTF », la version 2, la longueur que son en-tête annonce égale à ce que le
+    fichier pèse sur le disque, et un premier bloc JSON qui se lit. Un téléchargement coupé en route ne passe pas : il
+    lui manque des octets. Seuls l'en-tête et ce premier bloc sont lus, pas le binaire.
+    """
+    try:
+        with Path(chemin).open("rb") as f:
+            taille = os.fstat(f.fileno()).st_size
+            entete = f.read(20)
+            if len(entete) < 20 or entete[:4] != MAGIE:
+                return False
+            version, longueur, taille_bloc, genre = struct.unpack_from(
+                "<IIII", entete, 4
+            )
+            if version != 2 or longueur != taille or genre != BLOC_JSON:
+                return False
+            if 20 + taille_bloc > taille:
+                return False
+            return isinstance(json.loads(f.read(taille_bloc)), dict)
+    except (OSError, ValueError):  # illisible, ou un JSON coupé ou mal encodé
+        return False
 
 
 def ecrire(gltf: dict[str, Any], binaire: bytes) -> bytes:

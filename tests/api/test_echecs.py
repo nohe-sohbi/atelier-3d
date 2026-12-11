@@ -2,6 +2,7 @@
 notification, la tâche d'une fabrication remplacée, le retrait du projet."""
 
 import json
+import os
 from pathlib import Path
 
 import pytest
@@ -19,7 +20,7 @@ from api.services import (
     taches,
 )
 from api.services import lots as lots_svc
-from pipeline import blender
+from pipeline import blender, pack_glb
 from tests.api.test_fabrication_ia import _objet_ia_choisi, _prendre, _worker_tourne
 
 DELAI = "Blender ne finit pas « finir » (délai dépassé : 900 s)"
@@ -146,6 +147,27 @@ def _objet_recu(client, conn, cfg) -> tuple[int, int]:
     lid, oid = _objet_ia_choisi(client, cfg)
     _generer(conn, cfg, client.post(f"/api/lots/{lid}/lancer").json()["taches"][0])
     return lid, oid
+
+
+def _essai(conn, oid) -> dict:
+    """La dernière fabrication de l'objet."""
+    return db.une(
+        conn,
+        "SELECT * FROM essais WHERE objet_id = ? ORDER BY numero DESC LIMIT 1",
+        (oid,),
+    )
+
+
+def _recu(conn, oid) -> Path:
+    """Le fichier reçu de Meshy pour la dernière fabrication de l'objet."""
+    essai = _essai(conn, oid)
+    return fabrication.dossier_essai(essai) / json.loads(essai["source_json"])["glb"]
+
+
+def _couper(chemin: Path) -> None:
+    """Un téléchargement arrêté en route : il reste la moitié des octets, et l'en-tête annonce toujours le fichier
+    entier."""
+    os.truncate(chemin, chemin.stat().st_size // 2)
 
 
 def _blender(monkeypatch, pannes: dict) -> list[str]:
@@ -289,6 +311,8 @@ def test_le_nom_du_projet_est_dans_la_notification(client, conn, cfg):
 
 def test_un_fichier_recu_abime_ne_se_reprend_pas(client, conn, cfg, monkeypatch):
     lid, oid = _objet_recu(client, conn, cfg)
+    # Le fichier est coupé sur le disque : Blender rapporte qu'il ne l'ouvre pas, et l'app le lit sur le fichier.
+    _couper(_recu(conn, oid))
     _blender(monkeypatch, {"importer": blender.ErreurRapportee(GLB_ABIME)})
     _worker_tourne(cfg)
 
@@ -329,6 +353,18 @@ def test_un_fichier_recu_abime_ne_se_reprend_pas(client, conn, cfg, monkeypatch)
             blender.ErreurRapportee("panne de Blender"),
             "Blender s'est arrêté pendant la finition · Refaire",
         ),
+        # Une erreur que le script d'import rapporte sur un fichier entier : la machine, pas le fichier.
+        (
+            "importer",
+            blender.ErreurRapportee("OSError: [Errno 28] No space left on device"),
+            "Blender s'est arrêté pendant l'import · Refaire",
+        ),
+        # Le message de Blender ne décide rien : c'est le fichier qui est lu, et il est entier.
+        (
+            "importer",
+            blender.ErreurRapportee(GLB_ABIME),
+            "Blender s'est arrêté pendant l'import · Refaire",
+        ),
     ],
 )
 def test_blender_s_arrete_refaire_reprend_l_objet_recu(
@@ -349,6 +385,86 @@ def test_blender_s_arrete_refaire_reprend_l_objet_recu(
     r = client.post(f"/api/lots/{lid}/fabriquer", json={"objet_id": oid})
     assert taches.lire_tache(conn, r.json()["taches"][0])["type"] == "finir_ia"
     assert _commandes_meshy(cfg) == 1
+    assert pack_glb.est_entier(_recu(conn, oid))
+
+
+# --- à la réception : un fichier qui n'est pas entier n'est pas gardé ----------------------------------------
+
+
+def _telechargements_coupes(monkeypatch, combien: int) -> list[str]:
+    """Meshy simulé finit sa commande à la première lecture, puis livre `combien` fois un fichier coupé en route
+    avant de livrer le fichier entier. Renvoie les commandes téléchargées, dans l'ordre.
+    """
+    monkeypatch.setattr("api.adapters.meshy.simule.PAS_PROGRESSION", 100)
+    vrai, recus = MeshySimule.telecharger, []
+
+    def telecharger(self, task_id, dossier):
+        chemin = vrai(self, task_id, dossier)
+        recus.append(task_id)
+        if len(recus) <= combien:
+            _couper(chemin)
+        return chemin
+
+    monkeypatch.setattr(MeshySimule, "telecharger", telecharger)
+    return recus
+
+
+def _credits_comptes(conn, lid) -> int:
+    """Les crédits Meshy que le projet compte pour ses objets 3D."""
+    return db.une(
+        conn,
+        "SELECT COALESCE(SUM(credits), 0) AS n FROM couts WHERE lot_id = ? AND type = 'generation_3d'",
+        (lid,),
+    )["n"]
+
+
+def test_un_telechargement_coupe_se_refait_sans_rien_payer(
+    client, conn, cfg, monkeypatch
+):
+    lid, oid = _objet_ia_choisi(client, cfg)
+    recus = _telechargements_coupes(monkeypatch, 1)
+    tid = client.post(f"/api/lots/{lid}/lancer").json()["taches"][0]
+    _worker_tourne(cfg)
+
+    # La file a retenté, et la nouvelle tentative a retéléchargé la même commande : une seule demande à Meshy.
+    t = taches.lire_tache(conn, tid)
+    assert (t["etat"], t["tentatives"]) == ("terminee", 2)
+    assert len(recus) == 2 and len(set(recus)) == 1
+    assert _commandes_meshy(cfg) == 1 and _credits_comptes(conn, lid) == 30
+    assert pack_glb.est_entier(_recu(conn, oid))
+    # L'objet a continué : sans Blender (la config de test), c'est Blender qui manque, pas le fichier.
+    carte = _carte(client, lid, oid)
+    assert carte["detail"] == "Blender est introuvable · Régler Blender"
+    assert REFAIRE_GRATUIT in _boutons(carte)
+
+
+def test_un_fichier_jamais_recu_entier_est_abime(client, conn, cfg, monkeypatch):
+    lid, oid = _objet_ia_choisi(client, cfg)
+    recus = _telechargements_coupes(monkeypatch, 99)
+    tid = client.post(f"/api/lots/{lid}/lancer").json()["taches"][0]
+    _worker_tourne(cfg)
+
+    # Chaque tentative de la file a retéléchargé la même commande ; à la dernière, l'objet est en échec.
+    t = taches.lire_tache(conn, tid)
+    assert (t["etat"], t["tentatives"]) == ("echouee", t["max_tentatives"])
+    assert len(recus) == 4 and len(set(recus)) == 1 and _commandes_meshy(cfg) == 1
+    carte = _carte(client, lid, oid)
+    assert carte["statut"] == "En échec"
+    assert carte["detail"] == "Le fichier reçu de Meshy est abîmé · Refaire"
+    assert _boutons(carte) == [REFAIRE_30, AUTRE_IMAGE, RETIRER]
+    notes = _notifications(client, evenements.OBJET_ECHEC)
+    assert [n["texte"] for n in notes] == [carte["detail"]]
+    # Le fichier coupé n'est pas gardé : rien à reprendre, rien à importer.
+    essai = _essai(conn, oid)
+    assert "glb" not in json.loads(essai["source_json"])
+    assert not list((fabrication.dossier_essai(essai) / "source").glob("*.glb"))
+    assert not db.une(conn, "SELECT 1 FROM taches WHERE type = 'finir_ia'")
+
+    # « Refaire · 30 crédits » dit vrai : un nouvel objet est commandé à Meshy.
+    r = client.post(f"/api/lots/{lid}/fabriquer", json={"objet_id": oid})
+    assert taches.lire_tache(conn, r.json()["taches"][0])["type"] == "generer_ia"
+    _worker_tourne(cfg)
+    assert _commandes_meshy(cfg) == 2 and len(set(recus)) == 2
 
 
 def test_blender_trop_long_a_chaque_tentative(client, conn, cfg, monkeypatch):
@@ -524,6 +640,7 @@ def test_les_boutons_d_un_objet_fait_par_script(conn):
 
 def test_le_prix_vient_du_tarif_de_meshy(client, conn, cfg, monkeypatch):
     lid, oid = _objet_recu(client, conn, cfg)
+    _couper(_recu(conn, oid))
     _blender(monkeypatch, {"importer": blender.ErreurRapportee(GLB_ABIME)})
     _worker_tourne(cfg)
     monkeypatch.setattr(MeshySimule, "credits_3d", 1)

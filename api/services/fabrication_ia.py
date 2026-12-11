@@ -10,8 +10,10 @@ Deux tâches par essai, chacune dans sa file :
 
 Un contrôle bloquant en échec relance un nouvel essai, 3 fois au plus (Réglages : relances automatiques).
 « Refaire » après une panne de la machine (l'objet reçu n'a pas été jugé par les contrôles) reprend l'objet déjà reçu
-de Meshy pour la même image : rien n'est payé deux fois. Un fichier reçu que Blender n'ouvre pas ne se reprend pas :
-« Refaire » en commande un autre, et l'app ne le recommande jamais d'elle-même. La même règle (`reprend_l_objet_recu`)
+de Meshy pour la même image : rien n'est payé deux fois. Un fichier reçu abîmé ne se reprend pas : « Refaire » en
+commande un autre, et l'app ne le recommande jamais d'elle-même. « Abîmé » se décide sur le fichier lui-même
+(`pipeline.pack_glb.est_entier` : il lui manque des octets), à la réception puis quand Blender ne l'ouvre pas ; un
+fichier entier que Blender n'ouvre pas est une panne de Blender, et se reprend. La même règle (`reprend_l_objet_recu`)
 dit le prix affiché sur le bouton.
 """
 
@@ -36,6 +38,14 @@ from api.services.taches import TacheDefinitive
 TYPE_GENERATION = "generer_ia"
 TYPE_FINITION = "finir_ia"
 ETAPES_RELANCABLES = ("generation", "finition", "tests", "rendus")
+
+
+class FichierIncomplet(fabrication.ErreurPassagere):
+    """Le fichier téléchargé n'est pas entier : il n'est pas gardé, et la file retente (la nouvelle tentative
+    retélécharge la même commande, sans rien payer). Toujours pas entier à la dernière tentative : il est abîmé.
+    """
+
+    cause = echecs.FICHIER_ABIME
 
 
 def options_meshy(style, categorie: str) -> dict[str, Any]:
@@ -199,17 +209,17 @@ def _objet_a_reprendre(
     """Le dernier essai de l'objet, s'il a reçu son objet de Meshy pour la même image sans que les contrôles l'aient
     jugé : son objet peut être repris tel quel. On regarde ce que l'essai contient, pas son état : une fabrication
     arrêtée par une coupure garde l'étape où elle en était. Un essai jugé par les contrôles (rapport en échec) ou
-    réussi ne se reprend pas : il faut un autre objet. Un fichier reçu que Blender n'a pas ouvert non plus : le
-    reprendre le retrouverait abîmé.
+    réussi ne se reprend pas : il faut un autre objet. Un fichier reçu qui n'est pas entier non plus : le reprendre
+    le retrouverait abîmé.
     """
+    from pipeline import pack_glb
+
     dernier = db.une(
         conn,
         "SELECT * FROM essais WHERE objet_id = ? ORDER BY numero DESC LIMIT 1",
         (objet_id,),
     )
     if dernier is None or dernier["etat"] == "pret" or dernier["rapport_tests_json"]:
-        return None
-    if echecs.cause(dernier) == echecs.FICHIER_ABIME:
         return None
     source = json.loads(dernier["source_json"] or "{}")
     avant = (source.get("reference") or {}).get("proposition_id")
@@ -219,7 +229,8 @@ def _objet_a_reprendre(
         or avant != reference["proposition_id"]
     ):
         return None
-    if not (fabrication.dossier_essai(dernier) / source["glb"]).is_file():
+    # Absent du disque, ou abîmé : il lui manque des octets.
+    if not pack_glb.est_entier(fabrication.dossier_essai(dernier) / source["glb"]):
         return None
     return {"essai": dernier, "source": source}
 
@@ -319,6 +330,8 @@ def _generer(
     attente_s: float,
     max_lectures: int,
 ) -> dict:
+    from pipeline import pack_glb
+
     objet = db.une(conn, "SELECT * FROM objets WHERE id = ?", (essai["objet_id"],))
     source = json.loads(essai["source_json"] or "{}")
     reference = source.get("reference") or {}
@@ -392,6 +405,12 @@ def _generer(
 
     dossier = fabrication.dossier_essai(essai) / "source"
     glb = Path(meshy.telecharger(meshy_id, dossier))
+    if not pack_glb.est_entier(glb):
+        # Un téléchargement coupé en route : le fichier n'est pas gardé, la commande reste notée dans la tâche.
+        glb.unlink(missing_ok=True)
+        raise FichierIncomplet(
+            f"le fichier reçu de {service} n'est pas entier : son téléchargement est à refaire"
+        )
     credits = int(etat.get("consumed_credits") or meshy.credits_3d)
     with db.transaction(conn):
         if tache_id is not None:
