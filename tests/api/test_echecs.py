@@ -23,6 +23,8 @@ from api.services import lots as lots_svc
 from pipeline import blender, pack_glb
 from tests.api.test_fabrication_ia import _objet_ia_choisi, _prendre, _worker_tourne
 from tests.conftest import ecrire_config
+from worker import handlers
+from worker.main import Worker
 
 DELAI = "Blender ne finit pas « finir » (délai dépassé : 900 s)"
 GLB_ABIME = "RuntimeError: Error: Bad GLB: file size doesn't match"
@@ -112,6 +114,16 @@ REMETTRE = "Remettre dans le projet"
             "Meshy refuse : crédits insuffisants · Recharger ton compte Meshy",
         ),
         (
+            {"cause": echecs.MESHY_PAS_LIVRE},
+            "ia",
+            "Meshy n'a pas livré l'objet à temps · Refaire",
+        ),
+        (
+            {"cause": echecs.MESHY_ECHEC},
+            "ia",
+            "Meshy n'a pas réussi à fabriquer l'objet · Refaire",
+        ),
+        (
             {"cause": echecs.VERIFICATEUR_INTROUVABLE},
             "ia",
             "Le vérificateur de fichiers est introuvable · Le régler",
@@ -141,6 +153,8 @@ def test_le_lien_de_chaque_cause():
         echecs.SCRIPT,
         echecs.CONTROLES,
         echecs.MESHY_CREDITS,
+        echecs.MESHY_PAS_LIVRE,
+        echecs.MESHY_ECHEC,
         echecs.ARRETEE,
         echecs.AUTRE,
     ):
@@ -462,6 +476,227 @@ def test_un_telechargement_coupe_se_refait_sans_rien_payer(
     assert REFAIRE_GRATUIT in _boutons(carte)
 
 
+# --- la commande passée à Meshy dont l'objet n'est pas arrivé : « Refaire » la reprend ------------------------
+
+PAS_LIVRE = "Meshy n'a pas livré l'objet à temps · Refaire"
+
+
+def _worker_presse(cfg) -> None:
+    """Le worker, dont la tâche Meshy ne lit sa commande que 2 fois par tentative, sans attendre entre deux."""
+
+    def generer(tache, ctx):
+        return fabrication_ia.executer_generation(
+            ctx.db,
+            ctx.meshy,
+            ctx.config,
+            tache["params"],
+            tache_id=tache["id"],
+            progression=ctx.progression,
+            arret=ctx.arret_demande,
+            attente_s=0,
+            max_lectures=2,
+        )
+
+    w = Worker(
+        verrou="test",
+        tick_s=0.05,
+        backoff_base_s=0,
+        charger_config=lambda: cfg,
+        handlers_={**handlers.HANDLERS, fabrication_ia.TYPE_GENERATION: generer},
+    )
+    try:
+        for _ in range(20):
+            w.tour()
+            assert w.attendre_fin(120)
+            autre = db.connexion()
+            try:
+                if not db.une(autre, "SELECT 1 FROM taches WHERE etat = 'en_attente'"):
+                    break
+            finally:
+                autre.close()
+    finally:
+        w.arreter(delai_s=1)
+
+
+def _meshy_ne_livre_pas(monkeypatch, comment: str) -> dict:
+    """Meshy simulé reçoit la commande mais ne livre pas, tant que `panne["dure"]` : il fabrique sans finir
+    (« lent »), ou le téléchargement de l'objet fini échoue (« telechargement »)."""
+    panne = {"dure": True}
+    monkeypatch.setattr("api.adapters.meshy.simule.PAS_PROGRESSION", 100)
+    vrai_etat, vrai_telecharger = MeshySimule.etat_tache, MeshySimule.telecharger
+
+    def etat_tache(self, task_id):
+        if panne["dure"] and comment == "lent":
+            return {"id": task_id, "status": "IN_PROGRESS", "progress": 10}
+        return vrai_etat(self, task_id)
+
+    def telecharger(self, task_id, dossier):
+        if panne["dure"] and comment == "telechargement":
+            raise OSError("connexion coupée pendant le téléchargement")
+        return vrai_telecharger(self, task_id, dossier)
+
+    monkeypatch.setattr(MeshySimule, "etat_tache", etat_tache)
+    monkeypatch.setattr(MeshySimule, "telecharger", telecharger)
+    return panne
+
+
+def _credits_du_projet(client, lid) -> int:
+    """Les crédits Meshy que l'écran Fabrication montre pour le projet."""
+    return client.get(f"/api/lots/{lid}/generation").json()["tuiles"][
+        "credits_utilises"
+    ]
+
+
+@pytest.mark.parametrize("comment", ["lent", "telechargement"])
+def test_refaire_reprend_la_commande_dont_l_objet_n_est_pas_arrive(
+    client, conn, cfg, monkeypatch, comment
+):
+    lid, oid = _objet_ia_choisi(client, cfg)
+    avant_la_commande = _credits_du_projet(client, lid)
+    panne = _meshy_ne_livre_pas(monkeypatch, comment)
+    tache = client.post(f"/api/lots/{lid}/lancer").json()["taches"][0]
+    _worker_presse(cfg)
+
+    # Chaque tentative de la file a relu la même commande ; à la dernière, l'objet est en échec.
+    t = taches.lire_tache(conn, tache)
+    assert (t["etat"], t["tentatives"]) == ("echouee", t["max_tentatives"])
+    assert _commandes_meshy(cfg) == 1
+    carte = _carte(client, lid, oid)
+    assert (carte["statut"], carte["detail"]) == ("En échec", PAS_LIVRE)
+    assert [n["texte"] for n in _notifications(client, evenements.OBJET_ECHEC)] == [
+        PAS_LIVRE
+    ]
+    # La commande est gardée avec la fabrication : elle peut encore livrer, et refaire ne commande rien.
+    premiere = _essai(conn, oid)
+    commande = json.loads(premiere["source_json"])["meshy_id"]
+    assert commande and "glb" not in json.loads(premiere["source_json"])
+    assert _boutons(carte) == [REFAIRE_GRATUIT, AUTRE_IMAGE, RETIRER]
+    # Meshy l'a débitée : elle compte déjà dans les crédits du projet.
+    credits, solde = _credits_du_projet(client, lid), get_meshy(cfg).solde()
+    assert credits == avant_la_commande + 30 and _credits_comptes(conn, lid) == 30
+
+    # « Refaire · gratuit » dit vrai : la fabrication n° 2 attend la même commande, rien n'est commandé ni débité.
+    panne["dure"] = False
+    refaire = _bouton(carte, REFAIRE_GRATUIT)
+    r = client.post(refaire["post"], json=refaire["corps"])
+    assert r.status_code == 202
+    assert taches.lire_tache(conn, r.json()["taches"][0])["type"] == "generer_ia"
+    seconde = _essai(conn, oid)
+    source = json.loads(seconde["source_json"])
+    assert (seconde["numero"], source["repris_de"], source["meshy_id"]) == (
+        2,
+        premiere["id"],
+        commande,
+    )
+    _worker_presse(cfg)
+    assert _commandes_meshy(cfg) == 1
+    assert get_meshy(cfg).solde() == solde
+    assert _credits_du_projet(client, lid) == credits
+    assert _credits_comptes(conn, lid) == 30
+    # L'objet est arrivé, entier : il continue (sans Blender dans la config de test, c'est Blender qui manque).
+    assert pack_glb.est_entier(_recu(conn, oid))
+    carte = _carte(client, lid, oid)
+    assert carte["essai"]["numero"] == 2
+    assert carte["detail"] == "Blender est introuvable · Régler Blender"
+
+
+def test_une_autre_image_commande_un_autre_objet(client, conn, cfg, monkeypatch):
+    lid, oid = _objet_ia_choisi(client, cfg)
+    panne = _meshy_ne_livre_pas(monkeypatch, "lent")
+    client.post(f"/api/lots/{lid}/lancer")
+    _worker_presse(cfg)
+    carte = _carte(client, lid, oid)
+    assert carte["detail"] == PAS_LIVRE and REFAIRE_GRATUIT in _boutons(carte)
+
+    # « Choisir une autre image · 30 crédits » : la commande passée était pour l'ancienne image, elle ne sert plus.
+    autre = _bouton(carte, AUTRE_IMAGE)
+    assert client.post(autre["post"]).status_code == 200
+    look = client.get(f"/api/lots/{lid}/references").json()["objets"][0]
+    image = next(p for p in look["propositions"] if p["id"] != look["choix_id"])
+    r = client.put(
+        f"/api/lots/{lid}/objets/{oid}/reference", json={"proposition_id": image["id"]}
+    )
+    assert r.status_code == 200
+    panne["dure"] = False
+    assert client.post(f"/api/lots/{lid}/lancer").status_code == 202
+    _worker_presse(cfg)
+    assert _commandes_meshy(cfg) == 2 and _credits_comptes(conn, lid) == 60
+    assert "repris_de" not in json.loads(_essai(conn, oid)["source_json"])
+
+
+def test_annuler_pendant_que_meshy_fabrique_garde_la_commande(
+    client, conn, cfg, monkeypatch
+):
+    lid, oid = _objet_ia_choisi(client, cfg)
+    panne = _meshy_ne_livre_pas(monkeypatch, "lent")
+    tache = client.post(f"/api/lots/{lid}/lancer").json()["taches"][0]
+    lente = MeshySimule.etat_tache
+
+    def etat_tache(self, task_id):
+        # « Annuler » arrive pendant que Meshy fabrique : l'attente s'arrête à la lecture suivante.
+        autre = db.connexion()
+        try:
+            if taches.lire_tache(autre, tache)["etat"] == "en_cours":
+                fabrication.annuler(autre, tache)
+        finally:
+            autre.close()
+        return lente(self, task_id)
+
+    monkeypatch.setattr(MeshySimule, "etat_tache", etat_tache)
+    _worker_presse(cfg)
+
+    assert taches.lire_tache(conn, tache)["etat"] == "annulee"
+    carte = _carte(client, lid, oid)
+    assert (carte["statut"], carte["detail"]) == ("En échec", ARRETEE)
+    # La commande était passée : elle est gardée, et refaire la reprend sans rien commander.
+    assert _commandes_meshy(cfg) == 1
+    assert _boutons(carte) == [REFAIRE_GRATUIT, AUTRE_IMAGE, RETIRER]
+    assert _peut_relancer(client, lid, tache) == [False, False]
+    solde = get_meshy(cfg).solde()
+    panne["dure"] = False
+    monkeypatch.setattr(MeshySimule, "etat_tache", lente)
+    refaire = _bouton(carte, REFAIRE_GRATUIT)
+    assert client.post(refaire["post"], json=refaire["corps"]).status_code == 202
+    _worker_presse(cfg)
+    assert _commandes_meshy(cfg) == 1 and get_meshy(cfg).solde() == solde
+    assert _credits_comptes(conn, lid) == 30
+    assert pack_glb.est_entier(_recu(conn, oid))
+
+
+def test_une_commande_ne_compte_qu_une_fois_des_qu_elle_est_passee(
+    client, conn, cfg, monkeypatch
+):
+    lid, oid = _objet_ia_choisi(client, cfg)
+    monkeypatch.setattr("api.adapters.meshy.simule.PAS_PROGRESSION", 100)
+    tache = client.post(f"/api/lots/{lid}/lancer").json()["taches"][0]
+    essai = _essai(conn, oid)
+    meshy = get_meshy(cfg)
+    _prendre(conn, tache)
+    # Le worker s'arrête juste après la commande : elle compte déjà, Meshy l'a débitée.
+    with pytest.raises(InterruptedError):
+        fabrication_ia.executer_generation(
+            conn,
+            meshy,
+            cfg,
+            {"essai_id": essai["id"]},
+            tache_id=tache,
+            arret=lambda: True,
+            attente_s=0,
+        )
+    assert _credits_comptes(conn, lid) == 30 and _commandes_meshy(cfg) == 1
+    commande = json.loads(_essai(conn, oid)["source_json"])["meshy_id"]
+    # Reçue, puis reçue encore (la tâche rejouée) : toujours une seule ligne, celle de la commande.
+    for _ in range(2):
+        fabrication_ia.executer_generation(
+            conn, meshy, cfg, {"essai_id": essai["id"]}, tache_id=tache, attente_s=0
+        )
+    lignes = db.toutes(conn, "SELECT * FROM couts WHERE type = 'generation_3d'")
+    assert [(x["credits"], json.loads(x["detail"])["meshy"]) for x in lignes] == [
+        (30, commande)
+    ]
+    assert _commandes_meshy(cfg) == 1
+
+
 def test_un_fichier_jamais_recu_entier_est_abime(client, conn, cfg, monkeypatch):
     lid, oid = _objet_ia_choisi(client, cfg)
     recus = _telechargements_coupes(monkeypatch, 99)
@@ -480,15 +715,19 @@ def test_un_fichier_jamais_recu_entier_est_abime(client, conn, cfg, monkeypatch)
     assert [n["texte"] for n in notes] == [carte["detail"]]
     # Le fichier coupé n'est pas gardé : rien à reprendre, rien à importer.
     essai = _essai(conn, oid)
-    assert "glb" not in json.loads(essai["source_json"])
+    source = json.loads(essai["source_json"])
+    assert "glb" not in source
     assert not list((fabrication.dossier_essai(essai) / "source").glob("*.glb"))
     assert not db.une(conn, "SELECT 1 FROM taches WHERE type = 'finir_ia'")
+    # La commande n'a livré qu'un fichier abîmé : elle n'est plus gardée, mais Meshy l'a débitée.
+    assert "meshy_id" not in source and _credits_comptes(conn, lid) == 30
 
     # « Refaire · 30 crédits » dit vrai : un nouvel objet est commandé à Meshy.
     r = client.post(f"/api/lots/{lid}/fabriquer", json={"objet_id": oid})
     assert taches.lire_tache(conn, r.json()["taches"][0])["type"] == "generer_ia"
     _worker_tourne(cfg)
     assert _commandes_meshy(cfg) == 2 and len(set(recus)) == 2
+    assert _credits_comptes(conn, lid) == 60
 
 
 def test_blender_trop_long_a_chaque_tentative(client, conn, cfg, monkeypatch):
@@ -547,9 +786,14 @@ def test_meshy_rate_a_chaque_tentative(client, conn, cfg, monkeypatch):
     assert (tache["etat"], tache["tentatives"]) == ("echouee", 4)
     carte = _carte(client, lid, oid)
     assert carte["statut"] == "En échec"
-    assert carte["detail"] == "La fabrication a échoué · Refaire"
+    assert carte["detail"] == "Meshy n'a pas réussi à fabriquer l'objet · Refaire"
     assert "contenu refusé" in carte["essai"]["erreur"]
-    assert _boutons(carte) == [REFAIRE_30, AUTRE_IMAGE, RETIRER]  # rien n'a été reçu
+    # Meshy dit lui-même que sa fabrication a échoué : la commande est perdue, elle n'est plus gardée ni comptée
+    # (Meshy la rembourse). Refaire en passe une autre, et le bouton le dit.
+    assert _commandes_meshy(cfg) == 4  # une par tentative de la file
+    assert "meshy_id" not in json.loads(_essai(conn, oid)["source_json"])
+    assert _credits_comptes(conn, lid) == 0
+    assert _boutons(carte) == [REFAIRE_30, AUTRE_IMAGE, RETIRER]
     assert len(_notifications(client, evenements.OBJET_ECHEC)) == 1
 
 

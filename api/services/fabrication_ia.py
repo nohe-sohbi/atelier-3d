@@ -2,9 +2,11 @@
 
 Deux tâches par essai, chacune dans sa file :
 1. `generer_ia` (file Meshy) : l'image part à Meshy (image vers 3D, remaillée au budget du style, texturée), on attend
-   l'objet, on télécharge le GLB dans le dossier de l'essai. Rien n'est payé deux fois : l'id Meshy est noté dans la
-   tâche ; une reprise relit la tâche Meshy au lieu d'en relancer une. Une génération que Meshy rate est remboursée par
-   Meshy et redemandée par la relance de la file.
+   l'objet, on télécharge le GLB dans le dossier de l'essai. Rien n'est payé deux fois : l'id de la commande est noté
+   dans la tâche et gardé avec la fabrication (`source_json.meshy_id`) ; une reprise relit la commande au lieu d'en
+   passer une autre. La commande compte dans les crédits du projet dès qu'elle est passée, une seule fois (la ligne de
+   coût est tenue par commande). Une génération que Meshy rate est remboursée par Meshy et redemandée par la relance
+   de la file.
 2. `finir_ia` (file Blender) : import du GLB, puis la même chaîne que la voie code (fabrication.executer) : finition
    (échelle, débris, fissures, textures à la taille du style, LOD, collision, export), contrôles, rendus, revue.
 
@@ -13,8 +15,10 @@ Un contrôle bloquant en échec relance un nouvel essai, 3 fois au plus (Réglag
 de Meshy pour la même image : rien n'est payé deux fois. Un fichier reçu abîmé ne se reprend pas : « Refaire » en
 commande un autre, et l'app ne le recommande jamais d'elle-même. « Abîmé » se décide sur le fichier lui-même
 (`pipeline.pack_glb.est_entier` : il lui manque des octets), à la réception puis quand Blender ne l'ouvre pas ; un
-fichier entier que Blender n'ouvre pas est une panne de Blender, et se reprend. La même règle (`reprend_l_objet_recu`)
-dit le prix affiché sur le bouton.
+fichier entier que Blender n'ouvre pas est une panne de Blender, et se reprend. « Refaire » ne commande jamais un
+nouvel objet tant que la commande déjà passée peut encore livrer : quand son objet n'est pas arrivé (Meshy trop lent,
+téléchargement coupé, fabrication arrêtée), il reprend cette commande. La même règle (`_a_reprendre`, lue par
+`reprend_sans_commander`) dit le prix affiché sur le bouton et ce que fait le clic.
 """
 
 from __future__ import annotations
@@ -46,6 +50,21 @@ class FichierIncomplet(fabrication.ErreurPassagere):
     """
 
     cause = echecs.FICHIER_ABIME
+
+
+class MeshyEnRetard(fabrication.ErreurPassagere):
+    """La commande est passée, son objet n'est pas arrivé : Meshy fabrique encore, ou le téléchargement a échoué. La
+    file retente en relisant la même commande ; à la dernière tentative, l'objet attend avec « Refaire · gratuit »,
+    qui la reprend."""
+
+    cause = echecs.MESHY_PAS_LIVRE
+
+
+class MeshyARate(fabrication.ErreurPassagere):
+    """Meshy dit que sa fabrication a échoué ou a été annulée : la commande est perdue (Meshy la rembourse), et la
+    file en passe une autre."""
+
+    cause = echecs.MESHY_ECHEC
 
 
 def options_meshy(style, categorie: str) -> dict[str, Any]:
@@ -122,7 +141,10 @@ def lancer(
     objet_id: int,
     relance_de: int | None = None,
 ) -> int:
-    """Un essai et sa tâche Meshy pour un objet IA ; renvoie l'id de la tâche."""
+    """Un essai et sa tâche pour un objet IA ; renvoie l'id de la tâche. Une tâche Meshy qui commande un objet, sauf
+    quand la dernière fabrication laisse de quoi repartir sans rien commander (`_a_reprendre`) : l'objet déjà reçu
+    part à la finition, la commande déjà passée est attendue par une tâche Meshy qui ne commande rien.
+    """
     lot = lots_svc._ligne(conn, lot_id)
     o = next(
         (x for x in lots_svc.objets_du_lot(conn, lot_id) if x["id"] == objet_id), None
@@ -135,11 +157,8 @@ def lancer(
     if motif:
         raise fabrication.FabricationImpossible(motif)
     reference = _reference(conn, o)
-    repris = (
-        None
-        if relance_de is not None
-        else _objet_a_reprendre(conn, objet_id, reference)
-    )
+    repris = None if relance_de is not None else _a_reprendre(conn, objet_id, reference)
+    recu = repris is not None and repris["recu"]
     style = styles_svc.charger_style(
         db.une(conn, "SELECT code FROM styles WHERE id = ?", (lot["style_id"],))["code"]
     )
@@ -152,7 +171,7 @@ def lancer(
     )
     source: dict[str, Any] = {"reference": reference, "relance_de": relance_de}
     dossier = f"{lot_id}/{objet_id}/essai-{numero}"
-    if repris is not None:
+    if recu:
         # L'objet déjà reçu, recopié dans le dossier du nouvel essai : la finition repart de lui, sans Meshy.
         ancien = fabrication.dossier_essai(repris["essai"]) / repris["source"]["glb"]
         glb = Path("source") / ancien.name
@@ -164,6 +183,14 @@ def lancer(
                 "glb": glb.as_posix(),
                 "meshy_id": repris["source"].get("meshy_id"),
                 "simule": repris["source"].get("simule"),
+            }
+        )
+    elif repris is not None:
+        # La commande déjà passée, dont l'objet n'est pas arrivé : cette fabrication l'attend à son tour.
+        source.update(
+            {
+                "repris_de": repris["essai"]["id"],
+                "meshy_id": repris["source"]["meshy_id"],
             }
         )
     with db.transaction(conn):
@@ -181,7 +208,7 @@ def lancer(
                 "source_json": json.dumps(source, ensure_ascii=False),
                 "etat": "en_attente",
                 "dossier": dossier,
-                **({"cout_credits": 0} if repris is not None else {}),
+                **({"cout_credits": 0} if recu else {}),
             },
         )
         conn.execute("UPDATE objets SET etape = 'generation' WHERE id = ?", (objet_id,))
@@ -190,8 +217,8 @@ def lancer(
         )
     tid = taches.creer_tache(
         conn,
-        TYPE_GENERATION if repris is None else TYPE_FINITION,
-        "meshy" if repris is None else "blender",
+        TYPE_FINITION if recu else TYPE_GENERATION,
+        "blender" if recu else "meshy",
         {"essai_id": essai_id},
         lot_id=lot_id,
         objet_id=objet_id,
@@ -203,14 +230,20 @@ def lancer(
     return tid
 
 
-def _objet_a_reprendre(
+def _a_reprendre(
     conn: sqlite3.Connection, objet_id: int, reference: dict | None
 ) -> dict | None:
-    """Le dernier essai de l'objet, s'il a reçu son objet de Meshy pour la même image sans que les contrôles l'aient
-    jugé : son objet peut être repris tel quel. On regarde ce que l'essai contient, pas son état : une fabrication
-    arrêtée par une coupure garde l'étape où elle en était. Un essai jugé par les contrôles (rapport en échec) ou
-    réussi ne se reprend pas : il faut un autre objet. Un fichier reçu qui n'est pas entier non plus : le reprendre
-    le retrouverait abîmé.
+    """Ce que « Refaire » reprend de la dernière fabrication de l'objet, pour la même image, au lieu de commander un
+    nouvel objet à Meshy ; None quand il faut en commander un. La seule règle : `lancer` la suit, et le bouton en
+    tire son prix (`reprend_sans_commander`).
+
+    - L'objet reçu (`recu` vrai), arrivé entier, que les contrôles n'ont pas jugé : il repart à la finition.
+    - La commande passée (`recu` faux) dont l'objet n'est pas arrivé : elle peut encore livrer, elle est attendue.
+
+    On regarde ce que l'essai contient, pas son état : une fabrication arrêtée par une coupure garde l'étape où elle
+    en était. Un essai jugé par les contrôles (rapport en échec) ou réussi ne se reprend pas : il faut un autre
+    objet. Un fichier reçu qui n'est pas entier non plus : le reprendre le retrouverait abîmé. Une commande que Meshy
+    a ratée, ou qui n'a livré qu'un fichier abîmé, n'est plus gardée avec la fabrication (`_oublier_commande`).
     """
     from pipeline import pack_glb
 
@@ -223,22 +256,22 @@ def _objet_a_reprendre(
         return None
     source = json.loads(dernier["source_json"] or "{}")
     avant = (source.get("reference") or {}).get("proposition_id")
-    if (
-        not source.get("glb")
-        or reference is None
-        or avant != reference["proposition_id"]
-    ):
+    if reference is None or avant != reference["proposition_id"]:
         return None
-    # Absent du disque, ou abîmé : il lui manque des octets.
-    if not pack_glb.est_entier(fabrication.dossier_essai(dernier) / source["glb"]):
-        return None
-    return {"essai": dernier, "source": source}
+    if source.get("glb"):
+        # Absent du disque, ou abîmé : il lui manque des octets.
+        entier = pack_glb.est_entier(fabrication.dossier_essai(dernier) / source["glb"])
+        return {"essai": dernier, "source": source, "recu": True} if entier else None
+    if source.get("meshy_id"):
+        return {"essai": dernier, "source": source, "recu": False}
+    return None
 
 
-def reprend_l_objet_recu(conn: sqlite3.Connection, o: dict) -> bool:
-    """« Refaire » sur cet objet reprendrait l'objet déjà reçu de Meshy, sans rien commander : il est gratuit.
-    La règle même que suit `lancer` ; le bouton en tire son prix."""
-    return _objet_a_reprendre(conn, o["id"], _reference(conn, o)) is not None
+def reprend_sans_commander(conn: sqlite3.Connection, o: dict) -> bool:
+    """« Refaire » sur cet objet reprendrait l'objet déjà reçu de Meshy, ou la commande déjà passée, sans rien
+    commander : il est gratuit. La règle même que suit `lancer` ; le bouton en tire son prix.
+    """
+    return _a_reprendre(conn, o["id"], _reference(conn, o)) is not None
 
 
 def relances_faites(conn: sqlite3.Connection, essai: dict) -> int:
@@ -320,7 +353,63 @@ def executer_generation(
         echec = fabrication.abandon(conn, essai, tache_id, e)
         if echec is None:
             raise
+        if isinstance(e, FichierIncomplet):
+            # La commande n'a livré qu'un fichier abîmé, à chaque tentative : « Refaire » en commande un autre.
+            _oublier_commande(conn, essai["id"])
         raise echec from e
+
+
+def _oublier_commande(
+    conn: sqlite3.Connection, essai_id: int, tache_id: int | None = None
+) -> None:
+    """La commande de cette fabrication ne livrera pas : elle n'est plus gardée, ni avec la fabrication ni avec sa
+    tâche. Dans la transaction de l'appelant quand il en a ouvert une."""
+    essai = db.une(conn, "SELECT source_json FROM essais WHERE id = ?", (essai_id,))
+    source = json.loads((essai or {}).get("source_json") or "{}")
+    if source.pop("meshy_id", None) is not None:
+        conn.execute(
+            "UPDATE essais SET source_json = ? WHERE id = ?",
+            (json.dumps(source, ensure_ascii=False), essai_id),
+        )
+    if tache_id is not None:
+        reprise = taches.lire_reprise(conn, tache_id)
+        if reprise.pop("meshy_id", None) is not None:
+            taches.ecrire_reprise(conn, tache_id, reprise)
+
+
+def _decompter(conn: sqlite3.Connection, meshy_id: str) -> None:
+    """La ligne de coût de cette commande est retirée : Meshy rembourse une fabrication qu'il rate, et une commande
+    ne compte qu'une fois."""
+    conn.execute(
+        "DELETE FROM couts WHERE service = 'meshy' AND type = 'generation_3d' "
+        "AND json_extract(detail, '$.meshy') = ?",
+        (meshy_id,),
+    )
+
+
+def _compter(
+    conn: sqlite3.Connection,
+    objet: dict,
+    essai: dict,
+    tache_id: int | None,
+    meshy_id: str,
+    credits: int,
+    simule: bool,
+) -> None:
+    """La commande compte dans les crédits du projet, une seule fois : dès qu'elle est passée (Meshy la débite
+    alors), puis à la réception pour ce que Meshy a vraiment consommé, y compris quand une autre fabrication a repris
+    la commande. Dans la transaction de l'appelant."""
+    _decompter(conn, meshy_id)
+    couts.enregistrer(
+        conn,
+        "meshy",
+        "generation_3d",
+        simule=simule,
+        credits=credits,
+        lot_id=objet["lot_id"],
+        tache_id=tache_id,
+        detail={"objet_id": objet["id"], "essai_id": essai["id"], "meshy": meshy_id},
+    )
 
 
 def _generer(
@@ -367,7 +456,8 @@ def _generer(
         (db.maintenant(), essai["id"]),
     )
     conn.commit()
-    meshy_id = reprise.get("meshy_id")
+    # La commande déjà passée : notée dans la tâche, ou gardée avec la fabrication (« Refaire » qui la reprend).
+    meshy_id = reprise.get("meshy_id") or source.get("meshy_id")
     if not meshy_id:
         if fabrication.annulee(conn, tache_id):
             # « Annuler » avant la commande : rien n'est demandé à Meshy.
@@ -385,7 +475,17 @@ def _generer(
             raise fabrication._echec(
                 conn, essai, f"{service} refuse : {e}", cause, tache_id=tache_id
             ) from e
-        noter(meshy_id=meshy_id)
+        # La commande est passée : son identifiant est noté dans la tâche et gardé avec la fabrication, et elle
+        # compte dans les crédits du projet, d'un seul geste.
+        with db.transaction(conn):
+            reprise["meshy_id"] = source["meshy_id"] = meshy_id
+            if tache_id is not None:
+                taches.ecrire_reprise(conn, tache_id, reprise)
+            conn.execute(
+                "UPDATE essais SET source_json = ? WHERE id = ?",
+                (json.dumps(source, ensure_ascii=False), essai["id"]),
+            )
+            _compter(conn, objet, essai, tache_id, meshy_id, meshy.credits_3d, simule)
     avancer(5, "objet 3D demandé")
     etat: dict = {}
     for _ in range(max_lectures):
@@ -396,10 +496,11 @@ def _generer(
         if statut == "SUCCEEDED":
             break
         if statut in ("FAILED", "CANCELED"):
-            noter(
-                meshy_id=None
-            )  # Meshy rembourse un échec ; la relance de la file en redemande un
-            raise RuntimeError(
+            # La commande est perdue : Meshy rembourse un échec, la relance de la file en passe une autre.
+            with db.transaction(conn):
+                _oublier_commande(conn, essai["id"], tache_id)
+                _decompter(conn, meshy_id)
+            raise MeshyARate(
                 f"{service} n'a pas pu faire l'objet : {_erreur_meshy(etat)}"
             )
         avancer(
@@ -408,10 +509,16 @@ def _generer(
         )
         time.sleep(attente_s)
     else:
-        raise RuntimeError(f"{service} ne finit pas (délai dépassé)")
+        raise MeshyEnRetard(f"{service} ne finit pas (délai dépassé)")
 
     dossier = fabrication.dossier_essai(essai) / "source"
-    glb = Path(meshy.telecharger(meshy_id, dossier))
+    try:
+        glb = Path(meshy.telecharger(meshy_id, dossier))
+    except Exception as e:
+        # L'objet est prêt chez Meshy, son téléchargement a échoué : la commande reste gardée, elle peut livrer.
+        raise MeshyEnRetard(
+            f"le téléchargement de l'objet a échoué ({type(e).__name__}: {e})"
+        ) from e
     if not pack_glb.est_entier(glb):
         # Un téléchargement coupé en route : le fichier n'est pas gardé, la commande reste notée dans la tâche.
         glb.unlink(missing_ok=True)
@@ -420,25 +527,7 @@ def _generer(
         )
     credits = int(etat.get("consumed_credits") or meshy.credits_3d)
     with db.transaction(conn):
-        if tache_id is not None:
-            conn.execute(
-                "DELETE FROM couts WHERE tache_id = ? AND service = 'meshy'",
-                (tache_id,),
-            )
-        couts.enregistrer(
-            conn,
-            "meshy",
-            "generation_3d",
-            simule=simule,
-            credits=credits,
-            lot_id=objet["lot_id"],
-            tache_id=tache_id,
-            detail={
-                "objet_id": objet["id"],
-                "essai_id": essai["id"],
-                "meshy": meshy_id,
-            },
-        )
+        _compter(conn, objet, essai, tache_id, meshy_id, credits, simule)
         source.update(
             {
                 "glb": str(glb.relative_to(fabrication.dossier_essai(essai))),

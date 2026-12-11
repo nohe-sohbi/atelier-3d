@@ -5,10 +5,11 @@ Les objets y arrivent depuis les Références (« Lancer la génération 3D ») 
 Blender. Les objets mixtes et l'import CC0 attendent la suite de l'étape 7 avec leur référence, et l'écran le dit.
 
 Un objet en échec (`lots.objets_du_lot`) dit « En échec », son motif (api/services/echecs.py : ce qui ne va pas · quoi
-faire) et ses boutons, chacun avec son prix : « Refaire » est gratuit quand il reprend l'objet déjà reçu
-(`fabrication_ia.reprend_l_objet_recu`, la règle que suit le lancement), sinon au tarif de Meshy. Retiré du projet
-depuis sa carte, il reste visible « Retiré », avec « Remettre dans le projet ». L'écran commence par l'annonce des
-objets en échec, et son aide dit ce que l'app fait d'un échec : elle réessaie seule, ou l'objet attend.
+faire) et ses boutons, chacun avec son prix : « Refaire » est gratuit quand il reprend l'objet déjà reçu ou la
+commande déjà passée (`fabrication_ia.reprend_sans_commander`, la règle que suit le lancement), sinon au tarif de
+Meshy. Retiré du projet depuis sa carte, il reste visible « Retiré », avec « Remettre dans le projet ». L'écran
+commence par l'annonce des objets en échec, et son aide dit ce que l'app fait d'un échec : elle réessaie seule, ou
+l'objet attend.
 """
 
 from __future__ import annotations
@@ -257,7 +258,8 @@ def _actions(
 ) -> list[dict]:
     """Les boutons de la carte d'un objet, le geste que nomme son motif en premier. Les boutons de reprise disent
     leur prix : « Refaire » est gratuit pour un objet fait par script et quand il reprend l'objet déjà reçu de
-    Meshy ; une autre image commande un nouvel objet, une autre version du script est gratuite. Pas de « Refaire »
+    Meshy, ou la commande déjà passée ; une autre image commande un nouvel objet, une autre version du script est
+    gratuite. Pas de « Refaire »
     quand le script de l'objet a échoué : avec les mêmes réglages, il échouerait de même.
     """
     objet = f"/api/lots/{lot_id}/objets/{o['id']}"
@@ -267,7 +269,7 @@ def _actions(
     cause = echecs.cause(essai) if o["en_echec"] else None
     reprises = []
     if peut_fabriquer and essai is not None and cause != echecs.SCRIPT:
-        gratuit = not ia or fabrication_ia.reprend_l_objet_recu(conn, o)
+        gratuit = not ia or fabrication_ia.reprend_sans_commander(conn, o)
         reprises.append(
             {
                 "texte": f"Refaire · {_prix(0 if gratuit else credits_3d)}",

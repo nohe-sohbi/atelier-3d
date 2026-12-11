@@ -21,6 +21,8 @@ FICHIER_ABIME = "fichier_abime"
 SCRIPT = "script"  # le script de l'objet rapporte une erreur : le refaire tel quel la redonnerait
 CONTROLES = "controles"  # précision : nouveaux_objets (commandés à Meshy avant l'arrêt)
 MESHY_CREDITS = "meshy_credits"
+MESHY_PAS_LIVRE = "meshy_pas_livre"  # la commande est passée, son objet n'est pas arrivé : elle peut encore livrer
+MESHY_ECHEC = "meshy_echec"  # Meshy dit que sa fabrication a échoué ou a été annulée : la commande est perdue
 VERIFICATEUR_INTROUVABLE = "verificateur_introuvable"
 ARRETEE = "arretee"  # « Annuler » sur la tâche de la fabrication
 AUTRE = "autre"
@@ -87,6 +89,10 @@ def motif(echec: dict | None, voie: str = "ia") -> str:
         return f"Les contrôles ratent{apres} · {autre}"
     if quoi == MESHY_CREDITS:
         return "Meshy refuse : crédits insuffisants · Recharger ton compte Meshy"
+    if quoi == MESHY_PAS_LIVRE:
+        return "Meshy n'a pas livré l'objet à temps · Refaire"
+    if quoi == MESHY_ECHEC:
+        return "Meshy n'a pas réussi à fabriquer l'objet · Refaire"
     if quoi == ARRETEE:
         return "Tu as arrêté cette fabrication · Refaire"
     return "La fabrication a échoué · Refaire"
