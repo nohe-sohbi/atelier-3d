@@ -258,7 +258,7 @@ def test_scutum_fabrique_par_le_worker_jusqu_a_la_revue(
     assert client.get(f"/api/lots/{lid}").json()["etape_courante"] == 4
     notifs = client.get("/api/notifications").json()["notifications"]
     assert [n["titre"] for n in notifs if n["type"] == "revue_prete"] == [
-        f"À valider · {client.get(f'/api/lots/{lid}').json()['nom']}"
+        f"1 objet à valider · {client.get(f'/api/lots/{lid}').json()['nom']}"
     ]
 
 

@@ -85,8 +85,8 @@ def _remplir(conn, client) -> None:
     n1 = evenements.ecrire(
         conn,
         evenements.REVUE_PRETE,
-        "À valider · Lot test",
-        "4 objets à regarder",
+        "4 objets à valider · Lot test",
+        "Amphore, Caisse, Lanterne et 1 autre",
         lien="/lots/1/revue",
     )
     n2 = evenements.ecrire(

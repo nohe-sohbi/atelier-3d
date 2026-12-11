@@ -27,7 +27,7 @@ from typing import Any
 from api import config as cfgmod
 from api import db
 from api.adapters.meshy.base import CREDITS_IMAGE
-from api.services import avis, evenements, fabrication, references
+from api.services import a_valider, avis, evenements, fabrication, references
 from api.services import lots as lots_svc
 from pipeline import validate
 
@@ -639,5 +639,8 @@ def decider(
             references.preparer(conn, cfg, lot_id, objet_id)
 
     lots_svc.synchroniser_etat(conn, lot_id)
+    # Un objet décidé, ou reparti au Look, n'attend plus ; revenu d'une décision, il attend de nouveau : la
+    # notification du projet (« 2 objets à valider · … ») suit le compte.
+    a_valider.suivre(conn, lot_id)
     conn.commit()
     return _objet_vue(conn, cfg, _objet(conn, lot_id, objet_id))

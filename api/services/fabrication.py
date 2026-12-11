@@ -24,7 +24,7 @@ from pathlib import Path
 from typing import Any
 
 from api import chemins, db
-from api.services import echecs, evenements, generateurs_registre, taches
+from api.services import a_valider, echecs, evenements, generateurs_registre, taches
 from api.services import lots as lots_svc
 from api.services import styles as styles_svc
 from api.services.routage import VOIES_SANS_FABRICATION
@@ -787,24 +787,6 @@ def _ranger(
             objet_id=objet["id"],
         )
     lots_svc.synchroniser_etat(conn, lot["id"])
-    objets = [
-        o
-        for o in lots_svc.objets_du_lot(conn, lot["id"])
-        if not o["retire"] and o["voie"] not in VOIES_SANS_FABRICATION
-    ]
-    tous_prets = objets and all(lots_svc.RANG.get(o["etape"], 1) >= 4 for o in objets)
-    if tous_prets and not db.une(
-        conn,
-        "SELECT 1 FROM evenements WHERE type = ? AND lot_id = ?",
-        (evenements.REVUE_PRETE, lot["id"]),
-    ):
-        evenements.ecrire(
-            conn,
-            evenements.REVUE_PRETE,
-            f"À valider · {lot['nom'] or 'projet ' + str(lot['id'])}",
-            f"{len(objets)} objet{'s' if len(objets) > 1 else ''} à regarder",
-            niveau="succes",
-            lien=f"/lots/{lot['id']}/revue",
-            lot_id=lot["id"],
-        )
+    # Dès qu'un objet est prêt, sans attendre les autres : la notification du projet le dit, à jour et non lue.
+    a_valider.suivre(conn, lot["id"], un_de_plus=True)
     conn.commit()

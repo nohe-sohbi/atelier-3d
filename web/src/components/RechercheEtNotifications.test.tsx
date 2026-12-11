@@ -112,11 +112,11 @@ describe("Notifications", () => {
     const panneau = screen.getByRole("region", { name: "Notifications" });
     expect(within(panneau).getByText("1 nouvelle")).toBeInTheDocument();
     expect(
-      within(panneau).getByText("À valider · Lot test"),
+      within(panneau).getByText("4 objets à valider · Lot test"),
     ).toBeInTheDocument();
 
     await utilisateur.click(
-      within(panneau).getByRole("button", { name: /À valider · Lot test/ }),
+      within(panneau).getByRole("button", { name: /4 objets à valider · Lot test/ }),
     );
     await waitFor(() =>
       expect(
