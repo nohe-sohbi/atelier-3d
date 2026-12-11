@@ -19,6 +19,7 @@ import sqlite3
 from api import config as cfgmod
 from api import db
 from api.adapters import get_meshy
+from api.adapters.meshy.base import IMAGES_REFERENCE_PAR_OBJET
 from api.services import (
     couts,
     echecs,
@@ -41,6 +42,8 @@ LIBELLES = {
 # Où en est un objet pendant sa fabrication, tel que sa carte le dit. La première étape dépend de sa façon d'être
 # fabriqué : Blender le construit par son script ; ou Meshy le fabrique, puis Blender ouvre le fichier reçu.
 SCRIPT, MESHY, IMPORT = "Script", "Meshy", "Import"
+# Le travail qui dessine les images de look d'un objet (`references.TYPE_IMAGES`) : une série payée à l'arrivée.
+TYPE_IMAGES_DE_LOOK = "references_images"
 FINIES = ("revue", "garde", "rejete", "archive")
 TYPES_TACHES = {
     "proposer_liste": "Proposition de la liste par Claude",
@@ -188,6 +191,46 @@ def _depuis(conn: sqlite3.Connection, o: dict, essai: dict | None) -> str | None
         (essai["id"], travail),
     )
     return (mis_en_file and mis_en_file["le"]) or essai["debute_le"]
+
+
+def credits_a_venir(
+    conn: sqlite3.Connection, lot_id: int, objets: list[dict], meshy
+) -> int:
+    """Ce que coûtera ce qui est lancé ou choisi dans le projet et pas encore payé, au tarif de Meshy : les travaux
+    en file ou en cours qui paieront à l'arrivée (une série d'images de look, un objet 3D commandé : au lancement,
+    par « Refaire », par une relance automatique), et l'objet 3D de chaque look choisi qui n'est pas encore lancé,
+    quand son lancement en commandera un (pas quand il reprendra l'objet déjà reçu : la règle du lancement,
+    `fabrication_ia.reprend_l_objet_recu`). Un objet retiré ne compte plus. La prévision de la tuile « Crédits »
+    est la dépense plus ceci : elle suit chaque commande, et la dépense ne la dépasse jamais.
+    """
+    en_file = {
+        r["type"]: int(r["n"])
+        for r in db.toutes(
+            conn,
+            """SELECT t.type, COUNT(*) AS n FROM taches t LEFT JOIN objets o ON o.id = t.objet_id
+               WHERE t.lot_id = ? AND t.etat IN ('en_attente', 'en_cours') AND t.type IN (?, ?)
+                 AND COALESCE(o.retire, 0) = 0
+                 AND NOT EXISTS (SELECT 1 FROM couts c WHERE c.tache_id = t.id AND c.service = 'meshy')
+               GROUP BY t.type""",
+            (lot_id, TYPE_IMAGES_DE_LOOK, fabrication_ia.TYPE_GENERATION),
+        )
+    }
+    looks_choisis = sum(
+        1
+        for o in objets
+        if o["voie"] == "ia"
+        and not o["retire"]
+        and o["etape"] == "references"
+        and o.get("reference_id") is not None
+        and not fabrication_ia.reprend_l_objet_recu(conn, o)
+    )
+    return (
+        en_file.get(TYPE_IMAGES_DE_LOOK, 0)
+        * meshy.credits_image
+        * IMAGES_REFERENCE_PAR_OBJET
+        + (en_file.get(fabrication_ia.TYPE_GENERATION, 0) + looks_choisis)
+        * meshy.credits_3d
+    )
 
 
 def _en_attente_ia(conn: sqlite3.Connection, o: dict) -> bool:
@@ -343,14 +386,15 @@ def generateurs_branches(cfg: dict) -> list[dict]:
 
 
 def vue(conn: sqlite3.Connection, cfg: dict, lot_id: int) -> dict:
-    lot = lots_svc._ligne(conn, lot_id)
+    lots_svc._ligne(conn, lot_id)  # un projet inconnu le dit (LotIntrouvable)
     tous = lots_svc.objets_du_lot(conn, lot_id)
     objets = [o for o in tous if not o["retire"]]
     fabriques = [o for o in objets if o["voie"] not in VOIES_SANS_FABRICATION]
     # Un objet retiré du projet depuis sa carte en échec reste visible, « Retiré » : on peut le remettre.
     retires = [o for o in tous if o["retire"] and o["en_echec"]]
     meshy_simule = cfgmod.mode(cfg, "meshy") == "simule"
-    credits_3d = get_meshy(cfg).credits_3d
+    meshy = get_meshy(cfg)
+    credits_3d = meshy.credits_3d
     manifestes, _ = generateurs_registre.manifestes()
     lignes = []
     for o in sorted(fabriques + retires, key=lambda x: (x["ordre"], x["id"])):
@@ -475,7 +519,9 @@ def vue(conn: sqlite3.Connection, cfg: dict, lot_id: int) -> dict:
             ),
             "credits_utilises": credits["credits"],
             "credits_simules": credits["simule"],
-            "credits_prevus": int(lot["credits_prevus"] or 0),
+            # La prévision suit ce qui se passe : la dépense, plus ce qui est lancé ou choisi et pas encore payé.
+            "credits_prevus": credits["credits"]
+            + credits_a_venir(conn, lot_id, tous, meshy),
         },
         "objets": lignes,
         "reutilises": [o["nom"] for o in objets if o["voie"] == "reutilise"],

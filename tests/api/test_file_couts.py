@@ -267,7 +267,6 @@ def test_generation_avant_la_fabrication(client, conn, cfg):
         g["taches"][-1]["etat"] == "terminee"
         and g["taches"][-1]["peut_relancer"] is False
     )
-    lot = client.get(f"/api/lots/{lid}").json()
     assert g["tuiles"] == {
         "prets_revue": 0,
         "fabriques": len(g["objets"]),
@@ -276,7 +275,8 @@ def test_generation_avant_la_fabrication(client, conn, cfg):
         "relances": 0,
         "credits_utilises": 0,
         "credits_simules": False,
-        "credits_prevus": lot["credits_prevus"],
+        # Rien n'est payé ; prévu : ce qui est lancé, les 4 images de look de chaque objet (12 crédits la série).
+        "credits_prevus": 12 * len(g["objets"]),
     }
     assert [x["nom"] for x in g["generateurs"]] == [
         "Générateurs par code",
