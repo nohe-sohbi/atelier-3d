@@ -294,11 +294,23 @@ describe("En-tête de projet", () => {
         .map((li) =>
           li.textContent?.replace(/\(terminée\)/, "").replace(/^\S/, ""),
         ),
-    ).toEqual(["Objets", "Look", "Fabrication", "Validation", "Essai", "Jeu"]);
+    ).toEqual([
+      // L'étape affichée est celle où en est le projet : la frise le dit en toutes lettres aux lecteurs d'écran.
+      "Objets (en cours)",
+      "Look",
+      "Fabrication",
+      "Validation",
+      "Essai",
+      "Jeu",
+    ]);
     expect(etapes.getByText("Objets").closest("li")).toHaveAttribute(
       "aria-current",
       "step",
     );
+    // On regarde l'étape où en est le projet : rien à rejoindre.
+    expect(
+      screen.queryByRole("link", { name: "Aller à l'étape en cours" }),
+    ).not.toBeInTheDocument();
     for (const nom of [/Look/, /Fabrication/, /Validation/, /Essai/, /Jeu/])
       expect(etapes.getByRole("link", { name: nom })).toHaveAttribute(
         "aria-disabled",

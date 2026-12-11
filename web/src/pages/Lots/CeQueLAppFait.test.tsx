@@ -1,13 +1,18 @@
 import { screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Generation } from "../../api/types";
 import {
   GENERATION,
   LOT_ENTETE_EN_ATTENTE,
   LOT_ENTETE_PROPOSE,
+  LOT_ENTETE_REFERENCES,
+  LOT_ENTETE_TERMINE,
   MENU_VIDE,
   NOTIFICATIONS_VIDES,
+  OBJETS,
   OBJETS_EN_ATTENTE,
+  REFERENCES,
   STYLES,
   TACHE_TERMINEE,
   mockApi,
@@ -112,5 +117,63 @@ describe("Fabrication · où en est chaque objet, et depuis quand", () => {
       .map((e) => e.textContent))
       expect(texte).toBe("Prêt à valider");
     expect(objets.queryByText(/(Import|Contrôles) en cours/)).toBeNull();
+  });
+});
+
+describe("La barre d'étapes d'un projet, sur une étape passée", () => {
+  it("montre l'étape regardée et celle où en est le projet, et « Aller à l'étape en cours » y mène", async () => {
+    // Le projet en est au Look (étape 2) ; on rouvre ses Objets (étape 1).
+    const lid = LOT_ENTETE_REFERENCES.id;
+    expect(LOT_ENTETE_REFERENCES.etape_courante).toBe(2);
+    mockApi({
+      ...BASE,
+      [`GET /api/lots/${lid}`]: LOT_ENTETE_REFERENCES,
+      [`GET /api/lots/${lid}/objets`]: OBJETS,
+      [`GET /api/lots/${lid}/references`]: REFERENCES,
+    });
+    const utilisateur = userEvent.setup();
+    rendreApp(`/lots/${lid}/brief`);
+    const etapes = within(
+      await screen.findByRole("list", { name: "Étapes du projet" }),
+    );
+    const [objets, look, fabrication] = etapes.getAllByRole("listitem");
+    expect(objets).toHaveAttribute("aria-current", "step");
+    expect(look).not.toHaveAttribute("aria-current");
+    expect(look).toHaveClass("etapes__etape--en-cours");
+    expect(within(look!).getByText("en cours")).toBeVisible();
+    expect(fabrication).not.toHaveTextContent("en cours");
+    expect(
+      screen.getByText("Le projet en est à l'étape 2, Look."),
+    ).toBeInTheDocument();
+
+    await utilisateur.click(
+      screen.getByRole("link", { name: "Aller à l'étape en cours" }),
+    );
+    expect(
+      await screen.findByRole("heading", { name: "Choisis un look par objet" }),
+    ).toBeInTheDocument();
+    // Arrivé à l'étape où en est le projet : elle est l'étape regardée, et il n'y a plus rien à rejoindre.
+    const apres = within(
+      screen.getByRole("list", { name: "Étapes du projet" }),
+    ).getAllByRole("listitem");
+    expect(apres[1]).toHaveAttribute("aria-current", "step");
+    expect(
+      screen.queryByRole("link", { name: "Aller à l'étape en cours" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("un projet terminé n'a plus d'étape en cours : ses étapes se rouvrent sans rien à rejoindre", async () => {
+    const lid = LOT_ENTETE_TERMINE.id;
+    mockApi({
+      ...BASE,
+      [`GET /api/lots/${lid}`]: LOT_ENTETE_TERMINE,
+      [`GET /api/lots/${lid}/objets`]: OBJETS,
+    });
+    rendreApp(`/lots/${lid}/brief`);
+    await screen.findByRole("list", { name: "Étapes du projet" });
+    expect(
+      screen.queryByRole("link", { name: "Aller à l'étape en cours" }),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByText("en cours")).not.toBeInTheDocument();
   });
 });

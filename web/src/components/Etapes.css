@@ -60,23 +60,49 @@
   color: var(--blanc);
 }
 
-/* Téléphone : les étapes passées et à venir se réduisent à leur rond, l'étape en cours garde son nom. */
+/* L'étape où en est le projet, quand on en regarde une autre : mise en avant, et dite « en cours ». */
+.etapes__etape--en-cours {
+  background: var(--accent-clair);
+  color: var(--accent);
+  font-weight: 600;
+}
+.etapes__etape--en-cours .etapes__rond {
+  background: var(--accent);
+  color: var(--blanc);
+}
+.etapes__aller {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px 12px;
+  margin: 10px 0 0;
+  font-size: 13.5px;
+  color: var(--texte-secondaire);
+}
+
+/* Téléphone : les étapes passées et à venir se réduisent à leur rond ; l'étape affichée et celle où en est le
+   projet gardent leur nom. */
 @media (max-width: 720px) {
   .etapes {
     gap: 4px;
   }
-  .etapes__etape:not(.etapes__etape--courante) {
+  .etapes__etape {
     flex: 1 1 0;
   }
-  .etapes__etape--courante {
+  .etapes__etape--courante,
+  .etapes__etape--en-cours {
     flex: 3 1 0;
   }
-  .etapes__etape:not(.etapes__etape--courante) .etapes__contenu {
+  .etapes__etape:not(.etapes__etape--courante, .etapes__etape--en-cours)
+    .etapes__contenu {
     justify-content: center;
     padding: 8px 0;
   }
-  .etapes__etape:not(.etapes__etape--courante) .etapes__libelle,
-  .etapes__etape:not(.etapes__etape--courante) .etapes__detail {
+  .etapes__etape:not(.etapes__etape--courante, .etapes__etape--en-cours)
+    .etapes__libelle,
+  .etapes__etape:not(.etapes__etape--courante, .etapes__etape--en-cours)
+    .etapes__detail {
     position: absolute;
     width: 1px;
     height: 1px;
@@ -84,13 +110,18 @@
     clip: rect(0 0 0 0);
     white-space: nowrap;
   }
-  .etapes__etape--courante .etapes__contenu {
+  .etapes__etape--courante .etapes__contenu,
+  .etapes__etape--en-cours .etapes__contenu {
     flex-direction: column;
     gap: 4px;
     padding: 8px 4px;
     text-align: center;
   }
-  .etapes__etape--courante .etapes__detail {
+  .etapes__etape--courante .etapes__detail,
+  .etapes__etape--en-cours .etapes__detail {
     margin-left: 0;
+  }
+  .etapes__aller {
+    justify-content: space-between;
   }
 }
