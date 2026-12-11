@@ -616,8 +616,9 @@ def _jeu(client, contrat: dict, lid: int) -> None:
 def _echecs(client, contrat: dict) -> None:
     """Le projet lancé par `_lots`, une fois le worker passé : sans Blender (machine figée), ses deux objets sont
     en échec. La Fabrication, l'en-tête, Projets, « À toi de jouer » et la Validation le disent ; l'un est retiré
-    du projet puis remis ; l'autre est refait, et la tâche de sa première fabrication ne se relance plus. Pas la
-    cloche : ces échecs sont arrivés pendant d'autres travaux du worker, et l'ordre de leurs notifications en dépend.
+    du projet puis remis ; l'autre est refait depuis sa carte, et l'API refuse de relancer la tâche de sa première
+    fabrication (une fabrication ne repart que depuis la carte de son objet). Pas la cloche : ces échecs sont arrivés
+    pendant d'autres travaux du worker, et l'ordre de leurs notifications en dépend.
     """
     lid = contrat["GET /api/lots/{id}/generation"]["lot_id"]
     echecs = client.get(f"/api/lots/{lid}/generation").json()
@@ -646,7 +647,7 @@ def _echecs(client, contrat: dict) -> None:
     contrat["POST /api/lots/{id}/objets/{oid}/remettre"] = client.post(
         f"/api/lots/{lid}/objets/{retire}/remettre"
     ).json()
-    # « Refaire » : une fabrication n° 2, qui remplace la première.
+    # « Refaire » : une fabrication n° 2. La tâche de la première, comme toute tâche de fabrication, ne se relance pas.
     premiere = next(
         t["id"]
         for t in echecs["taches"]

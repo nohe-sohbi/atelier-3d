@@ -510,23 +510,18 @@ describe("Génération · un objet en échec", () => {
   });
 
   it("sous ses boutons, la carte d'un objet fait par IA dit ce que l'app peut commander ensuite ; pas celle d'un objet retiré", async () => {
-    const ensuite =
-      "Ensuite, si les contrôles ratent, l'app commande seule un nouvel objet : 30 crédits, 3 fois au plus.";
     mockApi({
       ...BASE_ECHEC,
-      // dérivé du contrat (même forme) : l'avertissement de l'objet en échec
-      [`GET /api/lots/${EID}/generation`]: {
-        ...GENERATION_ECHEC,
-        objets: GENERATION_ECHEC.objets.map((o) => ({
-          ...o,
-          ensuite: o.id === ECHOUE.id ? ensuite : null,
-        })),
-      },
+      [`GET /api/lots/${EID}/generation`]: GENERATION_ECHEC,
     });
     rendreApp(`/lots/${EID}/generation`);
     await screen.findByRole("list", { name: "Objets du projet" });
+    expect(ECHOUE.ensuite).toBe(
+      "Ensuite, si les contrôles ratent, l'app commande seule un nouvel objet : 30 crédits, 3 fois au plus.",
+    );
+    expect(RETIRE.ensuite).toBeNull();
     const carte = document.getElementById(`objet-${ECHOUE.id}`)!;
-    const texte = within(carte).getByText(ensuite);
+    const texte = within(carte).getByText(ECHOUE.ensuite!);
     // Après les boutons : leur prix est celui du clic, la suite se lit à côté.
     const dernier = Array.from(carte.querySelectorAll("a, button")).at(-1)!;
     expect(
@@ -539,7 +534,7 @@ describe("Génération · un objet en échec", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("« Refaire · gratuit » relance la fabrication de l'objet ; la tâche de la fabrication remplacée n'a plus « Relancer »", async () => {
+  it("l'objet ne repart que depuis sa carte : « Refaire · gratuit » relance sa fabrication, et aucune tâche de fabrication n'a « Relancer »", async () => {
     let g = GENERATION_ECHECS;
     const { appels } = mockApi({
       ...BASE_ECHEC,
@@ -552,11 +547,24 @@ describe("Génération · un objet en échec", () => {
     const utilisateur = userEvent.setup();
     rendreApp(`/lots/${EID}/generation`);
     await screen.findByRole("list", { name: "Objets du projet" });
+    // Les tâches échouées des deux fabrications sont listées, sans « Relancer » : l'API ne le propose pas. Un autre
+    // travail du projet (des images du Look, annulées) garde le sien.
+    const fabrications = (x: Generation) =>
+      x.taches.filter((t) =>
+        ["fabriquer_code", "generer_ia", "finir_ia"].includes(t.type),
+      );
     const relancables = (x: Generation) =>
-      x.taches.filter((t) => t.peut_relancer).length;
-    expect(screen.getAllByRole("button", { name: "Relancer" })).toHaveLength(
-      relancables(GENERATION_ECHECS),
+      x.taches.filter((t) => t.peut_relancer);
+    expect(
+      fabrications(GENERATION_ECHECS).filter((t) => t.etat === "echouee"),
+    ).toHaveLength(2);
+    expect(fabrications(GENERATION_ECHECS).some((t) => t.peut_relancer)).toBe(
+      false,
     );
+    expect(relancables(GENERATION_ECHECS).map((t) => t.type)).toEqual([
+      "references_images",
+    ]);
+    expect(screen.getAllByRole("button", { name: "Relancer" })).toHaveLength(1);
     const refait = GENERATION_REFAIT.objets.find((o) => !o.en_echec)!;
     const bouton = action(
       GENERATION_ECHECS.objets.find((o) => o.id === refait.id)!,
@@ -571,7 +579,7 @@ describe("Génération · un objet en échec", () => {
         appels.find((x) => x.chemin === `/api/lots/${EID}/fabriquer`)?.corps,
       ).toEqual({ objet_id: refait.id }),
     );
-    // L'écran relu : l'objet refait n'est plus en échec, et la tâche échouée de sa fabrication n° 1 ne se relance plus.
+    // L'écran relu : l'objet refait n'est plus en échec, et sa tâche échouée ne se relance toujours pas.
     await waitFor(() =>
       expect(
         screen.queryByRole("button", {
@@ -579,12 +587,13 @@ describe("Génération · un objet en échec", () => {
         }),
       ).not.toBeInTheDocument(),
     );
-    expect(relancables(GENERATION_REFAIT)).toBe(
-      relancables(GENERATION_ECHECS) - 1,
+    expect(fabrications(GENERATION_REFAIT).some((t) => t.peut_relancer)).toBe(
+      false,
     );
     expect(screen.getAllByRole("button", { name: "Relancer" })).toHaveLength(
-      relancables(GENERATION_REFAIT),
+      relancables(GENERATION_REFAIT).length,
     );
+    expect(relancables(GENERATION_REFAIT)).toHaveLength(1);
     expect(
       screen.getByText(GENERATION_REFAIT.annonce!.texte),
     ).toHaveTextContent("1 objet a échoué : il t'attend");
@@ -775,11 +784,14 @@ describe("Génération · un objet en échec", () => {
     );
   });
 
-  it("relancer la tâche d'une fabrication remplacée : le refus de l'API se dit tel quel", async () => {
-    // L'écran n'a pas encore relu : il montre « Relancer » sur une tâche que l'API refuse désormais.
-    const tache = GENERATION_ECHECS.taches.find(
-      (t) => t.peut_relancer && t.etat === "echouee",
-    )!;
+  it("relancer la tâche d'une fabrication, sur un écran pas encore relu : le refus de l'API se dit tel quel", async () => {
+    // Dérivé du contrat (même forme) : l'écran montre encore « Relancer » sur une tâche que l'API refuse désormais.
+    const tache = {
+      ...GENERATION_ECHECS.taches.find(
+        (t) => t.type === "finir_ia" && t.etat === "echouee",
+      )!,
+      peut_relancer: true,
+    };
     mockApi({
       ...BASE_ECHEC,
       [`GET /api/lots/${EID}/generation`]: {
@@ -794,8 +806,11 @@ describe("Génération · un objet en échec", () => {
     await utilisateur.click(
       await screen.findByRole("button", { name: "Relancer" }),
     );
+    expect(REFUS_RELANCE.erreur).toMatch(
+      /une fabrication ne se relance pas depuis sa tâche : fais repartir l'objet depuis sa carte/,
+    );
     expect(await screen.findByRole("alert")).toHaveTextContent(
-      "cette fabrication a été remplacée par une plus récente : sa tâche ne se relance plus",
+      REFUS_RELANCE.erreur,
     );
   });
 });

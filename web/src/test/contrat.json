@@ -4445,7 +4445,7 @@
   "GET /api/lots/{id}/generation": {
     "lot_id": 5,
     "annonce": null,
-    "aide": "Si un objet échoue, l'app réessaie seule quand un nouvel essai peut réussir (3 fois au plus, 30 crédits par nouvel objet commandé à Meshy) ; sinon l'objet t'attend ici avec « Refaire ».",
+    "aide": "Si un objet échoue, l'app réessaie seule quand une nouvelle fabrication peut réussir (3 fois au plus, 30 crédits par nouvel objet commandé à Meshy) ; sinon l'objet t'attend ici avec « Refaire ».",
     "tuiles": {
       "prets_revue": 0,
       "fabriques": 2,
@@ -4497,6 +4497,7 @@
         "retire": false,
         "detail": null,
         "actions": [],
+        "ensuite": null,
         "essai": {
           "id": 1,
           "numero": 1,
@@ -4550,6 +4551,7 @@
         "retire": false,
         "detail": null,
         "actions": [],
+        "ensuite": null,
         "essai": {
           "id": 2,
           "numero": 1,
@@ -9376,7 +9378,7 @@
       "texte": "2 objets ont échoué : ils t'attendent",
       "actions": []
     },
-    "aide": "Si un objet échoue, l'app réessaie seule quand un nouvel essai peut réussir (3 fois au plus, 30 crédits par nouvel objet commandé à Meshy) ; sinon l'objet t'attend ici avec « Refaire ».",
+    "aide": "Si un objet échoue, l'app réessaie seule quand une nouvelle fabrication peut réussir (3 fois au plus, 30 crédits par nouvel objet commandé à Meshy) ; sinon l'objet t'attend ici avec « Refaire ».",
     "tuiles": {
       "prets_revue": 0,
       "fabriques": 2,
@@ -9450,6 +9452,7 @@
             "confirmation": "Retirer « Objet simulé 1 (géométrique, type connu) » du projet ? Le projet avance sans lui. Rien n'est dépensé, et tu peux le remettre."
           }
         ],
+        "ensuite": "Ensuite, si les contrôles ratent, l'app commande seule un nouvel objet : 30 crédits, 3 fois au plus.",
         "essai": {
           "id": 1,
           "numero": 1,
@@ -9525,6 +9528,7 @@
             "confirmation": "Retirer « Objet simulé 2 (géométrique, type inconnu) » du projet ? Le projet avance sans lui. Rien n'est dépensé, et tu peux le remettre."
           }
         ],
+        "ensuite": "Ensuite, si les contrôles ratent, l'app commande seule un nouvel objet : 30 crédits, 3 fois au plus.",
         "essai": {
           "id": 2,
           "numero": 1,
@@ -9561,7 +9565,7 @@
         "reprise_le": null,
         "lot_id": 5,
         "objet_id": 5,
-        "peut_relancer": true,
+        "peut_relancer": false,
         "peut_annuler": false
       },
       {
@@ -9584,7 +9588,7 @@
         "reprise_le": null,
         "lot_id": 5,
         "objet_id": 4,
-        "peut_relancer": true,
+        "peut_relancer": false,
         "peut_annuler": false
       },
       {
@@ -9825,7 +9829,7 @@
         }
       ]
     },
-    "aide": "Si un objet échoue, l'app réessaie seule quand un nouvel essai peut réussir (3 fois au plus, 30 crédits par nouvel objet commandé à Meshy) ; sinon l'objet t'attend ici avec « Refaire ».",
+    "aide": "Si un objet échoue, l'app réessaie seule quand une nouvelle fabrication peut réussir (3 fois au plus, 30 crédits par nouvel objet commandé à Meshy) ; sinon l'objet t'attend ici avec « Refaire ».",
     "tuiles": {
       "prets_revue": 0,
       "fabriques": 1,
@@ -9896,9 +9900,10 @@
           {
             "texte": "Retirer du projet",
             "post": "/api/lots/5/objets/4/retirer",
-            "confirmation": "Retirer « Objet simulé 1 (géométrique, type connu) » du projet ? Le projet avance sans lui. Rien n'est dépensé, et tu peux le remettre."
+            "confirmation": "Retirer « Objet simulé 1 (géométrique, type connu) » du projet ? C'est le dernier objet du projet : il n'aura plus rien à fabriquer. Rien n'est dépensé, et tu peux le remettre."
           }
         ],
+        "ensuite": "Ensuite, si les contrôles ratent, l'app commande seule un nouvel objet : 30 crédits, 3 fois au plus.",
         "essai": {
           "id": 1,
           "numero": 1,
@@ -9957,6 +9962,7 @@
             "post": "/api/lots/5/objets/5/remettre"
           }
         ],
+        "ensuite": null,
         "essai": {
           "id": 2,
           "numero": 1,
@@ -10016,7 +10022,7 @@
         "reprise_le": null,
         "lot_id": 5,
         "objet_id": 4,
-        "peut_relancer": true,
+        "peut_relancer": false,
         "peut_annuler": false
       },
       {
@@ -10845,7 +10851,7 @@
         }
       ]
     },
-    "aide": "Si un objet échoue, l'app réessaie seule quand un nouvel essai peut réussir (3 fois au plus, 30 crédits par nouvel objet commandé à Meshy) ; sinon l'objet t'attend ici avec « Refaire ».",
+    "aide": "Si un objet échoue, l'app réessaie seule quand une nouvelle fabrication peut réussir (3 fois au plus, 30 crédits par nouvel objet commandé à Meshy) ; sinon l'objet t'attend ici avec « Refaire ».",
     "tuiles": {
       "prets_revue": 0,
       "fabriques": 2,
@@ -10897,6 +10903,7 @@
         "retire": false,
         "detail": null,
         "actions": [],
+        "ensuite": null,
         "essai": {
           "id": 5,
           "numero": 2,
@@ -10972,6 +10979,7 @@
             "confirmation": "Retirer « Objet simulé 2 (géométrique, type inconnu) » du projet ? Le projet avance sans lui. Rien n'est dépensé, et tu peux le remettre."
           }
         ],
+        "ensuite": "Ensuite, si les contrôles ratent, l'app commande seule un nouvel objet : 30 crédits, 3 fois au plus.",
         "essai": {
           "id": 2,
           "numero": 1,
@@ -11028,7 +11036,7 @@
         "reprise_le": null,
         "lot_id": 5,
         "objet_id": 5,
-        "peut_relancer": true,
+        "peut_relancer": false,
         "peut_annuler": false
       },
       {
@@ -11242,7 +11250,7 @@
     }
   },
   "POST /api/taches/{id}/relancer#409": {
-    "erreur": "cette fabrication a été remplacée par une plus récente : sa tâche ne se relance plus",
+    "erreur": "une fabrication ne se relance pas depuis sa tâche : fais repartir l'objet depuis sa carte, à l'écran Fabrication, au prix qu'elle affiche",
     "detail": null
   },
   "GET /api/reglages#blender_ailleurs": {
