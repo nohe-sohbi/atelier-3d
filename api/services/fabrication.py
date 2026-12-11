@@ -143,7 +143,7 @@ def motif_refus(conn: sqlite3.Connection, o: dict, manifestes: dict) -> str | No
         return "objet retiré, réutilisé ou hors périmètre : rien à fabriquer"
     if o["voie"] != "code":
         return (
-            "objet mixte ou import : leur fabrication arrive avec la suite de l'étape 7"
+            "l'app ne sait pas fabriquer cet objet ainsi : fais-le par IA ou par script"
             if o["voie"] != "ia"
             else "objet fait par IA : il passe par Meshy, pas par un script"
         )

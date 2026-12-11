@@ -113,11 +113,8 @@ describe("Génération", () => {
       screen.getByRole("button", { name: "Relancer la fabrication" }),
     ).toHaveTextContent("Relancer");
     expect(screen.queryByText(/python dev\.py/)).not.toBeInTheDocument();
-    expect(
-      screen.queryByText(
-        new RegExp(GENERATION.fabrication.raison_ia.slice(0, 40)),
-      ),
-    ).not.toBeInTheDocument(); // ni mixte ni import
+    // Aucune promesse d'une fabrication que l'app ne sait pas faire.
+    expect(screen.queryByText(/étape 7/)).not.toBeInTheDocument();
     // Chaque carte dit l'étape où en est l'objet, seule, et depuis quand (l'heure vient du serveur).
     expect(GENERATION.objets.map((o) => o.statut)).toEqual(
       GENERATION.objets.map(() => "Meshy"),

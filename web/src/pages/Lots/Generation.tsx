@@ -208,9 +208,6 @@ export function Generation({ lotId, onChangement }: Props) {
                 ? ` Réutilisés depuis ta bibliothèque, rien à fabriquer : ${g.reutilises.join(", ")}.`
                 : ""}
             </p>
-            {g.fabrication.autres_voies > 0 ? (
-              <p className="generation__a-venir">{g.fabrication.raison_ia}.</p>
-            ) : null}
             {alerte?.ou === "objets" ? (
               <div role="alert" className="brief__alerte">
                 {alerte.texte}

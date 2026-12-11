@@ -881,7 +881,8 @@ def lancer(conn: sqlite3.Connection, cfg: dict, lot_id: int) -> dict:
     """« Lancer la génération 3D » : chaque objet aux Références part avec sa référence choisie.
 
     Code : fabrication par Blender avec la variante choisie. IA : l'image choisie part à Meshy, puis la même chaîne.
-    Mixte et import CC0 : en attente de leur fabrication (suite de l'étape 7). Sans référence choisie : mis de côté.
+    Un objet « mixte » ou « cc0 » (des données d'avant) passe à la Fabrication sans travail : il y est en échec, et sa
+    carte propose de le refaire par IA ou par script. Sans référence choisie : mis de côté.
     """
     objets = [
         o

@@ -238,10 +238,8 @@ def _lot_valide(client, cfg):
 def test_generation_avant_la_fabrication(client, conn, cfg):
     lid = _lot_valide(client, cfg)
     g = client.get(f"/api/lots/{lid}/generation").json()
-    f = g[
-        "fabrication"
-    ]  # objets simulés passés en voie IA : ni mixte ni import à attendre
-    assert f["autres_voies"] == 0 and "étape 7" in f["raison_ia"]
+    # L'écran ne promet plus une fabrication que l'app ne sait pas faire (objets mixtes, import).
+    assert "fabrication" not in g and "étape 7" not in json.dumps(g, ensure_ascii=False)
     assert all(
         not o["peut_fabriquer"] and "choisis d'abord sa référence" in o["motif"]
         for o in g["objets"]

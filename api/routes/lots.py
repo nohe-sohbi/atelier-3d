@@ -152,6 +152,8 @@ def _objets(conn, cfg: dict, lot_id: int) -> dict:
     for o in objets:
         # La façon de fabriquer l'objet, avec son prix : « Par IA · 42 crédits », « Par script · gratuit ».
         o["voie_texte"] = facons.texte(o["voie"], cfg)
+        # Un objet « mixte » ou « cc0 » d'une liste d'avant : les façons qu'il peut prendre, sur sa ligne.
+        o["facons"] = facons.choix(o, cfg)
     tache = None
     if lot["proposition_tache_id"]:
         from api.services import taches

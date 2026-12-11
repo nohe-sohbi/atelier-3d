@@ -201,6 +201,22 @@ export function Brief({ lotId, onChangement }: Props) {
     }
   };
 
+  /** Un objet d'une liste d'avant que l'app ne sait pas fabriquer comme il est : la façon choisie sur sa ligne. */
+  const choisirFacon = async (o: ObjetLot, voie: "ia" | "code") => {
+    setAlerte(null);
+    try {
+      setObjets(
+        await api<ObjetsLot>(`/lots/${lotId}/objets/${o.id}`, {
+          method: "PATCH",
+          body: JSON.stringify({ voie }),
+        }),
+      );
+      changer();
+    } catch (e) {
+      setAlerte(messageErreur(e));
+    }
+  };
+
   const valider = async () => {
     setAlerte(null);
     setOccupe(true);
@@ -336,9 +352,9 @@ export function Brief({ lotId, onChangement }: Props) {
           </div>
           <p className="brief__texte">
             Claude classe chaque objet, puis les règles de routage choisissent
-            sa voie : ta bibliothèque d'abord, puis un équivalent CC0, le code
-            pour le géométrique, l'IA pour l'ornemental. Un objet géométrique
-            sans générateur est marqué « À créer ».
+            sa voie : ta bibliothèque d'abord, puis le code pour le géométrique,
+            l'IA pour l'ornemental. Un objet géométrique sans générateur est
+            marqué « À créer ».
           </p>
           {objets.simule ? (
             <p className="brief__simule">
@@ -401,6 +417,25 @@ export function Brief({ lotId, onChangement }: Props) {
                       >
                         Préparer la demande pour Claude Code
                       </button>
+                    ) : null}
+                    {o.facons?.length ? (
+                      <div
+                        role="group"
+                        aria-label={`Façon de fabriquer ${o.nom}`}
+                        className="brief__facons"
+                      >
+                        <span>L'app ne sait pas le fabriquer ainsi :</span>
+                        {o.facons.map((f) => (
+                          <button
+                            key={f.voie}
+                            type="button"
+                            className="bouton bouton--petit"
+                            onClick={() => choisirFacon(o, f.voie)}
+                          >
+                            {f.texte}
+                          </button>
+                        ))}
+                      </div>
                     ) : null}
                   </div>
                   <span className={`voie voie--${o.voie}`}>

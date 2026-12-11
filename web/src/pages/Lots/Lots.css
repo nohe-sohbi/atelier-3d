@@ -410,6 +410,15 @@ textarea.brief__saisie {
   cursor: pointer;
   text-align: left;
 }
+/* Un objet d'une liste d'avant que l'app ne sait pas fabriquer comme il est : les façons qu'il peut prendre. */
+.brief__facons {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  margin-top: 4px;
+  font-size: 13px;
+}
 .brief__lien:hover,
 .fenetre-lot__lien:hover {
   color: var(--accent-sombre);
@@ -636,14 +645,6 @@ textarea.brief__saisie {
   font-size: 13px;
   line-height: 1.5;
   color: var(--texte-secondaire);
-}
-.generation__a-venir {
-  padding: 10px 14px;
-  border-radius: 10px;
-  background: var(--fond);
-  border: 1px solid var(--bordure);
-  font-size: 13.5px;
-  line-height: 1.5;
 }
 .generation__objets,
 .generation__generateurs {

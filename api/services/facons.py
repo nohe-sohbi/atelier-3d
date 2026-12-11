@@ -69,8 +69,25 @@ def generateur_de(o: dict, voie: str, generateurs: dict | None = None) -> str | 
 
 
 def a_choisir(o: dict) -> bool:
-    """L'objet porte une voie que l'app ne sait pas fabriquer : il lui faut l'une des deux façons."""
+    """L'objet porte une voie que l'app ne sait pas fabriquer (« mixte », « cc0 » : des données d'avant) : il lui
+    faut l'une des deux façons."""
     return o["voie"] in VOIES_PAS_CONSTRUITES
+
+
+def motif_a_choisir(o: dict, generateurs: dict | None = None) -> str:
+    """Le motif d'un objet lancé d'une façon que l'app ne sait pas fabriquer : ce qui ne va pas · quoi faire (par son
+    script quand il en a un, il est gratuit ; sinon par IA)."""
+    comment = NOMS[SCRIPT if script_pour(o, generateurs) else IA]
+    return f"L'app ne sait pas fabriquer cet objet ainsi · Refaire {comment}"
+
+
+def choix(o: dict, cfg: dict, generateurs: dict | None = None) -> list[dict]:
+    """Sur la ligne d'un objet « mixte » ou « cc0 » d'une liste pas encore validée : les façons qu'il peut prendre,
+    avec leur prix ([{texte, voie}]). Vide pour tout autre objet."""
+    if not a_choisir(o) or o["etape"] != "brief":
+        return []
+    voies = [IA] + ([SCRIPT] if script_pour(o, generateurs) else [])
+    return [{"texte": texte(v, cfg), "voie": v} for v in voies]
 
 
 # --- changer de façon --------------------------------------------------------------------------------------

@@ -2,7 +2,8 @@
 
 Tout vient de la base : étapes des objets, tâches du lot, coûts, registre des générateurs, battement du worker.
 Les objets y arrivent depuis les Références (« Lancer la génération 3D ») : code par Blender, IA par Meshy puis
-Blender. Les objets mixtes et l'import CC0 attendent la suite de l'étape 7 avec leur référence, et l'écran le dit.
+Blender. Un objet lancé « mixte » ou « cc0 » (des données d'avant) est en échec : l'app ne sait pas le fabriquer ainsi,
+et sa carte propose de le refaire par IA ou par script (api/services/facons.py).
 
 Un objet en échec (`lots.objets_du_lot`) dit « En échec », son motif (api/services/echecs.py : ce qui ne va pas · quoi
 faire) et ses boutons, chacun avec son prix : « Refaire » est gratuit quand il reprend l'objet déjà reçu ou la
@@ -64,7 +65,6 @@ FILES = {
     "blender": "Blender",
     "api": "API Claude",
 }
-FABRICATION_IA = "Les objets mixtes et l'import CC0 se fabriqueront ici avec la suite de l'étape 7 du plan"
 EN_ECHEC = "En échec"
 RETIRE = "Retiré"
 
@@ -92,9 +92,7 @@ def _parcours(o: dict, essai: dict | None) -> tuple[list[tuple[str, str]], int]:
     if o["etape"] in FINIES:
         rang = len(etapes)
     elif o["etape"] == "generation" and essai is None and o["voie"] != "code":
-        rang = (
-            -1
-        )  # mixte ou import en attente de la suite de l'étape 7 : rien ne tourne encore
+        rang = -1  # lancé sans fabrication (« mixte », « cc0 ») : aucune étape n'a commencé
     elif o["etape"] == "generation":
         rang = 1 if o["voie"] == "ia" and _recu_de_meshy(essai) else 0
     elif o["etape"] in ETAPES:
@@ -131,11 +129,7 @@ def _fournisseur(o: dict, meshy_simule: bool) -> str:
         )
     if o["voie"] == "ia":
         return f"IA · {meshy} · file Meshy"
-    if o["voie"] == "mixte":
-        return f"Mixte · {len(o['pieces'])} pièces · code et {meshy}"
-    if o["voie"] == "cc0":
-        return "Import CC0 · catalogue local · file Blender"
-    return "Voie à choisir"
+    return "Façon à choisir"
 
 
 def _statut(o: dict, essai: dict | None = None) -> tuple[str, str, int]:
@@ -152,17 +146,7 @@ def _statut(o: dict, essai: dict | None = None) -> tuple[str, str, int]:
     if o["etape"] in FINIES:
         return "Prêt à valider", "good", 100
     if o["etape"] == "generation" and essai is None and o["voie"] != "code":
-        if o["voie"] == "cc0":
-            return (
-                "En attente : l'import CC0 arrive avec la suite de l'étape 7",
-                "idle",
-                0,
-            )
-        return (
-            "Référence choisie · en attente : l'assemblage mixte arrive avec la suite de l'étape 7",
-            "idle",
-            0,
-        )
+        return "En attente", "idle", 0
     if o["etape"] in ETAPES:
         return etapes[rang][1], "run", round(100 * rang / len(etapes))
     if o["etape"] == "references":
@@ -465,6 +449,8 @@ def vue(conn: sqlite3.Connection, cfg: dict, lot_id: int) -> dict:
                 if tous_retires
                 else "Le projet avance sans lui"
             )
+        elif o["en_echec"] and facons.a_choisir(o):
+            detail = facons.motif_a_choisir(o, manifestes)
         elif o["en_echec"]:
             detail = echecs.motif(echecs.lire(essai), o["voie"])
         else:
@@ -544,8 +530,7 @@ def vue(conn: sqlite3.Connection, cfg: dict, lot_id: int) -> dict:
         "tuiles": {
             "prets_revue": prets,
             "fabriques": len(fabriques),
-            # Un objet mixte ou importé lancé attend la suite de l'étape 7 : rien ne tourne encore pour lui. Un objet
-            # en échec non plus : il attend un geste.
+            # Un objet en échec n'est pas « en cours » : rien ne tourne pour lui, il attend un geste.
             "en_cours": sum(
                 1
                 for o in fabriques
@@ -575,10 +560,6 @@ def vue(conn: sqlite3.Connection, cfg: dict, lot_id: int) -> dict:
         "taches": [tache_vue(conn, t) for t in liste],
         "generateurs": generateurs_branches(cfg),
         "worker": workers.etat(conn),
-        "fabrication": {
-            "autres_voies": sum(1 for o in fabriques if o["voie"] in ("mixte", "cc0")),
-            "raison_ia": FABRICATION_IA,
-        },
         "limites_files": {f: int(v) for f, v in cfgmod.limites_files(cfg).items()},
     }
 

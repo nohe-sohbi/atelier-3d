@@ -528,6 +528,9 @@ export interface ObjetLot {
   /** La façon de fabriquer l'objet, avec son prix : « Par IA · 42 crédits », « Par script · gratuit » ; null pour une
    *  voie qui n'est pas une façon de fabriquer (à créer, réutilisé, hors périmètre). */
   voie_texte: string | null;
+  /** Un objet « mixte » ou « cc0 » d'une liste d'avant, pas encore validée : les façons qu'il peut prendre, avec
+   *  leur prix. Vide pour tout autre objet. */
+  facons: Array<{ texte: string; voie: "ia" | "code" }>;
   voie_forcee: boolean;
   retire: boolean;
   etape: string;
@@ -735,7 +738,6 @@ export interface Generation {
     ton: TonLot;
   }>;
   worker: EtatWorker;
-  fabrication: { autres_voies: number; raison_ia: string };
   limites_files: Record<string, number>;
 }
 
@@ -813,7 +815,8 @@ export interface Lancement {
   lances: number;
   par_code: number;
   par_ia: number;
-  /** Objets mixtes et imports : en attente de la suite de l'étape 7. */
+  /** Objets lancés d'une façon que l'app ne sait pas fabriquer (des données d'avant) : ils sont en échec, et leur
+   *  carte propose de les refaire par IA ou par script. */
   en_attente: number;
   mis_de_cote: string[];
 }
@@ -906,6 +909,12 @@ export interface ObjetValidation {
   verdict: VerdictObjet | null;
   faits: FaitsObjet | null;
   avis: AvisObjet | null;
+  /** Jeté, l'objet peut repartir par l'autre façon, au prix affiché : « Refaire par IA · 42 crédits », « Refaire par
+   *  script · gratuit ». Chaque bouton porte sa question. */
+  actions: ActionApi[];
+  /** Ses fabrications, de la n° 1 à la dernière : leur façon (« par Meshy », « par script ») et ce qu'elles sont
+   *  devenues (« jetée · Proportions », « en échec · … », « remplacée », « à valider », « gardée »). */
+  histoire: Array<{ numero: number; facon: string; devenue: string }>;
 }
 export interface ValidationVue {
   lot_id: number;

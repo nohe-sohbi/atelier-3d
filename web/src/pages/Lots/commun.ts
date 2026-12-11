@@ -72,11 +72,10 @@ export function ilYA(iso: string, maintenant: Date = new Date()): string {
   return dateCourte(iso);
 }
 
-/** « 3 à fabriquer · 1 importé en CC0 · 0 réutilisé · ≈ 42 crédits Meshy · 2 générateurs à écrire avant de lancer ». */
+/** « 3 à fabriquer · 0 réutilisé · ≈ 42 crédits Meshy · 2 générateurs à écrire avant de lancer ». */
 export function texteResume(r: ResumeBrief): string {
   const parties = [
     `${formatNombre.format(r.a_fabriquer)} à fabriquer`,
-    `${pluriel(r.cc0, "importé", "importés")} en CC0`,
     pluriel(r.reutilises, "réutilisé", "réutilisés"),
     `≈ ${pluriel(r.credits_estimes, "crédit", "crédits")} Meshy`,
   ];

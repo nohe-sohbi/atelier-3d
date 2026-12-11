@@ -35,7 +35,7 @@ from api.adapters.meshy.base import (
     IMAGES_REFERENCE_PAR_OBJET,
 )
 from api.services import evenements
-from api.services.routage import VOIES_SANS_FABRICATION
+from api.services.routage import VOIES_PAS_CONSTRUITES, VOIES_SANS_FABRICATION
 
 RANG = {
     "brief": 1,
@@ -120,6 +120,8 @@ def _echoues(conn: sqlite3.Connection, lot_id: int) -> set[int]:
 def objets_du_lot(conn: sqlite3.Connection, lot_id: int) -> list[dict]:
     """Les objets du lot, dans l'ordre de sa liste. `en_echec` : l'objet est à la Fabrication, sa dernière fabrication
     a échoué et rien ne tourne pour lui ; il attend un geste (« Refaire », une autre image, « Retirer du projet »).
+    Un objet lancé « mixte » ou « cc0 » (des données d'avant) l'est aussi : l'app ne sait pas le fabriquer ainsi, aucun
+    travail ne part pour lui.
     """
     rows = db.toutes(
         conn, "SELECT * FROM objets WHERE lot_id = ? ORDER BY ordre, id", (lot_id,)
@@ -138,7 +140,9 @@ def objets_du_lot(conn: sqlite3.Connection, lot_id: int) -> list[dict]:
         r.pop("pieces_json", None)
         r["retire"] = bool(r["retire"])
         r["voie_forcee"] = bool(r["voie_forcee"])
-        r["en_echec"] = r["id"] in echoues and RANG.get(r["etape"], 1) == 3
+        r["en_echec"] = (
+            r["id"] in echoues or r["voie"] in VOIES_PAS_CONSTRUITES
+        ) and RANG.get(r["etape"], 1) == 3
     return rows
 
 
@@ -1067,6 +1071,14 @@ def valider_brief(conn: sqlite3.Connection, lot_id: int) -> dict:
             "générateur à écrire avant de lancer : "
             + ", ".join(a_creer)
             + " (prépare la demande pour Claude Code, ou passe l'objet en voie IA)"
+        )
+    # Une liste d'avant : l'app ne sait pas fabriquer un objet « mixte » ou « cc0 », et n'en change pas la façon seule.
+    a_choisir = [o["nom"] for o in retenus if o["voie"] in VOIES_PAS_CONSTRUITES]
+    if a_choisir:
+        raise BriefIncomplet(
+            "façon de fabriquer à choisir avant de lancer : "
+            + ", ".join(a_choisir)
+            + " (par IA ou par script, sur sa ligne)"
         )
     with db.transaction(conn):
         for o in retenus:
