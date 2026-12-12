@@ -188,8 +188,9 @@ def credits_a_venir(
     en file ou en cours qui paieront à l'arrivée (une série d'images de look, un objet 3D commandé : au lancement,
     par « Refaire », par une relance automatique), et l'objet 3D de chaque look choisi qui n'est pas encore lancé,
     quand son lancement en commandera un (pas quand il reprendra l'objet déjà reçu : la règle du lancement,
-    `fabrication_ia.reprend_sans_commander`). Un objet retiré ne compte plus. La prévision de la tuile « Crédits »
-    est la dépense plus ceci : elle suit chaque commande, et la dépense ne la dépasse jamais.
+    `fabrication_ia.reprend_sans_commander`). Un travail qui reprend une commande déjà passée à Meshy (« Refaire ·
+    gratuit ») ne compte rien : cette commande est déjà dans la dépense. Un objet retiré ne compte plus. La prévision
+    de la tuile « Crédits » est la dépense plus ceci : elle suit chaque commande, et la dépense ne la dépasse jamais.
     """
     en_file = {
         r["type"]: int(r["n"])
@@ -199,6 +200,8 @@ def credits_a_venir(
                WHERE t.lot_id = ? AND t.etat IN ('en_attente', 'en_cours') AND t.type IN (?, ?)
                  AND COALESCE(o.retire, 0) = 0
                  AND NOT EXISTS (SELECT 1 FROM couts c WHERE c.tache_id = t.id AND c.service = 'meshy')
+                 AND NOT EXISTS (SELECT 1 FROM essais e WHERE e.id = t.essai_id
+                                 AND json_extract(e.source_json, '$.meshy_id') IS NOT NULL)
                GROUP BY t.type""",
             (lot_id, TYPE_IMAGES_DE_LOOK, fabrication_ia.TYPE_GENERATION),
         )

@@ -8,8 +8,17 @@ from api.adapters import get_meshy
 from api.services import fabrication
 from api.services import lots as lots_svc
 from tests.api.test_derniers_tests import _projet_en_echec_faute_de_blender
-from tests.api.test_echecs import _generer
-from tests.api.test_fabrication_ia import BESOIN, _worker_tourne
+from tests.api.test_echecs import (
+    PAS_LIVRE,
+    REFAIRE_GRATUIT,
+    _bouton,
+    _carte,
+    _commandes_meshy,
+    _generer,
+    _meshy_ne_livre_pas,
+    _worker_presse,
+)
+from tests.api.test_fabrication_ia import BESOIN, _objet_ia_choisi, _worker_tourne
 
 
 def _demandes_a_meshy(cfg) -> int:
@@ -126,3 +135,26 @@ def test_la_prevision_suit_un_refaire_payant_une_autre_image_et_un_objet_retire(
         "SELECT 1 FROM taches WHERE lot_id = ? AND etat IN ('en_attente', 'en_cours')",
         (lid,),
     )
+
+
+def test_un_refaire_gratuit_qui_reprend_une_commande_ne_gonfle_pas_la_prevision(
+    client, conn, cfg, monkeypatch
+):
+    # Une commande passée à Meshy, pas livrée à temps : elle est comptée (4 images, 1 objet 3D), rien n'est à venir.
+    lid, oid = _objet_ia_choisi(client, cfg)
+    panne = _meshy_ne_livre_pas(monkeypatch, "lent")
+    client.post(f"/api/lots/{lid}/lancer")
+    _worker_presse(cfg)
+    carte = _carte(client, lid, oid)
+    assert carte["detail"] == PAS_LIVRE
+    assert _tuile(client, lid) == (42, 42)
+
+    # « Refaire · gratuit » reprend cette commande : tant que son travail attend, la prévision ne bouge pas.
+    refaire = _bouton(carte, REFAIRE_GRATUIT)
+    assert client.post(refaire["post"], json=refaire["corps"]).status_code == 202
+    assert _tuile(client, lid) == (42, 42)
+    # Livrée, toujours une seule commande, payée une fois.
+    panne["dure"] = False
+    _worker_presse(cfg)
+    assert _commandes_meshy(cfg) == 1
+    assert _tuile(client, lid) == (42, 42)
