@@ -488,3 +488,65 @@ def test_le_lien_d_une_tache_ouvre_l_etape_de_son_travail(atelier):
             f"dans la liste des tâches de Réglages, le lien du projet sur {quoi} devrait ouvrir {ecran} "
             f"(/lots/{lot_id}/{etape}) : il ouvre {lien!r}",
         )
+
+
+# --- ce qui peut suivre « Relancer les 2 travaux en échec » se dit sous le bouton ------------------------------
+
+# Ce que la carte de Blender dit sous « Relancer les 2 travaux en échec » : le tarif d'un objet 3D (30 crédits) et le
+# réglage des relances automatiques (3), pour chaque objet relancé.
+ENSUITE_PAR_OBJET = (
+    "Ensuite, si les contrôles ratent, l'app commande seule un nouvel objet : 30 crédits, 3 fois au plus par objet."
+)
+
+
+@phrase(
+    "R-10",
+    "Sous « Relancer les 2 travaux en échec », la carte de Blender prévient : « Ensuite, si les contrôles ratent, "
+    "l'app commande seule un nouvel objet : 30 crédits, 3 fois au plus par objet. » ; elle ne le dit pas quand les "
+    "relances automatiques sont réglées à 0.",
+    statut="validated",
+)
+def test_relancer_les_travaux_en_echec_previent_de_ce_qui_peut_suivre(atelier):
+    # Comme R-04 : 2 objets faits par IA échouent faute de Blender, puis Blender est réparé.
+    lot_id, objets = _pret_a_lancer(atelier, 2)
+    atelier.appeler("POST", f"/lots/{lot_id}/lancer", 202)
+    _enregistrer_blender(atelier, _nulle_part(atelier))
+    atelier.travailler()
+    cartes = {o["id"]: o for o in atelier.fabrication(lot_id)["objets"]}
+    dits = [(o["nom"], cartes.get(o["id"], {}).get("statut"), cartes.get(o["id"], {}).get("detail")) for o in objets]
+    attendu(
+        all(statut == EN_ECHEC and detail == BLENDER_INTROUVABLE for _, statut, detail in dits),
+        f"faute de Blender, les 2 objets devraient être « {EN_ECHEC} » avec « {BLENDER_INTROUVABLE} » : {dits}",
+    )
+    relances = atelier.lire("/reglages")["files"]["relances_max"]
+    attendu(relances == 3, f"les relances automatiques devraient être réglées à 3, le réglage d'origine : {relances!r}")
+
+    ecran = _enregistrer_blender(atelier, "blender")
+    boutons = _carte(ecran, "blender").get("actions")
+    relancer = _bouton(boutons, RELANCER_LES_2)
+    attendu(
+        relancer is not None and relancer.get("post"),
+        f"Blender réparé, sa carte dans Réglages devrait proposer « {RELANCER_LES_2} » : boutons {_textes(boutons)}",
+    )
+    attendu(
+        relancer.get("ensuite") == ENSUITE_PAR_OBJET,
+        f"sous « {RELANCER_LES_2} », la carte de Blender devrait prévenir « {ENSUITE_PAR_OBJET} » : elle dit "
+        f"{relancer.get('ensuite')!r}",
+    )
+
+    # Réglages · Relances automatiques : 0, enregistré.
+    reglages = atelier.lire("/reglages")
+    reglages["files"]["relances_max"] = 0
+    ecran = atelier.appeler("PUT", "/reglages", 200, json=reglages).corps
+    boutons = _carte(ecran, "blender").get("actions")
+    relancer = _bouton(boutons, RELANCER_LES_2)
+    attendu(
+        relancer is not None,
+        f"les 2 objets toujours en échec, la carte de Blender devrait encore proposer « {RELANCER_LES_2} » : "
+        f"boutons {_textes(boutons)}",
+    )
+    attendu(
+        not relancer.get("ensuite"),
+        f"les relances automatiques réglées à 0, la carte de Blender ne devrait plus prévenir d'un nouvel objet "
+        f"commandé : elle dit {relancer.get('ensuite')!r}",
+    )

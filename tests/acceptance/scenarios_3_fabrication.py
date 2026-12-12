@@ -1743,3 +1743,240 @@ def test_un_objet_ia_en_echec_se_refait_par_script(atelier):
         f"l'histoire de « {objet['nom']} » devrait garder sa fabrication n° 1, faite par Meshy, avant la n° 2, "
         f"faite par script, chacune avec ce qu'elle est devenue : elle dit {_raconte(histoire)}",
     )
+
+
+# --- le prix d'un bouton est celui du clic ; un objet décoché n'est pas commandé ; l'essai accepté se garde -----
+
+PRIX_CHANGE = "Le prix a changé"
+AU_JEU = "Étape 6 sur 6 · Jeu"
+A_LA_FABRICATION = "Étape 3 sur 6 · Fabrication"
+ESSAI_A_REFAIRE = "L'essai accepté sera à refaire."
+
+
+def _deux_ia_au_look(atelier) -> tuple[int, list[dict]]:
+    """Un projet de deux objets faits par IA, la première image de chacun choisie : prêt à lancer."""
+    lot_id = atelier.creer_projet(BESOIN)["id"]
+    coches = [o for o in atelier.objets(lot_id)["objets"] if not o["retire"]]
+    ia = [o for o in coches if o["voie"] == "ia"][:2]
+    attendu(
+        len(ia) == 2,
+        f"la liste proposée devrait avoir 2 objets faits par IA : {[(o['nom'], o['voie']) for o in coches]}",
+    )
+    for o in coches:
+        if o not in ia:
+            atelier.modifier_objet(lot_id, o["id"], retenu=False)
+    r = atelier.valider_objets(lot_id)
+    attendu(r.code == 200, f"la liste du projet {lot_id} devrait se valider : {r!r}")
+    for o in ia:
+        _choisir_la_premiere(atelier, lot_id, o)
+    return lot_id, ia
+
+
+@phrase(
+    "F-25",
+    "Un bouton « Refaire · gratuit » resté à l'écran après le choix d'une autre image est refusé au clic : l'app "
+    "répond « Le prix a changé » avec le nouveau prix, 30 crédits, et rien n'est commandé à Meshy ; la carte relue "
+    "propose « Refaire · 30 crédits ».",
+    statut="validated",
+)
+def test_un_ancien_bouton_refaire_gratuit_est_refuse_quand_le_prix_a_change(atelier):
+    # Une panne de Blender à la finition : la carte de l'objet propose « Refaire · gratuit ». L'écran garde ce bouton
+    # tel qu'il l'a reçu.
+    atelier.programmer("blender", "finir", erreur="panne de Blender programmée")
+    lot_id, objets = atelier.projet_a_valider(BESOIN, 1)
+    objet = objets[0]
+    ligne = _carte(atelier, lot_id, objet)
+    ancien, autre_image = _bouton(ligne, REFAIRE_GRATUIT), _bouton(ligne, AUTRE_IMAGE)
+    attendu(
+        ancien is not None and ancien.get("post") and autre_image is not None and autre_image.get("post"),
+        f"après la panne, la carte de « {objet['nom']} » devrait proposer « {REFAIRE_GRATUIT} » et "
+        f"« {AUTRE_IMAGE} » : elle propose {_boutons(ligne)}",
+    )
+
+    # « Choisir une autre image · 30 crédits », puis une autre image choisie au Look : refaire l'objet demande
+    # maintenant un nouvel objet à Meshy.
+    r = _cliquer(atelier, autre_image)
+    attendu(r.code == 200, f"« {AUTRE_IMAGE} » sur « {objet['nom']} » devrait être accepté : {r!r}")
+    look = next((o for o in atelier.look(lot_id)["objets"] if o["id"] == objet["id"]), None) or {}
+    image = next((p for p in look.get("propositions") or [] if p["id"] != look.get("choix_id")), None)
+    attendu(image, f"le Look devrait proposer une autre image pour « {objet['nom']} » : {look!r}")
+    r = atelier.choisir_look(lot_id, objet["id"], image["id"])
+    attendu(r.code == 200, f"choisir une autre image pour « {objet['nom']} » devrait être accepté : {r!r}")
+    avant, solde_avant, deja = _credits(atelier, lot_id), _solde(atelier), _commandes(atelier)
+
+    # L'ancien bouton « Refaire · gratuit », resté à l'écran, est cliqué.
+    r = _cliquer(atelier, ancien)
+    refus = str(r.corps.get("erreur") or "") if isinstance(r.corps, dict) else ""
+    attendu(
+        r.code == 409 and PRIX_CHANGE in refus and "30 crédits" in refus,
+        f"l'ancien bouton « {REFAIRE_GRATUIT} » de « {objet['nom']} » devrait être refusé (409) avec « {PRIX_CHANGE} » "
+        f"et le nouveau prix, 30 crédits : l'app répond {r.code}, « {refus} »",
+    )
+    atelier.travailler()
+    apres, solde_apres, commandes = _credits(atelier, lot_id), _solde(atelier), _commandes(atelier)
+    attendu(
+        commandes == deja and apres == avant and solde_apres == solde_avant,
+        f"refusé, l'ancien bouton ne devrait rien commander à Meshy ni rien coûter : {commandes - deja} demande(s) "
+        f"d'objet 3D de plus ; le projet compte {avant} crédits avant, {apres} après ; Meshy en a {solde_avant} "
+        f"restants avant, {solde_apres} après",
+    )
+
+    # La carte relue : « Refaire · 30 crédits », qui porte son prix. Cliqué, il commande l'objet, pour 30 crédits.
+    ligne = _carte(atelier, lot_id, objet)
+    refaire = _bouton(ligne, REFAIRE_30)
+    attendu(
+        refaire is not None and (refaire.get("corps") or {}).get("prix") == 30,
+        f"relue, la carte de « {objet['nom']} » devrait proposer « {REFAIRE_30} », son prix (30) dans le corps du "
+        f"bouton : elle propose {_boutons(ligne)}, bouton {refaire!r}",
+    )
+    r = _cliquer(atelier, refaire)
+    attendu(r.code == 202, f"« {REFAIRE_30} » sur « {objet['nom']} » devrait être accepté (202) : {r!r}")
+    atelier.travailler()
+    paye, solde_paye, encore = _credits(atelier, lot_id), _solde(atelier), _commandes(atelier)
+    attendu(
+        encore == commandes + 1 and paye - apres == 30 and solde_apres - solde_paye == 30,
+        f"« {REFAIRE_30} » devrait commander un objet à Meshy, pour 30 crédits : {encore - commandes} demande(s) "
+        f"d'objet 3D de plus ; le projet compte {apres} crédits avant, {paye} après ; Meshy en a {solde_apres} "
+        f"restants avant, {solde_paye} après",
+    )
+
+
+@phrase(
+    "F-26",
+    "Un objet décoché à l'étape Objets après le lancement, pendant que sa commande attend, n'est pas commandé à "
+    "Meshy : il est « Retiré », aucun crédit ne part pour lui, et la dépense du projet ne dépasse jamais la "
+    "prévision de la tuile « Crédits ».",
+    statut="validated",
+)
+def test_un_objet_decoche_apres_le_lancement_n_est_pas_commande(atelier):
+    lot_id, (decoche, autre) = _deux_ia_au_look(atelier)
+    atelier.appeler("POST", f"/lots/{lot_id}/lancer", 202)
+    vus = []
+
+    def tuile(moment: str) -> tuple[int, int]:
+        utilises, prevus = _tuile_credits(atelier, lot_id)
+        vus.append((moment, utilises, prevus))
+        return utilises, prevus
+
+    lance = tuile("au lancement")
+    attendu(
+        lance[0] == 24 and _commandes(atelier) == 0,
+        f"au lancement, rien ne devrait être encore commandé à Meshy, et le projet compter 24 crédits (2 séries de "
+        f"4 images) : {_commandes(atelier)} demande(s) d'objet 3D, {lance[0]} crédits",
+    )
+
+    # À l'étape Objets, l'un des deux est décoché, avant que le travail de fond ait fait un tour : sa commande attend.
+    r = atelier.modifier_objet(lot_id, decoche["id"], retenu=False)
+    attendu(r.code == 200, f"décocher « {decoche['nom']} » à l'étape Objets devrait être accepté : {r!r}")
+    tuile("l'objet décoché")
+    for n in range(1, 10):
+        if not atelier.un_tour():
+            break
+        tuile(f"au tour {n} du travail de fond")
+    atelier.travailler()
+    fin = tuile("à la fin")
+
+    commandes = _commandes(atelier)
+    attendu(
+        commandes == 1,
+        f"décoché pendant que sa commande attendait, « {decoche['nom']} » ne devrait pas être commandé à Meshy : "
+        f"Meshy a reçu {commandes} demande(s) d'objet 3D (1 attendue, celle de « {autre['nom']} »)",
+    )
+    ligne = _carte(atelier, lot_id, decoche)
+    remettre = _bouton(ligne, REMETTRE)
+    attendu(
+        ligne["statut"] == RETIRE and remettre is not None and remettre.get("post"),
+        f"décoché après le lancement, « {decoche['nom']} » devrait être « {RETIRE} » à la Fabrication, avec "
+        f"« {REMETTRE} » : sa carte dit « {ligne['statut']} », boutons {_boutons(ligne)}",
+    )
+    en_file = [
+        t
+        for t in atelier.fabrication(lot_id)["taches"]
+        if t.get("objet_id") == decoche["id"] and t["etat"] in ("en_attente", "en_cours")
+    ]
+    attendu(
+        not en_file,
+        f"la commande de « {decoche['nom']} » ne devrait plus attendre ni tourner : {_resume(en_file)}",
+    )
+    attendu(
+        fin[0] == 54,
+        f"aucun crédit ne devrait partir pour « {decoche['nom']} » : 54 crédits attendus (2 séries de 4 images à 12, "
+        f"l'objet de « {autre['nom']} » à 30), la tuile « Crédits » en compte {fin[0]}",
+    )
+    depasse = [f"{moment} : {utilises} utilisés sur {prevus} prévus" for moment, utilises, prevus in vus if utilises > prevus]
+    attendu(not depasse, f"la dépense du projet ne devrait jamais dépasser la prévision : {depasse}")
+
+    # « Remettre dans le projet » ne lance rien.
+    r = _cliquer(atelier, remettre)
+    attendu(r.code == 200, f"« {REMETTRE} » sur « {decoche['nom']} » devrait être accepté : {r!r}")
+    atelier.un_tour()
+    encore = _commandes(atelier)
+    attendu(
+        encore == 1,
+        f"« {REMETTRE} » ne devrait rien commander à Meshy pour « {decoche['nom']} » : {encore} demande(s) d'objet "
+        f"3D après un tour de plus (1 attendue)",
+    )
+
+
+@phrase(
+    "F-27",
+    "Dans un projet dont l'essai est accepté, « Remettre dans le projet » sur un objet retiré demande d'abord "
+    "« L'essai accepté sera à refaire. » ; sans le oui, rien ne change ; confirmé, le projet revient à la "
+    "Fabrication.",
+    statut="validated",
+)
+def test_remettre_un_objet_retire_quand_l_essai_est_accepte_se_confirme(atelier):
+    # Une panne de Blender : l'un des deux objets échoue à sa finition et est retiré du projet ; l'autre est fabriqué,
+    # gardé, et l'essai du projet est accepté : le projet est au Jeu.
+    atelier.programmer("blender", "finir", erreur="panne de Blender programmée")
+    lot_id, _ = atelier.projet_a_valider(BESOIN, 2)
+    lignes = atelier.fabrication(lot_id)["objets"]
+    echouees = [o for o in lignes if (o.get("essai") or {}).get("etat") == "echec"]
+    attendu(
+        len(echouees) == 1 and len(lignes) == 2,
+        f"un des deux objets devrait avoir échoué : {[(o['nom'], o['statut']) for o in lignes]}",
+    )
+    retire = {"id": echouees[0]["id"], "nom": echouees[0]["nom"]}
+    garde = next(o for o in lignes if o["id"] != retire["id"])
+    r = _cliquer(atelier, _bouton(echouees[0], RETIRER), confirme=True)
+    attendu(r.code == 200, f"confirmé, « {RETIRER} » sur « {retire['nom']} » devrait être accepté : {r!r}")
+    r = atelier.decider(lot_id, garde["id"], "garder")
+    attendu(r.code == 200, f"« garder » sur « {garde['nom']} » devrait être accepté : {r!r}")
+    r = atelier.appeler("POST", f"/lots/{lot_id}/essai/accepter")
+    attendu(r.code == 200, f"« Récupérer pour mon jeu » devrait être accepté : {r!r}")
+    atelier.travailler()
+    etape = atelier.projet(lot_id)["libelle_etape"]
+    attendu(etape == AU_JEU, f"l'essai accepté, le projet {lot_id} devrait être au Jeu (« {AU_JEU} ») : « {etape} »")
+
+    ligne = _carte(atelier, lot_id, retire)
+    remettre = _bouton(ligne, REMETTRE)
+    attendu(
+        ligne["statut"] == RETIRE and remettre is not None and remettre.get("post"),
+        f"« {retire['nom']} » devrait être « {RETIRE} » avec « {REMETTRE} » : sa carte dit « {ligne['statut']} », "
+        f"boutons {_boutons(ligne)}",
+    )
+    question = str(remettre.get("confirmation") or "")
+    attendu(
+        ESSAI_A_REFAIRE in question,
+        f"dans un projet dont l'essai est accepté, « {REMETTRE} » devrait demander d'abord « {ESSAI_A_REFAIRE} » : "
+        f"sa question dit « {question} »",
+    )
+
+    # Sans le oui : refusé, rien ne change.
+    r = _cliquer(atelier, remettre)
+    etape, ligne = atelier.projet(lot_id)["libelle_etape"], _carte(atelier, lot_id, retire)
+    attendu(
+        r.code == 409 and etape == AU_JEU and ligne["statut"] == RETIRE,
+        f"sans le oui, « {REMETTRE} » devrait être refusé (409) et ne rien changer : l'app répond {r.code}, le "
+        f"projet est à « {etape} », la carte de « {retire['nom']} » dit « {ligne['statut']} »",
+    )
+
+    # Confirmé : l'objet revient dans le projet, en échec, et le projet à la Fabrication.
+    r = _cliquer(atelier, remettre, confirme=True)
+    attendu(r.code == 200, f"confirmé, « {REMETTRE} » sur « {retire['nom']} » devrait être accepté : {r!r}")
+    etape, ligne = atelier.projet(lot_id)["libelle_etape"], _carte(atelier, lot_id, retire)
+    attendu(
+        etape == A_LA_FABRICATION and ligne["statut"] == EN_ECHEC,
+        f"confirmé, le projet {lot_id} devrait revenir à la Fabrication (« {A_LA_FABRICATION} ») et « {retire['nom']} » "
+        f"être de nouveau « {EN_ECHEC} » : le projet est à « {etape} », sa carte dit « {ligne['statut']} »",
+    )
