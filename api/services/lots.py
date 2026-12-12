@@ -690,6 +690,19 @@ def oublier_essai(conn: sqlite3.Connection, lot_id: int) -> None:
     )
 
 
+def _suivre_a_valider(
+    conn: sqlite3.Connection, lot_id: int, revient: bool = False
+) -> None:
+    """La notification « N objets à valider » du projet suit ce qui change son compte ici : un objet décoché ou
+    retiré, le projet archivé ; `revient` : un objet recoché ou remis, le projet désarchivé (elle est écrite de
+    nouveau si des objets attendent). Hors de toute transaction : sa mise à jour ouvre la sienne.
+    """
+    # Import local : la notification lit les projets, pas l'inverse.
+    from api.services import a_valider
+
+    a_valider.suivre(conn, lot_id, revient=revient)
+
+
 def synchroniser_etat(conn: sqlite3.Connection, lot_id: int) -> str:
     """etat (brouillon, en_cours, termine) déduit de l'étape calculée ; relu par le badge du menu."""
     lot = _ligne(conn, lot_id)
@@ -739,6 +752,8 @@ def archiver(conn: sqlite3.Connection, lot_id: int) -> dict:
                 niveau="info",
                 lot_id=lot_id,
             )
+        # Archivé, le projet n'attend plus rien : sa notification « N objets à valider » part.
+        _suivre_a_valider(conn, lot_id)
     return resume(conn, _ligne(conn, lot_id))
 
 
@@ -760,6 +775,8 @@ def desarchiver(conn: sqlite3.Connection, lot_id: int) -> dict:
                 niveau="info",
                 lot_id=lot_id,
             )
+        # Désarchivé avec des objets qui attendent à la Validation : sa notification revient.
+        _suivre_a_valider(conn, lot_id, revient=True)
     return resume(conn, _ligne(conn, lot_id))
 
 
@@ -952,17 +969,23 @@ def retenir_objet(
     aucun travail ne part pour sa fabrication (`_arreter_sa_fabrication`). Recoché dans un projet dont l'essai est
     accepté, il se confirme d'abord, comme « Remettre dans le projet » (`confirme`). Hors de toute transaction.
     """
-    if retenu is True:
-        avant = db.une(
-            conn,
-            "SELECT nom, retire FROM objets WHERE id = ? AND lot_id = ?",
-            (objet_id, lot_id),
-        )
-        if avant is not None and avant["retire"]:
-            _demander_avant_de_remettre(conn, lot_id, avant["nom"], confirme)
+    avant = db.une(
+        conn,
+        "SELECT nom, retire FROM objets WHERE id = ? AND lot_id = ?",
+        (objet_id, lot_id),
+    )
+    # La case change vraiment quelque chose : l'objet est retiré du projet, ou y revient.
+    change = (
+        retenu is not None and avant is not None and bool(avant["retire"]) == retenu
+    )
+    if change and retenu:
+        _demander_avant_de_remettre(conn, lot_id, avant["nom"], confirme)
     o = _retenir(conn, lot_id, objet_id, retenu, voie)
     if retenu is False:
         o = _arreter_sa_fabrication(conn, lot_id, objet_id)
+    if change:
+        # Un objet qui attendait à la Validation ne compte plus, ou compte de nouveau : la notification suit.
+        _suivre_a_valider(conn, lot_id, revient=bool(retenu))
     return o
 
 
@@ -1101,7 +1124,9 @@ def retirer_objet(
             lot_id=lot_id,
             objet_id=objet_id,
         )
-    return _arreter_sa_fabrication(conn, lot_id, objet_id)
+    o = _arreter_sa_fabrication(conn, lot_id, objet_id)
+    _suivre_a_valider(conn, lot_id)
+    return o
 
 
 def remettre_objet(
@@ -1127,6 +1152,7 @@ def remettre_objet(
             lot_id=lot_id,
             objet_id=objet_id,
         )
+    _suivre_a_valider(conn, lot_id, revient=True)
     return _objet(conn, lot_id, objet_id)
 
 

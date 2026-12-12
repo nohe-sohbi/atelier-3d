@@ -196,3 +196,73 @@ def test_s_il_en_existe_plusieurs_il_n_en_reste_qu_une(client, conn, atelier):
     _ecrire_a_la_main(conn, lid)
     assert _decider(client, lid, amphore, "garder").status_code == 200
     assert _notes(client, lid) == []
+
+
+def _cocher(client, lid: int, oid: int, retenu: bool) -> None:
+    """La case de l'objet, à l'étape Objets."""
+    r = client.patch(f"/api/lots/{lid}/objets/{oid}", json={"retenu": retenu})
+    assert r.status_code == 200, r.text
+
+
+def test_un_objet_decoche_ne_compte_plus_et_la_notification_part_quand_rien_n_attend(
+    client, conn, atelier
+):
+    lid, amphore, _ = _projet(client, conn, atelier)
+    caisse = _objet_pret(conn, lid, "Caisse")
+    (note,) = _notes(client, lid)
+    assert note["titre"] == "2 objets à valider · Camp"
+    client.post(f"/api/notifications/{note['id']}/lu")
+
+    # Un objet décoché à l'étape Objets n'attend plus : le compte baisse, sans nouvelle notification.
+    _cocher(client, lid, caisse, False)
+    (suivie,) = _notes(client, lid)
+    assert (suivie["id"], suivie["titre"], suivie["texte"], suivie["lu"]) == (
+        note["id"],
+        "1 objet à valider · Camp",
+        "Amphore",
+        True,
+    )
+    # Les deux décochés : plus rien n'attend, la notification part.
+    _cocher(client, lid, amphore, False)
+    assert _notes(client, lid) == []
+
+    # Recoché, il attend de nouveau : la notification revient, non lue.
+    _cocher(client, lid, amphore, True)
+    (revenue,) = _notes(client, lid)
+    assert (revenue["titre"], revenue["lu"]) == ("1 objet à valider · Camp", False)
+    # Le second recoché : la même, son compte suit.
+    _cocher(client, lid, caisse, True)
+    (suivie,) = _notes(client, lid)
+    assert (suivie["id"], suivie["titre"]) == (
+        revenue["id"],
+        "2 objets à valider · Camp",
+    )
+    # Recocher un objet déjà dans le projet ne change rien.
+    _cocher(client, lid, caisse, True)
+    assert [n["id"] for n in _notes(client, lid)] == [revenue["id"]]
+
+
+def test_un_projet_archive_n_attend_plus_et_desarchive_sa_notification_revient(
+    client, conn, atelier
+):
+    lid, _, _ = _projet(client, conn, atelier)
+    _objet_pret(conn, lid, "Caisse")
+    assert [n["titre"] for n in _notes(client, lid)] == ["2 objets à valider · Camp"]
+
+    # Archivé, le projet n'attend plus rien : sa notification part.
+    assert client.post(f"/api/lots/{lid}/archiver").status_code == 200
+    assert _notes(client, lid) == []
+    # Un objet prêt de plus dans un projet archivé n'en écrit pas.
+    a_valider.suivre(conn, lid, un_de_plus=True)
+    assert _notes(client, lid) == []
+
+    # Désarchivé, ses objets attendent toujours : elle revient, non lue.
+    assert client.post(f"/api/lots/{lid}/desarchiver").status_code == 200
+    (note,) = _notes(client, lid)
+    assert (note["titre"], note["lu"]) == ("2 objets à valider · Camp", False)
+    # Un projet désarchivé sans objet à valider n'en écrit pas.
+    conn.execute("UPDATE objets SET etape = 'rejete' WHERE lot_id = ?", (lid,))
+    a_valider.suivre(conn, lid)
+    assert client.post(f"/api/lots/{lid}/archiver").status_code == 200
+    assert client.post(f"/api/lots/{lid}/desarchiver").status_code == 200
+    assert _notes(client, lid) == []
