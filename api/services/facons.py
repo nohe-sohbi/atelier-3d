@@ -254,7 +254,7 @@ def changer(
         )
         if o is None:
             raise lots_svc.LotIntrouvable(
-                f"objet {objet_id} introuvable dans le lot {lot_id}"
+                f"objet {objet_id} introuvable dans le projet {lot_id}"
             )
         motif = refus(conn, o, voie)
         if motif:

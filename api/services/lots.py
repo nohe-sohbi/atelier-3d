@@ -1087,7 +1087,7 @@ def question_retrait(nom: str, dernier: bool = False) -> str:
 def _objet(conn: sqlite3.Connection, lot_id: int, objet_id: int) -> dict:
     o = next((x for x in objets_du_lot(conn, lot_id) if x["id"] == objet_id), None)
     if o is None:
-        raise LotIntrouvable(f"objet {objet_id} introuvable dans le lot {lot_id}")
+        raise LotIntrouvable(f"objet {objet_id} introuvable dans le projet {lot_id}")
     return o
 
 
@@ -1101,7 +1101,7 @@ def retirer_objet(
     objets = objets_du_lot(conn, lot_id)
     o = next((x for x in objets if x["id"] == objet_id), None)
     if o is None:
-        raise LotIntrouvable(f"objet {objet_id} introuvable dans le lot {lot_id}")
+        raise LotIntrouvable(f"objet {objet_id} introuvable dans le projet {lot_id}")
     if o["retire"] or not o["en_echec"]:
         raise RetraitImpossible(
             "seul un objet en échec se retire du projet depuis la Fabrication"

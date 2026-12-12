@@ -562,3 +562,17 @@ def test_un_projet_sans_nom_porte_le_debut_de_sa_demande_puis_le_nom_propose(
     assert client.get(f"/api/lots/{autre['id']}").json()["nom"] == "Port de pêche"
     # Un projet sans nom ni demande n'a pas de nom : l'écran dit alors qu'il n'en a pas.
     assert client.post("/api/lots", json={}).json()["nom"] == ""
+
+
+def test_un_objet_inconnu_se_dit_introuvable_dans_le_projet(client):
+    # « Lot » est un mot retiré : retirer, remettre ou refaire autrement un objet inconnu le dit « dans le projet ».
+    lid = client.post("/api/lots", json={"besoin": "Des caisses."}).json()["id"]
+    attendu = f"objet 999 introuvable dans le projet {lid}"
+    for chemin, corps in (
+        ("retirer", {"confirme": True}),
+        ("remettre", None),
+        ("facon", {"voie": "ia", "confirme": True}),
+    ):
+        r = client.post(f"/api/lots/{lid}/objets/999/{chemin}", json=corps)
+        assert r.status_code == 404, chemin
+        assert r.json()["erreur"] == attendu, chemin
