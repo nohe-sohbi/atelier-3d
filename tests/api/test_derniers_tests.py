@@ -13,8 +13,9 @@ import pytest
 from api import db
 from api.adapters import get_meshy
 from api.adapters.meshy.reel import MeshyReel
+from api.adapters.meshy.simule import MeshySimule
 from api.resultat import resultat_test
-from api.services import derniers_tests, fabrication, outils, taches
+from api.services import derniers_tests, fabrication, outils, reprises, taches
 from tests.api.test_echecs import (
     _carte,
     _finition_echouee,
@@ -28,6 +29,8 @@ UTILISER = "Utiliser"
 SIMULE = "Simulé · rien n'est relié"
 RELANCER_1 = "Relancer le travail en échec"
 RELANCER_2 = "Relancer les 2 travaux en échec"
+ENSUITE = "Ensuite, si les contrôles ratent, l'app commande seule un nouvel objet : 30 crédits, 3 fois au plus."
+ENSUITE_PAR_OBJET = "Ensuite, si les contrôles ratent, l'app commande seule un nouvel objet : 30 crédits, 3 fois au plus par objet."
 
 
 def _sortie(texte: str):
@@ -463,7 +466,11 @@ def test_relancer_les_travaux_en_echec_laisse_le_retire_et_le_payant(
     assert r.status_code == 200, r.text
     ecran = client.get("/api/reglages").json()
     bouton = _carte_outil(ecran, "blender")["actions"][0]
-    assert bouton == {"texte": RELANCER_1, "post": "/api/reglages/relancer/blender"}
+    assert bouton == {
+        "texte": RELANCER_1,
+        "post": "/api/reglages/relancer/blender",
+        "ensuite": ENSUITE,
+    }
 
     commandes = _commandes_meshy(cfg)
     r = client.post(bouton["post"])
@@ -483,6 +490,54 @@ def test_relancer_les_travaux_en_echec_laisse_le_retire_et_le_payant(
     assert client.post("/api/reglages/relancer/blender").json()["taches"] == []
     assert _carte(client, lid, payant)["statut"] == "En échec"
     assert _carte(client, lid, retire)["retire"] is True
+
+
+def _relances(client, combien: int) -> dict:
+    """Réglages : « Relances automatiques » réglé à `combien`, puis « Enregistrer ». Renvoie l'écran."""
+    corps = client.get("/api/reglages").json()
+    corps.pop("etat")
+    corps["files"]["relances_max"] = combien
+    r = client.put("/api/reglages", json=corps)
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+def test_relancer_les_travaux_dit_ce_que_l_app_peut_commander_ensuite(
+    client, conn, cfg, outils_factices, monkeypatch
+):
+    lid, (_, retire) = _projet_en_echec_faute_de_blender(client, conn, cfg, 2)
+    ecran = _regler(client, blender=outils_factices.blender)
+    bouton = _carte_outil(ecran, "blender")["actions"][0]
+    # Le clic ne coûte rien ; ce que l'app peut commander seule ensuite, pour chaque objet repris, se dit dessous.
+    assert (bouton["texte"], bouton["ensuite"]) == (RELANCER_2, ENSUITE_PAR_OBJET)
+
+    # Ses nombres viennent du tarif de Meshy et du réglage des relances automatiques.
+    monkeypatch.setattr(MeshySimule, "credits_3d", 1)
+    bouton = _carte_outil(_relances(client, 1), "blender")["actions"][0]
+    assert bouton["ensuite"] == (
+        "Ensuite, si les contrôles ratent, l'app commande seule un nouvel objet : 1 crédit, 1 fois au plus par objet."
+    )
+    # Réglées à 0, l'app ne commande rien seule : le bouton ne le promet pas.
+    bouton = _carte_outil(_relances(client, 0), "blender")["actions"][0]
+    assert bouton["texte"] == RELANCER_2 and not bouton["ensuite"]
+    monkeypatch.setattr(MeshySimule, "credits_3d", 30)
+    bouton = _carte_outil(_relances(client, 3), "blender")["actions"][0]
+    assert bouton["ensuite"] == ENSUITE_PAR_OBJET
+
+    # Un seul objet à reprendre : la phrase de sa carte, mot pour mot.
+    r = client.post(f"/api/lots/{lid}/objets/{retire}/retirer", json={"confirme": True})
+    assert r.status_code == 200, r.text
+    bouton = _carte_outil(client.get("/api/reglages").json(), "blender")["actions"][0]
+    assert (bouton["texte"], bouton["ensuite"]) == (RELANCER_1, ENSUITE)
+
+
+def test_rien_ne_peut_suivre_quand_aucun_objet_repris_n_est_fait_par_ia(cfg):
+    # Un objet fait par script ne se commande pas : seul un objet fait par IA fait dire ce qui peut suivre.
+    assert reprises.ensuite(cfg, [{"voie": "code"}, {"voie": "code"}]) is None
+    assert reprises.ensuite(cfg, [{"voie": "code"}, {"voie": "ia"}]) == (
+        ENSUITE_PAR_OBJET
+    )
+    assert reprises.ensuite(cfg, [{"voie": "ia"}]) == ENSUITE
 
 
 def test_un_projet_archive_n_est_pas_relance(client, conn, cfg, outils_factices):
@@ -523,7 +578,11 @@ def test_la_carte_du_verificateur_relance_ce_qui_a_echoue_faute_de_lui(
     # Réparé : sa carte propose de relancer, et l'objet repart avec celui déjà reçu de Meshy.
     ecran = _regler(client, gltf_validator=outils_factices.gltf_validator)
     assert _carte_outil(ecran, "gltf_validator")["actions"] == [
-        {"texte": RELANCER_1, "post": "/api/reglages/relancer/gltf_validator"}
+        {
+            "texte": RELANCER_1,
+            "post": "/api/reglages/relancer/gltf_validator",
+            "ensuite": ENSUITE,
+        }
     ]
     r = client.post("/api/reglages/relancer/gltf_validator")
     assert r.status_code == 200, r.text

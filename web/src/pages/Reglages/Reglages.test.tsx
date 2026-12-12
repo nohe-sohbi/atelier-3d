@@ -558,10 +558,13 @@ describe("Réglages", () => {
     ).toBeInTheDocument();
   });
 
-  it("le vérificateur de fichiers réparé : sa carte aussi propose de relancer ce qui avait échoué faute de lui", async () => {
+  it("le vérificateur de fichiers réparé : sa carte aussi propose de relancer ce qui avait échoué faute de lui, et dit dessous ce que l'app peut commander ensuite", async () => {
+    const ensuite =
+      "Ensuite, si les contrôles ratent, l'app commande seule un nouvel objet : 30 crédits, 3 fois au plus par objet.";
     const relancer = {
       texte: "Relancer les 3 travaux en échec",
       post: "/api/reglages/relancer/gltf_validator",
+      ensuite,
     };
     const avecBouton = (actions: (typeof relancer)[]): ReglagesApi => ({
       ...REGLAGES_RELANCES,
@@ -592,16 +595,23 @@ describe("Réglages", () => {
     expect(
       carte("Blender").queryByRole("button", { name: /Relancer/ }),
     ).not.toBeInTheDocument();
-    await utilisateur.click(
-      carte("glTF-Validator").getByRole("button", {
-        name: "Relancer les 3 travaux en échec : glTF-Validator",
-      }),
-    );
+    const bouton = carte("glTF-Validator").getByRole("button", {
+      name: "Relancer les 3 travaux en échec : glTF-Validator",
+    });
+    // Le clic ne coûte rien ; ce qui peut suivre se dit sous le bouton, dans la même carte.
+    const suite = carte("glTF-Validator").getByText(ensuite);
+    expect(
+      bouton.compareDocumentPosition(suite) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(carte("Blender").queryByText(/Ensuite/)).not.toBeInTheDocument();
+    await utilisateur.click(bouton);
     await waitFor(() =>
       expect(
         carte("glTF-Validator").queryByRole("button", { name: /Relancer/ }),
       ).not.toBeInTheDocument(),
     );
+    // Plus rien à relancer : plus rien à prévenir.
+    expect(screen.queryByText(/Ensuite/)).not.toBeInTheDocument();
     const clic = appels.find(
       (a) => a.chemin === "/api/reglages/relancer/gltf_validator",
     )!;

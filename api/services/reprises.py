@@ -6,6 +6,9 @@ faute de cet outil (la cause gardée avec sa fabrication) est refait comme « Re
 
 Le geste est gratuit par construction : un objet dont « Refaire » commanderait un objet à Meshy est laissé à sa
 carte, et le bouton compte les autres. Un objet retiré du projet n'est pas refait ; un projet archivé non plus.
+
+Gratuit au clic, pas forcément après : si les contrôles ratent ensuite sur un objet fait par IA, l'app en commande
+seule un nouveau, comme après « Refaire ». Le bouton le dit dessous (`ensuite`), par la phrase de la carte d'un objet.
 """
 
 from __future__ import annotations
@@ -13,7 +16,13 @@ from __future__ import annotations
 import sqlite3
 
 from api import db
-from api.services import echecs, fabrication, fabrication_ia, generateurs_registre
+from api.services import (
+    echecs,
+    fabrication,
+    fabrication_ia,
+    facons,
+    generateurs_registre,
+)
 from api.services import lots as lots_svc
 
 # L'outil dont le manque a fait échouer la fabrication, et la cause gardée avec elle.
@@ -68,6 +77,16 @@ def texte(nombre: int) -> str:
     if nombre == 1:
         return "Relancer le travail en échec"
     return f"Relancer les {nombre} travaux en échec"
+
+
+def ensuite(cfg: dict, objets: list[dict]) -> str | None:
+    """Ce que le bouton dit dessous : le clic ne coûte rien, mais si les contrôles ratent ensuite, l'app commande
+    seule un nouvel objet pour chaque objet repris. Aux conditions de la carte d'un objet (`facons.ensuite`) :
+    seulement si l'un des objets repris est fait par IA, et rien quand les relances automatiques sont réglées à 0.
+    """
+    if not any(o["voie"] == "ia" for o in objets):
+        return None
+    return facons.ensuite(cfg, par_objet=len(objets) > 1)
 
 
 def relancer(conn: sqlite3.Connection, cfg: dict, outil: str) -> list[int]:

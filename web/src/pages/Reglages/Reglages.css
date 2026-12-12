@@ -217,3 +217,10 @@
   align-items: center;
   gap: 8px;
 }
+/* Sous le bouton : ce que l'app peut commander seule après le clic, et son prix. */
+.reglages__ensuite {
+  flex: 1 1 100%;
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--texte-secondaire);
+}

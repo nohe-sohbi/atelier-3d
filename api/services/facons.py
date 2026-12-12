@@ -20,6 +20,7 @@ from __future__ import annotations
 import json
 import sqlite3
 
+from api import config as cfgmod
 from api import db
 from api.adapters import get_meshy
 from api.adapters.meshy.base import IMAGES_REFERENCE_PAR_OBJET
@@ -81,6 +82,22 @@ def prix_de(voie: str, cfg: dict) -> int:
     l'objet 3D. Le bouton l'affiche et le porte (`corps.prix`), et le clic le vérifie (`changer`).
     """
     return sum(prix_ia(cfg)) if voie == IA else 0
+
+
+def ensuite(cfg: dict, par_objet: bool = False) -> str | None:
+    """Ce qui peut suivre un clic qui lance la fabrication d'un objet fait par IA, dit sous le bouton : le prix d'un
+    bouton est celui du clic, et si les contrôles ratent ensuite, l'app commande seule un nouvel objet. Ses nombres
+    viennent du tarif de Meshy et du réglage des relances automatiques ; None quand elles sont réglées à 0 (l'app ne
+    commande alors rien seule). `par_objet` : le geste fait repartir plusieurs objets, et le compte vaut pour chacun.
+    """
+    relances = cfgmod.relances_max(cfg)
+    if not relances:
+        return None
+    return (
+        "Ensuite, si les contrôles ratent, l'app commande seule un nouvel objet : "
+        f"{lots_svc._pluriel(prix_ia(cfg)[1], 'crédit', 'crédits')}, {relances} fois au plus"
+        f"{' par objet' if par_objet else ''}."
+    )
 
 
 def texte(voie: str, cfg: dict) -> str | None:

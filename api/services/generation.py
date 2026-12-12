@@ -334,19 +334,6 @@ def _actions(
     return actions
 
 
-def _ensuite(cfg: dict, credits_3d: int) -> str | None:
-    """Ce que la carte d'un objet fait par IA en échec dit sous ses boutons : le prix d'un bouton est celui du clic,
-    ce qui peut suivre se dit à côté. Rien quand les relances automatiques sont réglées à 0.
-    """
-    relances = cfgmod.relances_max(cfg)
-    if not relances:
-        return None
-    return (
-        "Ensuite, si les contrôles ratent, l'app commande seule un nouvel objet : "
-        f"{lots_svc._pluriel(credits_3d, 'crédit', 'crédits')}, {relances} fois au plus."
-    )
-
-
 def _annonce(lignes: list[dict], tous_retires: bool = False) -> dict | None:
     """Ce que l'écran dit d'abord quand des objets sont en échec : ils attendent un geste. Pour un seul, avec le
     geste que nomme son motif (le premier bouton de sa carte). Quand tous les objets du projet sont retirés, il le
@@ -533,7 +520,7 @@ def vue(conn: sqlite3.Connection, cfg: dict, lot_id: int) -> dict:
                 "detail": detail,
                 "actions": actions,
                 # Sous les boutons : ce qui peut suivre le clic, et son prix.
-                "ensuite": _ensuite(cfg, credits_3d) if repart else None,
+                "ensuite": facons.ensuite(cfg) if repart else None,
                 "essai": (
                     {
                         "id": essai["id"],

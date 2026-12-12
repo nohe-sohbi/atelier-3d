@@ -118,7 +118,8 @@ def _cartes_outils(conn, cfg: dict) -> dict:
     """La carte de chaque outil : sa présence (sans rien lancer), le dernier test de son chemin enregistré (`test`)
     et ses boutons (`actions`). « Utiliser » : le chemin de Blender ne mène nulle part et l'app a trouvé Blender
     ailleurs sur la machine. « Relancer les N travaux en échec » : l'outil est trouvé et des objets avaient échoué
-    faute de lui."""
+    faute de lui ; le bouton ne coûte rien, et dit dessous ce que l'app peut commander seule ensuite (`ensuite`).
+    """
     cartes = outils.presence_outils(cfg)
     tests = derniers_tests.pastilles(conn, cfg, derniers_tests.OUTILS)
     for nom, carte in cartes.items():
@@ -134,12 +135,14 @@ def _cartes_outils(conn, cfg: dict) -> dict:
             }
         )
     for outil in reprises.CAUSES:
-        nombre = len(reprises.a_refaire(conn, outil)) if tests[outil]["ok"] else 0
-        if nombre:
+        objets = reprises.a_refaire(conn, outil) if tests[outil]["ok"] else []
+        if objets:
             cartes[outil]["actions"].append(
                 {
-                    "texte": reprises.texte(nombre),
+                    "texte": reprises.texte(len(objets)),
                     "post": f"/api/reglages/relancer/{outil}",
+                    # Sous le bouton : ce que l'app peut commander seule ensuite, et son prix.
+                    "ensuite": reprises.ensuite(cfg, objets),
                 }
             )
     return cartes

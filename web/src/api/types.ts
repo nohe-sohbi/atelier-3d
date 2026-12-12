@@ -439,6 +439,9 @@ export interface ActionApi {
   corps?: Record<string, unknown>;
   confirmation?: string;
   puis?: string;
+  /** Sous le bouton : ce que l'app peut commander seule après le clic, et son prix (« Relancer les 2 travaux en
+   *  échec », dans Réglages). */
+  ensuite?: string | null;
 }
 
 /** Où en est un lot : étape 1 à 6, 7 = terminé ; statut, ton et lien calculés par l'API. Le lien mène à l'écran où

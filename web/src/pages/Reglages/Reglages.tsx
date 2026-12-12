@@ -395,7 +395,8 @@ export function Reglages() {
   };
 
   /** Les boutons que l'API propose sur la carte d'un outil : « Utiliser » (Blender trouvé ailleurs sur la machine),
-   *  « Relancer les N travaux en échec » (l'outil réparé). Un geste refusé se dit dans la carte. */
+   *  « Relancer les N travaux en échec » (l'outil réparé), avec dessous ce que l'app peut commander seule ensuite.
+   *  Un geste refusé se dit dans la carte. */
   const boutonsOutil = (outil: OutilReparable, nom: string) => {
     const actions = etat.outils[outil].actions;
     const refuse = refus[outil];
@@ -412,6 +413,13 @@ export function Reglages() {
             onErreur={(m) => setRefus((x) => ({ ...x, [outil]: m }))}
           />
         ))}
+        {actions.map((a) =>
+          a.ensuite ? (
+            <p key={a.texte} className="reglages__ensuite">
+              {a.ensuite}
+            </p>
+          ) : null,
+        )}
         {refuse ? (
           <span
             role="alert"
