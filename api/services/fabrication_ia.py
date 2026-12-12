@@ -5,8 +5,10 @@ Deux tâches par essai, chacune dans sa file :
    l'objet, on télécharge le GLB dans le dossier de l'essai. Rien n'est payé deux fois : l'id de la commande est noté
    dans la tâche et gardé avec la fabrication (`source_json.meshy_id`) ; une reprise relit la commande au lieu d'en
    passer une autre. La commande compte dans les crédits du projet dès qu'elle est passée, une seule fois (la ligne de
-   coût est tenue par commande). Une génération que Meshy rate est remboursée par Meshy et redemandée par la relance
-   de la file.
+   coût est tenue par commande). Une commande que Meshy dit ratée ou annulée est remboursée par Meshy, et l'app n'en
+   repasse jamais une d'elle-même : l'objet est en échec, et « Refaire » en commande une autre, au prix affiché. Les
+   nouvelles tentatives de la file sont pour ce qui est passager (le réseau, un téléchargement coupé, Meshy lent) :
+   elles relisent la même commande.
 2. `finir_ia` (file Blender) : import du GLB, puis la même chaîne que la voie code (fabrication.executer) : finition
    (échelle, débris, fissures, textures à la taille du style, LOD, collision, export), contrôles, rendus, revue.
 
@@ -62,13 +64,6 @@ class MeshyEnRetard(fabrication.ErreurPassagere):
     qui la reprend."""
 
     cause = echecs.MESHY_PAS_LIVRE
-
-
-class MeshyARate(fabrication.ErreurPassagere):
-    """Meshy dit que sa fabrication a échoué ou a été annulée : la commande est perdue (Meshy la rembourse), et la
-    file en passe une autre."""
-
-    cause = echecs.MESHY_ECHEC
 
 
 class CommandeIntrouvable(fabrication.ErreurPassagere):
@@ -521,13 +516,21 @@ def _generer(
         if statut == "SUCCEEDED":
             break
         if statut in ("FAILED", "CANCELED"):
-            # La commande est perdue : Meshy rembourse un échec, la relance de la file en passe une autre.
+            # Meshy dit que sa fabrication a échoué ou a été annulée : la commande est perdue (Meshy la rembourse),
+            # et l'app n'en repasse jamais une d'elle-même. L'objet est en échec, sans nouvelle tentative de la
+            # file : « Refaire » en commandera une autre, au prix affiché. La fabrication est marquée avant que la
+            # commande soit oubliée : coupée entre les deux, la tâche relirait la même commande.
+            echec = fabrication._echec(
+                conn,
+                essai,
+                f"{service} n'a pas pu faire l'objet : {_erreur_meshy(etat)}",
+                {"cause": echecs.MESHY_ECHEC},
+                tache_id=tache_id,
+            )
             with db.transaction(conn):
                 _oublier_commande(conn, essai["id"], tache_id)
                 _decompter(conn, meshy_id)
-            raise MeshyARate(
-                f"{service} n'a pas pu faire l'objet : {_erreur_meshy(etat)}"
-            )
+            raise echec
         avancer(
             5 + 0.85 * float(etat.get("progress") or 0),
             f"objet 3D · {int(etat.get('progress') or 0)} %",

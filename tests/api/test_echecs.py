@@ -887,29 +887,74 @@ def test_tant_que_la_file_retente_l_objet_n_est_pas_en_echec(
     )
 
 
-def test_meshy_rate_a_chaque_tentative(client, conn, cfg, monkeypatch):
-    lid, oid = _objet_ia_choisi(client, cfg)
+MESHY_A_RATE = "Meshy n'a pas réussi à fabriquer l'objet · Refaire"
+
+
+def _meshy_rate(monkeypatch, statut: str = "FAILED") -> None:
+    """Meshy simulé dit de chaque commande qu'elle a échoué (FAILED), ou qu'elle a été annulée (CANCELED)."""
 
     def rate(self, task_id):
-        return {"status": "FAILED", "task_error": {"message": "contenu refusé"}}
+        return {"status": statut, "task_error": {"message": "contenu refusé"}}
 
     monkeypatch.setattr(MeshySimule, "etat_tache", rate)
+
+
+@pytest.mark.parametrize("statut", ["FAILED", "CANCELED"])
+def test_une_commande_que_meshy_rate_n_est_jamais_repassee_par_l_app(
+    client, conn, cfg, monkeypatch, statut
+):
+    lid, oid = _objet_ia_choisi(client, cfg)
+    _meshy_rate(monkeypatch, statut)
     client.post(f"/api/lots/{lid}/lancer")
     _worker_tourne(cfg)
 
+    # La file ne retente pas : une nouvelle tentative passerait une autre commande, sans clic.
     tache = db.une(conn, "SELECT * FROM taches WHERE type = 'generer_ia'")
-    assert (tache["etat"], tache["tentatives"]) == ("echouee", 4)
+    assert (tache["etat"], tache["tentatives"]) == ("echouee", 1)
+    assert _commandes_meshy(cfg) == 1  # celle du clic, et aucune autre
     carte = _carte(client, lid, oid)
     assert carte["statut"] == "En échec"
-    assert carte["detail"] == "Meshy n'a pas réussi à fabriquer l'objet · Refaire"
+    assert carte["detail"] == MESHY_A_RATE
     assert "contenu refusé" in carte["essai"]["erreur"]
     # Meshy dit lui-même que sa fabrication a échoué : la commande est perdue, elle n'est plus gardée ni comptée
     # (Meshy la rembourse). Refaire en passe une autre, et le bouton le dit.
-    assert _commandes_meshy(cfg) == 4  # une par tentative de la file
     assert "meshy_id" not in json.loads(_essai(conn, oid)["source_json"])
     assert _credits_comptes(conn, lid) == 0
     assert _boutons(carte) == [REFAIRE_30, AUTRE_IMAGE, RETIRER]
     assert len(_notifications(client, evenements.OBJET_ECHEC)) == 1
+
+
+def test_un_refaire_gratuit_ne_commande_rien_quand_meshy_rate_la_commande_reprise(
+    client, conn, cfg, monkeypatch
+):
+    # Une commande passée, que Meshy n'a pas livrée à temps : « Refaire · gratuit » la reprend.
+    lid, oid = _objet_ia_choisi(client, cfg)
+    _meshy_ne_livre_pas(monkeypatch, "lent")
+    client.post(f"/api/lots/{lid}/lancer")
+    _worker_presse(cfg)
+    carte = _carte(client, lid, oid)
+    assert carte["detail"] == PAS_LIVRE
+    refaire = _bouton(carte, REFAIRE_GRATUIT)
+    assert _commandes_meshy(cfg) == 1 and _credits_comptes(conn, lid) == 30
+
+    # Meshy dit alors que cette commande a raté : le clic « gratuit » n'en passe pas une autre.
+    _meshy_rate(monkeypatch)
+    assert client.post(refaire["post"], json=refaire["corps"]).status_code == 202
+    _worker_presse(cfg)
+
+    assert _commandes_meshy(cfg) == 1
+    tache = taches.lire_tache(conn, _derniere_tache(conn, oid))
+    assert (tache["type"], tache["etat"], tache["tentatives"]) == (
+        "generer_ia",
+        "echouee",
+        1,
+    )
+    carte = _carte(client, lid, oid)
+    assert (carte["statut"], carte["detail"]) == ("En échec", MESHY_A_RATE)
+    # La commande ratée n'est plus comptée (Meshy la rembourse), et recommander se dit à son prix.
+    assert _credits_comptes(conn, lid) == 0
+    assert _boutons(carte) == [REFAIRE_30, AUTRE_IMAGE, RETIRER]
+    assert _bouton(carte, REFAIRE_30)["corps"] == {"objet_id": oid, "prix": 30}
 
 
 @pytest.mark.parametrize(
