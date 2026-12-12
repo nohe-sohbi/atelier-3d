@@ -2,8 +2,10 @@
 
 Sans ce battement, une tâche « en attente » ne dit pas si le worker est simplement occupé ou s'il ne tourne pas.
 
-Quand des travaux attendent et que le worker ne tourne pas, l'état dit « L'app ne fabrique plus » avec « Relancer »
-(l'accueil, la Fabrication et Réglages le montrent tel quel). « Relancer » enregistre une demande : le lanceur
+Quand le worker ne tourne pas et que des travaux attendent, ou étaient en cours quand il s'est arrêté, l'état dit
+« L'app ne fabrique plus » avec « Relancer » (l'accueil, la Fabrication et Réglages le montrent tel quel). Un travail
+resté « en cours » sans worker ne finira pas seul : il repart au démarrage du worker (`taches.reprendre_apres_coupure`).
+« Relancer » enregistre une demande : le lanceur
 (dev.py) la lit dans la boucle où il surveille ses processus et relance le worker ; l'API lancée seule
 (`python -m api`) le relance elle-même. Qui relance est dit par celui qui lance l'API (`ATELIER_RELANCE`).
 """
@@ -53,8 +55,9 @@ def arreter(conn: sqlite3.Connection, verrou: str) -> None:
 
 def etat(conn: sqlite3.Connection) -> dict:
     """{"actif", "battu_le", "demarre_le", "en_cours", "en_attente", "texte", "actions"} : le worker le plus récent
-    et la file. `texte` : « L'app ne fabrique plus » quand des travaux attendent et que le worker ne tourne pas, avec
-    « Relancer » dans `actions` ; None dès qu'elle refabrique ou que rien n'attend."""
+    et la file. `texte` : « L'app ne fabrique plus » quand le worker ne tourne pas et qu'un travail attend ou était
+    en cours (le worker arrêté en plein travail), avec « Relancer » dans `actions` ; None dès qu'elle refabrique ou
+    que rien n'attend."""
     w = db.une(conn, "SELECT * FROM workers ORDER BY battu_le DESC LIMIT 1")
     limite = (
         (datetime.now(UTC) - timedelta(seconds=PERIME_S))
@@ -68,7 +71,9 @@ def etat(conn: sqlite3.Connection) -> dict:
         """SELECT COUNT(CASE WHEN etat = 'en_cours' THEN 1 END) AS en_cours,
                                    COUNT(CASE WHEN etat = 'en_attente' THEN 1 END) AS en_attente FROM taches""",
     )
-    ne_fabrique_plus = not actif and int(files["en_attente"]) > 0
+    ne_fabrique_plus = not actif and (
+        int(files["en_attente"]) > 0 or int(files["en_cours"]) > 0
+    )
     return {
         "actif": actif,
         "battu_le": w["battu_le"] if w else None,

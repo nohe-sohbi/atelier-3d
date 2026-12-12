@@ -4,7 +4,7 @@ import sys
 
 from api import __main__ as api_main
 from api import db
-from api.services import workers
+from api.services import taches, workers
 from worker.main import Worker
 
 NE_FABRIQUE_PLUS = "L'app ne fabrique plus"
@@ -52,6 +52,33 @@ def test_le_message_ne_se_montre_que_si_des_travaux_attendent(client, conn):
     # Arrêté de nouveau : il revient.
     workers.arreter(conn, "test")
     assert client.get("/api/worker").json()["texte"] == NE_FABRIQUE_PLUS
+
+
+def test_le_message_se_montre_aussi_quand_un_travail_etait_en_cours(client, conn):
+    lid = _un_travail_attend(client)
+    # Le worker prend le travail, puis il est tué en plein travail : plus de battement, et rien d'autre n'attend.
+    workers.battre(conn, "tue")
+    pris = taches.prendre_tache(conn, "api", "tue", 4)
+    assert pris is not None
+    conn.execute(
+        "UPDATE workers SET battu_le = '2026-01-01T00:00:00Z' WHERE verrou = 'tue'"
+    )
+    etat = client.get("/api/worker").json()
+    assert (etat["actif"], etat["en_attente"], etat["en_cours"]) == (False, 0, 1)
+    # L'app le dit partout, avec « Relancer » : ce travail ne finira pas seul.
+    for message in _messages(client, lid):
+        assert message["texte"] == NE_FABRIQUE_PLUS
+        assert message["actions"] == [RELANCER]
+
+    # Relancé, le worker reprend ce travail : il repart en attente, puis il est repris ; le message disparaît.
+    relance = Worker(verrou="relance", tick_s=0.05, handlers_={})
+    try:
+        assert relance.demarrer() == [pris["id"]]
+        assert taches.lire_tache(conn, pris["id"])["etat"] == "en_attente"
+        for message in _messages(client, lid):
+            assert message.get("texte") is None and not message.get("actions")
+    finally:
+        relance.arreter(delai_s=1)
 
 
 def test_relancer_enregistre_une_demande_lue_une_fois(client, conn, monkeypatch):

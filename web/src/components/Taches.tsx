@@ -31,8 +31,9 @@ function heure(iso: string | null): string {
       });
 }
 
-/** L'app fabrique-t-elle ? Quand des travaux attendent et que rien ne les prend, l'API le dit (« L'app ne
- *  fabrique plus ») avec « Relancer » : aucune commande à taper. Arrêtée sans rien en attente, elle n'a rien à dire. */
+/** L'app fabrique-t-elle ? Quand des travaux attendent, ou étaient en cours, et que rien ne les prend, l'API le
+ *  dit (« L'app ne fabrique plus ») avec « Relancer » : aucune commande à taper. Arrêtée sans aucun travail, elle
+ *  n'a rien à dire. */
 export function EtatDuWorker({
   worker,
   onChangement,
