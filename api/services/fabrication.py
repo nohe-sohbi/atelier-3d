@@ -429,6 +429,37 @@ def annuler(conn: sqlite3.Connection, tache_id: int) -> dict:
     return taches.annuler_tache(conn, tache_id)
 
 
+def annuler_pour(conn: sqlite3.Connection, objet_id: int) -> list[int]:
+    """Plus aucun travail ne part pour la fabrication de cet objet (il vient d'être retiré du projet) : ses tâches de
+    fabrication en attente sont annulées, rien n'est commandé, et celle qui tourne est arrêtée, comme par
+    « Annuler » (`annuler`). Renvoie les tâches arrêtées. Hors de toute transaction : chaque arrêt ouvre la sienne.
+    """
+    marques = ", ".join("?" for _ in taches.TYPES_FABRICATION)
+    arretees = []
+    for t in db.toutes(
+        conn,
+        f"SELECT id FROM taches WHERE objet_id = ? AND etat IN ('en_attente', 'en_cours') "
+        f"AND type IN ({marques}) ORDER BY id",
+        (objet_id, *taches.TYPES_FABRICATION),
+    ):
+        try:
+            annuler(conn, t["id"])
+        except taches.TransitionInterdite:
+            continue  # finie entre-temps : plus rien à arrêter
+        arretees.append(t["id"])
+    return arretees
+
+
+def ne_part_pas(conn: sqlite3.Connection, t: dict) -> bool:
+    """Ceinture et bretelles, quand le travail de fond prend une tâche : la fabrication d'un objet retiré du projet
+    ne commence jamais. Sa tâche est arrêtée comme par « Annuler », avant que rien ne soit commandé. Vrai quand la
+    tâche ne doit pas partir."""
+    if t["type"] not in taches.TYPES_FABRICATION or not taches.objet_retire(conn, t):
+        return False
+    annuler(conn, t["id"])
+    return True
+
+
 def _controler(
     conn: sqlite3.Connection,
     cfg: dict,

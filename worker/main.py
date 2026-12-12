@@ -7,6 +7,7 @@
 - Arrêt propre (SIGINT/SIGTERM) : on ne prend plus de tâche, celles en cours finissent
   (les handlers consultent ctx.arret_demande()) ou repassent en attente.
 - Travaux périodiques hors file (worker/periodiques.py) : exécutés à chaque tour quand leur période est écoulée.
+- La fabrication d'un objet retiré du projet ne commence jamais : sa tâche est arrêtée dès qu'elle est prise.
 - Au démarrage, Blender et le vérificateur de fichiers sont testés et leur test gardé : Réglages et l'accueil disent
   l'état des outils sans attendre un clic.
 """
@@ -27,7 +28,7 @@ from datetime import UTC, datetime
 from api import config as cfgmod
 from api import db
 from api.adapters import get_claude, get_comfyui, get_itchio, get_meshy
-from api.services import derniers_tests, taches, workers
+from api.services import derniers_tests, fabrication, taches, workers
 from worker import handlers
 from worker.periodiques import Periodiques
 
@@ -217,6 +218,14 @@ class Worker:
                 t = taches.prendre_tache(conn, file, self.verrou, limite)
                 if t is None:
                     break
+                if fabrication.ne_part_pas(conn, t):
+                    # L'objet a été retiré du projet pendant que ce travail attendait : rien ne commence pour lui.
+                    log.info(
+                        "tâche %s (%s) arrêtée : son objet est retiré du projet",
+                        t["id"],
+                        t["type"],
+                    )
+                    continue
                 with self._cadenas:
                     self._en_cours[t["id"]] = (
                         file,

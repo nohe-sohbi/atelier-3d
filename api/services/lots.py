@@ -947,7 +947,39 @@ def retenir_objet(
 ) -> dict:
     """Case à cocher (retire l'objet du lot) et choix manuel de la voie (« Passer en voie IA »). La voie ne se choisit
     ici que tant que la liste n'est pas validée : ensuite l'objet change de façon depuis sa carte ou depuis la
-    Validation, au prix affiché et après confirmation (api/services/facons.py)."""
+    Validation, au prix affiché et après confirmation (api/services/facons.py). Décoché après le lancement, plus
+    aucun travail ne part pour sa fabrication (`_arreter_sa_fabrication`). Hors de toute transaction.
+    """
+    o = _retenir(conn, lot_id, objet_id, retenu, voie)
+    if retenu is False:
+        o = _arreter_sa_fabrication(conn, lot_id, objet_id)
+    return o
+
+
+def _arreter_sa_fabrication(
+    conn: sqlite3.Connection, lot_id: int, objet_id: int
+) -> dict:
+    """Un objet vient d'être retiré du projet, par sa case de l'étape Objets ou par « Retirer du projet » : ses
+    travaux de fabrication en attente sont annulés (rien n'est commandé), et celui qui tourne est arrêté comme par
+    « Annuler » (`fabrication.annuler_pour`). L'objet reste « Retiré » ; le recocher ou le remettre ne lance rien.
+    Une commande déjà passée à Meshy reste comptée : remis, l'objet la reprend. Renvoie l'objet relu.
+    """
+    # Import local : la fabrication lit les projets, pas l'inverse.
+    from api.services import fabrication
+
+    if fabrication.annuler_pour(conn, objet_id):
+        synchroniser_etat(conn, lot_id)
+    return _objet(conn, lot_id, objet_id)
+
+
+def _retenir(
+    conn: sqlite3.Connection,
+    lot_id: int,
+    objet_id: int,
+    retenu: bool | None = None,
+    voie: str | None = None,
+) -> dict:
+    """Ce que `retenir_objet` écrit, dans la transaction de l'appelant quand il en a ouvert une."""
     o = db.une(
         conn, "SELECT * FROM objets WHERE id = ? AND lot_id = ?", (objet_id, lot_id)
     )
@@ -1020,7 +1052,7 @@ def retirer_objet(
     if not confirme:
         raise RetraitImpossible(question_retrait(o["nom"], dernier))
     with db.transaction(conn):
-        retenir_objet(conn, lot_id, objet_id, retenu=False)
+        _retenir(conn, lot_id, objet_id, retenu=False)
         evenements.ecrire(
             conn,
             "objet_retire",
@@ -1034,7 +1066,7 @@ def retirer_objet(
             lot_id=lot_id,
             objet_id=objet_id,
         )
-    return _objet(conn, lot_id, objet_id)
+    return _arreter_sa_fabrication(conn, lot_id, objet_id)
 
 
 def remettre_objet(conn: sqlite3.Connection, lot_id: int, objet_id: int) -> dict:
@@ -1046,7 +1078,7 @@ def remettre_objet(conn: sqlite3.Connection, lot_id: int, objet_id: int) -> dict
             "seul un objet retiré du projet depuis la Fabrication s'y remet"
         )
     with db.transaction(conn):
-        retenir_objet(conn, lot_id, objet_id, retenu=True)
+        _retenir(conn, lot_id, objet_id, retenu=True)
         evenements.ecrire(
             conn,
             "objet_remis",
