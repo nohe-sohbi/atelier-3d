@@ -9,7 +9,7 @@
 - Travaux périodiques hors file (worker/periodiques.py) : exécutés à chaque tour quand leur période est écoulée.
 - La fabrication d'un objet retiré du projet ne commence jamais : sa tâche est arrêtée dès qu'elle est prise.
 - Au démarrage, Blender et le vérificateur de fichiers sont testés et leur test gardé : Réglages et l'accueil disent
-  l'état des outils sans attendre un clic.
+  l'état des outils sans attendre un clic. Le worker s'annonce vivant avant ce test, et bat pendant qu'il dure.
 """
 
 from __future__ import annotations
@@ -135,11 +135,32 @@ class Worker:
     def _tester_les_outils(self) -> None:
         """Au démarrage de l'app : Blender et le vérificateur de fichiers sont testés d'eux-mêmes, et leur test est
         gardé, daté (les pastilles de Réglages, le bandeau de l'accueil). Un test qui plante n'empêche pas de
-        démarrer."""
+        démarrer. Un outil lent à répondre ne fait pas taire le worker : il bat pendant le test (`_battre_pendant`),
+        pour que l'app ne dise pas « L'app ne fabrique plus » alors qu'elle démarre."""
+        fini = threading.Event()
+        fil = threading.Thread(
+            target=self._battre_pendant, args=(fini,), name="battement", daemon=True
+        )
+        fil.start()
         try:
             derniers_tests.rafraichir(self._conn, self.config(), force=True)
         except Exception:  # noqa: BLE001
             log.warning("test des outils au démarrage :\n%s", traceback.format_exc())
+        finally:
+            fini.set()
+            fil.join(timeout=5)
+
+    def _battre_pendant(self, fini: threading.Event) -> None:
+        """Le battement du worker tant que `fini` n'est pas posé, sur sa propre connexion (une par fil)."""
+        conn = db.connexion()
+        try:
+            while not fini.wait(workers.BATTEMENT_S):
+                workers.battre(conn, self.verrou, socket.gethostname(), os.getpid())
+        except Exception:  # noqa: BLE001
+            # Un battement manqué ne doit pas empêcher de démarrer.
+            log.warning("battement pendant le démarrage :\n%s", traceback.format_exc())
+        finally:
+            conn.close()
 
     def boucle(self) -> None:
         if self._conn is None:
