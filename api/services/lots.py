@@ -944,12 +944,22 @@ def retenir_objet(
     objet_id: int,
     retenu: bool | None = None,
     voie: str | None = None,
+    confirme: bool = False,
 ) -> dict:
     """Case à cocher (retire l'objet du lot) et choix manuel de la voie (« Passer en voie IA »). La voie ne se choisit
     ici que tant que la liste n'est pas validée : ensuite l'objet change de façon depuis sa carte ou depuis la
     Validation, au prix affiché et après confirmation (api/services/facons.py). Décoché après le lancement, plus
-    aucun travail ne part pour sa fabrication (`_arreter_sa_fabrication`). Hors de toute transaction.
+    aucun travail ne part pour sa fabrication (`_arreter_sa_fabrication`). Recoché dans un projet dont l'essai est
+    accepté, il se confirme d'abord, comme « Remettre dans le projet » (`confirme`). Hors de toute transaction.
     """
+    if retenu is True:
+        avant = db.une(
+            conn,
+            "SELECT nom, retire FROM objets WHERE id = ? AND lot_id = ?",
+            (objet_id, lot_id),
+        )
+        if avant is not None and avant["retire"]:
+            _demander_avant_de_remettre(conn, lot_id, avant["nom"], confirme)
     o = _retenir(conn, lot_id, objet_id, retenu, voie)
     if retenu is False:
         o = _arreter_sa_fabrication(conn, lot_id, objet_id)
@@ -1015,6 +1025,31 @@ def _retenir(
     return next(x for x in objets_du_lot(conn, lot_id) if x["id"] == objet_id)
 
 
+def essai_accepte(conn: sqlite3.Connection, lot_id: int) -> bool:
+    """L'essai du projet est accepté (il est au Jeu, ou « Terminé ») : y faire revenir un objet le fera refaire."""
+    lot = conn.execute("SELECT essai_fait FROM lots WHERE id = ?", (lot_id,)).fetchone()
+    return bool(lot and lot["essai_fait"])
+
+
+def question_remise(conn: sqlite3.Connection, lot_id: int, nom: str) -> str | None:
+    """Ce que « Remettre dans le projet » (ou la case recochée de l'étape Objets) demande avant d'agir, quand l'essai
+    du projet est accepté : l'objet remis n'est pas décidé, le projet revient en arrière et son essai sera à
+    refaire. None quand l'essai n'est pas accepté : l'objet se remet sans question."""
+    if not essai_accepte(conn, lot_id):
+        return None
+    return f"Remettre « {nom} » dans le projet ? L'essai accepté sera à refaire."
+
+
+def _demander_avant_de_remettre(
+    conn: sqlite3.Connection, lot_id: int, nom: str, confirme: bool
+) -> None:
+    """Remettre un objet retiré dans un projet dont l'essai est accepté se confirme d'abord : sans le oui, refusé
+    avec la question (RetraitImpossible), et rien ne change."""
+    question = None if confirme else question_remise(conn, lot_id, nom)
+    if question:
+        raise RetraitImpossible(question)
+
+
 def question_retrait(nom: str, dernier: bool = False) -> str:
     """Ce que « Retirer du projet » demande avant d'agir. `dernier` : c'est le dernier objet du projet
     (`dernier_objet`), et la question le dit."""
@@ -1069,14 +1104,19 @@ def retirer_objet(
     return _arreter_sa_fabrication(conn, lot_id, objet_id)
 
 
-def remettre_objet(conn: sqlite3.Connection, lot_id: int, objet_id: int) -> dict:
+def remettre_objet(
+    conn: sqlite3.Connection, lot_id: int, objet_id: int, confirme: bool = False
+) -> dict:
     """« Remettre dans le projet » un objet retiré depuis la Fabrication : il y revient dans l'état où il était,
-    en échec."""
+    en échec. Dans un projet dont l'essai est accepté, le projet revient à la Fabrication et son essai sera à
+    refaire : sans confirmation, refusé avec la question à poser (`question_remise`), et rien ne change.
+    """
     o = _objet(conn, lot_id, objet_id)
     if not o["retire"] or not o["en_echec"]:
         raise RetraitImpossible(
             "seul un objet retiré du projet depuis la Fabrication s'y remet"
         )
+    _demander_avant_de_remettre(conn, lot_id, o["nom"], confirme)
     with db.transaction(conn):
         _retenir(conn, lot_id, objet_id, retenu=True)
         evenements.ecrire(

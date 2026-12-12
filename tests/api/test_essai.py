@@ -120,9 +120,16 @@ def test_un_objet_recoche_apres_l_essai_fait_repasser_par_l_essai(
         client.get(f"/api/lots/{lid}").json()["libelle_etape"] == "Étape 6 sur 6 · Jeu"
     )
 
+    # Recocher un objet retiré d'un projet dont l'essai est accepté se confirme d'abord : sans le oui, rien ne change.
+    r = client.patch(f"/api/lots/{lid}/objets/{caisse}", json={"retenu": True})
+    assert r.status_code == 409
+    assert r.json()["erreur"].endswith("L'essai accepté sera à refaire.")
+    assert (
+        client.get(f"/api/lots/{lid}").json()["libelle_etape"] == "Étape 6 sur 6 · Jeu"
+    )
     assert (
         client.patch(
-            f"/api/lots/{lid}/objets/{caisse}", json={"retenu": True}
+            f"/api/lots/{lid}/objets/{caisse}", json={"retenu": True, "confirme": True}
         ).status_code
         == 200
     )

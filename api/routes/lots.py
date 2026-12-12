@@ -63,10 +63,12 @@ class DecisionIn(_Modele):
 class ObjetModif(_Modele):
     retenu: bool | None = None
     voie: Literal["ia", "code", "a_creer"] | None = None
+    # Recocher un objet retiré d'un projet dont l'essai est accepté : la confirmation de la question de l'écran.
+    confirme: bool = False
 
 
 class RetraitIn(_Modele):
-    # « Retirer du projet » : la confirmation de la question de l'écran.
+    # « Retirer du projet », « Remettre dans le projet » : la confirmation de la question de l'écran.
     confirme: bool = False
 
 
@@ -158,6 +160,10 @@ def _objets(conn, cfg: dict, lot_id: int) -> dict:
         o["voie_texte"] = facons.texte(o["voie"], cfg)
         # Un objet « mixte » ou « cc0 » d'une liste d'avant : les façons qu'il peut prendre, sur sa ligne.
         o["facons"] = facons.choix(o, cfg)
+        # Recocher un objet retiré d'un projet dont l'essai est accepté : la question à poser d'abord.
+        o["confirmation_remise"] = (
+            lots_svc.question_remise(conn, lot_id, o["nom"]) if o["retire"] else None
+        )
     tache = None
     if lot["proposition_tache_id"]:
         from api.services import taches
@@ -198,7 +204,15 @@ def objets(lot_id: int, conn: Db, cfg: Config) -> dict:
 def modifier_objet(
     lot_id: int, objet_id: int, corps: ObjetModif, conn: Db, cfg: Config
 ) -> dict:
-    _erreurs(lots_svc.retenir_objet, conn, lot_id, objet_id, corps.retenu, corps.voie)
+    _erreurs(
+        lots_svc.retenir_objet,
+        conn,
+        lot_id,
+        objet_id,
+        corps.retenu,
+        corps.voie,
+        corps.confirme,
+    )
     return _erreurs(_objets, conn, cfg, lot_id)
 
 
@@ -218,9 +232,18 @@ def retirer_objet(
 
 
 @router.post("/{lot_id}/objets/{objet_id}/remettre")
-def remettre_objet(lot_id: int, objet_id: int, conn: Db) -> dict:
-    """« Remettre dans le projet » un objet retiré depuis la Fabrication : il y revient en échec."""
-    return _erreurs(lots_svc.remettre_objet, conn, lot_id, objet_id)
+def remettre_objet(
+    lot_id: int, objet_id: int, conn: Db, corps: RetraitIn | None = None
+) -> dict:
+    """« Remettre dans le projet » un objet retiré depuis la Fabrication : il y revient en échec. Dans un projet dont
+    l'essai est accepté, sans confirmation : 409 avec la question à poser."""
+    return _erreurs(
+        lots_svc.remettre_objet,
+        conn,
+        lot_id,
+        objet_id,
+        corps.confirme if corps else False,
+    )
 
 
 @router.post("/{lot_id}/objets/{objet_id}/facon", status_code=202)

@@ -508,6 +508,52 @@ describe("Brief", () => {
     ).not.toBeChecked();
   });
 
+  it("recocher un objet retiré d'un projet dont l'essai est accepté pose d'abord sa question : rien ne part avant le oui", async () => {
+    const question = `Remettre « ${DECOCHE.nom} » dans le projet ? L'essai accepté sera à refaire.`;
+    // Dérivé du contrat (même forme) : l'objet décoché porte la question à poser avant de le recocher.
+    const retire: typeof OBJETS = {
+      ...OBJETS_UN_DECOCHE,
+      objets: OBJETS_UN_DECOCHE.objets.map((o) =>
+        o.id === DECOCHE.id ? { ...o, confirmation_remise: question } : o,
+      ),
+    };
+    const { appels } = mockApi({
+      ...BRIEF,
+      [`GET /api/lots/${LID}/objets`]: retire,
+      [`PATCH /api/lots/${LID}/objets/${DECOCHE.id}`]: OBJETS,
+    });
+    const utilisateur = userEvent.setup();
+    rendreApp(`/lots/${LID}/brief`);
+    const patchs = () => appels.filter((a) => a.methode === "PATCH");
+    await utilisateur.click(
+      await screen.findByRole("checkbox", { name: DECOCHE.nom }),
+    );
+    const fenetre = within(
+      await screen.findByRole("dialog", { name: "Remettre dans le projet" }),
+    );
+    expect(fenetre.getByText(question)).toBeInTheDocument();
+    // « Annuler » : rien n'est envoyé, la case reste décochée.
+    await utilisateur.click(fenetre.getByRole("button", { name: "Annuler" }));
+    expect(patchs()).toHaveLength(0);
+    expect(
+      screen.getByRole("checkbox", { name: DECOCHE.nom }),
+    ).not.toBeChecked();
+    // Le oui part avec la case.
+    await utilisateur.click(
+      screen.getByRole("checkbox", { name: DECOCHE.nom }),
+    );
+    await utilisateur.click(
+      within(
+        await screen.findByRole("dialog", { name: "Remettre dans le projet" }),
+      ).getByRole("button", { name: "Remettre dans le projet" }),
+    );
+    await waitFor(() => expect(patchs()).toHaveLength(1));
+    expect(patchs()[0]!.corps).toEqual({ retenu: true, confirme: true });
+    await waitFor(() =>
+      expect(screen.getByRole("checkbox", { name: DECOCHE.nom })).toBeChecked(),
+    );
+  });
+
   it("Choisir les looks : un 409 s'affiche tel quel ; accepté, l'écran Look s'ouvre", async () => {
     let accepte = false;
     mockApi({

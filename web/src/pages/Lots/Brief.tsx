@@ -11,6 +11,7 @@ import type {
   Styles,
 } from "../../api/types";
 import { Chargement, Erreur, EtatVide } from "../../components/Etats";
+import { Fenetre } from "../../components/Fenetre";
 import { DemandeClaudeCode } from "./DemandeClaudeCode";
 import {
   LIBELLES_VOIES,
@@ -37,6 +38,8 @@ export function Brief({ lotId, onChangement }: Props) {
   const [alerte, setAlerte] = useState<string | null>(null);
   const [occupe, setOccupe] = useState(false);
   const [demande, setDemande] = useState<ObjetLot | null>(null);
+  /** L'objet retiré qu'on recoche dans un projet dont l'essai est accepté : sa question est à l'écran. */
+  const [aRemettre, setARemettre] = useState<ObjetLot | null>(null);
   const attente = useRef<AbortController | null>(null);
   // Le thème et le besoin déjà envoyés, et l'enregistrement en cours : la proposition l'attend et ne renvoie rien en double.
   const envoye = useRef({ theme: "", besoin: "" });
@@ -173,8 +176,13 @@ export function Brief({ lotId, onChangement }: Props) {
     }
   };
 
-  const basculer = async (o: ObjetLot) => {
+  const basculer = async (o: ObjetLot, confirme = false) => {
     setAlerte(null);
+    // Recocher un objet retiré d'un projet dont l'essai est accepté : la question se pose d'abord, rien ne part.
+    if (o.retire && o.confirmation_remise && !confirme) {
+      setARemettre(o);
+      return;
+    }
     const poser = (retire: boolean) =>
       setObjets(
         (avant) =>
@@ -191,7 +199,11 @@ export function Brief({ lotId, onChangement }: Props) {
       setObjets(
         await api<ObjetsLot>(`/lots/${lotId}/objets/${o.id}`, {
           method: "PATCH",
-          body: JSON.stringify({ retenu: o.retire }),
+          body: JSON.stringify(
+            confirme
+              ? { retenu: o.retire, confirme: true }
+              : { retenu: o.retire },
+          ),
         }),
       );
       changer();
@@ -232,6 +244,7 @@ export function Brief({ lotId, onChangement }: Props) {
   };
 
   const fermerDemande = useCallback(() => setDemande(null), []);
+  const fermerRemise = useCallback(() => setARemettre(null), []);
   const voieChangee = useCallback(async () => {
     setObjets(await api<ObjetsLot>(`/lots/${lotId}/objets`));
     changer();
@@ -485,6 +498,33 @@ export function Brief({ lotId, onChangement }: Props) {
         onFermer={fermerDemande}
         onVoieChangee={voieChangee}
       />
+      {/* Recocher un objet retiré d'un projet dont l'essai est accepté : sa question, avant que rien ne parte. */}
+      <Fenetre
+        ouverte={aRemettre !== null}
+        titre="Remettre dans le projet"
+        onFermer={fermerRemise}
+      >
+        <div className="fenetre-lot__corps">
+          <p>{aRemettre?.confirmation_remise}</p>
+        </div>
+        <div className="fenetre-lot__pied">
+          <span className="fenetre-lot__espace" />
+          <button type="button" className="bouton" onClick={fermerRemise}>
+            Annuler
+          </button>
+          <button
+            type="button"
+            className="bouton bouton--primaire"
+            onClick={() => {
+              const o = aRemettre;
+              setARemettre(null);
+              if (o) void basculer(o, true);
+            }}
+          >
+            Remettre dans le projet
+          </button>
+        </div>
+      </Fenetre>
     </div>
   );
 }

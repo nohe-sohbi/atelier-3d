@@ -179,12 +179,6 @@ def refus(
     return None
 
 
-def essai_accepte(conn: sqlite3.Connection, lot_id: int) -> bool:
-    """L'essai du projet est accepté (il est au Jeu, ou « Terminé ») : changer de façon le fera refaire."""
-    lot = conn.execute("SELECT essai_fait FROM lots WHERE id = ?", (lot_id,)).fetchone()
-    return bool(lot and lot["essai_fait"])
-
-
 def question(o: dict, voie: str, cfg: dict, essai_a_refaire: bool = False) -> str:
     """Ce que « Refaire par IA » ou « Refaire par script » demande avant d'agir : ce qui va se passer, ce qui se
     paie quand, et ce qui est perdu (l'essai accepté du projet, comme pour « Revenir dessus »). Par IA, elle finit
@@ -218,7 +212,7 @@ def actions(
     l'objet ne peut pas changer de façon. Chaque bouton porte le prix qu'il affiche (`corps.prix`) : le clic est
     refusé si ce n'est plus le prix du geste."""
     boutons = []
-    essai_a_refaire = essai_accepte(conn, lot_id)
+    essai_a_refaire = lots_svc.essai_accepte(conn, lot_id)
     for voie in (SCRIPT, IA):
         if refus(conn, o, voie, generateurs) is not None:
             continue
@@ -268,7 +262,7 @@ def changer(
         verifier_prix(prix, prix_de(voie, cfg))
         if not confirme:
             raise ChangementImpossible(
-                question(o, voie, cfg, essai_accepte(conn, lot_id))
+                question(o, voie, cfg, lots_svc.essai_accepte(conn, lot_id))
             )
         conn.execute(
             "UPDATE objets SET voie = ?, generateur = ?, voie_forcee = 1, raison_voie = ?, reference_id = NULL, "

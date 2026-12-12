@@ -178,3 +178,92 @@ def test_le_travail_de_fond_ne_commence_pas_la_fabrication_d_un_objet_retire(
     assert (essai["etat"], echecs.cause(essai)) == ("echec", echecs.ARRETEE)
     carte = _carte(client, lid, oid)
     assert carte["statut"] == "Retiré" and _boutons(carte) == [REMETTRE]
+
+
+# --- remettre un objet dans un projet dont l'essai est accepté ----------------------------------------------
+
+REMISE = "L'essai accepté sera à refaire."
+
+
+def _retire_d_un_projet_a_l_essai_accepte(client, conn, cfg) -> tuple[int, int]:
+    """Un objet en échec, retiré de son projet, dont l'essai est accepté. (L'essai est marqué accepté à la main :
+    le parcours entier est joué par le scénario F-27.)"""
+    lid, oid = _objet_ia_choisi(client, cfg)
+    client.post(f"/api/lots/{lid}/lancer")
+    _worker_tourne(cfg)  # sans Blender, sa finition échoue
+    r = client.post(f"/api/lots/{lid}/objets/{oid}/retirer", json={"confirme": True})
+    assert r.status_code == 200, r.text
+    conn.execute("UPDATE lots SET essai_fait = 1 WHERE id = ?", (lid,))
+    conn.commit()
+    return lid, oid
+
+
+def _essai_fait(conn, lid) -> int:
+    return db.une(conn, "SELECT essai_fait FROM lots WHERE id = ?", (lid,))[
+        "essai_fait"
+    ]
+
+
+def test_remettre_dans_le_projet_demande_d_abord_quand_l_essai_est_accepte(
+    client, conn, cfg
+):
+    lid, oid = _retire_d_un_projet_a_l_essai_accepte(client, conn, cfg)
+    carte = _carte(client, lid, oid)
+    (remettre,) = carte["actions"]
+    question = f"Remettre « {carte['nom']} » dans le projet ? {REMISE}"
+    assert remettre == {
+        "texte": REMETTRE,
+        "post": f"/api/lots/{lid}/objets/{oid}/remettre",
+        "confirmation": question,
+    }
+
+    # Sans le oui : refusé avec la question, et rien ne change.
+    for corps in (None, {"confirme": False}):
+        r = client.post(remettre["post"], json=corps)
+        assert r.status_code == 409 and r.json()["erreur"] == question
+    assert (
+        _carte(client, lid, oid)["statut"] == "Retiré" and _essai_fait(conn, lid) == 1
+    )
+
+    # Confirmé : l'objet revient, en échec, et l'essai accepté est à refaire.
+    r = client.post(remettre["post"], json={"confirme": True})
+    assert r.status_code == 200
+    carte = _carte(client, lid, oid)
+    assert carte["statut"] == "En échec" and _essai_fait(conn, lid) == 0
+    # L'essai n'est plus accepté : retiré de nouveau, il se remet sans question.
+    r = client.post(f"/api/lots/{lid}/objets/{oid}/retirer", json={"confirme": True})
+    assert r.status_code == 200
+    assert _carte(client, lid, oid)["actions"] == [
+        {"texte": REMETTRE, "post": f"/api/lots/{lid}/objets/{oid}/remettre"}
+    ]
+    assert client.post(remettre["post"]).status_code == 200
+
+
+def test_recocher_un_objet_retire_suit_la_meme_regle(client, conn, cfg):
+    lid, oid = _retire_d_un_projet_a_l_essai_accepte(client, conn, cfg)
+    ligne = f"/api/lots/{lid}/objets/{oid}"
+
+    def lignes() -> dict:
+        objets = client.get(f"/api/lots/{lid}/objets").json()["objets"]
+        return {o["id"]: o for o in objets}
+
+    # À l'étape Objets, la ligne de chaque objet retiré porte la question à poser avant de le recocher.
+    question = lignes()[oid]["confirmation_remise"]
+    assert question.endswith(REMISE)
+    for o in lignes().values():
+        assert o["retire"] and o["confirmation_remise"] == (
+            f"Remettre « {o['nom']} » dans le projet ? {REMISE}"
+        )
+    # Recoché sans le oui : refusé avec la question, rien ne change.
+    r = client.patch(ligne, json={"retenu": True})
+    assert r.status_code == 409 and r.json()["erreur"] == question
+    assert lignes()[oid]["retire"] is True and _essai_fait(conn, lid) == 1
+    # Avec le oui : il revient dans le projet, et l'essai accepté est à refaire.
+    r = client.patch(ligne, json={"retenu": True, "confirme": True})
+    assert r.status_code == 200
+    assert lignes()[oid]["retire"] is False and _essai_fait(conn, lid) == 0
+    # Un objet dans le projet ne porte pas de question ; l'essai n'est plus accepté : plus aucune ligne n'en porte.
+    assert {o["confirmation_remise"] for o in lignes().values()} == {None}
+    _decocher(client, lid, oid)
+    assert lignes()[oid]["confirmation_remise"] is None
+    _decocher(client, lid, oid, retenu=True)

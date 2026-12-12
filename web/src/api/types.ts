@@ -534,6 +534,9 @@ export interface ObjetLot {
   /** Un objet « mixte » ou « cc0 » d'une liste d'avant, pas encore validée : les façons qu'il peut prendre, avec
    *  leur prix. Vide pour tout autre objet. */
   facons: Array<{ texte: string; voie: "ia" | "code" }>;
+  /** Un objet retiré d'un projet dont l'essai est accepté : la question à poser avant de le recocher (« L'essai
+   *  accepté sera à refaire. ») ; null quand il se recoche sans question. */
+  confirmation_remise: string | null;
   voie_forcee: boolean;
   retire: boolean;
   etape: string;

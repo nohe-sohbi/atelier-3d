@@ -293,7 +293,12 @@ def _actions(
     """
     objet = f"/api/lots/{lot_id}/objets/{o['id']}"
     if o["retire"]:
-        return [{"texte": "Remettre dans le projet", "post": f"{objet}/remettre"}]
+        remettre = {"texte": "Remettre dans le projet", "post": f"{objet}/remettre"}
+        # Dans un projet dont l'essai est accepté, le remettre se confirme : l'essai sera à refaire.
+        question = lots_svc.question_remise(conn, lot_id, o["nom"])
+        if question:
+            remettre["confirmation"] = question
+        return [remettre]
     ia = o["voie"] == "ia"
     cause = echecs.cause(essai) if o["en_echec"] else None
     reprises = []
