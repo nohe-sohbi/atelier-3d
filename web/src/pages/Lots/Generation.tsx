@@ -105,7 +105,12 @@ export function Generation({ lotId, onChangement }: Props) {
           setAlerte(null);
           changement();
         }}
-        onErreur={(texte) => setAlerte({ ou, texte })}
+        onErreur={(texte) => {
+          // Un geste refusé (le prix du bouton a changé, l'objet se fabrique déjà) : le refus se dit là où le
+          // bouton a été cliqué, et la carte se relit pour dire le prix d'aujourd'hui.
+          setAlerte({ ou, texte });
+          charger();
+        }}
       />
     ));
 

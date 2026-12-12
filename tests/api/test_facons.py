@@ -329,7 +329,8 @@ def test_la_question_dit_ce_qui_va_se_passer_et_ce_qui_se_paie(
     assert par_ia == {
         "texte": REFAIRE_PAR_IA,
         "post": f"/api/lots/{lid}/objets/{oid}/facon",
-        "corps": {"voie": "ia"},
+        # Le bouton porte le prix qu'il affiche : le clic est refusé si ce n'est plus le sien.
+        "corps": {"voie": "ia", "prix": 42},
         "confirmation": question,
         "puis": f"/lots/{lid}/references",
     }

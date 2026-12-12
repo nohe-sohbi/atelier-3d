@@ -639,10 +639,12 @@ describe("Génération · un objet en échec", () => {
     await utilisateur.click(
       screen.getByRole("button", { name: `${bouton.texte} : ${refait.nom}` }),
     );
+    // Le clic envoie le corps du bouton, tel que l'API l'a écrit (avec le prix qu'il affiche).
+    expect(bouton.corps).toMatchObject({ objet_id: refait.id });
     await waitFor(() =>
       expect(
         appels.find((x) => x.chemin === `/api/lots/${EID}/fabriquer`)?.corps,
-      ).toEqual({ objet_id: refait.id }),
+      ).toEqual(bouton.corps),
     );
     // L'écran relu : l'objet refait n'est plus en échec, et sa tâche échouée ne se relance toujours pas.
     await waitFor(() =>
@@ -835,6 +837,60 @@ describe("Génération · un objet en échec", () => {
         screen.getByRole("list", { name: "Où en est la fabrication" }),
       ) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
+  });
+
+  it("un bouton dont le prix a changé : le refus se dit tel quel, et la carte se relit avec le prix d'aujourd'hui", async () => {
+    // Dérivé du contrat (même forme) : le bouton porte le prix qu'il affiche, et l'envoie avec le clic.
+    const refaire = (texte: string, prix: number): Generation => ({
+      ...GENERATION_ECHEC,
+      objets: GENERATION_ECHEC.objets.map((o) =>
+        o.id === ECHOUE.id
+          ? {
+              ...o,
+              actions: o.actions.map((a) =>
+                a.texte.startsWith("Refaire ·")
+                  ? { ...a, texte, corps: { objet_id: o.id, prix } }
+                  : a,
+              ),
+            }
+          : o,
+      ),
+    });
+    const refus =
+      "Le prix a changé : ce geste coûterait maintenant 30 crédits, pas « gratuit ». Relis la carte avant de recommencer.";
+    // La carte restée à l'écran dit « gratuit » ; une autre image a été choisie depuis : l'API dit 30 crédits.
+    let g = refaire("Refaire · gratuit", 0);
+    const { appels } = mockApi({
+      ...BASE_ECHEC,
+      [`GET /api/lots/${EID}/generation`]: () => g,
+      [`POST /api/lots/${EID}/fabriquer`]: () => {
+        g = refaire("Refaire · 30 crédits", 30);
+        return reponseErreur(409, refus);
+      },
+    });
+    const utilisateur = userEvent.setup();
+    rendreApp(`/lots/${EID}/generation`);
+    await utilisateur.click(
+      await screen.findByRole("button", {
+        name: `Refaire · gratuit : ${ECHOUE.nom}`,
+      }),
+    );
+    expect(await screen.findByRole("alert")).toHaveTextContent(refus);
+    expect(
+      appels.find((x) => x.chemin === `/api/lots/${EID}/fabriquer`)?.corps,
+    ).toEqual({ objet_id: ECHOUE.id, prix: 0 });
+    // La carte relue dit le prix d'aujourd'hui ; le refus reste à l'écran.
+    expect(
+      await screen.findByRole("button", {
+        name: `Refaire · 30 crédits : ${ECHOUE.nom}`,
+      }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", {
+        name: `Refaire · gratuit : ${ECHOUE.nom}`,
+      }),
+    ).not.toBeInTheDocument();
+    expect(screen.getByRole("alert")).toHaveTextContent(refus);
   });
 
   it("la notification d'un échec ouvre l'écran sur son objet (?objet=)", async () => {

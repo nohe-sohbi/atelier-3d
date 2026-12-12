@@ -834,7 +834,11 @@ function FicheObjet({
                       setRefus(null);
                       onRelire();
                     }}
-                    onErreur={setRefus}
+                    onErreur={(message) => {
+                      // Un geste refusé (le prix du bouton a changé) : le refus se dit, et la fiche se relit.
+                      setRefus(message);
+                      onRelire();
+                    }}
                   />
                 ))}
               </div>

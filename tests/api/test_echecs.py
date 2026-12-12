@@ -267,10 +267,11 @@ def test_blender_introuvable_l_objet_est_en_echec_partout(client, conn, cfg):
     assert "Blender est introuvable" in carte["essai"]["erreur"]
     assert _boutons(carte) == ["Régler Blender", REFAIRE_GRATUIT, AUTRE_IMAGE, RETIRER]
     assert carte["actions"][0] == {"texte": "Régler Blender", "vers": "/reglages"}
+    # Le bouton porte le prix qu'il affiche : le clic est refusé si ce n'est plus le sien.
     assert _bouton(carte, REFAIRE_GRATUIT) == {
         "texte": REFAIRE_GRATUIT,
         "post": f"/api/lots/{lid}/fabriquer",
-        "corps": {"objet_id": oid},
+        "corps": {"objet_id": oid, "prix": 0},
     }
     assert _bouton(carte, AUTRE_IMAGE) == {
         "texte": AUTRE_IMAGE,

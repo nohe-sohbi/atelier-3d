@@ -44,8 +44,30 @@ class ChangementImpossible(RuntimeError):
     """Changer de façon est refusé (409). Sans confirmation, le message est la question à poser."""
 
 
+class PrixChange(RuntimeError):
+    """Le prix que portait le bouton cliqué n'est plus celui du geste (409) : rien n'est lancé."""
+
+
 def _credits(n: int) -> str:
     return "gratuit" if not n else f"{n} crédit{'s' if n > 1 else ''}"
+
+
+def verifier_prix(affiche: int | None, prix: int) -> None:
+    """Le prix affiché engage le clic. `affiche` : le prix que portait le bouton cliqué, en crédits (`corps.prix` ;
+    None quand le clic n'en porte pas : rien n'est vérifié) ; `prix` : ce que le geste coûterait maintenant, calculé
+    par la règle qui écrit le bouton. S'ils diffèrent (une carte pas relue, un second onglet), le geste est refusé
+    (PrixChange) avant que rien ne parte."""
+    if affiche is None or affiche == prix:
+        return
+    maintenant = (
+        f"coûterait maintenant {_credits(prix)}"
+        if prix
+        else "serait maintenant gratuit"
+    )
+    raise PrixChange(
+        f"Le prix a changé : ce geste {maintenant}, pas « {_credits(affiche)} ». "
+        "Relis la carte avant de recommencer."
+    )
 
 
 def prix_ia(cfg: dict) -> tuple[int, int]:
@@ -54,10 +76,17 @@ def prix_ia(cfg: dict) -> tuple[int, int]:
     return meshy.credits_image * IMAGES_REFERENCE_PAR_OBJET, meshy.credits_3d
 
 
+def prix_de(voie: str, cfg: dict) -> int:
+    """Ce que coûte un objet qui repart par cette façon, en crédits : rien par script ; par IA, ses 4 images puis
+    l'objet 3D. Le bouton l'affiche et le porte (`corps.prix`), et le clic le vérifie (`changer`).
+    """
+    return sum(prix_ia(cfg)) if voie == IA else 0
+
+
 def texte(voie: str, cfg: dict) -> str | None:
     """« Par IA · 42 crédits », « Par script · gratuit » ; None pour une voie qui n'est pas une façon de fabriquer."""
     if voie == IA:
-        return f"Par IA · {_credits(sum(prix_ia(cfg)))}"
+        return f"Par IA · {_credits(prix_de(IA, cfg))}"
     if voie == SCRIPT:
         return "Par script · gratuit"
     return None
@@ -166,18 +195,19 @@ def actions(
     """Les boutons qui font repartir l'objet par l'autre façon, chacun avec son prix et sa question : « Refaire par
     script · gratuit » pour un objet fait par IA dont le type a un script, « Refaire par IA · 42 crédits » pour un
     objet fait par script ; les deux pour un objet que l'app ne sait pas fabriquer comme il est. Aucun tant que
-    l'objet ne peut pas changer de façon."""
+    l'objet ne peut pas changer de façon. Chaque bouton porte le prix qu'il affiche (`corps.prix`) : le clic est
+    refusé si ce n'est plus le prix du geste."""
     boutons = []
     essai_a_refaire = essai_accepte(conn, lot_id)
     for voie in (SCRIPT, IA):
         if refus(conn, o, voie, generateurs) is not None:
             continue
-        prix = 0 if voie == SCRIPT else sum(prix_ia(cfg))
+        prix = prix_de(voie, cfg)
         boutons.append(
             {
                 "texte": f"Refaire {NOMS[voie]} · {_credits(prix)}",
                 "post": f"/api/lots/{lot_id}/objets/{o['id']}/facon",
-                "corps": {"voie": voie},
+                "corps": {"voie": voie, "prix": prix},
                 "confirmation": question(o, voie, cfg, essai_a_refaire),
                 "puis": f"/lots/{lot_id}/references",
             }
@@ -192,11 +222,13 @@ def changer(
     objet_id: int,
     voie: str,
     confirme: bool = False,
+    prix: int | None = None,
 ) -> int:
     """L'objet repart par l'autre façon : il revient au Look, sans look choisi, et ses 4 propositions se préparent
     (la tâche renvoyée : 4 images par Meshy, payées maintenant, ou 4 versions dessinées par Blender, sans crédit).
     Sa façon est désormais choisie à la main. Refusé (ChangementImpossible) pour un objet retiré, pendant qu'un
-    travail tourne pour lui, et sans confirmation (le message est alors la question). L'état est relu et changé d'un
+    travail tourne pour lui, et sans confirmation (le message est alors la question) ; refusé aussi (PrixChange)
+    quand le bouton cliqué affichait un autre prix (`prix`) que celui du geste. L'état est relu et changé d'un
     seul geste : un double clic ne prépare pas deux séries."""
     # Import local : le Look lit les façons (`facons.script_pour`), pas l'inverse.
     from api.services import references
@@ -213,6 +245,7 @@ def changer(
         motif = refus(conn, o, voie)
         if motif:
             raise ChangementImpossible(motif)
+        verifier_prix(prix, prix_de(voie, cfg))
         if not confirme:
             raise ChangementImpossible(
                 question(o, voie, cfg, essai_accepte(conn, lot_id))

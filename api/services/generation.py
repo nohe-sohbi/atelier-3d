@@ -233,6 +233,44 @@ def _prix(credits: int) -> str:
     return "gratuit" if not credits else lots_svc._pluriel(credits, "crédit", "crédits")
 
 
+def prix_refaire(conn: sqlite3.Connection, o: dict, credits_3d: int) -> int:
+    """Ce que coûte « Refaire » sur cet objet, en crédits : rien pour un objet fait par script, ni quand il reprend
+    l'objet déjà reçu de Meshy ou la commande déjà passée (`fabrication_ia.reprend_sans_commander`, la règle que
+    suit le lancement) ; sinon un objet 3D au tarif de Meshy. Le bouton l'affiche et le porte (`corps.prix`), et le
+    clic le vérifie (`refaire`)."""
+    gratuit = o["voie"] != "ia" or fabrication_ia.reprend_sans_commander(conn, o)
+    return 0 if gratuit else credits_3d
+
+
+def refaire(
+    conn: sqlite3.Connection,
+    cfg: dict,
+    lot_id: int,
+    objet_id: int,
+    prix: int | None = None,
+) -> list[int]:
+    """« Refaire » depuis la carte d'un objet : une nouvelle fabrication, par Meshy ou par son script ; renvoie ses
+    tâches. Le prix affiché engage le clic : `prix` est celui que portait le bouton cliqué, et s'il n'est plus celui
+    du geste (une autre image choisie depuis, une carte pas relue), rien n'est lancé (`facons.PrixChange`). Sans
+    `prix`, rien n'est vérifié. Ce qui empêche de fabriquer l'objet (retiré, déjà en cours) se dit d'abord.
+    """
+    o = next(
+        (x for x in lots_svc.objets_du_lot(conn, lot_id) if x["id"] == objet_id), None
+    )
+    ia = o is not None and o["voie"] == "ia"
+    if o is not None and prix is not None:
+        motif = (
+            fabrication_ia.motif_refus(conn, o)
+            if ia
+            else fabrication.motif_refus(conn, o, generateurs_registre.manifestes()[0])
+        )
+        if motif is None:
+            facons.verifier_prix(prix, prix_refaire(conn, o, get_meshy(cfg).credits_3d))
+    if ia:
+        return [fabrication_ia.lancer(conn, cfg, lot_id, objet_id)]
+    return fabrication.lancer(conn, cfg, lot_id, objet_id)
+
+
 def _actions(
     conn: sqlite3.Connection,
     lot_id: int,
@@ -257,12 +295,13 @@ def _actions(
     cause = echecs.cause(essai) if o["en_echec"] else None
     reprises = []
     if peut_fabriquer and essai is not None and cause != echecs.SCRIPT:
-        gratuit = not ia or fabrication_ia.reprend_sans_commander(conn, o)
+        prix = prix_refaire(conn, o, credits_3d)
         reprises.append(
             {
-                "texte": f"Refaire · {_prix(0 if gratuit else credits_3d)}",
+                "texte": f"Refaire · {_prix(prix)}",
                 "post": f"/api/lots/{lot_id}/fabriquer",
-                "corps": {"objet_id": o["id"]},
+                # Le prix affiché part avec le clic : il est refusé si ce n'est plus celui du geste.
+                "corps": {"objet_id": o["id"], "prix": prix},
             }
         )
     if peut_rechoisir:

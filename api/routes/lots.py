@@ -14,7 +14,6 @@ from api.services import (
     demandes,
     essai,
     fabrication,
-    fabrication_ia,
     facons,
     pack,
     references,
@@ -48,6 +47,8 @@ class LotModif(_Modele):
 
 class FabricationIn(_Modele):
     objet_id: int
+    # Le prix que le bouton cliqué affichait, en crédits : le geste est refusé si ce n'est plus le sien.
+    prix: int | None = Field(None, ge=0)
 
 
 class DecisionIn(_Modele):
@@ -73,6 +74,8 @@ class FaconIn(_Modele):
     # « Refaire par IA », « Refaire par script » : la façon voulue, et la confirmation de la question de l'écran.
     voie: Literal["ia", "code"]
     confirme: bool = False
+    # Le prix que le bouton cliqué affichait, en crédits : le geste est refusé si ce n'est plus le sien.
+    prix: int | None = Field(None, ge=0)
 
 
 class LogicielIn(_Modele):
@@ -89,6 +92,7 @@ def _erreurs(fn, *args, **kwargs):
         lots_svc.ArchivageImpossible,
         lots_svc.RetraitImpossible,
         facons.ChangementImpossible,
+        facons.PrixChange,
         avis.AvisImpossible,
         validation.DecisionImpossible,
         references.ReferenceImpossible,
@@ -228,7 +232,14 @@ def changer_de_facon(
     avec la question à poser ; 409 aussi pour un objet retiré, ou pendant qu'un travail tourne pour lui.
     """
     tache_id = _erreurs(
-        facons.changer, conn, cfg, lot_id, objet_id, corps.voie, corps.confirme
+        facons.changer,
+        conn,
+        cfg,
+        lot_id,
+        objet_id,
+        corps.voie,
+        corps.confirme,
+        corps.prix,
     )
     return {"tache_id": tache_id}
 
@@ -253,25 +264,14 @@ def valider_brief(lot_id: int, conn: Db, cfg: Config) -> dict:
 
 @router.post("/{lot_id}/fabriquer", status_code=202)
 def fabriquer(lot_id: int, corps: FabricationIn, conn: Db, cfg: Config) -> dict:
-    """« Refaire » un objet code de Génération : un nouvel essai avec sa référence choisie (le lancement du lot se fait
-    depuis les Références)."""
+    """« Refaire » un objet depuis sa carte, à la Fabrication : une nouvelle fabrication avec le look choisi (le
+    lancement du projet se fait depuis le Look). 409 quand l'objet ne peut pas être fabriqué, et quand le bouton
+    cliqué affichait un autre prix (`prix`) que celui du geste : rien n'est lancé."""
     try:
-        o = next(
-            (
-                x
-                for x in _erreurs(lots_svc.objets_du_lot, conn, lot_id)
-                if x["id"] == corps.objet_id
-            ),
-            None,
-        )
-        if o is not None and o["voie"] == "ia":
-            return {
-                "taches": [
-                    _erreurs(fabrication_ia.lancer, conn, cfg, lot_id, corps.objet_id)
-                ]
-            }
         return {
-            "taches": _erreurs(fabrication.lancer, conn, cfg, lot_id, corps.objet_id)
+            "taches": _erreurs(
+                generation_svc.refaire, conn, cfg, lot_id, corps.objet_id, corps.prix
+            )
         }
     except fabrication.FabricationImpossible as e:
         raise HTTPException(409, str(e)) from e
