@@ -733,6 +733,30 @@ describe("Validation", () => {
     ).toBeInTheDocument();
   });
 
+  it.each([
+    [true, "42 crédits (simulé) · 1 fabrication"],
+    [false, "42 crédits · 1 fabrication"],
+  ])(
+    "« Détails techniques » : une dépense faite en simulé le dit (simulé : %s)",
+    async (simule, attendu) => {
+      // Dérivé du contrat (même forme) : la même fabrication, faite par Meshy simulé ou par le vrai.
+      const vue: ValidationVue = {
+        ...VALIDATION,
+        objets: VALIDATION.objets.map((o) =>
+          o.id === NET.id
+            ? { ...o, faits: { ...o.faits!, credits_simules: simule } }
+            : o,
+        ),
+      };
+      servir({}, vue);
+      rendreApp(`/lots/${LID}/revue?objet=${NET.id}`);
+      await screen.findByRole("heading", { level: 2, name: NET.nom });
+      const cout = screen.getByText("Coût").nextElementSibling;
+      expect(cout).toHaveTextContent(attendu);
+      expect(cout?.textContent).toBe(attendu);
+    },
+  );
+
   it("le refus de changer de façon se dit près du bouton, tel quel", async () => {
     const jete = VALIDATION_JEU.objets.find((o) => o.etat === "jete")!;
     const texte = "Refaire par IA · 42 crédits";

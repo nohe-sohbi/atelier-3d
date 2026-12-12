@@ -963,7 +963,7 @@ function FicheObjet({
                   <dt>Coût</dt>
                   <dd>
                     {objet.faits
-                      ? `${pluriel(objet.faits.credits, "crédit", "crédits")} · ${pluriel(objet.faits.nombre_essais, "fabrication", "fabrications")}`
+                      ? `${pluriel(objet.faits.credits, "crédit", "crédits")}${objet.faits.credits_simules ? " (simulé)" : ""} · ${pluriel(objet.faits.nombre_essais, "fabrication", "fabrications")}`
                       : "—"}
                   </dd>
                 </div>

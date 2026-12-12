@@ -122,6 +122,7 @@ def test_la_vue_donne_le_verdict_les_fichiers_et_les_mesures_du_vrai_fichier(
         "dimensions_m": [0.35, 0.35, 0.9],
         "tris": {"lod0": 3816, "lod1": 1908, "lod2": 954},
         "credits": 42,
+        "credits_simules": False,  # la fabrication n'a pas noté de service simulé
         "nombre_essais": 1,
     }
     # 8 contrôles, dont « Dimensions » qui juge la ligne de taille sans en avoir une, puis les 3 mesures du
@@ -454,6 +455,32 @@ def test_un_motif_efface_ne_part_plus_avec_la_demande_de_liste(
     brief.executer_proposition(conn, espion, {"lot_id": autre}, cfg=cfg)
     assert "Amphore : Détails flous" not in espion.systemes[-1]
     assert "ont été jetés à la validation" not in espion.systemes[-1]
+
+
+def test_une_depense_faite_en_simule_le_dit(client, conn, atelier):
+    lid, oid, essai = _projet(client, conn, atelier)
+
+    def faits() -> dict:
+        vue = client.get(f"/api/lots/{lid}/validation").json()
+        o = next(x for x in vue["objets"] if x["id"] == oid)
+        return {"source": o["source"], **o["faits"]}
+
+    # Faite par le vrai Meshy : la dépense ne dit pas « simulé ».
+    vu = faits()
+    assert (vu["credits"], vu["credits_simules"]) == (42, False)
+    assert "(simulé)" not in vu["source"]
+    # Faite par Meshy simulé : la dépense le dit, par la même source que « Faite par Meshy (simulé)… ».
+    conn.execute(
+        "UPDATE essais SET source_json = ? WHERE id = ?",
+        (json.dumps({"simule": True}), essai),
+    )
+    vu = faits()
+    assert (vu["credits"], vu["credits_simules"]) == (42, True)
+    assert vu["source"].startswith("Faite par Meshy (simulé)")
+    # Rien de dépensé (l'objet reçu a été repris) : rien à dire de simulé.
+    conn.execute("UPDATE essais SET cout_credits = 0 WHERE id = ?", (essai,))
+    vu = faits()
+    assert (vu["credits"], vu["credits_simules"]) == (0, False)
 
 
 def test_la_source_dit_simule_quand_la_fabrication_l_etait_et_jamais_en_reel():

@@ -293,12 +293,18 @@ def _decision_texte(etat: str, motif: str | None) -> str | None:
     return None
 
 
+def _faite_en_simule(o: dict, essai: dict) -> bool:
+    """La fabrication a été faite par Meshy simulé : c'est elle qui le note (`source_json`), pas le mode du jour.
+    Un objet fait par script n'a rien de simulé."""
+    return o["voie"] == "ia" and bool(
+        json.loads(essai.get("source_json") or "{}").get("simule")
+    )
+
+
 def _source(o: dict, essai: dict) -> str:
-    """D'où vient l'objet, en toutes lettres. Fait par Meshy simulé, il le dit : c'est la fabrication qui le note
-    (`source_json`), pas le mode du jour."""
+    """D'où vient l'objet, en toutes lettres. Fait par Meshy simulé, il le dit (`_faite_en_simule`)."""
     if o["voie"] == "ia":
-        simule = bool(json.loads(essai.get("source_json") or "{}").get("simule"))
-        meshy = "Meshy (simulé)" if simule else "Meshy"
+        meshy = "Meshy (simulé)" if _faite_en_simule(o, essai) else "Meshy"
         return f"Faite par {meshy} d'après ton look · fabrication n° {essai['numero']}"
     return f"Faite par script ({o['generateur'] or 'sans nom'}) · fabrication n° {essai['numero']}"
 
@@ -384,6 +390,9 @@ def _objet_vue(conn: sqlite3.Connection, cfg: dict | None, o: dict) -> dict:
                     "lod2": meta.get("tris_lod2"),
                 },
                 "credits": int(essai["cout_credits"] or 0),
+                # Une dépense faite en simulé le dit : « 30 crédits (simulé) », par la source de l'objet.
+                "credits_simules": bool(essai["cout_credits"])
+                and _faite_en_simule(o, essai),
                 "nombre_essais": int(essai["numero"]),
             },
             "avis": avis.vue(conn, cfg, essai),

@@ -892,6 +892,8 @@ export interface FaitsObjet {
   dimensions_m: [number, number, number] | null;
   tris: { lod0: number | null; lod1: number | null; lod2: number | null };
   credits: number;
+  /** Cette dépense a été faite par un service simulé : « 30 crédits (simulé) ». */
+  credits_simules: boolean;
   nombre_essais: number;
 }
 export interface ObjetValidation {
