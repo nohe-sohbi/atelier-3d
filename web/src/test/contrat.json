@@ -2356,7 +2356,8 @@
         ],
         "en_echec": false,
         "voie_texte": null,
-        "facons": []
+        "facons": [],
+        "confirmation_remise": null
       },
       {
         "id": 5,
@@ -2399,7 +2400,8 @@
         ],
         "en_echec": false,
         "voie_texte": null,
-        "facons": []
+        "facons": [],
+        "confirmation_remise": null
       },
       {
         "id": 6,
@@ -2438,7 +2440,8 @@
         "parametres": [],
         "en_echec": false,
         "voie_texte": "Par IA · 42 crédits",
-        "facons": []
+        "facons": [],
+        "confirmation_remise": null
       },
       {
         "id": 7,
@@ -2501,7 +2504,8 @@
         ],
         "en_echec": false,
         "voie_texte": null,
-        "facons": []
+        "facons": [],
+        "confirmation_remise": null
       },
       {
         "id": 8,
@@ -2540,7 +2544,8 @@
         "parametres": [],
         "en_echec": false,
         "voie_texte": null,
-        "facons": []
+        "facons": [],
+        "confirmation_remise": null
       }
     ],
     "resume": {
@@ -2746,7 +2751,8 @@
         ],
         "en_echec": false,
         "voie_texte": null,
-        "facons": []
+        "facons": [],
+        "confirmation_remise": null
       },
       {
         "id": 5,
@@ -2789,7 +2795,8 @@
         ],
         "en_echec": false,
         "voie_texte": null,
-        "facons": []
+        "facons": [],
+        "confirmation_remise": null
       },
       {
         "id": 6,
@@ -2828,7 +2835,8 @@
         "parametres": [],
         "en_echec": false,
         "voie_texte": "Par IA · 42 crédits",
-        "facons": []
+        "facons": [],
+        "confirmation_remise": null
       },
       {
         "id": 7,
@@ -2891,7 +2899,8 @@
         ],
         "en_echec": false,
         "voie_texte": null,
-        "facons": []
+        "facons": [],
+        "confirmation_remise": null
       },
       {
         "id": 8,
@@ -2930,7 +2939,8 @@
         "parametres": [],
         "en_echec": false,
         "voie_texte": null,
-        "facons": []
+        "facons": [],
+        "confirmation_remise": null
       }
     ],
     "resume": {
@@ -3089,7 +3099,8 @@
         ],
         "en_echec": false,
         "voie_texte": "Par IA · 42 crédits",
-        "facons": []
+        "facons": [],
+        "confirmation_remise": null
       },
       {
         "id": 5,
@@ -3132,7 +3143,8 @@
         ],
         "en_echec": false,
         "voie_texte": "Par IA · 42 crédits",
-        "facons": []
+        "facons": [],
+        "confirmation_remise": null
       },
       {
         "id": 6,
@@ -3171,7 +3183,8 @@
         "parametres": [],
         "en_echec": false,
         "voie_texte": "Par IA · 42 crédits",
-        "facons": []
+        "facons": [],
+        "confirmation_remise": null
       },
       {
         "id": 7,
@@ -3234,7 +3247,8 @@
         ],
         "en_echec": false,
         "voie_texte": "Par IA · 42 crédits",
-        "facons": []
+        "facons": [],
+        "confirmation_remise": null
       },
       {
         "id": 8,
@@ -3273,7 +3287,8 @@
         "parametres": [],
         "en_echec": false,
         "voie_texte": null,
-        "facons": []
+        "facons": [],
+        "confirmation_remise": null
       }
     ],
     "resume": {
@@ -5682,6 +5697,7 @@
             "lod2": 954
           },
           "credits": 42,
+          "credits_simules": false,
           "nombre_essais": 1
         },
         "source": "Faite par Meshy d'après ton look · fabrication n° 1",
@@ -5784,6 +5800,7 @@
             "lod2": 954
           },
           "credits": 42,
+          "credits_simules": false,
           "nombre_essais": 1
         },
         "source": "Faite par Meshy d'après ton look · fabrication n° 1",
@@ -5923,6 +5940,7 @@
         "lod2": 954
       },
       "credits": 42,
+      "credits_simules": false,
       "nombre_essais": 1
     },
     "source": "Faite par Meshy d'après ton look · fabrication n° 1",
@@ -6082,6 +6100,7 @@
         "lod2": 954
       },
       "credits": 42,
+      "credits_simules": false,
       "nombre_essais": 1
     },
     "source": "Faite par Meshy d'après ton look · fabrication n° 1",
@@ -6206,6 +6225,7 @@
             "lod2": 954
           },
           "credits": 42,
+          "credits_simules": false,
           "nombre_essais": 1
         },
         "source": "Faite par Meshy d'après ton look · fabrication n° 1",
@@ -6308,6 +6328,7 @@
             "lod2": 954
           },
           "credits": 42,
+          "credits_simules": false,
           "nombre_essais": 1
         },
         "source": "Faite par Meshy d'après ton look · fabrication n° 1",
@@ -7838,6 +7859,7 @@
             "lod2": 954
           },
           "credits": 42,
+          "credits_simules": false,
           "nombre_essais": 1
         },
         "source": "Faite par Meshy d'après ton look · fabrication n° 1",
@@ -7952,6 +7974,7 @@
             "lod2": 954
           },
           "credits": 42,
+          "credits_simules": false,
           "nombre_essais": 1
         },
         "source": "Faite par Meshy d'après ton look · fabrication n° 1",
@@ -8113,6 +8136,7 @@
             "lod2": 954
           },
           "credits": 42,
+          "credits_simules": false,
           "nombre_essais": 1
         },
         "source": "Faite par Meshy d'après ton look · fabrication n° 1",
@@ -8227,6 +8251,7 @@
             "lod2": 954
           },
           "credits": 42,
+          "credits_simules": false,
           "nombre_essais": 1
         },
         "source": "Faite par Meshy d'après ton look · fabrication n° 1",
@@ -8385,6 +8410,7 @@
             "lod2": 954
           },
           "credits": 42,
+          "credits_simules": false,
           "nombre_essais": 1
         },
         "source": "Faite par Meshy d'après ton look · fabrication n° 1",
@@ -8504,6 +8530,7 @@
             "lod2": 954
           },
           "credits": 42,
+          "credits_simules": false,
           "nombre_essais": 1
         },
         "source": "Faite par Meshy d'après ton look · fabrication n° 1",
@@ -8666,6 +8693,7 @@
             "lod2": 954
           },
           "credits": 42,
+          "credits_simules": false,
           "nombre_essais": 1
         },
         "source": "Faite par Meshy d'après ton look · fabrication n° 1",
@@ -8785,6 +8813,7 @@
             "lod2": 954
           },
           "credits": 42,
+          "credits_simules": false,
           "nombre_essais": 1
         },
         "source": "Faite par Meshy d'après ton look · fabrication n° 1",
@@ -8943,6 +8972,7 @@
             "lod2": 954
           },
           "credits": 42,
+          "credits_simules": false,
           "nombre_essais": 1
         },
         "source": "Faite par Meshy d'après ton look · fabrication n° 1",
@@ -9062,6 +9092,7 @@
             "lod2": 954
           },
           "credits": 42,
+          "credits_simules": false,
           "nombre_essais": 1
         },
         "source": "Faite par Meshy d'après ton look · fabrication n° 1",
@@ -9592,7 +9623,8 @@
             "texte": "Refaire · gratuit",
             "post": "/api/lots/5/fabriquer",
             "corps": {
-              "objet_id": 4
+              "objet_id": 4,
+              "prix": 0
             }
           },
           {
@@ -9668,7 +9700,8 @@
             "texte": "Refaire · gratuit",
             "post": "/api/lots/5/fabriquer",
             "corps": {
-              "objet_id": 5
+              "objet_id": 5,
+              "prix": 0
             }
           },
           {
@@ -10039,7 +10072,8 @@
             "texte": "Refaire · gratuit",
             "post": "/api/lots/5/fabriquer",
             "corps": {
-              "objet_id": 4
+              "objet_id": 4,
+              "prix": 0
             }
           },
           {
@@ -11119,7 +11153,8 @@
             "texte": "Refaire · gratuit",
             "post": "/api/lots/5/fabriquer",
             "corps": {
-              "objet_id": 5
+              "objet_id": 5,
+              "prix": 0
             }
           },
           {
@@ -11672,7 +11707,8 @@
           "actions": [
             {
               "texte": "Relancer le travail en échec",
-              "post": "/api/reglages/relancer/blender"
+              "post": "/api/reglages/relancer/blender",
+              "ensuite": "Ensuite, si les contrôles ratent, l'app commande seule un nouvel objet : 30 crédits, 3 fois au plus."
             }
           ]
         },
