@@ -472,9 +472,11 @@ def vue(conn: sqlite3.Connection, cfg: dict, lot_id: int) -> dict:
             else fabrication.motif_refus(conn, o, manifestes)
         )
         asset = db.une(conn, "SELECT id FROM assets WHERE objet_id = ?", (o["id"],))
-        # Un objet en échec peut repartir d'une autre référence (variante, image), choisie aux Références.
+        # Un objet en échec peut repartir d'une autre référence (variante, image), choisie aux Références. Seulement
+        # tant qu'il est à la Fabrication : déjà revenu au Look, il y choisit son image, et le clic serait refusé.
         peut_rechoisir = (
             o["voie"] in ("code", "ia")
+            and o["etape"] in fabrication.ETAPES
             and essai is not None
             and essai["etat"] == "echec"
             and motif is None

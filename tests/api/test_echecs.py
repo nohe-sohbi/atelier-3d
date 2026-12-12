@@ -1139,6 +1139,28 @@ def test_l_avertissement_suit_le_bouton_d_un_objet_revenu_au_look(
     assert REFAIRE_30 in _boutons(carte) and carte["ensuite"] is None
 
 
+def test_choisir_une_autre_image_ne_se_propose_qu_a_la_fabrication(
+    client, conn, cfg, monkeypatch
+):
+    lid, oid = _objet_recu(client, conn, cfg)
+    _blender(monkeypatch, {"finir": blender.ErreurRapportee("panne de Blender")})
+    _worker_tourne(cfg)
+    carte = _carte(client, lid, oid)
+    autre = _bouton(carte, AUTRE_IMAGE)
+    assert carte["peut_rechoisir"] is True
+    assert client.post(autre["post"]).status_code == 200
+
+    # Déjà revenu au Look : sa carte ne propose plus d'y retourner (le clic serait refusé), elle garde « Refaire ».
+    carte = _carte(client, lid, oid)
+    assert _boutons(carte) == [REFAIRE_GRATUIT]
+    assert carte["peut_rechoisir"] is False
+    r = client.post(autre["post"])
+    assert r.status_code == 409
+    assert r.json()["erreur"] == (
+        "seul un objet en échec de fabrication revient aux Références"
+    )
+
+
 def test_l_aide_dit_ce_que_l_app_fait_d_un_echec(client, conn, cfg):
     lid, _oid = _objet_recu(client, conn, cfg)
     assert client.get(f"/api/lots/{lid}/generation").json()["aide"] == (
