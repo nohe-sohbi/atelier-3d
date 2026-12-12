@@ -4,11 +4,17 @@ pas encore payé), et la dépense ne la dépasse jamais."""
 import json
 
 from api import db
+from api.adapters import get_meshy
 from api.services import fabrication
 from api.services import lots as lots_svc
 from tests.api.test_derniers_tests import _projet_en_echec_faute_de_blender
 from tests.api.test_echecs import _generer
 from tests.api.test_fabrication_ia import BESOIN, _worker_tourne
+
+
+def _demandes_a_meshy(cfg) -> int:
+    """Tout ce qui a été demandé à Meshy simulé : images et objets 3D."""
+    return len(get_meshy(cfg).etat.charger()["taches"])
 
 
 def _tuile(client, lid: int) -> tuple[int, int]:
@@ -103,3 +109,20 @@ def test_la_prevision_suit_un_refaire_payant_une_autre_image_et_un_objet_retire(
     r = client.post(f"/api/lots/{lid}/objets/{retire}/retirer", json={"confirme": True})
     assert r.status_code == 200, r.text
     assert _tuile(client, lid) == (126, 156)
+
+    # L'objet refait est décoché à son tour, sa commande encore dans la file : elle est annulée, et la prévision ne
+    # la compte plus.
+    lots_svc.retenir_objet(conn, lid, refait, retenu=False)
+    assert _tuile(client, lid) == (126, 126)
+
+    # Le travail de fond va au bout : rien n'est commandé à Meshy pour un objet décoché (ni objet 3D, ni série
+    # d'images), et la dépense ne dépasse pas la prévision annoncée.
+    avant = _demandes_a_meshy(cfg)
+    _worker_tourne(cfg)
+    assert _demandes_a_meshy(cfg) == avant
+    assert _tuile(client, lid) == (126, 126)
+    assert not db.une(
+        conn,
+        "SELECT 1 FROM taches WHERE lot_id = ? AND etat IN ('en_attente', 'en_cours')",
+        (lid,),
+    )
