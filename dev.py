@@ -187,7 +187,8 @@ def surveiller_code(
 class GardeDuWorker:
     """Ce que fait le lanceur quand le worker s'arrête : il le relance, 3 fois au plus en 5 minutes. Au-delà il ne
     le relance plus de lui-même et l'app reste ouverte : elle dit « L'app ne fabrique plus » avec « Relancer »,
-    dont la demande le fait repartir et remet ce compteur à zéro."""
+    dont la demande le fait repartir et remet ce compteur à zéro. La demande fait aussi repartir un worker en vie
+    qui ne donne plus signe de vie : il est arrêté, puis relancé."""
 
     def __init__(
         self, maximum: int = RELANCES_MAX, fenetre_s: float = FENETRE_RELANCES_S
@@ -201,12 +202,18 @@ class GardeDuWorker:
         self.relances.clear()
         self.abandonne = False
 
-    def decider(self, tourne: bool, demande: bool, maintenant: float) -> str:
+    def decider(
+        self, tourne: bool, demande: bool, maintenant: float, bat: bool = True
+    ) -> str:
         """À chaque tour de la boucle : RELANCER (le worker est arrêté et repart), ABANDONNER (il s'est arrêté trop
         souvent : dit une fois, puis il attend une demande) ou RIEN. `tourne` : le worker est en vie ; `demande` :
-        « Relancer » vient d'être demandé depuis l'app."""
+        « Relancer » vient d'être demandé depuis l'app ; `bat` : en vie, il donne encore signe de vie (`worker_bat`).
+        Une demande alors qu'il est en vie mais ne bat plus n'est pas lue pour rien : RELANCER, et le lanceur l'arrête
+        d'abord. C'est ce que le bouton promet."""
         if demande:
             self.remettre_a_zero()
+            if tourne and not bat:
+                return RELANCER
         if tourne or self.abandonne:
             return RIEN
         if demande:
@@ -225,18 +232,30 @@ def garder_le_worker(
     lancer_worker,
     demande: bool,
     maintenant: float,
+    bat: bool = True,
+    arreter_worker=None,
 ) -> str:
     """Un tour de garde : le worker arrêté est relancé (`lancer_worker()` prend sa place dans `procs`) tant que la
-    garde le permet. Au-delà rien d'autre n'est arrêté : l'app reste ouverte, et attend « Relancer ».
+    garde le permet. Au-delà rien d'autre n'est arrêté : l'app reste ouverte, et attend « Relancer ». Sur une
+    demande, un worker en vie qui ne bat plus (`bat` faux) est arrêté (`arreter_worker(processus)`) puis relancé.
     """
     worker = procs["worker"]
-    decision = garde.decider(worker.poll() is None, demande, maintenant)
+    en_vie = worker.poll() is None
+    decision = garde.decider(en_vie, demande, maintenant, bat)
     if decision == RELANCER:
-        dire(
-            "« Relancer » demandé depuis l'app : le worker est relancé"
-            if demande
-            else f"le worker s'est arrêté (code {worker.returncode}) : il est relancé"
-        )
+        if en_vie:
+            dire(
+                "« Relancer » demandé depuis l'app : le worker ne donne plus signe de vie, il est arrêté puis "
+                "relancé"
+            )
+            if arreter_worker is not None:
+                arreter_worker(worker)
+        else:
+            dire(
+                "« Relancer » demandé depuis l'app : le worker est relancé"
+                if demande
+                else f"le worker s'est arrêté (code {worker.returncode}) : il est relancé"
+            )
         procs["worker"] = lancer_worker()
     elif decision == ABANDONNER:
         dire(
@@ -263,6 +282,25 @@ def relance_demandee() -> bool:
     except (sqlite3.Error, OSError):
         # La base n'est pas prête, ou occupée : la demande sera lue au tour suivant.
         return False
+
+
+def worker_bat() -> bool:
+    """Le worker donne signe de vie : son dernier battement a moins que le délai qui fait dire « L'app ne fabrique
+    plus » (`workers.etat`, la règle même de ce message). Vrai aussi quand la base ne se lit pas : dans le doute,
+    le lanceur n'arrête rien."""
+    try:
+        from api import chemins, db
+        from api.services import workers
+
+        if not chemins.chemin_db().exists():
+            return True
+        conn = db.connexion()
+        try:
+            return bool(workers.etat(conn)["actif"])
+        finally:
+            conn.close()
+    except (sqlite3.Error, OSError):
+        return True
 
 
 # --- ports -------------------------------------------------------------------
@@ -555,12 +593,16 @@ def main(argv: list[str] | None = None) -> int:
                 _arreter({"worker": procs["worker"]})
                 procs["worker"] = _lancer("worker", commande_worker, couleur, env)
                 garde.remettre_a_zero()
+            demande = relance_demandee()
             garder_le_worker(
                 procs,
                 garde,
                 lambda: _lancer("worker", commande_worker, couleur, env),
-                relance_demandee(),
+                demande,
                 time.monotonic(),
+                # Lu seulement sur une demande : « Relancer » fait aussi repartir un worker en vie qui ne bat plus.
+                bat=worker_bat() if demande else True,
+                arreter_worker=lambda p: _arreter({"worker": p}),
             )
             for nom, p in procs.items():
                 if nom != "worker" and p.poll() is not None:

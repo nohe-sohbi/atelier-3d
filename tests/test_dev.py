@@ -198,6 +198,74 @@ def test_au_dela_de_trois_relances_l_app_reste_ouverte_et_repart_sur_une_demande
     assert len(lances) == 4
 
 
+def test_une_demande_fait_repartir_un_worker_en_vie_qui_ne_bat_plus():
+    dev = importlib.import_module("dev")
+    garde = dev.GardeDuWorker()
+    # En vie et il bat : rien à faire, la demande est lue (le message a déjà disparu).
+    assert garde.decider(True, True, 0.0, bat=True) == dev.RIEN
+    # En vie mais il ne bat plus : sans demande, le lanceur ne décide rien de lui-même.
+    assert garde.decider(True, False, 1.0, bat=False) == dev.RIEN
+    # « Relancer » demandé : la demande n'est pas lue pour rien, il est arrêté et relancé.
+    assert garde.decider(True, True, 2.0, bat=False) == dev.RELANCER
+    assert (
+        garde.relances == []
+    )  # un geste de l'utilisateur ne compte pas dans les relances faites seul
+    # Abandonné après trois arrêts, puis reparti en vie mais muet : la demande le relance de même.
+    for t in (10.0, 11.0, 12.0):
+        garde.decider(False, False, t)
+    assert garde.decider(False, False, 13.0) == dev.ABANDONNER
+    assert garde.decider(True, True, 14.0, bat=False) == dev.RELANCER
+
+
+def test_le_worker_qui_ne_bat_plus_est_arrete_puis_relance_sur_une_demande(capsys):
+    dev = importlib.import_module("dev")
+    muet = _Processus()  # en vie
+    procs = {"api": _Processus(), "worker": muet}
+    garde, arretes, lances = dev.GardeDuWorker(), [], []
+
+    def lancer_worker():
+        lances.append(_Processus())
+        return lances[-1]
+
+    # Il bat : une demande ne touche à rien.
+    dev.garder_le_worker(
+        procs, garde, lancer_worker, True, 0.0, bat=True, arreter_worker=arretes.append
+    )
+    assert (arretes, lances) == ([], []) and procs["worker"] is muet
+    # Il ne bat plus, sans demande : rien non plus.
+    dev.garder_le_worker(
+        procs,
+        garde,
+        lancer_worker,
+        False,
+        1.0,
+        bat=False,
+        arreter_worker=arretes.append,
+    )
+    assert (arretes, lances) == ([], [])
+    # Il ne bat plus et « Relancer » est demandé : il est arrêté, puis un autre prend sa place.
+    decision = dev.garder_le_worker(
+        procs, garde, lancer_worker, True, 2.0, bat=False, arreter_worker=arretes.append
+    )
+    assert decision == dev.RELANCER
+    assert arretes == [muet] and procs["worker"] is lances[0]
+    assert "ne donne plus signe de vie" in capsys.readouterr().out
+
+
+def test_le_lanceur_lit_si_le_worker_bat(atelier, conn, monkeypatch, tmp_path):
+    dev = importlib.import_module("dev")
+    # Aucun worker n'a encore battu.
+    assert dev.worker_bat() is False
+    workers.battre(conn, "test")
+    assert dev.worker_bat() is True
+    # Son dernier battement est plus vieux que le délai qui fait dire « L'app ne fabrique plus ».
+    conn.execute("UPDATE workers SET battu_le = '2026-01-01T00:00:00Z'")
+    assert dev.worker_bat() is False
+    # Sans base à lire, le lanceur n'arrête rien.
+    monkeypatch.setenv("ATELIER_DB", str(tmp_path / "pas-encore" / "atelier.db"))
+    assert dev.worker_bat() is True
+
+
 def test_le_lanceur_lit_la_demande_de_relance_enregistree_par_l_app(atelier, conn):
     dev = importlib.import_module("dev")
     assert dev.relance_demandee() is False  # rien n'est demandé
