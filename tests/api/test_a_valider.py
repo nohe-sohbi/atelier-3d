@@ -2,6 +2,8 @@
 à jour et de nouveau non lue à chaque objet prêt de plus ; son compte suit les décisions.
 """
 
+import threading
+
 from api import db
 from api.services import a_valider, evenements
 from tests.api.test_validation import _decider, _projet
@@ -123,3 +125,74 @@ def test_les_notifications_d_autres_projets_ne_bougent_pas(client, conn, atelier
     a_valider.suivre(conn, lid, un_de_plus=True)
     assert [n["titre"] for n in _notes(client, lid)] == ["1 objet à valider · Camp"]
     assert [n["titre"] for n in _notes(client, autre)] == ["1 objet à valider · Quai"]
+
+
+def _ecrire_a_la_main(conn, lid: int) -> int:
+    """Une notification « à valider » du projet, comme une course d'avant l'aurait laissée."""
+    return evenements.ecrire(
+        conn,
+        evenements.REVUE_PRETE,
+        "1 objet à valider · Camp",
+        "Amphore",
+        niveau="succes",
+        lien=f"/lots/{lid}/revue",
+        lot_id=lid,
+    )
+
+
+def test_deux_objets_prets_au_meme_instant_une_seule_notification(
+    client, conn, atelier
+):
+    lid, _, _ = _projet(client, conn, atelier)
+    conn.execute(
+        "INSERT INTO objets(lot_id, nom, type_objet, etape, voie, generateur) VALUES (?, 'Caisse', 'caisse', "
+        "'revue', 'ia', 'meshy')",
+        (lid,),
+    )
+
+    def pret(barriere: threading.Barrier) -> None:
+        # Ce que fait la fin de chaque fabrication, sur sa propre connexion.
+        c = db.connexion()
+        try:
+            barriere.wait()
+            a_valider.suivre(c, lid, un_de_plus=True)
+        finally:
+            c.close()
+
+    for _ in range(40):
+        conn.execute(
+            "DELETE FROM evenements WHERE type = ? AND lot_id = ?",
+            (evenements.REVUE_PRETE, lid),
+        )
+        barriere = threading.Barrier(2)
+        fils = [threading.Thread(target=pret, args=(barriere,)) for _ in range(2)]
+        for f in fils:
+            f.start()
+        for f in fils:
+            f.join()
+        assert [n["titre"] for n in _notes(client, lid)] == [
+            "2 objets à valider · Camp"
+        ]
+
+
+def test_s_il_en_existe_plusieurs_il_n_en_reste_qu_une(client, conn, atelier):
+    lid, amphore, _ = _projet(client, conn, atelier)
+    _ecrire_a_la_main(conn, lid)
+    derniere = _ecrire_a_la_main(conn, lid)
+    assert len(_notes(client, lid)) == 2
+
+    # Son compte suit (une décision ailleurs dans le projet) : la plus récente reste, à jour ; l'autre part.
+    a_valider.suivre(conn, lid)
+    (note,) = _notes(client, lid)
+    assert (note["id"], note["titre"]) == (derniere, "1 objet à valider · Camp")
+
+    # Un objet prêt de plus : une seule, neuve, même s'il en traînait deux.
+    _ecrire_a_la_main(conn, lid)
+    a_valider.suivre(conn, lid, un_de_plus=True)
+    (note,) = _notes(client, lid)
+    assert note["lu"] is False and note["id"] > derniere
+
+    # Plus rien n'attend : toutes partent, pas seulement la dernière.
+    _ecrire_a_la_main(conn, lid)
+    assert _decider(client, lid, amphore, "garder").status_code == 200
+    assert _notes(client, lid) == []

@@ -2,13 +2,16 @@
 
 Une par projet, écrite dès le premier objet prêt, sans attendre les autres : on peut fermer l'app pendant la
 fabrication. À chaque objet prêt de plus, elle est remplacée par la même, à jour (« 2 objets à valider · … ») et de
-nouveau non lue : jamais de doublon. Quand un objet prêt est décidé (gardé, jeté) ou repart au Look, son compte suit ;
+nouveau non lue : jamais de doublon, même quand deux objets finissent au même instant (sa mise à jour prend la main
+avant de lire). Quand un objet prêt est décidé (gardé, jeté) ou repart au Look, son compte suit ;
 quand plus aucun n'attend, elle est retirée : elle ne dit plus qu'un objet attend. Son lien ouvre la Validation.
 """
 
 from __future__ import annotations
 
 import sqlite3
+from collections.abc import Iterator
+from contextlib import contextmanager
 
 from api import db
 from api.services import evenements
@@ -30,23 +33,44 @@ def _texte(noms: list[str]) -> str:
     return f"{', '.join(cites)} et {reste} autre{'s' if reste > 1 else ''}"
 
 
+@contextmanager
+def _prendre_la_main(conn: sqlite3.Connection) -> Iterator[None]:
+    """La mise à jour de la notification est atomique : la main est prise avant de lire (BEGIN IMMEDIATE), pour que
+    deux fabrications qui finissent au même instant ne lisent pas chacune « aucune notification » avant d'écrire la
+    leur. Dans la transaction de l'appelant quand il en a déjà ouvert une."""
+    if conn.in_transaction:
+        yield
+        return
+    with db.transaction(conn):
+        yield
+
+
 def suivre(conn: sqlite3.Connection, lot_id: int, *, un_de_plus: bool = False) -> None:
     """Met la notification du projet d'accord avec ce qui attend à la Validation. `un_de_plus` : un objet vient
     d'être prêt ; la notification est alors écrite, ou remplacée, non lue. Sinon (une décision, un retour au Look)
-    son compte suit, sans rien écrire de neuf ni la rendre non lue."""
+    son compte suit, sans rien écrire de neuf ni la rendre non lue. Une seule par projet : s'il en existe
+    plusieurs, il n'en reste qu'une."""
+    with _prendre_la_main(conn):
+        _suivre(conn, lot_id, un_de_plus)
+
+
+def _suivre(conn: sqlite3.Connection, lot_id: int, un_de_plus: bool) -> None:
     attendent = [
         o["nom"]
         for o in lots_svc.objets_du_lot(conn, lot_id)
         if not o["retire"] and o["etape"] == "revue"
     ]
-    ancienne = db.une(
+    # La plus récente d'abord : c'est elle qui reste ; les autres, s'il y en a, sont retirées.
+    anciennes = db.toutes(
         conn,
-        "SELECT id FROM evenements WHERE type = ? AND lot_id = ? AND notification = 1 ORDER BY id DESC LIMIT 1",
+        "SELECT id FROM evenements WHERE type = ? AND lot_id = ? AND notification = 1 ORDER BY id DESC",
         (evenements.REVUE_PRETE, lot_id),
     )
+    garder = not un_de_plus and bool(attendent)
+    ancienne = anciennes[0] if anciennes and garder else None
+    for autre in anciennes[1 if ancienne else 0 :]:
+        conn.execute("DELETE FROM evenements WHERE id = ?", (autre["id"],))
     if not attendent:
-        if ancienne:
-            conn.execute("DELETE FROM evenements WHERE id = ?", (ancienne["id"],))
         return
     lot = db.une(conn, "SELECT nom, besoin FROM lots WHERE id = ?", (lot_id,))
     projet = (lots_svc.nom_affiche(lot) if lot else "") or f"projet {lot_id}"
@@ -58,8 +82,6 @@ def suivre(conn: sqlite3.Connection, lot_id: int, *, un_de_plus: bool = False) -
                 (nouveau, texte, ancienne["id"]),
             )
         return
-    if ancienne:
-        conn.execute("DELETE FROM evenements WHERE id = ?", (ancienne["id"],))
     evenements.ecrire(
         conn,
         evenements.REVUE_PRETE,
