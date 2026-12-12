@@ -342,6 +342,12 @@ def test_taches_recentes_pour_reglages(client, conn, cfg):
         "libelle": "Des contenants, du mobilier et un peu de…",
         "lien": f"/lots/{lid}/brief",
     }
+    # Un projet sans nom ni demande se dit « Projet n° 3 » : « Lot » est un mot retiré.
+    conn.execute("UPDATE lots SET nom = '', besoin = '' WHERE id = ?", (lid,))
+    r = client.get("/api/worker/taches").json()
+    contextes = {t["type"]: t["contexte"] for t in r["taches"]}
+    assert contextes["proposer_liste"]["libelle"] == f"Projet n° {lid}"
+    assert "Lot" not in contextes["proposer_liste"]["libelle"]
 
 
 def test_le_lien_d_une_tache_ouvre_l_etape_de_son_travail():
