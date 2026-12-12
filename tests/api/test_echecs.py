@@ -1111,6 +1111,34 @@ def test_la_carte_dit_ce_qui_peut_suivre_le_clic(
     assert _carte(client, lid, oid)["ensuite"] is None
 
 
+def test_l_avertissement_suit_le_bouton_d_un_objet_revenu_au_look(
+    client, conn, cfg, atelier, monkeypatch
+):
+    lid, oid = _objet_recu(client, conn, cfg)
+    _blender(monkeypatch, {"finir": blender.ErreurRapportee("panne de Blender")})
+    _worker_tourne(cfg)
+    carte = _carte(client, lid, oid)
+    assert carte["en_echec"] is True and carte["ensuite"] == ENSUITE
+
+    # « Choisir une autre image » : revenu au Look, l'objet n'est plus « En échec », mais sa carte garde « Refaire ».
+    assert client.post(_bouton(carte, AUTRE_IMAGE)["post"]).status_code == 200
+    carte = _carte(client, lid, oid)
+    assert carte["en_echec"] is False and REFAIRE_GRATUIT in _boutons(carte)
+    # Ce bouton peut lancer sa fabrication : ce que l'app peut commander seule ensuite se dit toujours dessous.
+    assert carte["ensuite"] == ENSUITE
+    look = client.get(f"/api/lots/{lid}/references").json()["objets"][0]
+    image = next(p for p in look["propositions"] if p["id"] != look["choix_id"])
+    client.put(
+        f"/api/lots/{lid}/objets/{oid}/reference", json={"proposition_id": image["id"]}
+    )
+    carte = _carte(client, lid, oid)
+    assert REFAIRE_30 in _boutons(carte) and carte["ensuite"] == ENSUITE
+    # Aux mêmes conditions : rien quand les relances automatiques sont réglées à 0.
+    ecrire_config(atelier.config, lambda c: c["files"].update({"relances_max": 0}))
+    carte = _carte(client, lid, oid)
+    assert REFAIRE_30 in _boutons(carte) and carte["ensuite"] is None
+
+
 def test_l_aide_dit_ce_que_l_app_fait_d_un_echec(client, conn, cfg):
     lid, _oid = _objet_recu(client, conn, cfg)
     assert client.get(f"/api/lots/{lid}/generation").json()["aide"] == (

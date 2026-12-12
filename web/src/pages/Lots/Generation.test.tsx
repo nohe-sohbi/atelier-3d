@@ -599,6 +599,49 @@ describe("Génération · un objet en échec", () => {
     ).not.toBeInTheDocument();
   });
 
+  it("l'avertissement suit le bouton : la carte d'un objet revenu au Look, qui n'est plus « En échec », le dit aussi sous « Refaire »", async () => {
+    // Dérivé du contrat (même forme) : après « Choisir une autre image », l'objet est au Look, sa carte garde
+    // « Refaire · 30 crédits », et ce que l'app peut commander seule ensuite.
+    const refaire = {
+      ...action(ECHOUE, "Refaire"),
+      texte: "Refaire · 30 crédits",
+    };
+    const g: Generation = {
+      ...GENERATION_ECHEC,
+      annonce: null,
+      objets: GENERATION_ECHEC.objets.map((o) =>
+        o.id === ECHOUE.id
+          ? {
+              ...o,
+              en_echec: false,
+              statut: "Attend sa référence (écran Références)",
+              ton: "idle",
+              detail: null,
+              actions: [refaire],
+            }
+          : o,
+      ),
+    };
+    mockApi({
+      ...BASE_ECHEC,
+      [`GET /api/lots/${EID}/generation`]: g,
+    });
+    rendreApp(`/lots/${EID}/generation`);
+    await screen.findByRole("list", { name: "Objets du projet" });
+    const carte = document.getElementById(`objet-${ECHOUE.id}`)!;
+    const bouton = within(carte).getByRole("button", {
+      name: `Refaire · 30 crédits : ${ECHOUE.nom}`,
+    });
+    const texte = within(carte).getByText(ECHOUE.ensuite!);
+    expect(texte).toHaveTextContent(
+      "Ensuite, si les contrôles ratent, l'app commande seule un nouvel objet : 30 crédits, 3 fois au plus.",
+    );
+    expect(
+      bouton.compareDocumentPosition(texte) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(within(carte).queryByText("En échec")).not.toBeInTheDocument();
+  });
+
   it("l'objet ne repart que depuis sa carte : « Refaire · gratuit » relance sa fabrication, et aucune tâche de fabrication n'a « Relancer »", async () => {
     let g = GENERATION_ECHECS;
     const { appels } = mockApi({

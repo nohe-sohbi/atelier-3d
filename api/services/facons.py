@@ -187,7 +187,8 @@ def essai_accepte(conn: sqlite3.Connection, lot_id: int) -> bool:
 
 def question(o: dict, voie: str, cfg: dict, essai_a_refaire: bool = False) -> str:
     """Ce que « Refaire par IA » ou « Refaire par script » demande avant d'agir : ce qui va se passer, ce qui se
-    paie quand, et ce qui est perdu (l'essai accepté du projet, comme pour « Revenir dessus »).
+    paie quand, et ce qui est perdu (l'essai accepté du projet, comme pour « Revenir dessus »). Par IA, elle finit
+    par ce que l'app peut commander seule ensuite (`ensuite`) : le prix du bouton est celui du clic.
     """
     n = IMAGES_REFERENCE_PAR_OBJET
     suite = "Le projet revient au Look."
@@ -195,9 +196,11 @@ def question(o: dict, voie: str, cfg: dict, essai_a_refaire: bool = False) -> st
         suite += " L'essai accepté sera à refaire."
     if voie == IA:
         images, objet = prix_ia(cfg)
+        apres = ensuite(cfg)
         return (
             f"« {o['nom']} » repart par IA : {n} images maintenant ({_credits(images)}), puis l'objet "
             f"({_credits(objet)}) quand tu lances sa fabrication. {suite}"
+            f"{' ' + apres if apres else ''}"
         )
     return f"« {o['nom']} » repart par script : Blender dessine {n} versions, sans crédit. {suite}"
 

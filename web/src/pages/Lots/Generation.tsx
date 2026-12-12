@@ -341,6 +341,10 @@ export function Generation({ lotId, onChangement }: Props) {
                             o.nom,
                           )}
                         </div>
+                        {/* L'avertissement suit le bouton : un objet revenu au Look garde « Refaire » sur sa carte. */}
+                        {o.ensuite ? (
+                          <p className="generation__ensuite">{o.ensuite}</p>
+                        ) : null}
                       </div>
                     )}
                   </li>

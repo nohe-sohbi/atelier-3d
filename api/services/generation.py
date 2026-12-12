@@ -496,9 +496,10 @@ def vue(conn: sqlite3.Connection, cfg: dict, lot_id: int) -> dict:
             facons.actions(conn, cfg, lot_id, o, manifestes) if o["en_echec"] else [],
         )
         # Un objet fait par IA qui repart peut encore rater ses contrôles : l'app en commande alors un autre, seule.
+        # L'avertissement suit le bouton, quel que soit l'état de l'objet : en échec, ou revenu au Look avec
+        # « Refaire » sur sa carte.
         repart = (
-            o["en_echec"]
-            and not o["retire"]
+            not o["retire"]
             and o["voie"] == "ia"
             and any("corps" in a or "puis" in a for a in actions)
         )

@@ -20,12 +20,14 @@ from tests.api.test_echecs import (
 )
 from tests.api.test_fabrication import BESOIN, _worker_tourne
 from tests.api.test_validation import _projet
+from tests.conftest import ecrire_config
 from tests.fabrique_generateur import ecrire_generateur
 
 PAR_IA = "Par IA · 42 crédits"
 PAR_SCRIPT = "Par script · gratuit"
 REFAIRE_PAR_IA = "Refaire par IA · 42 crédits"
 REFAIRE_PAR_SCRIPT = "Refaire par script · gratuit"
+ENSUITE = "Ensuite, si les contrôles ratent, l'app commande seule un nouvel objet : 30 crédits, 3 fois au plus."
 
 
 @pytest.fixture
@@ -322,9 +324,10 @@ def test_la_question_dit_ce_qui_va_se_passer_et_ce_qui_se_paie(
 ):
     lid, oid = _jete(client, conn, atelier, "code")
     par_ia = _bouton(_a_la_validation(client, lid, oid), REFAIRE_PAR_IA)
+    # Le prix du bouton est celui du clic : la question finit par ce que l'app peut commander seule ensuite.
     question = (
         "« Amphore » repart par IA : 4 images maintenant (12 crédits), puis l'objet (30 crédits) quand tu "
-        "lances sa fabrication. Le projet revient au Look."
+        f"lances sa fabrication. Le projet revient au Look. {ENSUITE}"
     )
     assert par_ia == {
         "texte": REFAIRE_PAR_IA,
@@ -352,6 +355,13 @@ def test_la_question_dit_ce_qui_va_se_passer_et_ce_qui_se_paie(
         "4 images maintenant (8 crédits), puis l'objet (20 crédits)"
         in par_ia["confirmation"]
     )
+    assert par_ia["confirmation"].endswith(
+        "l'app commande seule un nouvel objet : 20 crédits, 3 fois au plus."
+    )
+    # Les relances automatiques réglées à 0, l'app ne commande rien seule : la question ne le promet pas.
+    ecrire_config(atelier.config, lambda c: c["files"].update({"relances_max": 0}))
+    par_ia = _a_la_validation(client, lid, oid)["actions"][0]
+    assert par_ia["confirmation"].endswith("Le projet revient au Look.")
 
 
 def test_la_question_dit_que_l_essai_accepte_sera_a_refaire(client, conn, atelier):
@@ -362,7 +372,7 @@ def test_la_question_dit_que_l_essai_accepte_sera_a_refaire(client, conn, atelie
     conn.execute("UPDATE lots SET essai_fait = 1 WHERE id = ?", (lid,))
     par_ia = _bouton(_a_la_validation(client, lid, oid), REFAIRE_PAR_IA)
     assert par_ia["confirmation"].endswith(
-        "Le projet revient au Look. L'essai accepté sera à refaire."
+        f"Le projet revient au Look. L'essai accepté sera à refaire. {ENSUITE}"
     )
     r = client.post(par_ia["post"], json={"voie": "ia"})
     assert r.status_code == 409 and r.json()["erreur"] == par_ia["confirmation"]
@@ -479,6 +489,26 @@ def test_changer_de_facon_est_refuse_pendant_un_travail_et_un_double_clic_ne_com
         == 422
     )
     assert client.post(f"/api/lots/{lid}/objets/999/facon", json=oui).status_code == 404
+
+
+def test_refait_par_ia_la_carte_previent_sous_refaire(client, conn, cfg, atelier):
+    # Un objet fait par script, jeté, repart par IA : au Look, une image choisie, sa carte propose « Refaire · 30
+    # crédits » sans qu'il soit « En échec ». L'avertissement suit le bouton.
+    lid, oid = _jete(client, conn, atelier, "code")
+    par_ia = _bouton(_a_la_validation(client, lid, oid), REFAIRE_PAR_IA)
+    r = client.post(par_ia["post"], json={**par_ia["corps"], "confirme": True})
+    assert r.status_code == 202
+    _worker_tourne(cfg)
+    look = client.get(f"/api/lots/{lid}/references").json()["objets"][0]
+    r = client.put(
+        f"/api/lots/{lid}/objets/{oid}/reference",
+        json={"proposition_id": look["propositions"][0]["id"]},
+    )
+    assert r.status_code == 200
+    carte = _carte(client, lid, oid)
+    assert carte["en_echec"] is False
+    assert "Refaire · 30 crédits" in _boutons(carte)
+    assert carte["ensuite"] == ENSUITE
 
 
 def test_un_objet_retire_ne_change_pas_de_facon(client, conn, cfg, atelier):
