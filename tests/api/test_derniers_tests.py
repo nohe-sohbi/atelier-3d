@@ -234,6 +234,37 @@ def test_tester_essaie_le_chemin_tape_sans_l_enregistrer(client, conn, outils_fa
     assert (r["ok"], r["etat"]) == (False, "Introuvable à cet endroit")
 
 
+def test_un_chemin_tape_et_pas_enregistre_n_est_garde_nulle_part(
+    client, conn, atelier, outils_factices
+):
+    _regler(client, blender="/nulle/part/blender")
+    tape = "/tape/jamais/enregistre/blender"
+
+    def echecs_au_journal() -> int:
+        return db.une(
+            conn,
+            "SELECT COUNT(*) AS n FROM evenements WHERE type = 'test_connexion_echec'",
+        )["n"]
+
+    avant = echecs_au_journal()
+    r = client.post("/api/reglages/tester/blender", json={"chemin": tape})
+    assert (r.json()["ok"], r.json()["enregistre"]) == (False, False)
+    assert tape in r.json()["message"]  # la réponse le dit à celui qui l'a tapé
+    # Ni la base (journal, derniers tests), ni le fichier de réglages, ni les écrans ne le gardent.
+    for table in ("derniers_tests", "evenements"):
+        lignes = json.dumps(db.toutes(conn, f"SELECT * FROM {table}"))
+        assert "jamais/enregistre" not in lignes
+    assert "jamais/enregistre" not in atelier.config.read_text(encoding="utf-8")
+    assert "jamais/enregistre" not in client.get("/api/reglages").text
+    assert "jamais/enregistre" not in client.get("/api/notifications").text
+    assert echecs_au_journal() == avant
+
+    # Le test raté du chemin enregistré, lui, reste au journal.
+    r = client.post("/api/reglages/tester/blender")
+    assert (r.json()["ok"], r.json()["enregistre"]) == (False, True)
+    assert echecs_au_journal() == avant + 1
+
+
 def test_le_dernier_test_d_un_service_est_garde_et_date(client, outils_factices):
     ecran = client.get("/api/reglages").json()
     assert ecran["etat"]["services"]["meshy"]["test"]["etat"] == "Non testé"

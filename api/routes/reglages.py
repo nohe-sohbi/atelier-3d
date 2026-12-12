@@ -260,10 +260,12 @@ def tester(
     corps: Annotated[dict | None, Body()] = None,
 ) -> dict:
     """« Tester » : essaie ce qui est tapé dans la carte (`corps` : son chemin, ou ses réglages de service), sans
-    l'enregistrer ; sans corps, la valeur enregistrée. Le test de la valeur enregistrée est gardé, daté.
+    l'enregistrer ; sans corps, la valeur enregistrée. Le test de la valeur enregistrée est gardé, daté, et son
+    échec écrit au journal. Ce qui est tapé et pas enregistré (un chemin, une clé) n'est gardé nulle part : son test
+    raté n'écrit aucun événement.
     """
     res = derniers_tests.essayer(conn, cfg, service, _tape(service, corps))
-    if res.get("ok") is False:
+    if res.get("ok") is False and res.get("enregistre"):
         evenements.ecrire(
             conn,
             "test_connexion_echec",
