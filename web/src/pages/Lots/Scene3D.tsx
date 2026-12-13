@@ -5,6 +5,7 @@ import {
   type ModeAffichage,
   type NiveauDetail,
 } from "../../components/afficheur3d/afficheur";
+import { rotationDeLaTouche } from "../../components/afficheur3d/clavier";
 
 export interface OutilsScene {
   reperes: boolean;
@@ -26,6 +27,8 @@ interface Props {
   onPastilleAjoutee: (n: number) => void;
   /** On a touché une pastille déjà posée. */
   onPastilleTouchee: (n: number) => void;
+  /** Pointer un défaut sans toucher l'objet : le dire en mots, sans point sur l'objet. */
+  onSansPointer: () => void;
 }
 
 const MODES: Array<{ cle: ModeAffichage; nom: string; aide: string }> = [
@@ -91,6 +94,7 @@ export function Scene3D({
   onPointage,
   onPastilleAjoutee,
   onPastilleTouchee,
+  onSansPointer,
 }: Props) {
   const racine = useRef<HTMLDivElement>(null);
   const afficheur = useRef<Afficheur | null>(null);
@@ -177,22 +181,6 @@ export function Scene3D({
     <div
       className={`scene3d${pointage ? " scene3d--pointage" : ""}${outils.personnage ? " scene3d--personnage" : ""}`}
     >
-      <div
-        ref={racine}
-        className="scene3d__vue"
-        role="img"
-        aria-label={`${nom} en 3D : glisse pour tourner, pince pour zoomer`}
-      />
-      {etat === "chargement" ? (
-        <p className="scene3d__etat">Chargement de la 3D…</p>
-      ) : null}
-      {etat === "erreur" ? (
-        <p className="scene3d__etat">
-          La 3D ne peut pas s'afficher ici. Les vues et les vérifications
-          restent disponibles.
-        </p>
-      ) : null}
-
       {etat === "pret" ? (
         <>
           <div className="scene3d__barre">
@@ -255,7 +243,36 @@ export function Scene3D({
               ))}
             </div>
           ) : null}
+        </>
+      ) : null}
 
+      {/* La vue vient après la barre du haut et avant les outils de droite, comme on les lit ; prête, elle prend le
+          focus : les flèches gauche et droite la tournent, avec un contour visible. */}
+      <div
+        ref={racine}
+        className="scene3d__vue"
+        role="img"
+        tabIndex={etat === "pret" ? 0 : undefined}
+        aria-label={`${nom} en 3D : glisse pour tourner, pince pour zoomer ; flèches gauche et droite pour tourner au clavier`}
+        onKeyDown={(e) => {
+          const degres = rotationDeLaTouche(e.key);
+          if (!degres) return;
+          e.preventDefault();
+          afficheur.current?.tournerDe(degres);
+        }}
+      />
+      {etat === "chargement" ? (
+        <p className="scene3d__etat">Chargement de la 3D…</p>
+      ) : null}
+      {etat === "erreur" ? (
+        <p className="scene3d__etat">
+          La 3D ne peut pas s'afficher ici. Les vues et les vérifications
+          restent disponibles.
+        </p>
+      ) : null}
+
+      {etat === "pret" ? (
+        <>
           <div className="scene3d__outils" role="group" aria-label="Outils 3D">
             <button
               type="button"
@@ -364,14 +381,26 @@ export function Scene3D({
             </div>
           ) : null}
 
-          <button
-            type="button"
-            className="bouton bouton--petit scene3d__pointer"
-            aria-pressed={pointage}
-            onClick={() => onPointage(!pointage)}
-          >
-            {pointage ? "Annuler" : "＋ Pointer un défaut"}
-          </button>
+          <div className="scene3d__pointage">
+            <button
+              type="button"
+              className="bouton bouton--petit scene3d__pointer"
+              aria-pressed={pointage}
+              onClick={() => onPointage(!pointage)}
+            >
+              {pointage ? "Annuler" : "＋ Pointer un défaut"}
+            </button>
+            {/* Sans toucher l'objet (au clavier, avec un lecteur d'écran) : le défaut se dit en mots. */}
+            {pointage ? (
+              <button
+                type="button"
+                className="bouton bouton--petit"
+                onClick={onSansPointer}
+              >
+                Décrire le défaut sans pointer
+              </button>
+            ) : null}
+          </div>
           {pointage ? (
             <p className="scene3d__consigne">
               Touche l'objet, là où ça ne va pas

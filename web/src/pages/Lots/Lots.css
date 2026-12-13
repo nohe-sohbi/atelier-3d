@@ -781,6 +781,7 @@ textarea.brief__saisie {
   background: var(--alerte);
 }
 .generation__pied {
+  flex: 1 1 100%;
   display: flex;
   flex-wrap: wrap;
   align-items: center;

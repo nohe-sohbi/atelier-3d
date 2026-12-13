@@ -135,8 +135,17 @@ describe("Passer d'une étape à l'autre", () => {
     });
     expect(grise).toBeDisabled();
     avancer(grise);
-    revenir(screen.getByRole("link", { name: "← Retour aux références" }));
+    const retour = screen.getByRole("link", {
+      name: "← Retour aux références",
+    });
+    revenir(retour);
     expect(ecartsDesRoles()).toEqual([]);
+    // Les gestes de l'étape viennent après l'encart des générateurs, comme on lit la page : le clavier les atteint en
+    // dernier.
+    const encart = screen.getByRole("link", { name: "Gérer les générateurs" });
+    expect(
+      encart.compareDocumentPosition(retour) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
     unmount();
 
     g = { ...GENERATION, tuiles: { ...GENERATION.tuiles, prets_revue: 1 } };

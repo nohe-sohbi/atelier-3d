@@ -552,6 +552,7 @@ function FicheObjet({
   const [refus, setRefus] = useState<string | null>(null);
   const panneauRef = useRef<HTMLDivElement>(null);
   const sceneRef = useRef<HTMLDivElement>(null);
+  const remarquesRef = useRef<HTMLTextAreaElement>(null);
 
   const decide = objet.etat !== "a_valider";
   const verdict = objet.verdict;
@@ -647,6 +648,11 @@ function FicheObjet({
                   );
                 }}
                 onPastilleTouchee={() => ouvrir("corriger")}
+                onSansPointer={() => {
+                  setPointage(false);
+                  ouvrir("corriger");
+                  setTimeout(() => remarquesRef.current?.focus(), 0);
+                }}
               />
             </Suspense>
           ) : (
@@ -1062,6 +1068,7 @@ function FicheObjet({
                       <label className="validation__champ">
                         Tes remarques
                         <textarea
+                          ref={remarquesRef}
                           className="champ"
                           rows={3}
                           value={texte}

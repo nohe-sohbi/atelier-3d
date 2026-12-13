@@ -363,29 +363,6 @@ export function Generation({ lotId, onChangement }: Props) {
               vide="Aucune tâche pour ce projet pour l'instant."
             />
           </section>
-
-          <div className="generation__pied">
-            <Link to={`/lots/${lotId}/references`} className="bouton">
-              ← Retour aux références
-            </Link>
-            {t.prets_revue > 0 ? (
-              <Link
-                to={`/lots/${lotId}/revue`}
-                className="bouton bouton--primaire"
-              >
-                {`Valider les objets · ${pluriel(t.prets_revue, "prêt", "prêts")} →`}
-              </Link>
-            ) : (
-              <button
-                type="button"
-                className="bouton bouton--primaire"
-                disabled
-                title="Aucun objet prêt à valider"
-              >
-                Valider les objets · 0 prêt →
-              </button>
-            )}
-          </div>
         </div>
 
         <aside
@@ -416,6 +393,30 @@ export function Generation({ lotId, onChangement }: Props) {
             Gérer les générateurs
           </Link>
         </aside>
+
+        {/* Les gestes de l'étape viennent en dernier, après l'encart : l'ordre du clavier suit la lecture. */}
+        <div className="generation__pied">
+          <Link to={`/lots/${lotId}/references`} className="bouton">
+            ← Retour aux références
+          </Link>
+          {t.prets_revue > 0 ? (
+            <Link
+              to={`/lots/${lotId}/revue`}
+              className="bouton bouton--primaire"
+            >
+              {`Valider les objets · ${pluriel(t.prets_revue, "prêt", "prêts")} →`}
+            </Link>
+          ) : (
+            <button
+              type="button"
+              className="bouton bouton--primaire"
+              disabled
+              title="Aucun objet prêt à valider"
+            >
+              Valider les objets · 0 prêt →
+            </button>
+          )}
+        </div>
       </div>
     </>
   );

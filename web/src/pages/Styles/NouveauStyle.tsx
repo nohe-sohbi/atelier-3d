@@ -17,7 +17,7 @@ import type {
   TacheLancee,
 } from "../../api/types";
 import { Fenetre } from "../../components/Fenetre";
-import { coutPlanche, lireDimensions, pluriel, slug } from "./commun";
+import { coutPlanche, lireDimensions, lisible, pluriel, slug } from "./commun";
 
 const CATEGORIES: Array<[string, string]> = [
   ["petit_prop", "Petit objet"],
@@ -389,7 +389,7 @@ export function NouveauStyle({
                   <li key={i} className="fenetre-style__couleur">
                     <input
                       type="color"
-                      aria-label={`Couleur ${c.nom || i + 1}`}
+                      aria-label={`Couleur ${lisible(c.nom) || i + 1}`}
                       value={c.hex}
                       onChange={(e) => {
                         setPaletteTouchee(true);
@@ -418,7 +418,7 @@ export function NouveauStyle({
                     <button
                       type="button"
                       className="bouton bouton--petit"
-                      aria-label={`Retirer ${c.nom || `la couleur ${i + 1}`}`}
+                      aria-label={`Retirer ${lisible(c.nom) || `la couleur ${i + 1}`}`}
                       onClick={() => {
                         setPaletteTouchee(true);
                         setPalette(palette.filter((_, j) => j !== i));
@@ -590,7 +590,7 @@ export function NouveauStyle({
                     className={`fenetre-style__tuile${img.gardee ? " fenetre-style__tuile--gardee" : ""}`}
                   >
                     <div className="fenetre-style__tuile-image">
-                      <img src={img.url} alt={img.objet} />
+                      <img src={img.url} alt={lisible(img.objet)} />
                       {img.simule ? (
                         <span className="pastille pastille--neutre styles__simule">
                           simulé

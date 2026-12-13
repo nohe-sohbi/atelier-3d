@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { rotationDeLaTouche } from "../../components/afficheur3d/clavier";
 import {
   creerSceneEssai,
   type LumiereEssai,
@@ -89,20 +90,6 @@ export function ScenesEssai3D({
 
   return (
     <div className="essai3d" data-lumiere={lumiere}>
-      <div
-        ref={racine}
-        className="essai3d__vue"
-        role="img"
-        aria-label="Tes objets ensemble dans une scène : glisse pour tourner"
-      />
-      {etat === "chargement" ? (
-        <p className="scene3d__etat">Chargement de la scène…</p>
-      ) : null}
-      {etat === "erreur" ? (
-        <p className="scene3d__etat">
-          La 3D ne peut pas s'afficher sur cet appareil.
-        </p>
-      ) : null}
       {etat !== "erreur" ? (
         <div className="essai3d__barre">
           <div
@@ -136,6 +123,29 @@ export function ScenesEssai3D({
             ))}
           </div>
         </div>
+      ) : null}
+      {/* La scène vient après ses boutons du haut, comme on les lit ; prête, elle prend le focus : les flèches gauche
+          et droite la tournent, avec un contour visible. */}
+      <div
+        ref={racine}
+        className="essai3d__vue"
+        role="img"
+        tabIndex={etat === "pret" ? 0 : undefined}
+        aria-label="Tes objets ensemble dans une scène : glisse pour tourner ; flèches gauche et droite pour tourner au clavier"
+        onKeyDown={(e) => {
+          const degres = rotationDeLaTouche(e.key);
+          if (!degres) return;
+          e.preventDefault();
+          scene.current?.tournerDe(degres);
+        }}
+      />
+      {etat === "chargement" ? (
+        <p className="scene3d__etat">Chargement de la scène…</p>
+      ) : null}
+      {etat === "erreur" ? (
+        <p className="scene3d__etat">
+          La 3D ne peut pas s'afficher sur cet appareil.
+        </p>
       ) : null}
     </div>
   );

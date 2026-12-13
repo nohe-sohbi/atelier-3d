@@ -54,6 +54,7 @@ vi.mock("../../components/afficheur3d/afficheur", () => ({
       reperes: vi.fn(),
       personnage: vi.fn(),
       tourner: vi.fn(),
+      tournerDe: vi.fn(),
       recentrer: vi.fn(),
       pointage: vi.fn(),
       effacerPastilles: vi.fn(),
@@ -986,5 +987,72 @@ describe("Validation", () => {
     );
     // Le projet archivé, l'écran se relit.
     await waitFor(() => expect(lectures()).toBeGreaterThan(avant));
+  });
+});
+
+describe("Validation au clavier", () => {
+  it("l'objet 3D prend le focus et tourne avec les flèches gauche et droite ; les autres touches gardent leur rôle", async () => {
+    servir();
+    const u = userEvent.setup();
+    await ouvrir();
+    const vue = await screen.findByRole("img", {
+      name: `${NET.nom} en 3D : glisse pour tourner, pince pour zoomer ; flèches gauche et droite pour tourner au clavier`,
+    });
+    // Prête, la vue est dans l'ordre du clavier.
+    await waitFor(() => expect(vue).toHaveAttribute("tabindex", "0"));
+    const a = derniereInstance() as unknown as {
+      tournerDe: ReturnType<typeof vi.fn>;
+    };
+    vue.focus();
+    expect(vue).toHaveFocus();
+    await u.keyboard("{ArrowLeft}");
+    expect(a.tournerDe).toHaveBeenLastCalledWith(15);
+    await u.keyboard("{ArrowRight}{ArrowRight}");
+    expect(a.tournerDe).toHaveBeenLastCalledWith(-15);
+    expect(a.tournerDe).toHaveBeenCalledTimes(3);
+    await u.keyboard("{ArrowUp}{Enter}a");
+    expect(a.tournerDe).toHaveBeenCalledTimes(3);
+  });
+
+  it("sans WebGL, la vue n'entre pas dans l'ordre du clavier", async () => {
+    mocks.echec = true;
+    servir();
+    await ouvrir();
+    expect(
+      await screen.findByText(/La 3D ne peut pas s'afficher ici/),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: /en 3D/ })).not.toHaveAttribute(
+      "tabindex",
+    );
+  });
+
+  it("« Pointer un défaut » sans toucher l'objet : « Décrire le défaut sans pointer » ouvre « Corriger » sur « Tes remarques »", async () => {
+    servir();
+    const u = userEvent.setup();
+    await ouvrir();
+    await waitFor(() => expect(derniereInstance().charger).toHaveBeenCalled());
+    const a = derniereInstance() as unknown as {
+      pointage: ReturnType<typeof vi.fn>;
+    };
+    await u.click(
+      await screen.findByRole("button", { name: "＋ Pointer un défaut" }),
+    );
+    await waitFor(() => expect(a.pointage).toHaveBeenLastCalledWith(true));
+    expect(
+      screen.getByText("Touche l'objet, là où ça ne va pas"),
+    ).toBeVisible();
+    await u.click(
+      screen.getByRole("button", { name: "Décrire le défaut sans pointer" }),
+    );
+    // Plus de pointage : le défaut se dit en mots, sans point sur l'objet, dans le panneau « Corriger ».
+    await waitFor(() => expect(a.pointage).toHaveBeenLastCalledWith(false));
+    expect(
+      screen.queryByRole("button", { name: "Décrire le défaut sans pointer" }),
+    ).not.toBeInTheDocument();
+    expect(screen.getByRole("group", { name: "Corriger" })).toBeVisible();
+    await waitFor(() =>
+      expect(screen.getByLabelText("Tes remarques")).toHaveFocus(),
+    );
+    expect(screen.queryByLabelText("Défaut 1")).not.toBeInTheDocument();
   });
 });

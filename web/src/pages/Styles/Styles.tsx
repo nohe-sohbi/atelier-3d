@@ -15,6 +15,7 @@ import {
   dateCourte,
   formatNombre,
   libelleEtat,
+  lisible,
   usageTexte,
 } from "./commun";
 import "./Styles.css";
@@ -295,7 +296,7 @@ export function Styles() {
                           <li key={img.id}>
                             <img
                               src={img.url}
-                              alt={`${img.objet}${img.gardee ? " (gardée)" : ""}`}
+                              alt={`${lisible(img.objet)}${img.gardee ? " (gardée)" : ""}`}
                             />
                             {img.simule ? (
                               <span className="pastille pastille--neutre styles__simule">

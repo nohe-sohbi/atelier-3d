@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { api, messageErreur } from "../../api/client";
 import type { StyleDetail, StyleModifie } from "../../api/types";
 import { Fenetre } from "../../components/Fenetre";
+import { lisible } from "./commun";
 
 interface Props {
   ouverte: boolean;
@@ -129,7 +130,7 @@ export function ModifierStyle({ ouverte, style, onFermer, onModifie }: Props) {
               <li key={i} className="fenetre-style__couleur">
                 <input
                   type="color"
-                  aria-label={`Couleur ${c.nom}`}
+                  aria-label={`Couleur ${lisible(c.nom) || i + 1}`}
                   value={c.hex}
                   onChange={(e) =>
                     setPalette(

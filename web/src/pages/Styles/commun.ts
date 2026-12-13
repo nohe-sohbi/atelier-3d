@@ -34,6 +34,11 @@ export function slug(texte: string): string {
   return base || "style";
 }
 
+/** Un nom tiré d'une clé du style (« terre_cuite », « lampe_huile »), tel qu'on le lit : « terre cuite ». */
+export function lisible(cle: string): string {
+  return cle.replace(/_/g, " ");
+}
+
 export function libelleEtat(etat: StyleResume["etat"]): "Actif" | "Brouillon" {
   return etat === "valide" ? "Actif" : "Brouillon";
 }

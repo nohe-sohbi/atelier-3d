@@ -20,6 +20,7 @@ interface DoubleScene {
   charger: ReturnType<typeof vi.fn>;
   vue: ReturnType<typeof vi.fn>;
   lumiere: ReturnType<typeof vi.fn>;
+  tournerDe: ReturnType<typeof vi.fn>;
   selectionner: ReturnType<typeof vi.fn>;
   detruire: ReturnType<typeof vi.fn>;
   surSelection: null | ((o: { id: number; nom: string } | null) => void);
@@ -36,6 +37,7 @@ vi.mock("../../components/afficheur3d/sceneEssai", () => ({
       charger: vi.fn().mockImplementation(async () => mocks.manquants),
       vue: vi.fn(),
       lumiere: vi.fn(),
+      tournerDe: vi.fn(),
       selectionner: vi.fn(),
       detruire: vi.fn(),
       surSelection: null as DoubleScene["surSelection"],
@@ -110,6 +112,24 @@ describe("Essai", () => {
         }),
       ]),
     );
+  });
+
+  it("au clavier, la scène prend le focus et tourne avec les flèches gauche et droite", async () => {
+    servir();
+    const u = userEvent.setup();
+    rendreApp(`/lots/${LID}/essai`);
+    const s = await scene();
+    const vue = screen.getByRole("img", {
+      name: "Tes objets ensemble dans une scène : glisse pour tourner ; flèches gauche et droite pour tourner au clavier",
+    });
+    await waitFor(() => expect(vue).toHaveAttribute("tabindex", "0"));
+    vue.focus();
+    await u.keyboard("{ArrowRight}");
+    expect(s.tournerDe).toHaveBeenLastCalledWith(-15);
+    await u.keyboard("{ArrowLeft}");
+    expect(s.tournerDe).toHaveBeenLastCalledWith(15);
+    await u.keyboard("{ArrowDown}{Tab}");
+    expect(s.tournerDe).toHaveBeenCalledTimes(2);
   });
 
   it("change de vue et de lumière, et les questions y mènent", async () => {

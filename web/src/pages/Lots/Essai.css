@@ -30,6 +30,11 @@
   position: absolute;
   inset: 54px 0 0 0;
 }
+/* Prête, la scène prend le focus du clavier : son contour se voit, à l'intérieur du cadre arrondi. */
+.essai3d__vue:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: -3px;
+}
 .essai3d__toile {
   display: block;
   width: 100%;

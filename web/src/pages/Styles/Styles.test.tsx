@@ -471,6 +471,51 @@ describe("Styles", () => {
     expect(await screen.findByText("terre rouge")).toBeInTheDocument();
   });
 
+  it("les noms lus ne portent aucun nom interne : « Couleur terre cuite », « Retirer terre cuite », l'image « lampe huile »", async () => {
+    const sansNomInterne = (racine: HTMLElement) =>
+      Array.from(racine.querySelectorAll("[aria-label], img[alt]"))
+        .map((e) => e.getAttribute("aria-label") ?? e.getAttribute("alt")!)
+        .filter((nom) => nom.includes("_"));
+    expect(STYLE_DETAIL.palette[0]!.nom).toBe("terre_cuite");
+    mockApi({
+      ...AVEC_PLANCHE,
+      [`GET /api/styles/${SID}`]: {
+        ...STYLE_PLANCHE,
+        planche: [{ ...IMAGES[0]!, objet: "lampe_huile" }],
+      },
+    });
+    const u = userEvent.setup();
+    const { unmount } = rendreApp("/styles");
+    // Nouveau style : la palette reprise du style de référence.
+    await screen.findByRole("button", { name: /Rome antique stylisée/ });
+    await u.click(screen.getByRole("button", { name: "Nouveau style" }));
+    const nouveau = screen.getByRole("dialog", { name: "Nouveau style" });
+    expect(
+      within(nouveau).getByLabelText("Couleur terre cuite"),
+    ).toBeInTheDocument();
+    expect(
+      within(nouveau).getByRole("button", { name: "Retirer terre cuite" }),
+    ).toBeInTheDocument();
+    expect(sansNomInterne(nouveau)).toEqual([]);
+    await u.keyboard("{Escape}");
+    // Modifier le style : la même palette.
+    await u.click(screen.getByRole("button", { name: "Modifier" }));
+    const modifier = screen.getByRole("dialog", {
+      name: `Modifier · ${STYLE_DETAIL.nom}`,
+    });
+    expect(
+      within(modifier).getByLabelText("Couleur terre cuite"),
+    ).toBeInTheDocument();
+    expect(sansNomInterne(modifier)).toEqual([]);
+    unmount();
+    // La planche d'un style : chaque image se lit par le nom de son objet.
+    rendreApp(`/styles?style=${STYLE_PLANCHE.code}`);
+    expect(
+      await screen.findByRole("img", { name: "lampe huile" }),
+    ).toBeInTheDocument();
+    expect(sansNomInterne(document.body)).toEqual([]);
+  });
+
   it("un ?style= inconnu le dit, puis ouvre le premier style", async () => {
     mockApi(BASE);
     rendreApp("/styles?style=inconnu-v0");
