@@ -212,7 +212,7 @@ def test_le_script_d_un_objet_qui_echoue_le_dit(client, conn, cfg, avec_scutum, 
     autre = {
         "texte": "Choisir une autre version · gratuit",
         "post": f"/api/lots/{lid}/objets/{scutum}/rouvrir",
-        "puis": f"/lots/{lid}/references",
+        "puis": f"/projets/{lid}/look",
     }
     assert carte["actions"][0] == autre
     assert [a["texte"] for a in carte["actions"]] == [

@@ -22,7 +22,7 @@ def test_recherche_fts(client, conn):
     ]
     types = {x["type"] for x in client.get("/api/recherche?q=bouclier").json()["resultats"]}
     assert types == {"asset", "etiquette"}
-    assert client.get("/api/recherche?q=forum").json()["resultats"][0]["lien"] == "/lots/1"
+    assert client.get("/api/recherche?q=forum").json()["resultats"][0]["lien"] == "/projets/1"
     assert (
         client.get("/api/recherche?q=marche").json()["resultats"][0]["type"] == "lot"
     )  # sans accent

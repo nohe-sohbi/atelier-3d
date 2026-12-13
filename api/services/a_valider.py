@@ -16,7 +16,7 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 
 from api import db
-from api.services import evenements
+from api.services import adresses, evenements
 from api.services import lots as lots_svc
 
 # Au-delà, le texte de la notification ne nomme plus chaque objet.
@@ -101,6 +101,6 @@ def _suivre(conn: sqlite3.Connection, lot_id: int, un_de_plus: bool, revient: bo
         nouveau,
         texte,
         niveau="succes",
-        lien=f"/lots/{lot_id}/revue",
+        lien=adresses.projet(lot_id, "revue"),
         lot_id=lot_id,
     )

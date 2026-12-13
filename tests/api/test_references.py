@@ -104,7 +104,7 @@ def test_references_pretes_une_seule_notification(client, conn, cfg):
         for n in client.get("/api/notifications").json()["notifications"]
         if n["type"] == evenements.REFERENCES_PRETES
     ]
-    assert len(notifs) == 1 and notifs[0]["lien"] == f"/lots/{lid}/references"
+    assert len(notifs) == 1 and notifs[0]["lien"] == f"/projets/{lid}/look"
     oid = next(iter(_objets(client, lid)))
     client.post(f"/api/lots/{lid}/objets/{oid}/propositions", json={})
     _worker_tourne(cfg)

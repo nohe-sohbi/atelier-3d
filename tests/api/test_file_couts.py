@@ -302,7 +302,7 @@ def test_taches_recentes_pour_reglages(client, conn, cfg):
     # Un projet sans nom se dit par le début de sa demande.
     assert contextes["proposer_liste"] == {
         "libelle": "Des contenants, du mobilier et un peu de…",
-        "lien": f"/lots/{lid}/brief",
+        "lien": f"/projets/{lid}/objets",
     }
     # Un projet sans nom ni demande se dit « Projet n° 3 » : « Lot » est un mot retiré.
     conn.execute("UPDATE lots SET nom = '', besoin = '' WHERE id = ?", (lid,))
@@ -317,17 +317,19 @@ def test_le_lien_d_une_tache_ouvre_l_etape_de_son_travail():
     from worker.handlers import HANDLERS
 
     attendus = {
-        "proposer_liste": "brief",  # Objets
-        "references_images": "references",  # Look
-        "references_variantes": "references",
-        "fabriquer_code": "generation",  # Fabrication
-        "generer_ia": "generation",
-        "finir_ia": "generation",
-        "avis_ia": "revue",  # Validation
-        "preparer_pack": "jeu",  # Jeu
+        "proposer_liste": "objets",
+        "references_images": "look",
+        "references_variantes": "look",
+        "fabriquer_code": "fabrication",
+        "generer_ia": "fabrication",
+        "finir_ia": "fabrication",
+        "avis_ia": "validation",
+        "preparer_pack": "jeu",
     }
-    for type_, ecran in attendus.items():
-        assert generation.lien_du_travail({"type": type_, "lot_id": 7}) == f"/lots/7/{ecran}", type_
+    for type_, page in attendus.items():
+        assert (
+            generation.lien_du_travail({"type": type_, "lot_id": 7}) == f"/projets/7/{page}"
+        ), type_
     # Chaque travail d'un projet que le worker sait faire a son étape : aucun n'est oublié par la règle.
     du_projet = set(HANDLERS) - {"planche_style", "attendre", "echec"}
     assert du_projet <= set(generation.ETAPE_DU_TRAVAIL), du_projet - set(
@@ -335,7 +337,7 @@ def test_le_lien_d_une_tache_ouvre_l_etape_de_son_travail():
     )
     # Un travail sans projet n'a pas de lien de projet ; un travail inconnu ouvre la Fabrication.
     assert generation.lien_du_travail({"type": "planche_style", "lot_id": None}) is None
-    assert generation.lien_du_travail({"type": "autre", "lot_id": 7}) == "/lots/7/generation"
+    assert generation.lien_du_travail({"type": "autre", "lot_id": 7}) == "/projets/7/fabrication"
 
 
 def test_journal_d_une_tache(client, conn, cfg):

@@ -34,7 +34,7 @@ from pathlib import Path
 from typing import Any
 
 from api import chemins, db
-from api.services import evenements, styles, taches, validation
+from api.services import adresses, evenements, styles, taches, validation
 from api.services import lots as lots_svc
 from api.services.taches import TacheDefinitive
 
@@ -524,7 +524,7 @@ def executer(
         f"Pack prêt · {_nom_projet(lot)}",
         f"{LIBELLES[logiciel]} · {resultat['nom_zip']} · {poids(resultat['poids_octets'])}",
         niveau="succes",
-        lien=f"/lots/{lot_id}/jeu",
+        lien=adresses.projet(lot_id, "jeu"),
         lot_id=lot_id,
         tache_id=tache_id,
     )
@@ -672,11 +672,11 @@ def _lisez_moi(lot: dict, logiciel: str, objets: list[dict]) -> str:
 def _lien_revue(conn: sqlite3.Connection, lot_id: int, x: dict) -> str | None:
     """« Revoir cet objet » : sa Validation ; pour un objet repris, celle du projet qui l'a fait."""
     if not x["repris"]:
-        return f"/lots/{lot_id}/revue?objet={x['objet']['id']}"
+        return adresses.projet(lot_id, "revue", objet=x["objet"]["id"])
     a = db.une(conn, "SELECT lot_id, objet_id FROM assets WHERE id = ?", (x["asset_id"],))
     if a is None or a["lot_id"] is None or a["objet_id"] is None:
         return None
-    return f"/lots/{a['lot_id']}/revue?objet={a['objet_id']}"
+    return adresses.projet(a["lot_id"], "revue", objet=a["objet_id"])
 
 
 def _ligne_verif(
@@ -1032,7 +1032,7 @@ def telecharger(conn: sqlite3.Connection, pack_id: int, nom: str) -> tuple[Path,
             f"Pack téléchargé · {_nom_projet(lot)}",
             f"{LIBELLES[p['logiciel']]} · {p['nom_zip']}",
             niveau="info",
-            lien=f"/lots/{lot['id']}/jeu",
+            lien=adresses.projet(lot["id"], "jeu"),
             lot_id=lot["id"],
         )
     lots_svc.synchroniser_etat(conn, lot["id"])

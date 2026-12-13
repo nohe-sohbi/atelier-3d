@@ -15,6 +15,7 @@ from typing import Any
 from api import config as cfgmod
 from api import db
 from api.services import (
+    adresses,
     couts,
     evenements,
     generateurs_registre,
@@ -432,7 +433,7 @@ def appliquer(
             f"Liste proposée{' (simulée)' if simule else ''} : {lot['nom'] or nom_propose or lot_id}",
             f"{len(ids)} objets classés et routés.",
             niveau="succes",
-            lien=f"/lots/{lot_id}/brief",
+            lien=adresses.projet(lot_id, "brief"),
             lot_id=lot_id,
             tache_id=tache_id,
         )

@@ -163,8 +163,8 @@ def test_le_lien_de_chaque_cause():
         echecs.ARRETEE,
         echecs.AUTRE,
     ):
-        assert echecs.lien({"cause": cause}, 3, 7) == "/lots/3/generation?objet=7"
-    assert echecs.lien(None, 3, 7) == "/lots/3/generation?objet=7"
+        assert echecs.lien({"cause": cause}, 3, 7) == "/projets/3/fabrication?objet=7"
+    assert echecs.lien(None, 3, 7) == "/projets/3/fabrication?objet=7"
 
 
 # --- un projet d'un objet fait par IA, son objet 3D reçu de Meshy ------------------------------------------
@@ -273,7 +273,7 @@ def test_blender_introuvable_l_objet_est_en_echec_partout(client, conn, cfg):
     assert _bouton(carte, AUTRE_IMAGE) == {
         "texte": AUTRE_IMAGE,
         "post": f"/api/lots/{lid}/objets/{oid}/rouvrir",
-        "puis": f"/lots/{lid}/references",
+        "puis": f"/projets/{lid}/look",
     }
     # Meshy a livré : c'est à l'import, faute de Blender, que la fabrication s'est arrêtée.
     assert [(e["libelle"], e["etat"]) for e in carte["etapes"]][:2] == [
@@ -314,7 +314,7 @@ def test_blender_introuvable_l_objet_est_en_echec_partout(client, conn, cfg):
     # Projets : la ligne dit ce qui attend, « Réparer » ouvre la Fabrication, et le projet est à toi.
     ligne = client.get("/api/lots").json()["lots"][0]
     assert (ligne["statut"], ligne["ton"]) == ("1 objet en échec", "echec")
-    assert ligne["actions"] == [{"texte": "Réparer", "vers": f"/lots/{lid}/generation"}]
+    assert ligne["actions"] == [{"texte": "Réparer", "vers": f"/projets/{lid}/fabrication"}]
     a_toi = client.get("/api/lots?groupe=a_toi").json()
     assert [x["id"] for x in a_toi["lots"]] == [lid]
     assert a_toi["compteurs"]["a_toi"] == 1
@@ -392,7 +392,7 @@ def test_un_fichier_recu_abime_ne_se_reprend_pas(client, conn, cfg, monkeypatch)
     assert _commandes_meshy(cfg) == 1
     note = _notifications(client, evenements.OBJET_ECHEC)[0]
     assert note["texte"] == carte["detail"]
-    assert note["lien"] == f"/lots/{lid}/generation?objet={oid}"
+    assert note["lien"] == f"/projets/{lid}/fabrication?objet={oid}"
 
     r = client.post(f"/api/lots/{lid}/fabriquer", json={"objet_id": oid})
     assert r.status_code == 202
@@ -446,7 +446,7 @@ def test_blender_s_arrete_refaire_reprend_l_objet_recu(
     assert carte["essai"]["erreur"] == str(panne)
     assert _boutons(carte) == [REFAIRE_GRATUIT, AUTRE_IMAGE, RETIRER]
     assert _notifications(client, evenements.OBJET_ECHEC)[0]["lien"] == (
-        f"/lots/{lid}/generation?objet={oid}"
+        f"/projets/{lid}/fabrication?objet={oid}"
     )
     # « Refaire · gratuit » dit vrai : la finition repart de l'objet reçu, sans Meshy.
     r = client.post(f"/api/lots/{lid}/fabriquer", json={"objet_id": oid})
@@ -1656,7 +1656,7 @@ def test_retirer_le_dernier_objet_laisse_le_projet_a_la_fabrication(client, conn
         "warn",
         "1 objet retiré",
     )
-    assert ligne["actions"] == [{"texte": "Reprendre", "vers": f"/lots/{lid}/generation"}]
+    assert ligne["actions"] == [{"texte": "Reprendre", "vers": f"/projets/{lid}/fabrication"}]
     a_toi = client.get("/api/lots?groupe=a_toi").json()
     assert [x["id"] for x in a_toi["lots"]] == [lid]
     assert client.get("/api/lots?groupe=brouillons").json()["lots"] == []
@@ -1773,39 +1773,39 @@ def test_la_ligne_d_un_projet_dit_ce_qui_l_attend_dans_l_ordre():
     # Un objet en échec passe avant tout le reste.
     assert dit([echec, pret, look, en_cours]) == (
         "1 objet en échec",
-        [{"texte": "Réparer", "vers": "/lots/5/generation"}],
+        [{"texte": "Réparer", "vers": "/projets/5/fabrication"}],
         True,
     )
     assert _ligne([echec, echec, pret])["statut"] == "2 objets en échec"
     # Puis les objets à valider, même si d'autres se fabriquent ou attendent leur look.
     assert dit([pret, pret, look, en_cours]) == (
         "2 objets à valider",
-        [{"texte": "Valider", "vers": "/lots/5/revue"}],
+        [{"texte": "Valider", "vers": "/projets/5/validation"}],
         True,
     )
     # Puis les looks à choisir.
     assert dit([look, choisi, en_cours]) == (
         "1 look à choisir",
-        [{"texte": "Choisir", "vers": "/lots/5/references"}],
+        [{"texte": "Choisir", "vers": "/projets/5/look"}],
         True,
     )
     # Les looks choisis, la fabrication attend d'être lancée.
     assert dit([choisi]) == (
         "À toi",
-        [{"texte": "Reprendre", "vers": "/lots/5/references"}],
+        [{"texte": "Reprendre", "vers": "/projets/5/look"}],
         True,
     )
     # L'app travaille seule : rien n'attend.
     assert dit([en_cours, en_cours]) == (
         "En fabrication",
-        [{"texte": "Suivre", "vers": "/lots/5/generation"}],
+        [{"texte": "Suivre", "vers": "/projets/5/fabrication"}],
         False,
     )
     # Au Jeu, le pack attend d'être téléchargé.
     garde = _o("garde")
     assert dit([garde], essai_fait=1) == (
         "Pack à télécharger",
-        [{"texte": "Récupérer", "vers": "/lots/5/jeu"}],
+        [{"texte": "Récupérer", "vers": "/projets/5/jeu"}],
         True,
     )
     # L'Essai et « Aucun objet gardé » attendent un geste ; un brouillon, un projet terminé ou archivé, non.
@@ -1831,7 +1831,7 @@ def test_un_projet_dont_tous_les_objets_sont_retires_reste_a_la_fabrication():
         True,
         "Étape 3 sur 6 · Fabrication",
     )
-    assert s["actions"] == [{"texte": "Reprendre", "vers": "/lots/5/generation"}]
+    assert s["actions"] == [{"texte": "Reprendre", "vers": "/projets/5/fabrication"}]
     # Archivé, il n'attend plus rien.
     assert _ligne([retire], etat="archive")["a_toi"] is False
     # Un autre objet à fabriquer, ou un objet repris de la Bibliothèque : le projet avance avec lui.

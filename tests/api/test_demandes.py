@@ -154,7 +154,7 @@ def test_script_detecte_reroute_les_objets(client, conn, atelier):
     ev = conn.execute("SELECT * FROM evenements WHERE type = 'script_detecte'").fetchone()
     assert (
         ev["titre"] == "Script détecté : generators/ratelier_darmes.py"
-        and ev["lien"] == f"/lots/{lid}/brief"
+        and ev["lien"] == f"/projets/{lid}/objets"
     )
     assert demandes.scanner(conn) == []  # déjà détecté : pas de second événement
     assert (

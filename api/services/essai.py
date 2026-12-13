@@ -26,8 +26,8 @@ import sqlite3
 from typing import Any
 
 from api import db
+from api.services import adresses, pack, palette, styles, validation
 from api.services import lots as lots_svc
-from api.services import pack, palette, styles, validation
 
 PERSONNAGE_M = 1.75  # l'étalon de la scène, le même que celui de la Validation
 ECART_M = 0.40  # entre deux voisins de la scène
@@ -307,7 +307,7 @@ def vue(conn: sqlite3.Connection, lot_id: int) -> dict:
                     if lot.get("essai_accepte_le")
                     else "Essai accepté"
                 ),
-                "bouton": {"texte": "Aller au Jeu →", "vers": f"/lots/{lot_id}/jeu"},
+                "bouton": {"texte": "Aller au Jeu →", "vers": adresses.projet(lot_id, "jeu")},
             }
             if accepte
             else None
@@ -317,7 +317,7 @@ def vue(conn: sqlite3.Connection, lot_id: int) -> dict:
                 "texte": reste,
                 "lien": {
                     "texte": "Aller à la Validation",
-                    "vers": f"/lots/{lot_id}/revue",
+                    "vers": adresses.projet(lot_id, "revue"),
                 },
             }
             if reste

@@ -130,7 +130,7 @@ def test_proposition_simulee_classee_et_routee(client, conn, cfg, atelier):
         and cout["tache_id"] == r["proposition"]["id"]
     )
     ev = conn.execute("SELECT * FROM evenements WHERE type = 'liste_proposee'").fetchone()
-    assert "(simulée)" in ev["titre"] and ev["lien"] == f"/lots/{lot['id']}/brief"
+    assert "(simulée)" in ev["titre"] and ev["lien"] == f"/projets/{lot['id']}/objets"
 
 
 def test_reproposer_garde_les_decisions_et_le_nom(client, conn, cfg, atelier):

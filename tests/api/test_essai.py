@@ -27,7 +27,7 @@ def test_un_fichier_3d_disparu_est_nomme_par_le_verdict(client, conn, atelier):
             "marque": None,
             # Sa place dans la scène tient même sans fichier : le premier du rang.
             "position": {"x": 0.0, "y": 0.0, "z": 0.0},
-            "revoir": f"/lots/{lid}/revue?objet={oid}",
+            "revoir": f"/projets/{lid}/validation?objet={oid}",
         }
     ]
     assert vue["verdict"]["etat"] == "attention"
@@ -89,10 +89,10 @@ def test_revoir_cet_objet_ouvre_la_validation_sur_lui_meme_repris(client, conn, 
     conn.commit()
 
     ici = client.get(f"/api/lots/{origine}/essai").json()["objets"]
-    assert [o["revoir"] for o in ici] == [f"/lots/{origine}/revue?objet={oid}"]
+    assert [o["revoir"] for o in ici] == [f"/projets/{origine}/validation?objet={oid}"]
     ailleurs = client.get(f"/api/lots/{lid}/essai").json()["objets"]
     assert [(o["id"], o["marque"], o["revoir"]) for o in ailleurs] == [
-        (repris, lots_svc.DEJA_BIBLIOTHEQUE, f"/lots/{origine}/revue?objet={oid}")
+        (repris, lots_svc.DEJA_BIBLIOTHEQUE, f"/projets/{origine}/validation?objet={oid}")
     ]
 
 

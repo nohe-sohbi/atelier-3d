@@ -23,6 +23,7 @@ from api import db
 from api.adapters import get_meshy
 from api.adapters.meshy.base import IMAGES_REFERENCE_PAR_OBJET
 from api.services import (
+    adresses,
     couts,
     echecs,
     fabrication,
@@ -311,7 +312,7 @@ def _actions(
                 else f"Choisir une autre version · {_prix(0)}"
             ),
             "post": f"{objet}/rouvrir",
-            "puis": f"/lots/{lot_id}/references",
+            "puis": adresses.projet(lot_id, "references"),
         }
         # Des contrôles qui ratent encore : refaire redonnerait un objet du même look, le motif dit d'en changer.
         reprises.insert(0 if cause == echecs.CONTROLES else len(reprises), autre)
@@ -607,7 +608,7 @@ def lien_du_travail(tache: dict) -> str | None:
     if not tache["lot_id"]:
         return None
     ecran = ETAPE_DU_TRAVAIL.get(tache["type"], "generation")
-    return f"/lots/{tache['lot_id']}/{ecran}"
+    return adresses.projet(tache["lot_id"], ecran)
 
 
 def taches_recentes(conn: sqlite3.Connection, limite: int = 20) -> list[dict]:

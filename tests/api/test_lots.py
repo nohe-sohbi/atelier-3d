@@ -53,7 +53,7 @@ def test_nouveau_lot_vide_au_brief(client, atelier):
     assert (
         lot["statut"] == "Brouillon"
         and lot["detail"] == "aucun objet pour l'instant"
-        and lot["lien"] == f"/lots/{lot['id']}/brief"
+        and lot["lien"] == f"/projets/{lot['id']}/objets"
     )
     assert lot["libelle_etape"] == "Étape 1 sur 6 · Objets"
     assert [e["libelle"] for e in lot["etapes"]] == [
@@ -114,7 +114,8 @@ def test_modifier_le_lot(client):
     assert client.patch("/api/lots/999", json={"nom": "x"}).status_code == 404
     # La recherche globale voit le lot
     assert (
-        client.get("/api/recherche?q=légion").json()["resultats"][0]["lien"] == f"/lots/{lot['id']}"
+        client.get("/api/recherche?q=légion").json()["resultats"][0]["lien"]
+        == f"/projets/{lot['id']}"
     )
 
 
@@ -132,7 +133,7 @@ def test_etape_calculee_depuis_l_objet_le_moins_avance(client, conn):
         and e["statut"] == "1 look à choisir"
         and e["detail"] == "1 look choisi"
         and e["ton"] == "warn"
-        and e["actions"] == [{"texte": "Choisir", "vers": f"/lots/{lid}/references"}]
+        and e["actions"] == [{"texte": "Choisir", "vers": f"/projets/{lid}/look"}]
     )
     assert (
         e["ligne_etat"]
@@ -175,7 +176,7 @@ def test_etape_calculee_depuis_l_objet_le_moins_avance(client, conn):
     assert (
         e["statut"] == "1 objet à valider"
         and e["detail"] == "1 sur 2 fabriqués"
-        and e["actions"] == [{"texte": "Valider", "vers": f"/lots/{lid}/revue"}]
+        and e["actions"] == [{"texte": "Valider", "vers": f"/projets/{lid}/validation"}]
     )
 
     conn.execute(
@@ -204,7 +205,7 @@ def test_etape_calculee_depuis_l_objet_le_moins_avance(client, conn):
     assert (
         e["etape_courante"] == 5
         and e["statut"] == "Essai"
-        and e["lien"] == f"/lots/{lid}/essai"
+        and e["lien"] == f"/projets/{lid}/essai"
         and e["action"] == "Essayer"
     )
     assert e["libelle_etape"] == "Étape 5 sur 6 · Essai" and e["etat"] == "en_cours"
@@ -219,7 +220,7 @@ def test_etape_calculee_depuis_l_objet_le_moins_avance(client, conn):
     assert (
         e["etape_courante"] == 6
         and e["statut"] == "Pack à télécharger"
-        and e["actions"] == [{"texte": "Récupérer", "vers": f"/lots/{lid}/jeu"}]
+        and e["actions"] == [{"texte": "Récupérer", "vers": f"/projets/{lid}/jeu"}]
     )
     assert e["ligne_etat"] == "3 objets · 1 gardé · 1 jeté"
 
@@ -236,7 +237,7 @@ def test_etape_calculee_depuis_l_objet_le_moins_avance(client, conn):
     # Sans téléchargement noté (le pack se télécharge dans tests/api/test_pack.py), la ligne mène à l'écran Jeu.
     assert (
         e["libelle_etape"] == "Terminé"
-        and e["lien"] == f"/lots/{lid}/jeu"
+        and e["lien"] == f"/projets/{lid}/jeu"
         and e["action"] == "Voir le pack"
     )
     assert all(x["atteinte"] and x["faite"] for x in e["etapes"])

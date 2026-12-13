@@ -28,6 +28,7 @@ from api import config as cfgmod
 from api.adapters import get_meshy
 from api.adapters.meshy.base import IMAGES_REFERENCE_PAR_OBJET
 from api.services import (
+    adresses,
     couts,
     echecs,
     evenements,
@@ -691,7 +692,7 @@ def _signaler_si_pret(conn: sqlite3.Connection, lot: dict, tache_finie: int | No
         f"Looks prêts · {lot['nom'] or 'projet ' + str(lot['id'])}",
         f"{n} objet{'s' if n > 1 else ''} : choisis une référence pour chacun",
         niveau="succes",
-        lien=f"/lots/{lot['id']}/references",
+        lien=adresses.projet(lot["id"], "references"),
         lot_id=lot["id"],
     )
     conn.commit()

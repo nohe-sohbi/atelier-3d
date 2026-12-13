@@ -12,7 +12,7 @@ import json
 import sqlite3
 
 from api import db
-from api.services import evenements
+from api.services import adresses, evenements
 
 BLENDER_INTROUVABLE = "blender_introuvable"
 BLENDER_TROP_LONG = "blender_trop_long"  # précision : fois (les tentatives de la file)
@@ -100,7 +100,7 @@ def lien(echec: dict | None, lot_id: int, objet_id: int) -> str:
     """Où l'on répare : Réglages pour un outil introuvable, sinon la Fabrication du projet, sur l'objet."""
     if (echec or {}).get("cause") in OUTILS:
         return REGLAGES
-    return f"/lots/{lot_id}/generation?objet={objet_id}"
+    return adresses.projet(lot_id, "generation", objet=objet_id)
 
 
 def annoncer(

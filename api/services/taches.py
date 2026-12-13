@@ -19,7 +19,7 @@ from datetime import UTC, datetime, timedelta
 
 from api import config as cfgmod
 from api import db
-from api.services import evenements
+from api.services import adresses, evenements
 
 FILES = ("gpu", "meshy", "blender", "api")
 ETATS = ("en_attente", "en_cours", "terminee", "echouee", "annulee")
@@ -363,7 +363,7 @@ def echouer_tache(
             f"Tâche {t['type']} en échec après {relances} relance{'s' if relances > 1 else ''}",
             erreur,
             niveau="erreur",
-            lien=f"/lots/{t['lot_id']}/generation" if t["lot_id"] else None,
+            lien=adresses.projet(t["lot_id"], "generation") if t["lot_id"] else None,
             lot_id=t["lot_id"],
             objet_id=t["objet_id"],
             tache_id=tache_id,
@@ -393,7 +393,7 @@ def echouer_definitivement(
             f"Tâche {t['type']} impossible",
             erreur,
             niveau="erreur",
-            lien=f"/lots/{t['lot_id']}/generation" if t["lot_id"] else None,
+            lien=adresses.projet(t["lot_id"], "generation") if t["lot_id"] else None,
             lot_id=t["lot_id"],
             objet_id=t["objet_id"],
             tache_id=tache_id,

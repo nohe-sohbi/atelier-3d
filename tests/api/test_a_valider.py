@@ -14,7 +14,7 @@ def _notes(client, lid: int) -> list[dict]:
     return [
         n
         for n in client.get("/api/notifications").json()["notifications"]
-        if n["lien"] == f"/lots/{lid}/revue"
+        if n["lien"] == f"/projets/{lid}/validation"
     ]
 
 
@@ -127,7 +127,7 @@ def _ecrire_a_la_main(conn, lid: int) -> int:
         "1 objet à valider · Camp",
         "Amphore",
         niveau="succes",
-        lien=f"/lots/{lid}/revue",
+        lien=f"/projets/{lid}/validation",
         lot_id=lid,
     )
 

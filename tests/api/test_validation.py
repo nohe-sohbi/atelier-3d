@@ -347,7 +347,7 @@ def test_un_objet_revenu_au_look_compte_a_la_validation_comme_a_l_essai(client, 
     e = client.get(f"/api/lots/{lid}/essai").json()
     assert e["pas_pret"] == {
         "texte": "1 encore au Look",
-        "lien": {"texte": "Aller à la Validation", "vers": f"/lots/{lid}/revue"},
+        "lien": {"texte": "Aller à la Validation", "vers": f"/projets/{lid}/validation"},
     }
     assert e["peut_accepter"] is False and e["refus"] == "1 encore au Look"
 

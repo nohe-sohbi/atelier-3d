@@ -39,7 +39,7 @@ from api.adapters.meshy.base import (
     CreditsInsuffisants,
     RefusMeshy,
 )
-from api.services import couts, echecs, evenements, fabrication, taches
+from api.services import adresses, couts, echecs, evenements, fabrication, taches
 from api.services import lots as lots_svc
 from api.services import references as references_svc
 from api.services import styles as styles_svc
@@ -296,7 +296,7 @@ def relancer_auto(conn: sqlite3.Connection, cfg: dict, essai: dict, motif: str) 
         f"Relance automatique : {objet['nom']}",
         motif[:500],
         niveau="alerte",
-        lien=f"/lots/{objet['lot_id']}/generation",
+        lien=adresses.projet(objet["lot_id"], "generation"),
         lot_id=objet["lot_id"],
         objet_id=objet["id"],
     )

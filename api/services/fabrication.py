@@ -26,7 +26,14 @@ from pathlib import Path
 from typing import Any
 
 from api import chemins, db
-from api.services import a_valider, echecs, evenements, generateurs_registre, taches
+from api.services import (
+    a_valider,
+    adresses,
+    echecs,
+    evenements,
+    generateurs_registre,
+    taches,
+)
 from api.services import lots as lots_svc
 from api.services import styles as styles_svc
 from api.services.routage import VOIES_SANS_FABRICATION
@@ -880,7 +887,7 @@ def _ranger(
             f"Prêt à valider : {objet['nom']}",
             id_asset,
             niveau="succes",
-            lien=f"/lots/{lot['id']}/generation",
+            lien=adresses.projet(lot["id"], "generation"),
             lot_id=lot["id"],
             objet_id=objet["id"],
         )

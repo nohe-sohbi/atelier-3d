@@ -8,13 +8,14 @@ from fastapi import APIRouter, Query
 
 from api import db
 from api.dependances import Db
+from api.services import adresses
 
 router = APIRouter(tags=["recherche"])
 _MOT = re.compile(r"[\w'-]+", re.UNICODE)
 
 LIENS = {
     "asset": lambda rid: f"/assets/{rid}",
-    "lot": lambda rid: f"/lots/{rid}",
+    "lot": adresses.projet,
     "collection": lambda rid: f"/bibliotheque?collection={rid}",
     "etiquette": lambda rid: f"/bibliotheque?etiquette={rid}",
 }

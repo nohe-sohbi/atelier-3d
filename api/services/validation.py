@@ -29,6 +29,7 @@ from api import db
 from api.adapters.meshy.base import CREDITS_IMAGE
 from api.services import (
     a_valider,
+    adresses,
     avis,
     couts,
     evenements,
@@ -410,7 +411,7 @@ def vue(conn: sqlite3.Connection, lot_id: int, cfg: dict | None = None) -> dict:
                 "actions": [
                     {
                         "texte": "Essayer les objets ensemble →",
-                        "vers": f"/lots/{lot_id}/essai",
+                        "vers": adresses.projet(lot_id, "essai"),
                     }
                 ],
             }

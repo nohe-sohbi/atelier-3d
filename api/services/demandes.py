@@ -13,7 +13,7 @@ import sqlite3
 from pathlib import Path
 
 from api import chemins, db
-from api.services import evenements, generateurs_registre, style_yaml
+from api.services import adresses, evenements, generateurs_registre, style_yaml
 from api.services import lots as lots_svc
 from api.services import styles as styles_svc
 
@@ -187,7 +187,7 @@ def ecrire(conn: sqlite3.Connection, lot_id: int, objet_id: int) -> dict:
                 f"Demande pour Claude Code écrite : {info['objet']}",
                 info["chemin_md"],
                 niveau="info",
-                lien=f"/lots/{lot_id}/brief",
+                lien=adresses.projet(lot_id, "brief"),
                 lot_id=lot_id,
                 objet_id=objet_id,
             )
@@ -221,7 +221,7 @@ def scanner(conn: sqlite3.Connection) -> list[str]:
             f"Script détecté : generators/{g}.py",
             f"Les objets « {d['type_objet']} » à créer passent en voie code.",
             niveau="succes",
-            lien=f"/lots/{d['lot_id']}/brief" if d["lot_id"] else "/generateurs",
+            lien=adresses.projet(d["lot_id"], "brief") if d["lot_id"] else "/generateurs",
             lot_id=d["lot_id"],
             objet_id=d["objet_id"],
         )

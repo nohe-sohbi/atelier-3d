@@ -29,7 +29,7 @@ from api import db
 from api.adapters import _commun
 from api.adapters.claude import get_claude
 from api.adapters.claude.base import AVIS_MAX_TOKENS, SCHEMA_AVIS, ReponseIllisible
-from api.services import couts, evenements, fabrication, taches
+from api.services import adresses, couts, evenements, fabrication, taches
 from api.services import lots as lots_svc
 from api.services.taches import TacheDefinitive
 from pipeline import validate
@@ -560,7 +560,7 @@ def executer(
             f"Avis de l'IA{' (simulé)' if simule else ''} : {objet['nom'] if objet else essai['id']}",
             CONSEILS[lu["garder"]],
             niveau="info",
-            lien=(f"/lots/{lot_id}/revue?objet={essai['objet_id']}" if lot_id else None),
+            lien=(adresses.projet(lot_id, "revue", objet=essai["objet_id"]) if lot_id else None),
             lot_id=lot_id,
             objet_id=essai["objet_id"],
             tache_id=tache_id,

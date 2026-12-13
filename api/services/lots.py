@@ -34,7 +34,7 @@ from api.adapters.meshy.base import (
     CREDITS_IMAGE,
     IMAGES_REFERENCE_PAR_OBJET,
 )
-from api.services import evenements
+from api.services import adresses, evenements
 from api.services.routage import VOIES_PAS_CONSTRUITES, VOIES_SANS_FABRICATION
 
 RANG = {
@@ -298,7 +298,7 @@ def _du_look_a_la_validation(lid: int, etape: int, c: dict) -> tuple:
             _pluriel(c["en_echec"], "objet en échec", "objets en échec"),
             "echec",
             fabriques,
-            f"/lots/{lid}/generation",
+            adresses.projet(lid, "generation"),
             "Réparer",
         )
     if c["prets_revue"]:
@@ -306,7 +306,7 @@ def _du_look_a_la_validation(lid: int, etape: int, c: dict) -> tuple:
             _pluriel(c["prets_revue"], "objet à valider", "objets à valider"),
             "accent",
             fabriques,
-            f"/lots/{lid}/revue",
+            adresses.projet(lid, "revue"),
             "Valider",
         )
     if c["references_a_choisir"]:
@@ -314,7 +314,7 @@ def _du_look_a_la_validation(lid: int, etape: int, c: dict) -> tuple:
             _pluriel(c["references_a_choisir"], "look à choisir", "looks à choisir"),
             "warn",
             _pluriel(c["references_choisies"], "look choisi", "looks choisis"),
-            f"/lots/{lid}/references",
+            adresses.projet(lid, "references"),
             "Choisir",
         )
     if etape == 2:
@@ -322,10 +322,10 @@ def _du_look_a_la_validation(lid: int, etape: int, c: dict) -> tuple:
             "À toi",
             "warn",
             "looks choisis : lance la fabrication",
-            f"/lots/{lid}/references",
+            adresses.projet(lid, "references"),
             "Reprendre",
         )
-    return (EN_FABRICATION, "run", fabriques, f"/lots/{lid}/generation", "Suivre")
+    return (EN_FABRICATION, "run", fabriques, adresses.projet(lid, "generation"), "Suivre")
 
 
 def situation(
@@ -347,13 +347,13 @@ def situation(
     lid = lot["id"]
     if etape == 1:
         detail = "liste à valider" if c["total"] else "aucun objet pour l'instant"
-        s = ("Brouillon", "idle", detail, f"/lots/{lid}/brief", "Reprendre")
+        s = ("Brouillon", "idle", detail, adresses.projet(lid, "brief"), "Reprendre")
     elif retires := tous_retires(objets):
         s = (
             TOUS_RETIRES,
             "warn",
             _pluriel(len(retires), "objet retiré", "objets retirés"),
-            f"/lots/{lid}/generation",
+            adresses.projet(lid, "generation"),
             "Reprendre",
         )
     elif etape in (2, 3, 4):
@@ -363,7 +363,7 @@ def situation(
             "Essai",
             "accent",
             "regarde tes objets ensemble avant de les récupérer",
-            f"/lots/{lid}/essai",
+            adresses.projet(lid, "essai"),
             "Essayer",
         )
     elif etape == 6:
@@ -371,7 +371,7 @@ def situation(
             "Pack à télécharger",
             "accent",
             "récupère le pack pour ton jeu",
-            f"/lots/{lid}/jeu",
+            adresses.projet(lid, "jeu"),
             "Récupérer",
         )
     elif telechargement and telechargement.get("url"):
@@ -389,14 +389,14 @@ def situation(
             if telechargement
             else "pack téléchargé"
         )
-        s = ("Terminé", "good", detail, f"/lots/{lid}/jeu", "Voir le pack")
+        s = ("Terminé", "good", detail, adresses.projet(lid, "jeu"), "Voir le pack")
     statut, ton, detail, lien, action = s
     # « À toi de jouer » : du Look au Jeu, tout projet sauf celui où l'app travaille seule.
     a_toi = 1 < etape < TERMINE and statut != EN_FABRICATION
     actions: list[dict] = [{"texte": action, "vers": lien}]
     if etape == 5 and aucun_garde:
         # Rien à essayer : revenir sur un objet jeté, ou archiver le projet.
-        lien, action = f"/lots/{lid}/revue", "Revenir dessus"
+        lien, action = adresses.projet(lid, "revue"), "Revenir dessus"
         statut, ton = AUCUN_GARDE, "warn"
         detail = _pluriel(c["rejetes"], "objet jeté", "objets jetés")
         actions = [{"texte": action, "vers": lien}, action_archiver(lid)]
@@ -622,7 +622,7 @@ def en_tete(conn: sqlite3.Connection, lot_id: int, etape_courante: str = "brief"
                 "cle": cle,
                 "libelle": LIBELLES_ETAPES[cle],
                 "numero": i,
-                "lien": f"/lots/{lot_id}/{cle}",
+                "lien": adresses.projet(lot_id, cle),
                 "atteinte": (
                     True if sit["etape"] >= TERMINE else i <= max(sit["etape"], 1) or un_objet_pret
                 ),
@@ -1082,7 +1082,7 @@ def retirer_objet(
             "objet_retire",
             f"{o['nom']} retiré du projet",
             ("Le projet n'a plus rien à fabriquer." if dernier else "Le projet avance sans lui."),
-            lien=f"/lots/{lot_id}/generation?objet={objet_id}",
+            lien=adresses.projet(lot_id, "generation", objet=objet_id),
             lot_id=lot_id,
             objet_id=objet_id,
         )
@@ -1108,7 +1108,7 @@ def remettre_objet(
             conn,
             "objet_remis",
             f"{o['nom']} remis dans le projet",
-            lien=f"/lots/{lot_id}/generation?objet={objet_id}",
+            lien=adresses.projet(lot_id, "generation", objet=objet_id),
             lot_id=lot_id,
             objet_id=objet_id,
         )
