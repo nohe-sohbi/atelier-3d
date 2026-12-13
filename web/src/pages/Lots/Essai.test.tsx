@@ -132,6 +132,78 @@ describe("Essai", () => {
     expect(s.tournerDe).toHaveBeenCalledTimes(2);
   });
 
+  it("« La scène en texte » : chaque objet gardé avec sa hauteur et ce que le verdict dit de lui, puis le personnage", async () => {
+    const [premier] = ESSAI.objets;
+    const caisse = {
+      ...premier!,
+      id: premier!.id + 1,
+      nom: "Caisse ferrée",
+      hauteur_m: 0.4,
+      position: { x: 1.2, y: 0, z: 0 },
+    };
+    const lanterne = {
+      ...premier!,
+      id: premier!.id + 2,
+      nom: "Lanterne",
+      modele: null,
+      hauteur_m: null,
+    };
+    // Le verdict nomme les objets dont chaque raison parle ; l'ensemble n'en nomme aucun.
+    const verdict: EssaiVue["verdict"] = {
+      etat: "attention",
+      titre: "À regarder avant de récupérer",
+      raisons: [
+        {
+          ok: false,
+          texte: "Fichier 3D illisible : Lanterne",
+          objets: [lanterne.id],
+        },
+        {
+          ok: false,
+          texte: "Caisse ferrée flotte à 3,0 cm au-dessus du sol",
+          objets: [caisse.id],
+        },
+        {
+          ok: false,
+          texte: `${premier!.nom} et Caisse ferrée se chevauchent de 19,5 cm`,
+          objets: [premier!.id, caisse.id],
+        },
+        { ok: true, texte: "Assez léger", objets: [] },
+      ],
+    };
+    servir({ ...ESSAI, objets: [premier!, caisse, lanterne], verdict });
+    const u = userEvent.setup();
+    rendreApp(`/lots/${LID}/essai`);
+    const repli = await screen.findByText("La scène en texte");
+    await u.click(repli);
+    const liste = within(
+      repli.closest("details")!.querySelector("ul") as HTMLElement,
+    );
+    expect(liste.getAllByRole("listitem").map((l) => l.textContent)).toEqual([
+      `${premier!.nom} · 0,90 m de haut · ${premier!.nom} et Caisse ferrée se chevauchent de 19,5 cm`,
+      "Caisse ferrée · 0,40 m de haut · Caisse ferrée flotte à 3,0 cm au-dessus du sol ; " +
+        `${premier!.nom} et Caisse ferrée se chevauchent de 19,5 cm`,
+      "Lanterne · hauteur inconnue · absent de la scène · Fichier 3D illisible : Lanterne",
+      "Personnage · 1,75 m de haut, pour l'échelle",
+    ]);
+    // Un lecteur d'écran l'entend sur la vue 3D elle-même.
+    expect(
+      screen.getByRole("img", { name: /^Tes objets ensemble dans une scène/ }),
+    ).toHaveAccessibleDescription(
+      expect.stringContaining("Caisse ferrée · 0,40 m de haut"),
+    );
+  });
+
+  it("« La scène en texte » d'un essai sans défaut : « rien à signaler »", async () => {
+    servir();
+    rendreApp(`/lots/${LID}/essai`);
+    const repli = await screen.findByText("La scène en texte");
+    const [premier] = ESSAI.objets;
+    expect(repli.closest("details")).toHaveTextContent(
+      `${premier!.nom} · 0,90 m de haut · rien à signaler`,
+    );
+  });
+
   it("change de vue et de lumière, et les questions y mènent", async () => {
     servir();
     rendreApp(`/lots/${LID}/essai`);

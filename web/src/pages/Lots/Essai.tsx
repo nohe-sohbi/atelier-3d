@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useId, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { api, messageErreur } from "../../api/client";
 import { signalerChangement } from "../../api/rafraichissement";
@@ -24,6 +24,58 @@ interface Props {
 type Question = "tailles" | "ambiance";
 type Reponse = "oui" | "non";
 
+const metres = new Intl.NumberFormat("fr-FR", {
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 2,
+});
+
+/** La scène pour qui ne la voit pas : les objets gardés dans l'ordre de la scène, chacun avec sa hauteur et ce que le
+ *  verdict dit de lui, puis le personnage qui sert d'échelle. Repliée sous la scène ; la vue 3D la donne pour
+ *  description à un lecteur d'écran. */
+function SceneEnTexte({
+  id,
+  donnees,
+  absents,
+}: {
+  id: string;
+  donnees: EssaiVue;
+  /** Les objets qui manquent à la scène (fichier 3D absent ou illisible). */
+  absents: number[];
+}) {
+  return (
+    <details className="scene-texte">
+      <summary>La scène en texte</summary>
+      <div id={id}>
+        <p className="scene-texte__intro">De gauche à droite, vus de face :</p>
+        <ul role="list" className="scene-texte__liste">
+          {donnees.objets.map((o) => {
+            const dit = donnees.verdict.raisons
+              .filter((r) => !r.ok && r.objets.includes(o.id))
+              .map((r) => r.texte);
+            return (
+              <li key={o.id}>
+                <b>{o.nom}</b>
+                {" · "}
+                {o.hauteur_m === null
+                  ? "hauteur inconnue"
+                  : `${metres.format(o.hauteur_m)} m de haut`}
+                {o.marque ? ` · ${o.marque}` : ""}
+                {absents.includes(o.id) ? " · absent de la scène" : ""}
+                {" · "}
+                {dit.length ? dit.join(" ; ") : "rien à signaler"}
+              </li>
+            );
+          })}
+          <li>
+            <b>Personnage</b> · {metres.format(donnees.personnage_m)} m de haut,
+            pour l'échelle
+          </li>
+        </ul>
+      </div>
+    </details>
+  );
+}
+
 /** Un lien qui ramène à une étape d'avant porte la flèche de son rôle, « ← », une seule fois. */
 function retour(texte: string): string {
   return texte.startsWith("←") ? texte : `← ${texte}`;
@@ -46,6 +98,7 @@ export function Essai({ lotId, onChangement }: Props) {
   );
   const [occupe, setOccupe] = useState(false);
   const [refus, setRefus] = useState<string | null>(null);
+  const idTexte = useId();
 
   const charger = useCallback(async () => {
     try {
@@ -109,10 +162,11 @@ export function Essai({ lotId, onChangement }: Props) {
     : null;
   const repondu = Object.keys(reponses).length === 2;
   const tousOui = repondu && Object.values(reponses).every((r) => r === "oui");
-  const nomsManquants = donnees.objets
-    // Sans fichier sur le disque, ou un fichier que le navigateur n'a pas su lire.
-    .filter((o) => !o.modele || manquants.includes(o.id))
-    .map((o) => o.nom);
+  // Sans fichier sur le disque, ou un fichier que le navigateur n'a pas su lire.
+  const absents = donnees.objets.filter(
+    (o) => !o.modele || manquants.includes(o.id),
+  );
+  const nomsManquants = absents.map((o) => o.nom);
   // Les objets repris d'un autre projet : déjà dans la bibliothèque, ils entrent quand même dans la scène et le pack.
   const repris = donnees.objets.filter((o) => o.marque);
   const repondre = (q: Question, r: Reponse) =>
@@ -149,6 +203,7 @@ export function Essai({ lotId, onChangement }: Props) {
                 onLumiere={setLumiere}
                 onSelection={setSelection}
                 onManquants={setManquants}
+                description={idTexte}
               />
             </Suspense>
             {selection ? (
@@ -181,6 +236,11 @@ export function Essai({ lotId, onChangement }: Props) {
               ))}
             </ul>
           ) : null}
+          <SceneEnTexte
+            id={idTexte}
+            donnees={donnees}
+            absents={absents.map((o) => o.id)}
+          />
         </div>
 
         <section aria-labelledby="essai-titre" className="validation__decision">

@@ -1,7 +1,7 @@
 """Essai : ce que les phrases E-01 à E-07 ne disent pas (fichier disparu, contrôle absent, coût, objet recoché)."""
 
+from api.services import essai, validation
 from api.services import lots as lots_svc
-from api.services import validation
 from tests.api.test_validation import _decider, _projet
 
 
@@ -33,8 +33,45 @@ def test_un_fichier_3d_disparu_est_nomme_par_le_verdict(client, conn, atelier):
     assert vue["verdict"]["etat"] == "attention"
     assert vue["verdict"]["titre"] == "À regarder avant de récupérer"
     assert [r["texte"] for r in vue["verdict"]["raisons"]] == ["Fichier 3D illisible : Amphore"]
+    # La raison nomme l'objet dont elle parle : la scène en texte la met sous lui.
+    assert vue["verdict"]["raisons"][0]["objets"] == [oid]
     # La décision reste la sienne.
     assert vue["peut_accepter"] is True
+
+
+def test_chaque_raison_du_verdict_nomme_les_objets_dont_elle_parle():
+    """La scène en texte dit, sous chaque objet, ce que le verdict dit de lui : chaque raison porte les ids des objets
+    gardés dont elle parle (celui qui flotte, les deux qui se chevauchent), et aucun pour ce qui vaut pour l'ensemble.
+    """
+
+    def garde(oid: int, nom: str, pied: float) -> dict:
+        return {
+            "id": oid,
+            "nom": nom,
+            "_mesure": {
+                "largeur": 0.6,
+                "hauteur": 0.9,
+                "pied": pied,
+                "triangles": 100,
+                "mini": [-0.3, -0.3, pied],
+                "maxi": [0.3, 0.3, 0.9 + pied],
+            },
+            "_controles": [{"nom": "Dimensions", "ok": True}, {"nom": "Polycount", "ok": True}],
+            "_couleurs": None,
+        }
+
+    # Deux boîtes de 60 cm dont les centres sont à 40 cm : elles se chevauchent de 20 cm ; la caisse flotte à 3 cm.
+    gardes = [garde(1, "Amphore", 0.0), garde(2, "Caisse", 0.03)]
+    positions = [{"x": 0.0, "y": 0.0, "z": 0.0}, {"x": 0.4, "y": 0.0, "z": 0.0}]
+
+    raisons = essai.verdict(gardes, None, positions)["raisons"]
+
+    assert [(r["texte"], r["objets"]) for r in raisons] == [
+        ("Caisse flotte à 3,0 cm au-dessus du sol", [2]),
+        ("Amphore et Caisse se chevauchent de 20,0 cm", [1, 2]),
+        ("Proportions réalistes : amphore 0,90 m, caisse 0,90 m, personnage 1,75 m", []),
+        ("Assez léger : 200 triangles pour 2 objets, chacun dans son budget", []),
+    ]
 
 
 def test_revoir_cet_objet_ouvre_la_validation_sur_lui_meme_repris(client, conn, atelier):

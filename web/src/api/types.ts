@@ -854,6 +854,8 @@ export type MotifJet =
 export interface RaisonVerdict {
   ok: boolean;
   texte: string;
+  /** Les objets gardés dont la raison parle (leurs ids) ; vide quand elle vaut pour l'ensemble. */
+  objets: number[];
 }
 /** Une ligne de l'onglet « Vérifications » : en mots de l'écran, le détail technique à part. */
 export interface LigneVerifObjet {

@@ -6008,19 +6008,23 @@
       "raisons": [
         {
           "ok": true,
-          "texte": "Proportions réalistes : amphore nette 0,90 m, personnage 1,75 m"
+          "texte": "Proportions réalistes : amphore nette 0,90 m, personnage 1,75 m",
+          "objets": []
         },
         {
           "ok": true,
-          "texte": "Même palette : terre cuite, tirée du style Rome antique stylisée"
+          "texte": "Même palette : terre cuite, tirée du style Rome antique stylisée",
+          "objets": []
         },
         {
           "ok": true,
-          "texte": "Rien ne flotte et rien ne se chevauche"
+          "texte": "Rien ne flotte et rien ne se chevauche",
+          "objets": []
         },
         {
           "ok": true,
-          "texte": "Assez léger : 3 816 triangles pour 1 objet, chacun dans son budget"
+          "texte": "Assez léger : 3 816 triangles pour 1 objet, chacun dans son budget",
+          "objets": []
         }
       ]
     },
@@ -6521,19 +6525,23 @@
       "raisons": [
         {
           "ok": true,
-          "texte": "Proportions réalistes : amphore nette 0,90 m, personnage 1,75 m"
+          "texte": "Proportions réalistes : amphore nette 0,90 m, personnage 1,75 m",
+          "objets": []
         },
         {
           "ok": true,
-          "texte": "Même palette : terre cuite, tirée du style Rome antique stylisée"
+          "texte": "Même palette : terre cuite, tirée du style Rome antique stylisée",
+          "objets": []
         },
         {
           "ok": true,
-          "texte": "Rien ne flotte et rien ne se chevauche"
+          "texte": "Rien ne flotte et rien ne se chevauche",
+          "objets": []
         },
         {
           "ok": true,
-          "texte": "Assez léger : 3 816 triangles pour 1 objet, chacun dans son budget"
+          "texte": "Assez léger : 3 816 triangles pour 1 objet, chacun dans son budget",
+          "objets": []
         }
       ]
     },
@@ -6675,19 +6683,23 @@
       "raisons": [
         {
           "ok": true,
-          "texte": "Proportions réalistes : amphore nette 0,90 m, personnage 1,75 m"
+          "texte": "Proportions réalistes : amphore nette 0,90 m, personnage 1,75 m",
+          "objets": []
         },
         {
           "ok": true,
-          "texte": "Même palette : terre cuite, tirée du style Rome antique stylisée"
+          "texte": "Même palette : terre cuite, tirée du style Rome antique stylisée",
+          "objets": []
         },
         {
           "ok": true,
-          "texte": "Rien ne flotte et rien ne se chevauche"
+          "texte": "Rien ne flotte et rien ne se chevauche",
+          "objets": []
         },
         {
           "ok": true,
-          "texte": "Assez léger : 3 816 triangles pour 1 objet, chacun dans son budget"
+          "texte": "Assez léger : 3 816 triangles pour 1 objet, chacun dans son budget",
+          "objets": []
         }
       ]
     },

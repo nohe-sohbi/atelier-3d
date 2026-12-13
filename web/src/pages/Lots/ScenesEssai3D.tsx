@@ -18,6 +18,8 @@ interface Props {
   onSelection: (o: { id: number; nom: string } | null) => void;
   /** Les objets dont le fichier 3D n'a pas pu être lu. */
   onManquants: (ids: number[]) => void;
+  /** L'id de la scène en texte : un lecteur d'écran la lit comme description de la vue. */
+  description?: string;
 }
 
 const VUES: Array<[VueEssai, string]> = [
@@ -39,6 +41,7 @@ export function ScenesEssai3D({
   onLumiere,
   onSelection,
   onManquants,
+  description,
 }: Props) {
   const racine = useRef<HTMLDivElement>(null);
   const scene = useRef<SceneEssai | null>(null);
@@ -132,6 +135,7 @@ export function ScenesEssai3D({
         role="img"
         tabIndex={etat === "pret" ? 0 : undefined}
         aria-label="Tes objets ensemble dans une scène : glisse pour tourner ; flèches gauche et droite pour tourner au clavier"
+        aria-describedby={description}
         onKeyDown={(e) => {
           const degres = rotationDeLaTouche(e.key);
           if (!degres) return;

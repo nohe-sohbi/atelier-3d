@@ -390,6 +390,32 @@
   text-align: center;
 }
 
+/* L'équivalent en texte d'une vue 3D, replié sous elle : « L'objet en texte » (Validation), « La scène en texte »
+   (Essai). */
+.scene-texte {
+  margin-top: 12px;
+  font-size: 13.5px;
+  line-height: 1.45;
+}
+.scene-texte summary {
+  color: var(--accent);
+  font-weight: 500;
+  cursor: pointer;
+}
+.scene-texte__intro {
+  margin: 8px 0 0;
+  color: var(--texte-secondaire);
+}
+/* Plus précis que la liste sans puces de base.css, pour garder sa marge. */
+.scene-texte .scene-texte__liste {
+  display: grid;
+  gap: 6px;
+  margin: 8px 0 0;
+}
+.scene-texte__liste b {
+  font-weight: 600;
+}
+
 /* ---- sous la 3D ---- */
 .validation__onglets {
   margin-top: 14px;

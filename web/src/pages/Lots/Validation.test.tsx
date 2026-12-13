@@ -1056,3 +1056,57 @@ describe("Validation au clavier", () => {
     expect(screen.queryByLabelText("Défaut 1")).not.toBeInTheDocument();
   });
 });
+
+describe("Validation · l'objet en texte", () => {
+  // Les milliers sont séparés comme à l'écran, par une espace fine insécable.
+  const triangles = (n: number) =>
+    `${new Intl.NumberFormat("fr-FR").format(n)} triangles`;
+  it("sous la 3D, « L'objet en texte » dit sa taille et ce que la vue montre, et suit ce qu'on change", async () => {
+    servir();
+    const u = userEvent.setup();
+    await ouvrir();
+    await waitFor(() => expect(derniereInstance().charger).toHaveBeenCalled());
+    const repli = await screen.findByText("L'objet en texte");
+    await u.click(repli);
+    const texte = () =>
+      Array.from(repli.closest("details")!.querySelectorAll("li")).map(
+        (l) => l.textContent,
+      );
+    expect(NET.faits!.dimensions_m).toEqual([0.35, 0.35, 0.9]);
+    await waitFor(() =>
+      expect(texte()).toEqual([
+        `${NET.nom} · 0,90 m de haut, 0,35 m de large, 0,35 m de profondeur`,
+        "Affichage : Texturé · Tel qu'il sera dans le jeu",
+        `Niveau de détail : 1 sur 3 · ${triangles(NET.faits!.tris.lod0!)}`,
+      ]),
+    );
+    // Le personnage à côté, puis un autre niveau de détail : le texte suit la vue.
+    await u.click(
+      screen.getByRole("button", { name: "Voir à côté d'un personnage" }),
+    );
+    await u.click(screen.getByRole("button", { name: /^Détail 2/ }));
+    expect(texte()).toEqual([
+      `${NET.nom} · 0,90 m de haut, 0,35 m de large, 0,35 m de profondeur`,
+      "Affichage : Texturé · Tel qu'il sera dans le jeu",
+      `Niveau de détail : 2 sur 3 · ${triangles(NET.faits!.tris.lod1!)}`,
+      "À côté d'un personnage de 1,75 m, pour l'échelle",
+    ]);
+    // Un lecteur d'écran l'entend sur la vue 3D elle-même.
+    expect(
+      screen.getByRole("img", { name: new RegExp(`^${NET.nom} en 3D`) }),
+    ).toHaveAccessibleDescription(
+      expect.stringContaining("0,90 m de haut, 0,35 m de large"),
+    );
+  });
+
+  it("sans WebGL, l'objet en texte garde sa taille", async () => {
+    mocks.echec = true;
+    servir();
+    await ouvrir();
+    const repli = await screen.findByText("L'objet en texte");
+    expect(repli.closest("details")).toHaveTextContent(
+      `${NET.nom} · 0,90 m de haut, 0,35 m de large, 0,35 m de profondeur`,
+    );
+    expect(repli.closest("details")).not.toHaveTextContent("Affichage");
+  });
+});

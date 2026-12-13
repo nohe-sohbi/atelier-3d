@@ -631,6 +631,7 @@ function FicheObjet({
                   objet.faits?.tris.lod1 ?? null,
                   objet.faits?.tris.lod2 ?? null,
                 ]}
+                dimensions={dimensions ?? null}
                 outils={outils}
                 onOutils={setOutils}
                 pointage={pointage}
