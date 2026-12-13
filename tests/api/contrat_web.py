@@ -413,6 +413,7 @@ def generer() -> dict:
 def _validation(client, contrat: dict, racine: Path) -> None:
     """Un projet avec deux objets fabriqués (un net, un à regarder) : la Validation, puis les décisions."""
     from api import chemins, db
+    from api.services import couts
     from pipeline import validate
 
     amphore = chemins.racine() / "docs" / "maquette" / "modeles" / "amphore-lod0.glb"
@@ -471,6 +472,17 @@ def _validation(client, contrat: dict, racine: Path) -> None:
                 "INSERT INTO essais(objet_id, numero, generateur, etat, dossier, cout_credits) VALUES (?, 1, 'meshy', 'pret', ?, 42)",
                 (oid, dossier),
             )
+            # Ce que le projet a payé pour lui, comme l'app le note : ses 4 images du Look, puis l'objet 3D.
+            for type_, credits in (("reference", 12), ("generation_3d", 30)):
+                couts.enregistrer(
+                    conn,
+                    "meshy",
+                    type_,
+                    simule=False,
+                    credits=credits,
+                    lot_id=lid,
+                    detail={"objet_id": oid},
+                )
             conn.execute(
                 "INSERT INTO assets(id, lot_id, objet_id, nom, theme, voie, statut, cree_le, maj_le) VALUES (?, ?, ?, ?, 'ROM', 'ia', 'revue', ?, ?)",
                 (f"ASSET_{oid}", lid, oid, nom, DATE_FIGEE, DATE_FIGEE),

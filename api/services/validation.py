@@ -30,6 +30,7 @@ from api.adapters.meshy.base import CREDITS_IMAGE
 from api.services import (
     a_valider,
     avis,
+    couts,
     evenements,
     fabrication,
     facons,
@@ -365,6 +366,7 @@ def _objet_vue(conn: sqlite3.Connection, cfg: dict | None, o: dict) -> dict:
     controles = [c for c in rapport.get("controles", []) if isinstance(c, dict)]
     rendus = asset / "rendus"
     verifs = verifications(controles, mesurer(glb) if glb else None)
+    cout = couts.credits_meshy_objet(conn, o["lot_id"], o["id"])
     vue.update(
         {
             "essai_id": essai["id"],
@@ -389,10 +391,10 @@ def _objet_vue(conn: sqlite3.Connection, cfg: dict | None, o: dict) -> dict:
                     "lod1": meta.get("tris_lod1"),
                     "lod2": meta.get("tris_lod2"),
                 },
-                "credits": int(essai["cout_credits"] or 0),
-                # Une dépense faite en simulé le dit : « 30 crédits (simulé) », par la source de l'objet.
-                "credits_simules": bool(essai["cout_credits"])
-                and _faite_en_simule(o, essai),
+                # Tout ce que l'objet a coûté, pas sa dernière fabrication seule : ses images du Look et toutes ses
+                # fabrications. Dès qu'une part en a été dépensée en simulé, le coût le dit : « 42 crédits (simulé) ».
+                "credits": cout["credits"],
+                "credits_simules": cout["simule"],
                 "nombre_essais": int(essai["numero"]),
             },
             "avis": avis.vue(conn, cfg, essai),

@@ -221,3 +221,19 @@ def credits_meshy_lot(conn: sqlite3.Connection, lot_id: int) -> dict:
         "credits": int(r["credits"]),
         "simule": int(r["lignes"]) > 0 and int(r["simules"]) == int(r["lignes"]),
     }
+
+
+def credits_meshy_objet(conn: sqlite3.Connection, lot_id: int, objet_id: int) -> dict:
+    """Ce que le projet a dépensé chez Meshy pour un objet, d'après les coûts enregistrés : les images de son Look
+    (toutes ses séries) et chacune de ses fabrications (une commande que Meshy rate n'y est plus). `simule` : une part
+    au moins de cette dépense vient de Meshy simulé."""
+    r = db.une(
+        conn,
+        """SELECT COALESCE(SUM(credits), 0) AS credits,
+                  COUNT(CASE WHEN simule = 1 AND credits > 0 THEN 1 END) AS simules
+             FROM couts
+            WHERE service = 'meshy' AND lot_id = ?
+              AND CASE WHEN json_valid(detail) THEN json_extract(detail, '$.objet_id') END = ?""",
+        (lot_id, objet_id),
+    )
+    return {"credits": int(r["credits"]), "simule": int(r["simules"]) > 0}
