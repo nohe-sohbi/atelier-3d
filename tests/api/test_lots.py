@@ -397,7 +397,9 @@ def test_appliquer_une_nouvelle_version_du_style_estimation_seulement(client, co
     assert client.get(f"/api/lots/{lid}").json()["style_plus_recent"] == {
         "id": v1["id"],
         "code": "rome-stylise-v1",
+        "nom": "Rome antique stylisée",
         "version": 1,
+        "libelle": "Rome antique stylisée · v2",
     }
     r = client.get(f"/api/lots/{lid}/appliquer-style?style_id={v1['id']}")
     assert r.status_code == 200

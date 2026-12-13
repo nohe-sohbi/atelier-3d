@@ -30,6 +30,7 @@ from api.services import (
     fabrication_ia,
     facons,
     generateurs_registre,
+    styles,
     taches,
     workers,
 )
@@ -630,8 +631,13 @@ def taches_recentes(conn: sqlite3.Connection, limite: int = 20) -> list[dict]:
             vue_t["contexte"] = {"libelle": nom, "lien": lien_du_travail(t)}
         elif t["type"] == "planche_style" and isinstance(t["params"], dict):
             code = t["params"].get("code", "")
+            # Le style se nomme par son nom et sa version (« Rome antique stylisée · v1 ») ; son code reste dans le
+            # lien, qui l'ouvre dans Styles.
+            style = styles.par_code(conn, code)
             vue_t["contexte"] = {
-                "libelle": f"Style {code}",
+                "libelle": (
+                    f"Style {styles.libelle(style['nom'], style['version'])}" if style else "Style"
+                ),
                 "lien": f"/styles?style={code}",
             }
         else:

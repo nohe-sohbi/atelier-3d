@@ -50,6 +50,7 @@ def test_le_style_pilote_est_importe_au_demarrage(client):
             "id": s["id"],
             "code": "rome-stylise-v0",
             "version": 0,
+            "libelle": "Rome antique stylisée · v1",
             "note": "Version initiale du thème pilote.",
             "date": d["cree_le"],
             "etat": "valide",
@@ -273,6 +274,35 @@ def test_dupliquer_en_v1_laisse_la_v0_intacte(client, conn, atelier):
     )
     r = client.post(f"/api/styles/{pilote['id']}/versions", json={})
     assert r.json()["code"] == "rome-stylise-v2"
+    # Sans note, la nouvelle version se dit avec les numéros de l'écran, comptés à partir de 1.
+    assert r.json()["note_version"] == "Version 3, copiée de la v1."
+    assert [v["libelle"] for v in r.json()["versions"]] == [
+        "Rome antique stylisée · v1",
+        "Rome antique stylisée · v2",
+        "Rome antique stylisée · v3",
+    ]
+
+
+def test_un_style_se_nomme_par_son_nom_et_sa_version_comptee_a_partir_de_1(client):
+    assert styles.numero_de_version(0) == 1 and styles.numero_de_version(4) == 5
+    assert styles.libelle("Médiéval rustique", 2) == "Médiéval rustique · v3"
+    pilote = _pilote(client)
+    assert pilote["libelle"] == "Rome antique stylisée · v1"
+    assert client.get(f"/api/styles/{pilote['id']}").json()["libelle"] == pilote["libelle"]
+    # Un projet nomme son style de même, dans son en-tête et dans Projets ; une version plus récente aussi.
+    lid = client.post("/api/lots", json={"besoin": "Trois amphores"}).json()["id"]
+    v2 = client.post(f"/api/styles/{pilote['id']}/versions", json={}).json()
+    en_tete = client.get(f"/api/lots/{lid}").json()
+    assert en_tete["style"]["libelle"] == "Rome antique stylisée · v1"
+    assert en_tete["style_plus_recent"] == {
+        "id": v2["id"],
+        "code": "rome-stylise-v1",
+        "nom": "Rome antique stylisée",
+        "version": 1,
+        "libelle": "Rome antique stylisée · v2",
+    }
+    ligne = client.get("/api/lots").json()["lots"][0]
+    assert ligne["style"]["libelle"] == "Rome antique stylisée · v1"
 
 
 def _worker_tourne(conn, cfg):

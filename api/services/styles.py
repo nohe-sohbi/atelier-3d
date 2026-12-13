@@ -48,6 +48,20 @@ TOLERANCES_PAR_DEFAUT = {
 }
 
 
+def numero_de_version(version: int) -> int:
+    """Le numéro d'une version tel qu'il s'affiche : les versions se comptent à partir de 1 (la version 0, celle du
+    style livré, est la « v1 »). Une règle, à cet endroit seulement ; le code reste l'identifiant du style.
+    """
+    return int(version) + 1
+
+
+def libelle(nom: str, version: int) -> str:
+    """Le nom d'un style partout où il s'affiche : son nom et sa version, « Rome antique stylisée · v1 ». Son code
+    (« rome-stylise-v0 ») ne s'affiche jamais : il nomme son dossier et ses liens (/styles?style=…).
+    """
+    return f"{nom} · v{numero_de_version(version)}"
+
+
 class StyleIntrouvable(LookupError):
     pass
 
@@ -310,6 +324,7 @@ def _resume(conn: sqlite3.Connection, r: dict) -> dict:
         "code": r["code"],
         "nom": r["nom"],
         "version": r["version"],
+        "libelle": libelle(r["nom"], r["version"]),
         "etat": r["etat"],
         "direction": r["direction"],
         "description": r["description"],
@@ -334,6 +349,7 @@ def lister(conn: sqlite3.Connection) -> list[dict]:
                     "code": r["code"],
                     "nom": r["nom"],
                     "version": r["version"],
+                    "libelle": libelle(r["nom"], r["version"]),
                     "etat": r["etat"],
                     "direction": r["direction"],
                     "description": r["description"],
@@ -432,6 +448,7 @@ def detail(conn: sqlite3.Connection, style_id: int) -> dict:
                 "id": v["id"],
                 "code": v["code"],
                 "version": v["version"],
+                "libelle": libelle(v["nom"], v["version"]),
                 "note": v["note_version"],
                 "date": v["cree_le"],
                 "etat": v["etat"],
@@ -631,7 +648,11 @@ def dupliquer(conn: sqlite3.Connection, style_id: int, note: str = "") -> dict:
         {
             "style": code,
             "version": version,
-            "note_version": note or f"Version {version}, copiée de la v{r['version']}.",
+            "note_version": note
+            or (
+                f"Version {numero_de_version(version)}, copiée de la "
+                f"v{numero_de_version(r['version'])}."
+            ),
         }
     )
     _verifier_nom_libre(conn, str(brut["nom"]), version)

@@ -295,7 +295,7 @@ def test_taches_recentes_pour_reglages(client, conn, cfg):
     assert r["worker"]["actif"] is False and r["worker"]["en_attente"] == 2
     contextes = {t["type"]: t["contexte"] for t in r["taches"]}
     assert contextes["planche_style"] == {
-        "libelle": "Style rome-stylise-v0",
+        "libelle": "Style Rome antique stylisée · v1",
         "lien": "/styles?style=rome-stylise-v0",
     }
     # Le lien du projet ouvre l'étape où ce travail compte : la proposition de liste, ses Objets.

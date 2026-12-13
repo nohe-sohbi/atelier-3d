@@ -34,7 +34,7 @@ from api.adapters.meshy.base import (
     CREDITS_IMAGE,
     IMAGES_REFERENCE_PAR_OBJET,
 )
-from api.services import adresses, evenements
+from api.services import adresses, evenements, styles
 from api.services.routage import VOIES_PAS_CONSTRUITES, VOIES_SANS_FABRICATION
 
 RANG = {
@@ -504,7 +504,8 @@ def _style(conn: sqlite3.Connection, style_id: int | None) -> dict | None:
         "SELECT id, code, nom, version, racine_id FROM styles WHERE id = ?",
         (style_id,),
     )
-    return dict(r) if r else None
+    # Le style se nomme « Rome antique stylisée · v1 » : son code ne s'affiche pas.
+    return {**r, "libelle": styles.libelle(r["nom"], r["version"])} if r else None
 
 
 def _telechargement(conn: sqlite3.Connection, lot: dict, objets: list[dict]) -> dict | None:
@@ -607,11 +608,13 @@ def en_tete(conn: sqlite3.Connection, lot_id: int, etape_courante: str = "brief"
     if style:
         r = db.une(
             conn,
-            "SELECT id, code, version FROM styles WHERE racine_id = ? AND version > ? AND etat = 'valide' "
-            "ORDER BY version DESC LIMIT 1",
+            "SELECT id, code, nom, version FROM styles WHERE racine_id = ? AND version > ? "
+            "AND etat = 'valide' ORDER BY version DESC LIMIT 1",
             (style["racine_id"], style["version"]),
         )
-        version_plus_recente = dict(r) if r else None
+        version_plus_recente = (
+            {**r, "libelle": styles.libelle(r["nom"], r["version"])} if r else None
+        )
     etapes = []
     for i, cle in enumerate(ETAPES, start=1):
         c = sit["compteurs"]
