@@ -133,3 +133,13 @@ def annoncer(
         objet_id=o["id"],
         tache_id=tache_id,
     )
+
+
+def marquer_lues(conn: sqlite3.Connection, objet_id: int) -> None:
+    """L'objet repart (une nouvelle fabrication : « Refaire », la relance groupée ; une autre image ou version ; un
+    changement de façon) : ses notifications d'échec encore non lues ne sont plus des nouvelles. Elles sont marquées
+    lues et restent dans la liste. Dans la transaction de l'appelant."""
+    conn.execute(
+        "UPDATE evenements SET lu = 1 WHERE type = ? AND objet_id = ? AND notification = 1 AND lu = 0",
+        (evenements.OBJET_ECHEC, objet_id),
+    )

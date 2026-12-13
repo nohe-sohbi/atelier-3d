@@ -523,6 +523,30 @@ def test_relancer_les_travaux_en_echec_laisse_le_retire_et_le_payant(
     assert _carte(client, lid, retire)["retire"] is True
 
 
+def test_relancer_les_travaux_marque_lus_leurs_echecs(
+    client, conn, cfg, outils_factices
+):
+    # Deux objets en échec faute de Blender : deux notifications « … a échoué », nouvelles dans la cloche.
+    _projet_en_echec_faute_de_blender(client, conn, cfg, 2)
+
+    def notifications(type_: str) -> list[tuple[str, bool]]:
+        notes = client.get("/api/notifications").json()["notifications"]
+        return sorted((n["titre"], n["lu"]) for n in notes if n["type"] == type_)
+
+    echecs = notifications("objet_echec")
+    assert len(echecs) == 2 and not any(lu for _, lu in echecs)
+    looks = notifications("references_pretes")
+    # Blender réparé, « Relancer les 2 travaux en échec » : les deux objets repartent. Leurs échecs ne sont plus des
+    # nouvelles : lus, ils restent dans la cloche. Les autres notifications ne bougent pas.
+    ecran = _regler(client, blender=outils_factices.blender)
+    bouton = _carte_outil(ecran, "blender")["actions"][0]
+    assert bouton["texte"] == RELANCER_2
+    r = client.post(bouton["post"])
+    assert r.status_code == 200 and len(r.json()["taches"]) == 2
+    assert notifications("objet_echec") == [(titre, True) for titre, _ in echecs]
+    assert notifications("references_pretes") == looks
+
+
 def _relances(client, combien: int) -> dict:
     """Réglages : « Relances automatiques » réglé à `combien`, puis « Enregistrer ». Renvoie l'écran."""
     corps = client.get("/api/reglages").json()

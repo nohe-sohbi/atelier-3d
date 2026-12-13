@@ -272,6 +272,8 @@ def changer(
         conn.execute(
             "UPDATE pieces SET etape = 'references' WHERE objet_id = ?", (objet_id,)
         )
+        # Il repart : ses échecs d'avant ne sont plus des nouvelles.
+        echecs.marquer_lues(conn, objet_id)
         evenements.ecrire(
             conn,
             "facon_changee",

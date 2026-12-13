@@ -29,6 +29,7 @@ from api.adapters import get_meshy
 from api.adapters.meshy.base import IMAGES_REFERENCE_PAR_OBJET
 from api.services import (
     couts,
+    echecs,
     evenements,
     fabrication,
     generateurs_registre,
@@ -889,6 +890,8 @@ def rouvrir(conn: sqlite3.Connection, lot_id: int, objet_id: int) -> dict:
         conn.execute(
             "UPDATE pieces SET etape = 'references' WHERE objet_id = ?", (objet_id,)
         )
+        # Il repart : son échec n'est plus une nouvelle.
+        echecs.marquer_lues(conn, objet_id)
     lots_svc.synchroniser_etat(conn, lot_id)
     conn.commit()
     return objet_vue(conn, lot_id, objet_id)

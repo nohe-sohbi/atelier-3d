@@ -292,6 +292,8 @@ def lancer(
             conn.execute(
                 "UPDATE objets SET etape = 'generation' WHERE id = ?", (o["id"],)
             )
+            # Il repart : ses échecs d'avant ne sont plus des nouvelles.
+            echecs.marquer_lues(conn, o["id"])
         ids.append(
             taches.creer_tache(
                 conn,

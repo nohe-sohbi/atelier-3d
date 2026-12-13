@@ -27,6 +27,7 @@ from api.services import lots as lots_svc
 from pipeline import blender, pack_glb
 from tests.api.test_fabrication_ia import _objet_ia_choisi, _prendre, _worker_tourne
 from tests.conftest import ecrire_config
+from tests.fabrique_generateur import ecrire_generateur
 from worker import handlers
 from worker.main import Worker
 
@@ -350,6 +351,44 @@ def test_le_nom_du_projet_est_dans_la_notification(client, conn, cfg):
     assert _notifications(client, evenements.OBJET_ECHEC)[0]["titre"] == (
         f"{nom} (projet {lid}) a échoué"
     )
+
+
+@pytest.mark.parametrize("geste", ["refaire", "autre_image", "autre_facon"])
+def test_un_objet_qui_repart_n_a_plus_d_echec_nouveau(
+    client, conn, cfg, atelier, geste
+):
+    lid, oid = _objet_recu(client, conn, cfg)
+    _worker_tourne(cfg)  # sans Blender, sa finition échoue
+
+    def echecs_vus() -> list[tuple[int, bool]]:
+        return [
+            (n["id"], n["lu"]) for n in _notifications(client, evenements.OBJET_ECHEC)
+        ]
+
+    ((note, lu),) = echecs_vus()
+    assert lu is False
+    # Un geste refusé ne fait rien repartir : l'échec reste une nouvelle.
+    r = client.post(f"/api/lots/{lid}/fabriquer", json={"objet_id": oid, "prix": 30})
+    assert r.status_code == 409 and "Le prix a changé" in r.json()["erreur"]
+    assert echecs_vus() == [(note, False)]
+
+    # L'objet repart, par « Refaire · gratuit », une autre image, ou par l'autre façon : son échec est lu, et reste
+    # dans la cloche.
+    if geste == "refaire":
+        r = client.post(f"/api/lots/{lid}/fabriquer", json={"objet_id": oid, "prix": 0})
+    elif geste == "autre_image":
+        r = client.post(_bouton(_carte(client, lid, oid), AUTRE_IMAGE)["post"])
+    else:
+        type_objet = db.une(conn, "SELECT type_objet FROM objets WHERE id = ?", (oid,))[
+            "type_objet"
+        ]
+        ecrire_generateur(atelier.generateurs, "colonne", types=[type_objet])
+        par_script = _bouton(_carte(client, lid, oid), "Refaire par script · gratuit")
+        r = client.post(
+            par_script["post"], json={**par_script["corps"], "confirme": True}
+        )
+    assert r.is_success, r.text
+    assert echecs_vus() == [(note, True)]
 
 
 def test_un_fichier_recu_abime_ne_se_reprend_pas(client, conn, cfg, monkeypatch):
