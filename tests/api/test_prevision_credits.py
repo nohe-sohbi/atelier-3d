@@ -33,16 +33,12 @@ def _tuile(client, lid: int) -> tuple[int, int]:
     return t["credits_utilises"], t["credits_prevus"]
 
 
-def test_la_prevision_suit_les_images_les_looks_choisis_et_le_lancement(
-    client, conn, cfg
-):
+def test_la_prevision_suit_les_images_les_looks_choisis_et_le_lancement(client, conn, cfg):
     lid = client.post("/api/lots", json={"theme": "T", "besoin": BESOIN}).json()["id"]
     client.post(f"/api/lots/{lid}/proposition")
     _worker_tourne(cfg)
     objets = client.get(f"/api/lots/{lid}/objets").json()["objets"]
-    gardes = [o for o in objets if not o["retire"] and o["voie"] in ("ia", "a_creer")][
-        :2
-    ]
+    gardes = [o for o in objets if not o["retire"] and o["voie"] in ("ia", "a_creer")][:2]
     for o in objets:
         if o not in gardes and not o["retire"]:
             client.patch(f"/api/lots/{lid}/objets/{o['id']}", json={"retenu": False})
@@ -72,29 +68,21 @@ def test_la_prevision_suit_les_images_les_looks_choisis_et_le_lancement(
     assert _tuile(client, lid) == (84, 84)
 
 
-def test_la_prevision_suit_un_refaire_payant_une_autre_image_et_un_objet_retire(
-    client, conn, cfg
-):
-    lid, (refait, autre_image, retire) = _projet_en_echec_faute_de_blender(
-        client, conn, cfg, 3
-    )
+def test_la_prevision_suit_un_refaire_payant_une_autre_image_et_un_objet_retire(client, conn, cfg):
+    lid, (refait, autre_image, retire) = _projet_en_echec_faute_de_blender(client, conn, cfg, 3)
     # 3 objets : 4 images et 1 objet 3D chacun, tout est payé, plus rien n'est lancé.
     assert _tuile(client, lid) == (126, 126)
 
     # « Refaire · 30 crédits » (l'objet reçu n'est plus là) : un nouvel objet est commandé, la prévision le suit.
     essai = db.une(conn, "SELECT * FROM essais WHERE objet_id = ?", (refait,))
-    (
-        fabrication.dossier_essai(essai) / json.loads(essai["source_json"])["glb"]
-    ).unlink()
+    (fabrication.dossier_essai(essai) / json.loads(essai["source_json"])["glb"]).unlink()
     r = client.post(f"/api/lots/{lid}/fabriquer", json={"objet_id": refait})
     assert r.status_code == 202
     assert _tuile(client, lid) == (126, 156)
 
     # « Choisir une autre image · 30 crédits » : revenu au Look avec la même image, relancer reprendrait l'objet
     # déjà reçu, rien de plus n'est prévu ; une autre image choisie, son objet 3D l'est.
-    assert (
-        client.post(f"/api/lots/{lid}/objets/{autre_image}/rouvrir").status_code == 200
-    )
+    assert client.post(f"/api/lots/{lid}/objets/{autre_image}/rouvrir").status_code == 200
     assert _tuile(client, lid) == (126, 156)
     look = next(
         o

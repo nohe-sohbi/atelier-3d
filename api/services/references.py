@@ -46,7 +46,9 @@ TYPE_VARIANTES = "references_variantes"
 PAR_SERIE = IMAGES_REFERENCE_PAR_OBJET  # 4 propositions par série
 # Ce que le Look dit du prix des images quand Meshy est simulé.
 CREDITS_SIMULES = "Rien n'est payé : le compteur simulé baisse comme en réel"
-MAX_MODELES_STYLE = 4  # images de la planche envoyées à Meshy avec la consigne (limite de l'API : 5 en tout)
+MAX_MODELES_STYLE = (
+    4  # images de la planche envoyées à Meshy avec la consigne (limite de l'API : 5 en tout)
+)
 MAX_CONSIGNE = 1000
 MAX_IMAGE_OCTETS = 20 * 1024 * 1024  # limite de Meshy pour une image
 MIN_IMAGE_PX = 32  # Meshy refuse une image de référence sous 32 × 32 px
@@ -708,16 +710,12 @@ def choisir(conn: sqlite3.Connection, lot_id: int, objet_id: int, proposition_id
         (proposition_id, objet_id),
     )
     if p is None:
-        raise lots_svc.LotIntrouvable(
-            f"proposition {proposition_id} introuvable pour cet objet"
-        )
+        raise lots_svc.LotIntrouvable(f"proposition {proposition_id} introuvable pour cet objet")
     genre = genre_de(o)
     if genre is not None and p["genre"] not in LOOKS_DE[genre]:
         # Un look de son ancienne façon : il ne partirait pas (une version à Meshy, une image à son script).
         raise ReferenceImpossible(AUTRE_FACON[genre])
-    conn.execute(
-        "UPDATE objets SET reference_id = ? WHERE id = ?", (proposition_id, objet_id)
-    )
+    conn.execute("UPDATE objets SET reference_id = ? WHERE id = ?", (proposition_id, objet_id))
     conn.commit()
     return objet_vue(conn, lot_id, objet_id)
 
@@ -818,9 +816,7 @@ def rouvrir(conn: sqlite3.Connection, lot_id: int, objet_id: int) -> dict:
 
     o = _objet(conn, lot_id, objet_id)
     if o["retire"]:
-        raise ReferenceImpossible(
-            "objet retiré du projet : remets-le d'abord dans le projet"
-        )
+        raise ReferenceImpossible("objet retiré du projet : remets-le d'abord dans le projet")
     if o["voie"] not in ("code", "ia") or o["etape"] not in fabrication.ETAPES:
         raise ReferenceImpossible("seul un objet en échec de fabrication revient aux Références")
     essai = db.une(
@@ -835,9 +831,7 @@ def rouvrir(conn: sqlite3.Connection, lot_id: int, objet_id: int) -> dict:
         raise ReferenceImpossible("sa fabrication n'a pas échoué : rien à rechoisir")
     with db.transaction(conn):
         conn.execute("UPDATE objets SET etape = 'references' WHERE id = ?", (objet_id,))
-        conn.execute(
-            "UPDATE pieces SET etape = 'references' WHERE objet_id = ?", (objet_id,)
-        )
+        conn.execute("UPDATE pieces SET etape = 'references' WHERE objet_id = ?", (objet_id,))
         # Il repart : son échec n'est plus une nouvelle.
         echecs.marquer_lues(conn, objet_id)
     lots_svc.synchroniser_etat(conn, lot_id)
@@ -1034,9 +1028,7 @@ def vue(conn: sqlite3.Connection, cfg: dict, lot_id: int) -> dict:
         "credits_serie": meshy.credits_image * PAR_SERIE,
         "meshy_simule": cfgmod.mode(cfg, "meshy") == "simule",
         # À côté du prix des images : en simulé, rien n'est payé, et le compteur baisse quand même.
-        "credits_note": (
-            CREDITS_SIMULES if cfgmod.mode(cfg, "meshy") == "simule" else None
-        ),
+        "credits_note": (CREDITS_SIMULES if cfgmod.mode(cfg, "meshy") == "simule" else None),
         "style": {
             "id": detail["id"],
             "code": detail["code"],

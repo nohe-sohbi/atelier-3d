@@ -42,9 +42,7 @@ def _images(client, lid) -> tuple[int, int]:
 
 
 def _choisir(client, lid, oid, image: int) -> None:
-    r = client.put(
-        f"/api/lots/{lid}/objets/{oid}/reference", json={"proposition_id": image}
-    )
+    r = client.put(f"/api/lots/{lid}/objets/{oid}/reference", json={"proposition_id": image})
     assert r.status_code == 200
 
 
@@ -54,9 +52,7 @@ def _compte(conn, cfg, lid) -> tuple[int, int, int]:
     return travaux, _commandes_meshy(cfg), _credits_comptes(conn, lid)
 
 
-def test_un_refaire_gratuit_reste_a_l_ecran_ne_commande_rien(
-    client, conn, cfg, monkeypatch
-):
+def test_un_refaire_gratuit_reste_a_l_ecran_ne_commande_rien(client, conn, cfg, monkeypatch):
     lid, oid = _en_panne_de_blender(client, conn, cfg, monkeypatch)
     carte = _carte(client, lid, oid)
     gratuit = _bouton(carte, REFAIRE_GRATUIT)
@@ -102,9 +98,7 @@ def test_un_prix_qui_a_baisse_est_refuse_aussi(client, conn, cfg, monkeypatch):
     assert client.post(gratuit["post"], json=gratuit["corps"]).status_code == 202
 
 
-def test_sans_prix_dans_le_corps_le_clic_part_comme_avant(
-    client, conn, cfg, monkeypatch
-):
+def test_sans_prix_dans_le_corps_le_clic_part_comme_avant(client, conn, cfg, monkeypatch):
     lid, oid = _en_panne_de_blender(client, conn, cfg, monkeypatch)
     carte = _carte(client, lid, oid)
     assert client.post(_bouton(carte, AUTRE_IMAGE)["post"]).status_code == 200
@@ -113,9 +107,7 @@ def test_sans_prix_dans_le_corps_le_clic_part_comme_avant(
     assert r.status_code == 202
 
 
-def test_ce_qui_empeche_de_fabriquer_se_dit_avant_le_prix(
-    client, conn, cfg, monkeypatch
-):
+def test_ce_qui_empeche_de_fabriquer_se_dit_avant_le_prix(client, conn, cfg, monkeypatch):
     lid, oid = _en_panne_de_blender(client, conn, cfg, monkeypatch)
     gratuit = _bouton(_carte(client, lid, oid), REFAIRE_GRATUIT)
     assert client.post(gratuit["post"], json=gratuit["corps"]).status_code == 202
@@ -140,9 +132,7 @@ def test_refaire_par_ia_refuse_quand_son_prix_a_change(client, conn, cfg, monkey
         "Relis la carte avant de recommencer."
     )
     assert _compte(conn, cfg, lid) == avant
-    assert db.une(conn, "SELECT voie FROM objets WHERE id = ?", (oid,))["voie"] == (
-        "mixte"
-    )
+    assert db.une(conn, "SELECT voie FROM objets WHERE id = ?", (oid,))["voie"] == ("mixte")
 
     # La carte relue dit 52 crédits, et ce bouton-là passe.
     par_ia = _bouton(_carte(client, lid, oid), "Refaire par IA · 52 crédits")

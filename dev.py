@@ -184,9 +184,7 @@ class GardeDuWorker:
     dont la demande le fait repartir et remet ce compteur à zéro. La demande fait aussi repartir un worker en vie
     qui ne donne plus signe de vie : il est arrêté, puis relancé."""
 
-    def __init__(
-        self, maximum: int = RELANCES_MAX, fenetre_s: float = FENETRE_RELANCES_S
-    ) -> None:
+    def __init__(self, maximum: int = RELANCES_MAX, fenetre_s: float = FENETRE_RELANCES_S) -> None:
         self.maximum = maximum
         self.fenetre_s = fenetre_s
         self.relances: list[float] = []  # les instants des relances faites seul
@@ -196,9 +194,7 @@ class GardeDuWorker:
         self.relances.clear()
         self.abandonne = False
 
-    def decider(
-        self, tourne: bool, demande: bool, maintenant: float, bat: bool = True
-    ) -> str:
+    def decider(self, tourne: bool, demande: bool, maintenant: float, bat: bool = True) -> str:
         """À chaque tour de la boucle : RELANCER (le worker est arrêté et repart), ABANDONNER (il s'est arrêté trop
         souvent : dit une fois, puis il attend une demande) ou RIEN. `tourne` : le worker est en vie ; `demande` :
         « Relancer » vient d'être demandé depuis l'app ; `bat` : en vie, il donne encore signe de vie (`worker_bat`).

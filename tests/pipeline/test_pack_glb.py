@@ -47,9 +47,7 @@ def _glb_range_sous_un_parent():
 
 def test_un_glb_entier_et_ceux_qui_ne_le_sont_pas(tmp_path):
     entier = pack_glb.ecrire({"asset": {"version": "2.0"}}, b"\x01\x02\x03\x04")
-    debut_json = (
-        20  # 12 octets d'en-tête, puis 8 pour la taille et le genre du premier bloc
-    )
+    debut_json = 20  # 12 octets d'en-tête, puis 8 pour la taille et le genre du premier bloc
 
     def est_entier(octets: bytes) -> bool:
         chemin = tmp_path / "objet.glb"
@@ -69,9 +67,7 @@ def test_un_glb_entier_et_ceux_qui_ne_le_sont_pas(tmp_path):
     assert not est_entier(b"GLTF" + entier[4:])
     assert not est_entier(entier[:4] + struct.pack("<I", 1) + entier[8:])
     # Le premier bloc n'est pas le JSON, ou son JSON ne se lit pas, ou ce n'est pas un objet.
-    assert not est_entier(
-        entier[:16] + struct.pack("<I", pack_glb.BLOC_BIN) + entier[debut_json:]
-    )
+    assert not est_entier(entier[:16] + struct.pack("<I", pack_glb.BLOC_BIN) + entier[debut_json:])
     assert not est_entier(entier[:debut_json] + b"{{" + entier[debut_json + 2 :])
     assert not est_entier(entier[:debut_json] + b"\xff" + entier[debut_json + 1 :])
     liste = pack_glb.ecrire({}, b"")

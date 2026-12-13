@@ -36,15 +36,11 @@ ARRETEE = "Tu as arrêté cette fabrication · Refaire"
 def _deux_objets_lances(client, conn, cfg) -> tuple[int, list[int], list[int]]:
     """Un projet de 2 objets faits par IA, leurs looks choisis, lancés : leurs 2 commandes à Meshy attendent dans la
     file. Renvoie le projet, ses objets et leurs tâches, dans le même ordre."""
-    lid = client.post("/api/lots", json={"theme": "Thème", "besoin": BESOIN}).json()[
-        "id"
-    ]
+    lid = client.post("/api/lots", json={"theme": "Thème", "besoin": BESOIN}).json()["id"]
     client.post(f"/api/lots/{lid}/proposition")
     _worker_tourne(cfg)
     objets = client.get(f"/api/lots/{lid}/objets").json()["objets"]
-    gardes = [o for o in objets if not o["retire"] and o["voie"] in ("ia", "a_creer")][
-        :2
-    ]
+    gardes = [o for o in objets if not o["retire"] and o["voie"] in ("ia", "a_creer")][:2]
     for o in objets:
         if o not in gardes and not o["retire"]:
             client.patch(f"/api/lots/{lid}/objets/{o['id']}", json={"retenu": False})
@@ -161,9 +157,7 @@ def test_decocher_un_objet_arrete_son_travail_en_cours_et_garde_la_commande_pass
     assert _commandes_meshy(cfg) == 1
 
 
-def test_le_travail_de_fond_ne_commence_pas_la_fabrication_d_un_objet_retire(
-    client, conn, cfg
-):
+def test_le_travail_de_fond_ne_commence_pas_la_fabrication_d_un_objet_retire(client, conn, cfg):
     lid, oid = _objet_ia_choisi(client, cfg)
     tache = client.post(f"/api/lots/{lid}/lancer").json()["taches"][0]
     # L'objet est retiré sans que sa commande en file soit annulée (ce que rien ne doit plus laisser arriver).
@@ -199,14 +193,10 @@ def _retire_d_un_projet_a_l_essai_accepte(client, conn, cfg) -> tuple[int, int]:
 
 
 def _essai_fait(conn, lid) -> int:
-    return db.une(conn, "SELECT essai_fait FROM lots WHERE id = ?", (lid,))[
-        "essai_fait"
-    ]
+    return db.une(conn, "SELECT essai_fait FROM lots WHERE id = ?", (lid,))["essai_fait"]
 
 
-def test_remettre_dans_le_projet_demande_d_abord_quand_l_essai_est_accepte(
-    client, conn, cfg
-):
+def test_remettre_dans_le_projet_demande_d_abord_quand_l_essai_est_accepte(client, conn, cfg):
     lid, oid = _retire_d_un_projet_a_l_essai_accepte(client, conn, cfg)
     carte = _carte(client, lid, oid)
     (remettre,) = carte["actions"]
@@ -221,9 +211,7 @@ def test_remettre_dans_le_projet_demande_d_abord_quand_l_essai_est_accepte(
     for corps in (None, {"confirme": False}):
         r = client.post(remettre["post"], json=corps)
         assert r.status_code == 409 and r.json()["erreur"] == question
-    assert (
-        _carte(client, lid, oid)["statut"] == "Retiré" and _essai_fait(conn, lid) == 1
-    )
+    assert _carte(client, lid, oid)["statut"] == "Retiré" and _essai_fait(conn, lid) == 1
 
     # Confirmé : l'objet revient, en échec, et l'essai accepté est à refaire.
     r = client.post(remettre["post"], json={"confirme": True})
@@ -269,9 +257,7 @@ def test_recocher_un_objet_retire_suit_la_meme_regle(client, conn, cfg):
     _decocher(client, lid, oid, retenu=True)
 
 
-def test_retirer_du_projet_dit_aussi_que_l_essai_accepte_sera_a_refaire(
-    client, conn, cfg
-):
+def test_retirer_du_projet_dit_aussi_que_l_essai_accepte_sera_a_refaire(client, conn, cfg):
     # Un objet en échec dans un projet dont l'essai est accepté (marqué à la main : seule la question est lue ici).
     # « Retirer du projet » le sort du projet comme la case décochée : sa question le dit aussi.
     lid, oid = _objet_ia_choisi(client, cfg)

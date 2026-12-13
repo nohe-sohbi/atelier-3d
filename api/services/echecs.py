@@ -22,7 +22,9 @@ SCRIPT = "script"  # le script de l'objet rapporte une erreur : le refaire tel q
 CONTROLES = "controles"  # précision : nouveaux_objets (commandés à Meshy avant l'arrêt)
 MESHY_CREDITS = "meshy_credits"
 MESHY_PAS_LIVRE = "meshy_pas_livre"  # la commande est passée, son objet n'est pas arrivé : elle peut encore livrer
-MESHY_ECHEC = "meshy_echec"  # Meshy dit que sa fabrication a échoué ou a été annulée : la commande est perdue
+MESHY_ECHEC = (
+    "meshy_echec"  # Meshy dit que sa fabrication a échoué ou a été annulée : la commande est perdue
+)
 VERIFICATEUR_INTROUVABLE = "verificateur_introuvable"
 ARRETEE = "arretee"  # « Annuler » sur la tâche de la fabrication
 AUTRE = "autre"
@@ -68,7 +70,9 @@ def motif(echec: dict | None, voie: str = "ia") -> str:
         return "Le vérificateur de fichiers est introuvable · Le régler"
     if quoi == BLENDER_TROP_LONG:
         fois = int(echec.get("fois") or 0)
-        return f"Blender a mis trop de temps{f', {fois} fois de suite' if fois > 1 else ''} · Refaire"
+        return (
+            f"Blender a mis trop de temps{f', {fois} fois de suite' if fois > 1 else ''} · Refaire"
+        )
     if quoi == BLENDER_ARRETE:
         ou = PENDANT.get(str(echec.get("etape")))
         return f"Blender s'est arrêté{f' pendant {ou}' if ou else ''} · Refaire"
@@ -78,14 +82,8 @@ def motif(echec: dict | None, voie: str = "ia") -> str:
         return "Le script n'a pas pu construire l'objet · Choisir une autre version"
     if quoi == CONTROLES:
         n = int(echec.get("nouveaux_objets") or 0)
-        apres = (
-            f" encore après {n} {'nouveaux objets' if n > 1 else 'nouvel objet'}"
-            if n
-            else ""
-        )
-        autre = (
-            "Choisir une autre image" if voie == "ia" else "Choisir une autre version"
-        )
+        apres = f" encore après {n} {'nouveaux objets' if n > 1 else 'nouvel objet'}" if n else ""
+        autre = "Choisir une autre image" if voie == "ia" else "Choisir une autre version"
         return f"Les contrôles ratent{apres} · {autre}"
     if quoi == MESHY_CREDITS:
         return "Meshy refuse : crédits insuffisants · Recharger ton compte Meshy"

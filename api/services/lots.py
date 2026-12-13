@@ -59,20 +59,14 @@ LIBELLES_ETAPES = {
     "jeu": "Jeu",
 }
 TERMINE = len(ETAPES) + 1  # 7
-DEJA_BIBLIOTHEQUE = (
-    "Déjà dans ta bibliothèque"  # la marque d'un objet repris, à l'Essai et au Jeu
-)
+DEJA_BIBLIOTHEQUE = "Déjà dans ta bibliothèque"  # la marque d'un objet repris, à l'Essai et au Jeu
 GROUPES = ("tous", "en_cours", "termines", "brouillons", "archives", "a_toi")
 AUCUN_GARDE = "Aucun objet gardé"
 TOUS_RETIRES = "Tous ses objets sont retirés"
 # Ce que dit la question d'un geste qui change les objets d'un projet dont l'essai est accepté.
 ESSAI_A_REFAIRE = "L'essai accepté sera à refaire."
-EN_FABRICATION = (
-    "En fabrication"  # la ligne d'un projet où l'app travaille seule : rien n'attend
-)
-CREDITS_PAR_OBJET_IA = (
-    CREDITS_3D + CREDITS_IMAGE * IMAGES_REFERENCE_PAR_OBJET
-)  # 30 + 4 × 3 = 42
+EN_FABRICATION = "En fabrication"  # la ligne d'un projet où l'app travaille seule : rien n'attend
+CREDITS_PAR_OBJET_IA = CREDITS_3D + CREDITS_IMAGE * IMAGES_REFERENCE_PAR_OBJET  # 30 + 4 × 3 = 42
 
 
 class LotIntrouvable(LookupError):
@@ -125,9 +119,7 @@ def objets_du_lot(conn: sqlite3.Connection, lot_id: int) -> list[dict]:
     Un objet lancé « mixte » ou « cc0 » (des données d'avant) l'est aussi : l'app ne sait pas le fabriquer ainsi, aucun
     travail ne part pour lui.
     """
-    rows = db.toutes(
-        conn, "SELECT * FROM objets WHERE lot_id = ? ORDER BY ordre, id", (lot_id,)
-    )
+    rows = db.toutes(conn, "SELECT * FROM objets WHERE lot_id = ? ORDER BY ordre, id", (lot_id,))
     echoues = _echoues(conn, lot_id)
     for r in rows:
         r["dimensions"] = json.loads(r.pop("dimensions_json") or "null")
@@ -142,9 +134,9 @@ def objets_du_lot(conn: sqlite3.Connection, lot_id: int) -> list[dict]:
         r.pop("pieces_json", None)
         r["retire"] = bool(r["retire"])
         r["voie_forcee"] = bool(r["voie_forcee"])
-        r["en_echec"] = (
-            r["id"] in echoues or r["voie"] in VOIES_PAS_CONSTRUITES
-        ) and RANG.get(r["etape"], 1) == 3
+        r["en_echec"] = (r["id"] in echoues or r["voie"] in VOIES_PAS_CONSTRUITES) and RANG.get(
+            r["etape"], 1
+        ) == 3
     return rows
 
 
@@ -546,9 +538,7 @@ def _liste_en_attente(conn: sqlite3.Connection, lot: dict) -> str | None:
     # Import local : le brief lit les projets (ce module), pas l'inverse.
     from api.services import brief
 
-    tache = db.une(
-        conn, "SELECT etat FROM taches WHERE id = ?", (lot["proposition_tache_id"],)
-    )
+    tache = db.une(conn, "SELECT etat FROM taches WHERE id = ?", (lot["proposition_tache_id"],))
     return brief.texte_attente(tache["etat"]) if tache else None
 
 
@@ -608,9 +598,7 @@ def nombre_a_toi(conn: sqlite3.Connection) -> int:
     return lister(conn, "a_toi")["compteurs"]["a_toi"]
 
 
-def en_tete(
-    conn: sqlite3.Connection, lot_id: int, etape_courante: str = "brief"
-) -> dict:
+def en_tete(conn: sqlite3.Connection, lot_id: int, etape_courante: str = "brief") -> dict:
     lot = _ligne(conn, lot_id)
     objets = objets_du_lot(conn, lot_id)
     sit = _situation(conn, lot, objets)
@@ -677,9 +665,7 @@ def oublier_essai(conn: sqlite3.Connection, lot_id: int) -> None:
     )
 
 
-def _suivre_a_valider(
-    conn: sqlite3.Connection, lot_id: int, revient: bool = False
-) -> None:
+def _suivre_a_valider(conn: sqlite3.Connection, lot_id: int, revient: bool = False) -> None:
     """La notification « N objets à valider » du projet suit ce qui change son compte ici : un objet décoché ou
     retiré, le projet archivé ; `revient` : un objet recoché ou remis, le projet désarchivé (elle est écrite de
     nouveau si des objets attendent). Hors de toute transaction : sa mise à jour ouvre la sienne.
@@ -951,13 +937,9 @@ def retenir_objet(
         (objet_id, lot_id),
     )
     # La case change vraiment quelque chose : l'objet est retiré du projet, ou y revient.
-    change = (
-        retenu is not None and avant is not None and bool(avant["retire"]) == retenu
-    )
+    change = retenu is not None and avant is not None and bool(avant["retire"]) == retenu
     if change and not confirme:
-        question = (question_remise if retenu else question_decoche)(
-            conn, lot_id, avant["nom"]
-        )
+        question = (question_remise if retenu else question_decoche)(conn, lot_id, avant["nom"])
         if question:
             raise RetraitImpossible(question)
     o = _retenir(conn, lot_id, objet_id, retenu, voie)
@@ -969,9 +951,7 @@ def retenir_objet(
     return o
 
 
-def _arreter_sa_fabrication(
-    conn: sqlite3.Connection, lot_id: int, objet_id: int
-) -> dict:
+def _arreter_sa_fabrication(conn: sqlite3.Connection, lot_id: int, objet_id: int) -> dict:
     """Un objet vient d'être retiré du projet, par sa case de l'étape Objets ou par « Retirer du projet » : ses
     travaux de fabrication en attente sont annulés (rien n'est commandé), et celui qui tourne est arrêté comme par
     « Annuler » (`fabrication.annuler_pour`). L'objet reste « Retiré » ; le recocher ou le remettre ne lance rien.
@@ -993,9 +973,7 @@ def _retenir(
     voie: str | None = None,
 ) -> dict:
     """Ce que `retenir_objet` écrit, dans la transaction de l'appelant quand il en a ouvert une."""
-    o = db.une(
-        conn, "SELECT * FROM objets WHERE id = ? AND lot_id = ?", (objet_id, lot_id)
-    )
+    o = db.une(conn, "SELECT * FROM objets WHERE id = ? AND lot_id = ?", (objet_id, lot_id))
     if o is None:
         raise LotIntrouvable(f"objet {objet_id} introuvable dans le lot {lot_id}")
     if retenu is not None:
@@ -1093,25 +1071,17 @@ def retirer_objet(
     if o is None:
         raise LotIntrouvable(f"objet {objet_id} introuvable dans le projet {lot_id}")
     if o["retire"] or not o["en_echec"]:
-        raise RetraitImpossible(
-            "seul un objet en échec se retire du projet depuis la Fabrication"
-        )
+        raise RetraitImpossible("seul un objet en échec se retire du projet depuis la Fabrication")
     dernier = dernier_objet(objets, objet_id)
     if not confirme:
-        raise RetraitImpossible(
-            question_retrait(o["nom"], dernier, essai_accepte(conn, lot_id))
-        )
+        raise RetraitImpossible(question_retrait(o["nom"], dernier, essai_accepte(conn, lot_id)))
     with db.transaction(conn):
         _retenir(conn, lot_id, objet_id, retenu=False)
         evenements.ecrire(
             conn,
             "objet_retire",
             f"{o['nom']} retiré du projet",
-            (
-                "Le projet n'a plus rien à fabriquer."
-                if dernier
-                else "Le projet avance sans lui."
-            ),
+            ("Le projet n'a plus rien à fabriquer." if dernier else "Le projet avance sans lui."),
             lien=f"/lots/{lot_id}/generation?objet={objet_id}",
             lot_id=lot_id,
             objet_id=objet_id,
@@ -1130,9 +1100,7 @@ def remettre_objet(
     """
     o = _objet(conn, lot_id, objet_id)
     if not o["retire"] or not o["en_echec"]:
-        raise RetraitImpossible(
-            "seul un objet retiré du projet depuis la Fabrication s'y remet"
-        )
+        raise RetraitImpossible("seul un objet retiré du projet depuis la Fabrication s'y remet")
     _demander_avant_de_remettre(conn, lot_id, o["nom"], confirme)
     with db.transaction(conn):
         _retenir(conn, lot_id, objet_id, retenu=True)

@@ -103,9 +103,7 @@ class MeshyReel(Meshy):
                 detail = str(r.json().get("message") or "")[:300]
             except ValueError:
                 pass
-            refus = (
-                CreditsInsuffisants if r.status_code == CREDITS_EPUISES else RefusMeshy
-            )
+            refus = CreditsInsuffisants if r.status_code == CREDITS_EPUISES else RefusMeshy
             raise refus(
                 f"{REFUS[r.status_code]} (HTTP {r.status_code}{' : ' + detail if detail else ''})"
             )
@@ -134,9 +132,7 @@ class MeshyReel(Meshy):
         with self._client() as c:
             r = c.get(chemin + brut)
             if r.status_code == INTROUVABLE:
-                raise CommandeInconnue(
-                    f"commande {task_id} inconnue de Meshy (HTTP {INTROUVABLE})"
-                )
+                raise CommandeInconnue(f"commande {task_id} inconnue de Meshy (HTTP {INTROUVABLE})")
             r.raise_for_status()
             return r.json()
 

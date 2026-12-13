@@ -65,9 +65,7 @@ def suivre(
         _suivre(conn, lot_id, un_de_plus, revient)
 
 
-def _suivre(
-    conn: sqlite3.Connection, lot_id: int, un_de_plus: bool, revient: bool
-) -> None:
+def _suivre(conn: sqlite3.Connection, lot_id: int, un_de_plus: bool, revient: bool) -> None:
     lot = db.une(conn, "SELECT nom, besoin, etat FROM lots WHERE id = ?", (lot_id,))
     archive = bool(lot and lot["etat"] == "archive")
     attendent = [

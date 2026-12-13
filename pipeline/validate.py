@@ -927,7 +927,9 @@ def verifier_licences(licence: Any, sources: list[Any]) -> dict[str, Any]:
     }
 
 
-GLTF_INTROUVABLE = "glTF-Validator introuvable : renseigne son chemin dans Réglages (Outils sur ta machine)"
+GLTF_INTROUVABLE = (
+    "glTF-Validator introuvable : renseigne son chemin dans Réglages (Outils sur ta machine)"
+)
 
 
 def executable_gltf(config: dict[str, Any] | None) -> str | None:

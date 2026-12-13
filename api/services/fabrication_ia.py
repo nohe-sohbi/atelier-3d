@@ -211,9 +211,7 @@ def lancer(
             },
         )
         conn.execute("UPDATE objets SET etape = 'generation' WHERE id = ?", (objet_id,))
-        conn.execute(
-            "UPDATE pieces SET etape = 'generation' WHERE objet_id = ?", (objet_id,)
-        )
+        conn.execute("UPDATE pieces SET etape = 'generation' WHERE objet_id = ?", (objet_id,))
         # Il repart : ses échecs d'avant ne sont plus des nouvelles.
         echecs.marquer_lues(conn, objet_id)
     tid = taches.creer_tache(
@@ -231,9 +229,7 @@ def lancer(
     return tid
 
 
-def _a_reprendre(
-    conn: sqlite3.Connection, objet_id: int, reference: dict | None
-) -> dict | None:
+def _a_reprendre(conn: sqlite3.Connection, objet_id: int, reference: dict | None) -> dict | None:
     """Ce que « Refaire » reprend de la dernière fabrication de l'objet, pour la même image, au lieu de commander un
     nouvel objet à Meshy ; None quand il faut en commander un. La seule règle : `lancer` la suit, et le bouton en
     tire son prix (`reprend_sans_commander`).
@@ -358,9 +354,7 @@ def executer_generation(
         raise echec from e
 
 
-def _oublier_commande(
-    conn: sqlite3.Connection, essai_id: int, tache_id: int | None = None
-) -> None:
+def _oublier_commande(conn: sqlite3.Connection, essai_id: int, tache_id: int | None = None) -> None:
     """La commande de cette fabrication ne livrera pas : elle n'est plus gardée, ni avec la fabrication ni avec sa
     tâche. Dans la transaction de l'appelant quand il en a ouvert une."""
     essai = db.une(conn, "SELECT source_json FROM essais WHERE id = ?", (essai_id,))
@@ -464,11 +458,7 @@ def _generer(
         try:
             meshy_id = meshy.image_vers_3d(image, json.loads(essai["params_json"] or "{}"))
         except RefusMeshy as e:
-            cause = (
-                {"cause": echecs.MESHY_CREDITS}
-                if isinstance(e, CreditsInsuffisants)
-                else None
-            )
+            cause = {"cause": echecs.MESHY_CREDITS} if isinstance(e, CreditsInsuffisants) else None
             raise fabrication._echec(
                 conn, essai, f"{service} refuse : {e}", cause, tache_id=tache_id
             ) from e

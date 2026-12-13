@@ -65,9 +65,7 @@ def a_refaire(conn: sqlite3.Connection, outil: str) -> list[dict]:
                 "SELECT * FROM essais WHERE objet_id = ? ORDER BY numero DESC LIMIT 1",
                 (o["id"],),
             )
-            if echecs.cause(essai) == cause and _refaire_est_gratuit(
-                conn, o, manifestes
-            ):
+            if echecs.cause(essai) == cause and _refaire_est_gratuit(conn, o, manifestes):
                 objets.append(o)
     return objets
 

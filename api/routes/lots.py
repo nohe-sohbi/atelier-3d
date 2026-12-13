@@ -203,9 +203,7 @@ def objets(lot_id: int, conn: Db, cfg: Config) -> dict:
 
 
 @router.patch("/{lot_id}/objets/{objet_id}")
-def modifier_objet(
-    lot_id: int, objet_id: int, corps: ObjetModif, conn: Db, cfg: Config
-) -> dict:
+def modifier_objet(lot_id: int, objet_id: int, corps: ObjetModif, conn: Db, cfg: Config) -> dict:
     _erreurs(
         lots_svc.retenir_objet,
         conn,
@@ -219,9 +217,7 @@ def modifier_objet(
 
 
 @router.post("/{lot_id}/objets/{objet_id}/retirer")
-def retirer_objet(
-    lot_id: int, objet_id: int, conn: Db, corps: RetraitIn | None = None
-) -> dict:
+def retirer_objet(lot_id: int, objet_id: int, conn: Db, corps: RetraitIn | None = None) -> dict:
     """« Retirer du projet » un objet en échec : le projet avance sans lui, rien n'est dépensé. Sans confirmation,
     409 avec la question à poser."""
     return _erreurs(
@@ -234,9 +230,7 @@ def retirer_objet(
 
 
 @router.post("/{lot_id}/objets/{objet_id}/remettre")
-def remettre_objet(
-    lot_id: int, objet_id: int, conn: Db, corps: RetraitIn | None = None
-) -> dict:
+def remettre_objet(lot_id: int, objet_id: int, conn: Db, corps: RetraitIn | None = None) -> dict:
     """« Remettre dans le projet » un objet retiré depuis la Fabrication : il y revient en échec. Dans un projet dont
     l'essai est accepté, sans confirmation : 409 avec la question à poser."""
     return _erreurs(
@@ -249,9 +243,7 @@ def remettre_objet(
 
 
 @router.post("/{lot_id}/objets/{objet_id}/facon", status_code=202)
-def changer_de_facon(
-    lot_id: int, objet_id: int, corps: FaconIn, conn: Db, cfg: Config
-) -> dict:
+def changer_de_facon(lot_id: int, objet_id: int, corps: FaconIn, conn: Db, cfg: Config) -> dict:
     """« Refaire par IA », « Refaire par script » : un objet en échec ou jeté repart par l'autre façon, au prix
     affiché. Il revient au Look, où ses 4 propositions se préparent (202 avec leur tâche). Sans confirmation, 409
     avec la question à poser ; 409 aussi pour un objet retiré, ou pendant qu'un travail tourne pour lui.

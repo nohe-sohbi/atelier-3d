@@ -83,9 +83,7 @@ def _decider(client, lid, oid, decision, **corps):
     )
 
 
-def _depenser(
-    conn, lid, oid, *, images_simulees=False, objet_simule=False
-) -> tuple[int, int]:
+def _depenser(conn, lid, oid, *, images_simulees=False, objet_simule=False) -> tuple[int, int]:
     """Ce que le projet a payé à Meshy pour l'objet, noté comme l'app le note : ses 4 images du Look (12 crédits),
     puis l'objet 3D (30 crédits). Renvoie les deux lignes de coût."""
     images = couts.enregistrer(
@@ -110,9 +108,7 @@ def _depenser(
     return images, objet
 
 
-def test_la_vue_donne_le_verdict_les_fichiers_et_les_mesures_du_vrai_fichier(
-    client, conn, atelier
-):
+def test_la_vue_donne_le_verdict_les_fichiers_et_les_mesures_du_vrai_fichier(client, conn, atelier):
     lid, oid, essai = _projet(client, conn, atelier)
     _depenser(conn, lid, oid)
     v = client.get(f"/api/lots/{lid}/validation").json()
@@ -479,12 +475,8 @@ def test_le_cout_est_tout_ce_que_l_objet_a_coute(client, conn, cfg):
     r = client.post(f"/api/lots/{lid}/fabriquer", json={"objet_id": oid, "prix": 0})
     assert r.status_code == 202
     # Sa finition faite (Blender n'est pas là : la fabrication n° 2 est mise prête à la main), l'objet attend.
-    conn.execute(
-        "UPDATE taches SET etat = 'terminee' WHERE id = ?", (r.json()["taches"][0],)
-    )
-    conn.execute(
-        "UPDATE essais SET etat = 'pret' WHERE objet_id = ? AND numero = 2", (oid,)
-    )
+    conn.execute("UPDATE taches SET etat = 'terminee' WHERE id = ?", (r.json()["taches"][0],))
+    conn.execute("UPDATE essais SET etat = 'pret' WHERE objet_id = ? AND numero = 2", (oid,))
     conn.execute("UPDATE objets SET etape = 'revue' WHERE id = ?", (oid,))
 
     vue = client.get(f"/api/lots/{lid}/validation").json()
@@ -515,6 +507,4 @@ def test_la_source_dit_simule_quand_la_fabrication_l_etait_et_jamais_en_reel():
             == "Faite par Meshy d'après ton look · fabrication n° 2"
         )
     script = {"voie": "code", "generateur": "amphore"}
-    assert validation._source(script, simule) == (
-        "Faite par script (amphore) · fabrication n° 1"
-    )
+    assert validation._source(script, simule) == ("Faite par script (amphore) · fabrication n° 1")

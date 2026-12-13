@@ -138,9 +138,7 @@ def router(
                         g = registre.trouver_pour_type(
                             str(p.get("type_objet") or p.get("nom") or ""), generateurs
                         )
-                        p["voie"], p["generateur"] = (
-                            ("code", g) if g else ("a_creer", None)
-                        )
+                        p["voie"], p["generateur"] = ("code", g) if g else ("a_creer", None)
                 if generateur_code:
                     # Un script existe pour l'objet lui-même : il le construit, quelles que soient ses pièces.
                     return fabricable(decision, generateur_code)

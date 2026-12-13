@@ -93,6 +93,5 @@ def menu(conn: Db, cfg: Config) -> dict:
         "bandeaux": bandeaux.lister(conn, cfg),
         # L'app travaille : un travail tourne ou attend son tour, et quelqu'un le prend. L'en-tête relit alors le
         # menu plus souvent, et le compteur de crédits suit chaque dépense sans recharger la page.
-        "travail_en_cours": worker["actif"]
-        and worker["en_cours"] + worker["en_attente"] > 0,
+        "travail_en_cours": worker["actif"] and worker["en_cours"] + worker["en_attente"] > 0,
     }

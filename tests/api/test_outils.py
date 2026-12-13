@@ -99,11 +99,7 @@ def test_tester_blender_versions(tmp_path):
     r = outils.tester_blender(
         cfg, lancer=_lancer_factice("Blender 5.2.2 LTS\n\tbuild date: 2026-09-01")
     )
-    assert (
-        r["ok"] is True
-        and r["etat"] == "Trouvé"
-        and r["details"]["version_ok"] is True
-    )
+    assert r["ok"] is True and r["etat"] == "Trouvé" and r["details"]["version_ok"] is True
     assert r["message"] == "Blender 5.2.2 LTS"
     r = outils.tester_blender(cfg, lancer=_lancer_factice("Blender 4.2.1"))
     assert (
@@ -181,11 +177,7 @@ def test_tester_git_lfs(tmp_path):
         "".join(f"*{e} filter=lfs diff=lfs merge=lfs -text\n" for e in outils.EXTENSIONS_LFS)
     )
     r = outils.tester_git_lfs(tmp_path, lancer=lfs_ok, which=git)
-    assert (
-        r["ok"] is True
-        and r["etat"] == "Trouvé"
-        and r["details"]["version"] == "3.4.1"
-    )
+    assert r["ok"] is True and r["etat"] == "Trouvé" and r["details"]["version"] == "3.4.1"
 
 
 def test_presence_outils(tmp_path):

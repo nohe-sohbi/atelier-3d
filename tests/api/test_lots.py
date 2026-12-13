@@ -472,17 +472,13 @@ def test_le_nom_provisoire_est_le_debut_de_la_demande():
     assert n("Une ligne\nune autre") == "Une ligne…"
     assert n("x" * 60) == "x" * lots_svc.NOM_PROVISOIRE_MAX + "…"
     assert n("") == "" and n(None) == ""
-    for demande in (
-        "Des tonneaux, des caisses et une lanterne pour un petit port de pêche",
-    ):
+    for demande in ("Des tonneaux, des caisses et une lanterne pour un petit port de pêche",):
         nom = n(demande)
         assert len(nom) <= lots_svc.NOM_PROVISOIRE_MAX + 1
         assert demande.startswith(nom.removesuffix("…")) and nom.endswith("…")
 
 
-def test_un_projet_sans_nom_porte_le_debut_de_sa_demande_puis_le_nom_propose(
-    client, conn, cfg
-):
+def test_un_projet_sans_nom_porte_le_debut_de_sa_demande_puis_le_nom_propose(client, conn, cfg):
     from tests.api.test_fabrication_ia import _worker_tourne
 
     demande = "Des contenants et un peu de décor pour un port romain."
@@ -515,9 +511,7 @@ def test_un_projet_sans_nom_porte_le_debut_de_sa_demande_puis_le_nom_propose(
     assert client.get(f"/api/lots/{lid}/objets").json()["proposition"]["texte"] is None
 
     # Un nom donné à la main n'est jamais remplacé, ni par le début de la demande ni par Claude.
-    autre = client.post(
-        "/api/lots", json={"besoin": demande, "nom": "Port de pêche"}
-    ).json()
+    autre = client.post("/api/lots", json={"besoin": demande, "nom": "Port de pêche"}).json()
     assert autre["nom"] == "Port de pêche"
     client.post(f"/api/lots/{autre['id']}/proposition")
     _worker_tourne(cfg)

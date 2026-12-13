@@ -291,9 +291,7 @@ def _decision_texte(etat: str, motif: str | None) -> str | None:
 def _faite_en_simule(o: dict, essai: dict) -> bool:
     """La fabrication a été faite par Meshy simulé : c'est elle qui le note (`source_json`), pas le mode du jour.
     Un objet fait par script n'a rien de simulé."""
-    return o["voie"] == "ia" and bool(
-        json.loads(essai.get("source_json") or "{}").get("simule")
-    )
+    return o["voie"] == "ia" and bool(json.loads(essai.get("source_json") or "{}").get("simule"))
 
 
 def _source(o: dict, essai: dict) -> str:
@@ -329,9 +327,7 @@ def _objet_vue(conn: sqlite3.Connection, cfg: dict | None, o: dict) -> dict:
         "essai_id": None,
         # Jeté, il peut repartir par l'autre façon, au prix affiché (« Refaire par IA · 42 crédits »).
         "actions": (
-            facons.actions(conn, cfg, o["lot_id"], o)
-            if etat == "jete" and cfg is not None
-            else []
+            facons.actions(conn, cfg, o["lot_id"], o) if etat == "jete" and cfg is not None else []
         ),
         # Ses fabrications, de la n° 1 à la dernière : leur façon, et ce qu'elles sont devenues.
         "histoire": facons.histoire(conn, o),

@@ -191,9 +191,7 @@ def _panne_a_la_construction(monkeypatch, panne: Exception) -> None:
     monkeypatch.setattr(blender, "lancer", lancer)
 
 
-def test_le_script_d_un_objet_qui_echoue_le_dit(
-    client, conn, cfg, avec_scutum, monkeypatch
-):
+def test_le_script_d_un_objet_qui_echoue_le_dit(client, conn, cfg, avec_scutum, monkeypatch):
     lid, scutum, tid = _lancer_scutum(client, conn, cfg)
     # Blender tourne, et le script de l'objet rapporte son erreur.
     brut = "ValueError: courbure hors bornes"

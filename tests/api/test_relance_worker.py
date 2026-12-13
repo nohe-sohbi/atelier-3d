@@ -12,9 +12,7 @@ RELANCER = {"texte": "Relancer", "post": "/api/worker/relancer"}
 
 
 def _un_travail_attend(client) -> int:
-    lid = client.post(
-        "/api/lots", json={"theme": "T", "besoin": "Des caisses."}
-    ).json()["id"]
+    lid = client.post("/api/lots", json={"theme": "T", "besoin": "Des caisses."}).json()["id"]
     assert client.post(f"/api/lots/{lid}/proposition").status_code == 202
     return lid
 
@@ -35,9 +33,7 @@ def test_le_message_ne_se_montre_que_si_des_travaux_attendent(client, conn):
     etat = client.get("/api/worker").json()
     assert (etat["actif"], etat["en_attente"]) == (False, 0)
     assert etat["texte"] is None and etat["actions"] == []
-    assert [b["id"] for b in client.get("/api/menu").json()["bandeaux"]] == [
-        "blender_introuvable"
-    ]
+    assert [b["id"] for b in client.get("/api/menu").json()["bandeaux"]] == ["blender_introuvable"]
 
     lid = _un_travail_attend(client)
     for message in _messages(client, lid):
@@ -60,9 +56,7 @@ def test_le_message_se_montre_aussi_quand_un_travail_etait_en_cours(client, conn
     workers.battre(conn, "tue")
     pris = taches.prendre_tache(conn, "api", "tue", 4)
     assert pris is not None
-    conn.execute(
-        "UPDATE workers SET battu_le = '2026-01-01T00:00:00Z' WHERE verrou = 'tue'"
-    )
+    conn.execute("UPDATE workers SET battu_le = '2026-01-01T00:00:00Z' WHERE verrou = 'tue'")
     etat = client.get("/api/worker").json()
     assert (etat["actif"], etat["en_attente"], etat["en_cours"]) == (False, 0, 1)
     # L'app le dit partout, avec « Relancer » : ce travail ne finira pas seul.

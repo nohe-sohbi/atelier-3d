@@ -67,9 +67,7 @@ def etat(conn: sqlite3.Connection) -> dict:
         """SELECT COUNT(CASE WHEN etat = 'en_cours' THEN 1 END) AS en_cours,
                                    COUNT(CASE WHEN etat = 'en_attente' THEN 1 END) AS en_attente FROM taches""",
     )
-    ne_fabrique_plus = not actif and (
-        int(files["en_attente"]) > 0 or int(files["en_cours"]) > 0
-    )
+    ne_fabrique_plus = not actif and (int(files["en_attente"]) > 0 or int(files["en_cours"]) > 0)
     return {
         "actif": actif,
         "battu_le": w["battu_le"] if w else None,
@@ -89,10 +87,7 @@ def demander_relance(conn: sqlite3.Connection) -> dict:
     """« Relancer » : la demande est enregistrée (une seule en attente à la fois), et l'API lancée seule relance
     elle-même le worker. Renvoie l'état du worker."""
     with db.transaction(conn):
-        if (
-            db.une(conn, "SELECT id FROM relances_worker WHERE lue_le IS NULL LIMIT 1")
-            is None
-        ):
+        if db.une(conn, "SELECT id FROM relances_worker WHERE lue_le IS NULL LIMIT 1") is None:
             db.inserer(conn, "relances_worker", {"demandee_le": db.maintenant()})
     if os.environ.get(QUI_RELANCE) == API:
         _lancer_le_worker(conn)
@@ -103,10 +98,7 @@ def demander_relance(conn: sqlite3.Connection) -> dict:
 def prendre_relance(conn: sqlite3.Connection) -> bool:
     """Le lanceur lit la demande : vrai s'il y en avait une, qui est alors marquée lue. Sans demande, rien n'est
     écrit : le lanceur la cherche à chaque tour de sa boucle."""
-    if (
-        db.une(conn, "SELECT id FROM relances_worker WHERE lue_le IS NULL LIMIT 1")
-        is None
-    ):
+    if db.une(conn, "SELECT id FROM relances_worker WHERE lue_le IS NULL LIMIT 1") is None:
         return False
     with db.transaction(conn):
         lues = conn.execute(
@@ -126,9 +118,7 @@ def _lancer_le_worker(conn: sqlite3.Connection) -> bool:
             return False
         if _lance is None:
             atexit.register(_arreter_le_worker_lance)
-        _lance = subprocess.Popen(
-            [sys.executable, "-m", "worker"], cwd=chemins.racine()
-        )
+        _lance = subprocess.Popen([sys.executable, "-m", "worker"], cwd=chemins.racine())
     return True
 
 

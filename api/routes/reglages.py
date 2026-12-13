@@ -154,9 +154,7 @@ def _etat(conn, cfg: dict) -> dict:
         "outils": _cartes_outils(conn, cfg),
         "services": {
             nom: {"test": test}
-            for nom, test in derniers_tests.pastilles(
-                conn, cfg, derniers_tests.SERVICES
-            ).items()
+            for nom, test in derniers_tests.pastilles(conn, cfg, derniers_tests.SERVICES).items()
         },
     }
 
@@ -169,9 +167,7 @@ def _enregistrer(conn, nouveau: dict) -> dict:
     """Écrit les réglages, teste aussitôt Blender et le vérificateur de fichiers tels qu'ils sont enregistrés, et
     répond l'écran : un chemin faux passe sa pastille au rouge sans clic."""
     cfgmod.enregistrer(nouveau)
-    evenements.ecrire(
-        conn, "reglages_enregistres", "Réglages enregistrés", niveau="debug"
-    )
+    evenements.ecrire(conn, "reglages_enregistres", "Réglages enregistrés", niveau="debug")
     cfg = cfgmod.charger()
     derniers_tests.rafraichir(conn, cfg, force=True)
     return _reponse(conn, cfg)
@@ -191,9 +187,7 @@ def ecrire_reglages(reglages: ReglagesIn, conn: Db, cfg: Config) -> dict:
 
 
 @router.post("/utiliser/{outil}")
-def utiliser(
-    outil: Literal["blender"], corps: UtiliserIn, conn: Db, cfg: Config
-) -> dict:
+def utiliser(outil: Literal["blender"], corps: UtiliserIn, conn: Db, cfg: Config) -> dict:
     """« Utiliser » : le chemin où l'app a trouvé l'outil est enregistré, les autres réglages tels quels, et testé
     aussitôt. Répond l'écran."""
     return _enregistrer(

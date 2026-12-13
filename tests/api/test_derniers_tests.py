@@ -106,9 +106,7 @@ def test_enregistrer_un_chemin_le_teste_aussitot(client, outils_factices):
     # Le vérificateur de fichiers est testé du même geste, tel qu'il est enregistré.
     assert _carte_outil(ecran, "gltf_validator")["test"]["etat"] == "Introuvable"
     ecran = _regler(client, gltf_validator=outils_factices.gltf_validator)
-    assert re.fullmatch(
-        f"Trouvé · {DATE}", _carte_outil(ecran, "gltf_validator")["test"]["texte"]
-    )
+    assert re.fullmatch(f"Trouvé · {DATE}", _carte_outil(ecran, "gltf_validator")["test"]["texte"])
     # Les outils que l'app ne teste pas d'elle-même attendent un clic.
     assert _carte_outil(ecran, "git_lfs")["test"] == {
         "etat": "Non testé",
@@ -129,9 +127,7 @@ def test_un_chemin_vide_du_verificateur_est_introuvable_comme_a_la_fabrication(
     assert validate.executable_gltf({"gltf_validator": {"chemin": ""}}) is None
 
 
-def test_a_l_ouverture_le_test_est_refait_apres_dix_minutes(
-    client, conn, outils_factices
-):
+def test_a_l_ouverture_le_test_est_refait_apres_dix_minutes(client, conn, outils_factices):
     _regler(client, blender=outils_factices.blender)
     outils_factices.lances.clear()
     # Réglages rouvert tout de suite : le test gardé suffit, rien n'est relancé.
@@ -175,10 +171,7 @@ def test_un_test_d_un_autre_jour_dit_le_jour(monkeypatch):
     assert derniers_tests.quand(teste_le) == "testé le 9 déc. à 9 h 12"
     # Minuit passé de cinq minutes, le premier du mois.
     monkeypatch.setattr(db, "maintenant", lambda: utc(datetime(2027, 1, 2, 8, 0)))
-    assert (
-        derniers_tests.quand(utc(datetime(2027, 1, 1, 0, 5)))
-        == "testé le 1er janv. à 0 h 05"
-    )
+    assert derniers_tests.quand(utc(datetime(2027, 1, 1, 0, 5))) == "testé le 1er janv. à 0 h 05"
 
 
 # --- « Tester » : ce qui est tapé ---------------------------------------------------------------------------
@@ -187,9 +180,7 @@ def test_un_test_d_un_autre_jour_dit_le_jour(monkeypatch):
 def test_tester_essaie_le_chemin_tape_sans_l_enregistrer(client, conn, outils_factices):
     _regler(client, blender="/nulle/part/blender")
     # Un bon chemin tapé, pas enregistré : trouvé « à cet endroit », jamais « Trouvé ».
-    r = client.post(
-        "/api/reglages/tester/blender", json={"chemin": outils_factices.blender}
-    ).json()
+    r = client.post("/api/reglages/tester/blender", json={"chemin": outils_factices.blender}).json()
     assert (r["ok"], r["etat"], r["enregistre"]) == (
         True,
         "Trouvé à cet endroit",
@@ -197,9 +188,7 @@ def test_tester_essaie_le_chemin_tape_sans_l_enregistrer(client, conn, outils_fa
     )
     assert r["message"] == "Blender 5.2.2 LTS" and "test" not in r
     # Un chemin tapé qui n'existe pas.
-    r = client.post(
-        "/api/reglages/tester/blender", json={"chemin": "/ailleurs/blender"}
-    ).json()
+    r = client.post("/api/reglages/tester/blender", json={"chemin": "/ailleurs/blender"}).json()
     assert (r["ok"], r["etat"], r["enregistre"]) == (
         False,
         "Introuvable à cet endroit",
@@ -228,9 +217,7 @@ def test_tester_essaie_le_chemin_tape_sans_l_enregistrer(client, conn, outils_fa
         "Trouvé à cet endroit",
         False,
     )
-    r = client.post(
-        "/api/reglages/tester/gltf_validator", json={"chemin": "/ailleurs/gltf"}
-    ).json()
+    r = client.post("/api/reglages/tester/gltf_validator", json={"chemin": "/ailleurs/gltf"}).json()
     assert (r["ok"], r["etat"]) == (False, "Introuvable à cet endroit")
 
 
@@ -297,9 +284,7 @@ def test_en_reel_le_dernier_test_d_un_service_dit_connecte_en_vert(client, monke
         "tester_connexion",
         lambda self: resultat_test(True, "Connecté", "Meshy : 10 / 1000 crédits"),
     )
-    monkeypatch.setattr(
-        MeshyReel, "solde", lambda self: {"restants": 10, "total": 1000}
-    )
+    monkeypatch.setattr(MeshyReel, "solde", lambda self: {"restants": 10, "total": 1000})
     corps = {k: v for k, v in client.get("/api/reglages").json().items() if k != "etat"}
     corps["services"]["meshy"].update({"mode": "reel", "cle_api": "msy-cle-ab12"})
     assert client.put("/api/reglages", json=corps).status_code == 200
@@ -344,9 +329,7 @@ def test_une_cle_tapee_et_pas_enregistree_n_est_ecrite_nulle_part(
     assert r.status_code == 422 and "secret" not in r.text
 
 
-def test_la_carte_itchio_essaie_aussi_le_chemin_de_butler_tape(
-    client, conn, monkeypatch
-):
+def test_la_carte_itchio_essaie_aussi_le_chemin_de_butler_tape(client, conn, monkeypatch):
     from api.adapters.itchio.reel import ItchioReel
 
     recus: list[str] = []
@@ -373,12 +356,8 @@ def test_la_carte_itchio_essaie_aussi_le_chemin_de_butler_tape(
 # --- « Utiliser » -------------------------------------------------------------------------------------------
 
 
-def test_utiliser_enregistre_le_chemin_trouve_et_le_teste(
-    client, outils_factices, monkeypatch
-):
-    monkeypatch.setattr(
-        outils, "detecter_blender", lambda *a, **k: outils_factices.blender
-    )
+def test_utiliser_enregistre_le_chemin_trouve_et_le_teste(client, outils_factices, monkeypatch):
+    monkeypatch.setattr(outils, "detecter_blender", lambda *a, **k: outils_factices.blender)
     for faux in ("", "/nulle/part/blender"):  # vide, ou qui ne mène nulle part
         ecran = _regler(client, blender=faux)
         carte = _carte_outil(ecran, "blender")
@@ -393,9 +372,7 @@ def test_utiliser_enregistre_le_chemin_trouve_et_le_teste(
         ]
     # Un clic : le chemin est enregistré, les autres réglages tels quels, et testé aussitôt.
     avant = {k: v for k, v in ecran.items() if k != "etat"}
-    r = client.post(
-        "/api/reglages/utiliser/blender", json={"chemin": outils_factices.blender}
-    )
+    r = client.post("/api/reglages/utiliser/blender", json={"chemin": outils_factices.blender})
     assert r.status_code == 200, r.text
     ecran = r.json()
     assert ecran["outils"]["blender"]["chemin"] == outils_factices.blender
@@ -405,10 +382,7 @@ def test_utiliser_enregistre_le_chemin_trouve_et_le_teste(
     avant["outils"]["blender"]["chemin"] = outils_factices.blender
     assert {k: v for k, v in ecran.items() if k != "etat"} == avant
     assert client.get("/api/reglages").json()["outils"] == ecran["outils"]
-    assert (
-        client.post("/api/reglages/utiliser/blender", json={"chemin": ""}).status_code
-        == 422
-    )
+    assert client.post("/api/reglages/utiliser/blender", json={"chemin": ""}).status_code == 422
 
 
 # --- « Relancer les N travaux en échec » --------------------------------------------------------------------
@@ -417,15 +391,11 @@ def test_utiliser_enregistre_le_chemin_trouve_et_le_teste(
 def _projet_en_echec_faute_de_blender(client, conn, cfg, nombre: int):
     """Un projet de `nombre` objets faits par IA, reçus de Meshy, dont la finition a échoué faute de Blender (la
     config de test n'en a pas)."""
-    lid = client.post("/api/lots", json={"theme": "Thème", "besoin": BESOIN}).json()[
-        "id"
-    ]
+    lid = client.post("/api/lots", json={"theme": "Thème", "besoin": BESOIN}).json()["id"]
     client.post(f"/api/lots/{lid}/proposition")
     _worker_tourne(cfg)
     objets = client.get(f"/api/lots/{lid}/objets").json()["objets"]
-    gardes = [o for o in objets if not o["retire"] and o["voie"] in ("ia", "a_creer")][
-        :nombre
-    ]
+    gardes = [o for o in objets if not o["retire"] and o["voie"] in ("ia", "a_creer")][:nombre]
     assert len(gardes) == nombre
     for o in objets:
         if o not in gardes and not o["retire"]:
@@ -445,41 +415,26 @@ def _projet_en_echec_faute_de_blender(client, conn, cfg, nombre: int):
     _worker_tourne(cfg)
     ids = [o["id"] for o in gardes]
     for oid in ids:
-        assert (
-            _carte(client, lid, oid)["detail"]
-            == "Blender est introuvable · Régler Blender"
-        )
+        assert _carte(client, lid, oid)["detail"] == "Blender est introuvable · Régler Blender"
     return lid, ids
 
 
 def _commandes_meshy(cfg) -> int:
-    return sum(
-        1
-        for x in get_meshy(cfg).etat.charger()["taches"].values()
-        if x["genre"] == "3d"
-    )
+    return sum(1 for x in get_meshy(cfg).etat.charger()["taches"].values() if x["genre"] == "3d")
 
 
 def _essais(conn, objet_id: int) -> int:
-    return db.une(
-        conn, "SELECT COUNT(*) AS n FROM essais WHERE objet_id = ?", (objet_id,)
-    )["n"]
+    return db.une(conn, "SELECT COUNT(*) AS n FROM essais WHERE objet_id = ?", (objet_id,))["n"]
 
 
 def test_relancer_les_travaux_en_echec_laisse_le_retire_et_le_payant(
     client, conn, cfg, outils_factices
 ):
-    lid, (refait, retire, payant) = _projet_en_echec_faute_de_blender(
-        client, conn, cfg, 3
-    )
+    lid, (refait, retire, payant) = _projet_en_echec_faute_de_blender(client, conn, cfg, 3)
     # L'objet reçu de Meshy du troisième n'est plus sur le disque : « Refaire » en commanderait un autre.
     essai = db.une(conn, "SELECT * FROM essais WHERE objet_id = ?", (payant,))
-    (
-        fabrication.dossier_essai(essai) / json.loads(essai["source_json"])["glb"]
-    ).unlink()
-    assert "Refaire · 30 crédits" in [
-        a["texte"] for a in _carte(client, lid, payant)["actions"]
-    ]
+    (fabrication.dossier_essai(essai) / json.loads(essai["source_json"])["glb"]).unlink()
+    assert "Refaire · 30 crédits" in [a["texte"] for a in _carte(client, lid, payant)["actions"]]
 
     # Tant que Blender est introuvable, rien à relancer : ni bouton, ni geste accepté.
     ecran = client.get("/api/reglages").json()
@@ -523,9 +478,7 @@ def test_relancer_les_travaux_en_echec_laisse_le_retire_et_le_payant(
     assert _carte(client, lid, retire)["retire"] is True
 
 
-def test_relancer_les_travaux_marque_lus_leurs_echecs(
-    client, conn, cfg, outils_factices
-):
+def test_relancer_les_travaux_marque_lus_leurs_echecs(client, conn, cfg, outils_factices):
     # Deux objets en échec faute de Blender : deux notifications « … a échoué », nouvelles dans la cloche.
     _projet_en_echec_faute_de_blender(client, conn, cfg, 2)
 
@@ -589,9 +542,7 @@ def test_relancer_les_travaux_dit_ce_que_l_app_peut_commander_ensuite(
 def test_rien_ne_peut_suivre_quand_aucun_objet_repris_n_est_fait_par_ia(cfg):
     # Un objet fait par script ne se commande pas : seul un objet fait par IA fait dire ce qui peut suivre.
     assert reprises.ensuite(cfg, [{"voie": "code"}, {"voie": "code"}]) is None
-    assert reprises.ensuite(cfg, [{"voie": "code"}, {"voie": "ia"}]) == (
-        ENSUITE_PAR_OBJET
-    )
+    assert reprises.ensuite(cfg, [{"voie": "code"}, {"voie": "ia"}]) == (ENSUITE_PAR_OBJET)
     assert reprises.ensuite(cfg, [{"voie": "ia"}]) == ENSUITE
 
 
@@ -651,16 +602,10 @@ def test_la_carte_du_verificateur_relance_ce_qui_a_echoue_faute_de_lui(
 
 
 def _bandeaux(client) -> list[dict]:
-    return [
-        b
-        for b in client.get("/api/menu").json()["bandeaux"]
-        if b["id"].startswith("blender")
-    ]
+    return [b for b in client.get("/api/menu").json()["bandeaux"] if b["id"].startswith("blender")]
 
 
-def test_le_bandeau_de_blender_suit_le_dernier_test_garde(
-    client, conn, outils_factices
-):
+def test_le_bandeau_de_blender_suit_le_dernier_test_garde(client, conn, outils_factices):
     # L'app démarre, son chemin de Blender est vide : il ne mène nulle part, le bandeau le dit sans rien lancer.
     assert _bandeaux(client) == [
         {
@@ -675,17 +620,13 @@ def test_le_bandeau_de_blender_suit_le_dernier_test_garde(
     outils_factices.lances.clear()
     assert _bandeaux(client) == []
     # Le bandeau suit le test gardé, pas le disque : lire le menu ne lance jamais Blender.
-    conn.execute(
-        "UPDATE derniers_tests SET ok = 0, etat = 'Introuvable' WHERE nom = 'blender'"
-    )
+    conn.execute("UPDATE derniers_tests SET ok = 0, etat = 'Introuvable' WHERE nom = 'blender'")
     assert len(_bandeaux(client)) == 1
     for _ in range(3):
         client.get("/api/menu")
     assert outils_factices.lances == []
     # Un Blender trouvé qui ne répond pas empêche aussi de fabriquer : l'accueil le dit, avec ses mots à lui.
-    conn.execute(
-        "UPDATE derniers_tests SET ok = 0, etat = 'Erreur' WHERE nom = 'blender'"
-    )
+    conn.execute("UPDATE derniers_tests SET ok = 0, etat = 'Erreur' WHERE nom = 'blender'")
     assert _bandeaux(client) == [
         {
             "id": "blender_muet",

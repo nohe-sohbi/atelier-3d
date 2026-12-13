@@ -490,11 +490,7 @@ def relancer_tache(conn: sqlite3.Connection, tache_id: int) -> dict:
             raise TransitionInterdite(
                 "cet objet a été retiré du projet : remets-le dans le projet pour relancer son travail"
             )
-        reprise = (
-            (t["resultat"] or {}).get("reprise")
-            if isinstance(t["resultat"], dict)
-            else None
-        )
+        reprise = (t["resultat"] or {}).get("reprise") if isinstance(t["resultat"], dict) else None
         conn.execute(
             """UPDATE taches SET etat = 'en_attente', tentatives = 0, erreur = NULL, fini_le = NULL,
                         resultat_json = ?, reprise_le = NULL WHERE id = ?""",

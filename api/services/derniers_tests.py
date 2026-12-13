@@ -205,9 +205,7 @@ def _avec(cfg: dict, nom: str, tape: dict) -> dict:
     return cfgmod.appliquer_reglages(cfg, reglages)
 
 
-def essayer(
-    conn: sqlite3.Connection, cfg: dict, nom: str, tape: dict | None = None
-) -> dict:
+def essayer(conn: sqlite3.Connection, cfg: dict, nom: str, tape: dict | None = None) -> dict:
     """« Tester » : éprouve ce qui est tapé dans la carte de `nom` (`tape` : son chemin, ou ses réglages de
     service), sans l'enregistrer. Le résultat dit `enregistre` : ce qui est tapé est ce qui est enregistré ; il est
     alors gardé, daté (`test` : la pastille). Sinon rien n'est gardé, et un chemin d'outil se dit « à cet endroit ».

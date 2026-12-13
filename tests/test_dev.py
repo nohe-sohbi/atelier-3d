@@ -107,9 +107,7 @@ def test_port_web_pris_par_un_autre_projet_le_suivant_libre(monkeypatch):
         monkeypatch.setattr(dev, "PORT_WEB", port)
         choisi = dev.choisir_port_web(None)
         assert choisi is not None and choisi > port and dev.port_libre(choisi)
-        assert (
-            dev.choisir_port_web(port) is None
-        )  # demandé explicitement : pris, on le dit
+        assert dev.choisir_port_web(port) is None  # demandé explicitement : pris, on le dit
 
 
 # --- le worker qui s'arrête ------------------------------------------------------------------------------
@@ -120,18 +118,14 @@ def test_le_worker_arrete_est_relance_trois_fois_en_cinq_minutes_puis_attend_une
     garde = dev.GardeDuWorker()
     assert garde.decider(True, False, 0.0) == dev.RIEN  # il tourne : rien à faire
     # Il s'arrête trois fois en moins de 5 minutes : relancé chaque fois.
-    assert [garde.decider(False, False, t) for t in (10.0, 60.0, 120.0)] == [
-        dev.RELANCER
-    ] * 3
+    assert [garde.decider(False, False, t) for t in (10.0, 60.0, 120.0)] == [dev.RELANCER] * 3
     # La quatrième fois : il n'est plus relancé. Le lanceur le dit une fois, puis attend, même bien plus tard.
     assert garde.decider(False, False, 200.0) == dev.ABANDONNER
     assert garde.decider(False, False, 201.0) == dev.RIEN
     assert garde.decider(False, False, 5000.0) == dev.RIEN
     # « Relancer », demandé depuis l'app : il repart, et le compteur repart de zéro.
     assert garde.decider(False, True, 5001.0) == dev.RELANCER
-    assert [garde.decider(False, False, t) for t in (5002.0, 5003.0, 5004.0)] == [
-        dev.RELANCER
-    ] * 3
+    assert [garde.decider(False, False, t) for t in (5002.0, 5003.0, 5004.0)] == [dev.RELANCER] * 3
     assert garde.decider(False, False, 5005.0) == dev.ABANDONNER
 
 
@@ -182,16 +176,10 @@ def test_au_dela_de_trois_relances_l_app_reste_ouverte_et_repart_sur_une_demande
         lances.append(_Processus())
         return lances[-1]
 
-    assert (
-        dev.garder_le_worker(procs, garde, lancer_worker_qui_tient, True, 60.0)
-        == dev.RELANCER
-    )
+    assert dev.garder_le_worker(procs, garde, lancer_worker_qui_tient, True, 60.0) == dev.RELANCER
     assert len(lances) == 4 and procs["worker"].poll() is None
     assert "« Relancer » demandé depuis l'app" in capsys.readouterr().out
-    assert (
-        dev.garder_le_worker(procs, garde, lancer_worker_qui_tient, False, 61.0)
-        == dev.RIEN
-    )
+    assert dev.garder_le_worker(procs, garde, lancer_worker_qui_tient, False, 61.0) == dev.RIEN
     assert len(lances) == 4
 
 

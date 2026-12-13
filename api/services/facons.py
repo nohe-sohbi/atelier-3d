@@ -60,11 +60,7 @@ def verifier_prix(affiche: int | None, prix: int) -> None:
     (PrixChange) avant que rien ne parte."""
     if affiche is None or affiche == prix:
         return
-    maintenant = (
-        f"coûterait maintenant {_credits(prix)}"
-        if prix
-        else "serait maintenant gratuit"
-    )
+    maintenant = f"coûterait maintenant {_credits(prix)}" if prix else "serait maintenant gratuit"
     raise PrixChange(
         f"Le prix a changé : ce geste {maintenant}, pas « {_credits(affiche)} ». "
         "Relis la carte avant de recommencer."
@@ -111,9 +107,7 @@ def texte(voie: str, cfg: dict) -> str | None:
 
 def script_pour(o: dict, generateurs: dict | None = None) -> str | None:
     """Le script qui sait construire cet objet : celui de son type à lui, ou None."""
-    return registre.trouver_pour_type(
-        str(o.get("type_objet") or o.get("nom") or ""), generateurs
-    )
+    return registre.trouver_pour_type(str(o.get("type_objet") or o.get("nom") or ""), generateurs)
 
 
 def generateur_de(o: dict, voie: str, generateurs: dict | None = None) -> str | None:
@@ -173,9 +167,7 @@ def refus(
     if _au_travail(conn, o["id"]):
         return "un travail tourne pour cet objet : attends qu'il finisse pour changer de façon"
     if voie == SCRIPT and script_pour(o, generateurs) is None:
-        return (
-            "aucun script ne sait construire cet objet : il ne se fait pas par script"
-        )
+        return "aucun script ne sait construire cet objet : il ne se fait pas par script"
     return None
 
 
@@ -253,25 +245,19 @@ def changer(
             None,
         )
         if o is None:
-            raise lots_svc.LotIntrouvable(
-                f"objet {objet_id} introuvable dans le projet {lot_id}"
-            )
+            raise lots_svc.LotIntrouvable(f"objet {objet_id} introuvable dans le projet {lot_id}")
         motif = refus(conn, o, voie)
         if motif:
             raise ChangementImpossible(motif)
         verifier_prix(prix, prix_de(voie, cfg))
         if not confirme:
-            raise ChangementImpossible(
-                question(o, voie, cfg, lots_svc.essai_accepte(conn, lot_id))
-            )
+            raise ChangementImpossible(question(o, voie, cfg, lots_svc.essai_accepte(conn, lot_id)))
         conn.execute(
             "UPDATE objets SET voie = ?, generateur = ?, voie_forcee = 1, raison_voie = ?, reference_id = NULL, "
             "consigne = NULL, etape = 'references' WHERE id = ?",
             (voie, generateur_de(o, voie), "Façon changée à la main", objet_id),
         )
-        conn.execute(
-            "UPDATE pieces SET etape = 'references' WHERE objet_id = ?", (objet_id,)
-        )
+        conn.execute("UPDATE pieces SET etape = 'references' WHERE objet_id = ?", (objet_id,))
         # Il repart : ses échecs d'avant ne sont plus des nouvelles.
         echecs.marquer_lues(conn, objet_id)
         evenements.ecrire(
@@ -312,9 +298,7 @@ def _devenue(essai: dict, o: dict, derniere: bool, motifs_jet: dict) -> str:
         return "remplacée"
     if essai["etat"] != "pret":
         return "en cours"
-    return {"revue": "à valider", "garde": "gardée", "rejete": "jetée"}.get(
-        o["etape"], "remplacée"
-    )
+    return {"revue": "à valider", "garde": "gardée", "rejete": "jetée"}.get(o["etape"], "remplacée")
 
 
 def histoire(conn: sqlite3.Connection, o: dict) -> list[dict]:
@@ -323,9 +307,7 @@ def histoire(conn: sqlite3.Connection, o: dict) -> list[dict]:
     # Import local : la Validation lit les façons, pas l'inverse.
     from api.services.validation import MOTIFS_JET
 
-    essais = db.toutes(
-        conn, "SELECT * FROM essais WHERE objet_id = ? ORDER BY numero", (o["id"],)
-    )
+    essais = db.toutes(conn, "SELECT * FROM essais WHERE objet_id = ? ORDER BY numero", (o["id"],))
     return [
         {
             "numero": e["numero"],

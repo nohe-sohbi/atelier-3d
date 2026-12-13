@@ -9,9 +9,7 @@ from __future__ import annotations
 SIMULE = "Simulé · rien n'est relié"
 
 
-def resultat_test(
-    ok: bool | None, etat: str, message: str, details: dict | None = None
-) -> dict:
+def resultat_test(ok: bool | None, etat: str, message: str, details: dict | None = None) -> dict:
     """{"ok", "etat", "message", "details"}. `etat` : Connecté, Trouvé, Joignable, Introuvable, Erreur, ou
     « Simulé · rien n'est relié » ; `ok` vaut alors None : la pastille reste grise, ni verte ni rouge.
     """

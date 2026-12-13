@@ -219,27 +219,17 @@ def test_generation_avant_la_fabrication(client, conn, cfg):
         not o["peut_fabriquer"] and "choisis d'abord sa référence" in o["motif"]
         for o in g["objets"]
     )
-    assert g["objets"] and all(
-        o["statut"].startswith("Attend sa référence") for o in g["objets"]
-    )
+    assert g["objets"] and all(o["statut"].startswith("Attend sa référence") for o in g["objets"])
     # Rien n'a commencé : chaque objet fait par IA montre son parcours, tout à faire.
     assert all(
         [(p["libelle"], p["etat"]) for p in o["etapes"]]
-        == [
-            (mot, "a_faire")
-            for mot in ("Meshy", "Import", "Finition", "Contrôles", "Rendus")
-        ]
+        == [(mot, "a_faire") for mot in ("Meshy", "Import", "Finition", "Contrôles", "Rendus")]
         for o in g["objets"]
     )
     # « Générer les références » : une tâche d'images de référence par objet, après la proposition de la liste.
     types = [t["type"] for t in g["taches"]]
-    assert types[-1] == "proposer_liste" and types[:-1] == ["references_images"] * len(
-        g["objets"]
-    )
-    assert (
-        g["taches"][-1]["etat"] == "terminee"
-        and g["taches"][-1]["peut_relancer"] is False
-    )
+    assert types[-1] == "proposer_liste" and types[:-1] == ["references_images"] * len(g["objets"])
+    assert g["taches"][-1]["etat"] == "terminee" and g["taches"][-1]["peut_relancer"] is False
     assert g["tuiles"] == {
         "prets_revue": 0,
         "fabriques": len(g["objets"]),
@@ -337,10 +327,7 @@ def test_le_lien_d_une_tache_ouvre_l_etape_de_son_travail():
         "preparer_pack": "jeu",  # Jeu
     }
     for type_, ecran in attendus.items():
-        assert (
-            generation.lien_du_travail({"type": type_, "lot_id": 7})
-            == f"/lots/7/{ecran}"
-        ), type_
+        assert generation.lien_du_travail({"type": type_, "lot_id": 7}) == f"/lots/7/{ecran}", type_
     # Chaque travail d'un projet que le worker sait faire a son étape : aucun n'est oublié par la règle.
     du_projet = set(HANDLERS) - {"planche_style", "attendre", "echec"}
     assert du_projet <= set(generation.ETAPE_DU_TRAVAIL), du_projet - set(
@@ -348,10 +335,7 @@ def test_le_lien_d_une_tache_ouvre_l_etape_de_son_travail():
     )
     # Un travail sans projet n'a pas de lien de projet ; un travail inconnu ouvre la Fabrication.
     assert generation.lien_du_travail({"type": "planche_style", "lot_id": None}) is None
-    assert (
-        generation.lien_du_travail({"type": "autre", "lot_id": 7})
-        == "/lots/7/generation"
-    )
+    assert generation.lien_du_travail({"type": "autre", "lot_id": 7}) == "/lots/7/generation"
 
 
 def test_journal_d_une_tache(client, conn, cfg):

@@ -91,13 +91,8 @@ def test_claude_simule_json_et_usage(cfg):
     assert all(t.endswith("(simulé)") for t in avis["va"] + avis["cloche"])
     assert "2 vues" in avis["phrase"]
     # Chaque vue compte comme une image de 512 × 512 px lue par l'API.
-    assert (
-        usage2["tokens_entree"] > 2 * JETONS_IMAGE_SIMULEE
-        and usage2["tokens_sortie"] > 0
-    )
-    assert (
-        c.avis_rendus(["face.png", "trois-quarts.png"], "Scutum, style ROM")[0] == avis
-    )
+    assert usage2["tokens_entree"] > 2 * JETONS_IMAGE_SIMULEE and usage2["tokens_sortie"] > 0
+    assert c.avis_rendus(["face.png", "trois-quarts.png"], "Scutum, style ROM")[0] == avis
     # Simulé : rien n'est relié, le test ne dit ni réussi ni raté, et jamais « Connecté ».
     t = c.tester_connexion()
     assert (t["ok"], t["etat"]) == (None, "Simulé · rien n'est relié")

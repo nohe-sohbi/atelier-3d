@@ -30,9 +30,7 @@ def _objet_pret(conn, lid: int, nom: str) -> int:
     return oid
 
 
-def test_une_seule_notification_par_projet_a_jour_et_de_nouveau_non_lue(
-    client, conn, atelier
-):
+def test_une_seule_notification_par_projet_a_jour_et_de_nouveau_non_lue(client, conn, atelier):
     lid, amphore, _ = _projet(client, conn, atelier)
     assert _notes(client, lid) == []  # rien n'a encore annoncé l'objet
     a_valider.suivre(conn, lid, un_de_plus=True)
@@ -55,9 +53,7 @@ def test_une_seule_notification_par_projet_a_jour_et_de_nouveau_non_lue(
         False,
     )
     # Elle remonte en tête de la cloche : c'est la plus récente.
-    assert (
-        client.get("/api/notifications").json()["notifications"][0]["id"] == note["id"]
-    )
+    assert client.get("/api/notifications").json()["notifications"][0]["id"] == note["id"]
 
     # Un objet décidé : le compte suit, sans rien écrire de neuf ni changer ce qui est lu.
     client.post(f"/api/notifications/{note['id']}/lu")
@@ -109,18 +105,14 @@ def test_le_texte_nomme_les_objets_et_le_projet_sans_nom_se_dit_par_sa_demande(
     assert note["texte"] == "Amphore, Caisse, Lanterne et 2 autres"
     assert a_valider.titre(1, "Port de pêche") == "1 objet à valider · Port de pêche"
     # Un objet retiré du projet n'attend pas.
-    conn.execute(
-        "UPDATE objets SET retire = 1 WHERE lot_id = ? AND nom = 'Corde'", (lid,)
-    )
+    conn.execute("UPDATE objets SET retire = 1 WHERE lot_id = ? AND nom = 'Corde'", (lid,))
     a_valider.suivre(conn, lid)
     assert _notes(client, lid)[0]["titre"] == "4 objets à valider · Des amphores"
 
 
 def test_les_notifications_d_autres_projets_ne_bougent_pas(client, conn, atelier):
     lid, _, _ = _projet(client, conn, atelier)
-    autre = client.post(
-        "/api/lots", json={"besoin": "Des caisses.", "nom": "Quai"}
-    ).json()["id"]
+    autre = client.post("/api/lots", json={"besoin": "Des caisses.", "nom": "Quai"}).json()["id"]
     _objet_pret(conn, autre, "Caisse")
     a_valider.suivre(conn, lid, un_de_plus=True)
     assert [n["titre"] for n in _notes(client, lid)] == ["1 objet à valider · Camp"]
@@ -140,9 +132,7 @@ def _ecrire_a_la_main(conn, lid: int) -> int:
     )
 
 
-def test_deux_objets_prets_au_meme_instant_une_seule_notification(
-    client, conn, atelier
-):
+def test_deux_objets_prets_au_meme_instant_une_seule_notification(client, conn, atelier):
     lid, _, _ = _projet(client, conn, atelier)
     conn.execute(
         "INSERT INTO objets(lot_id, nom, type_objet, etape, voie, generateur) VALUES (?, 'Caisse', 'caisse', "
@@ -170,9 +160,7 @@ def test_deux_objets_prets_au_meme_instant_une_seule_notification(
             f.start()
         for f in fils:
             f.join()
-        assert [n["titre"] for n in _notes(client, lid)] == [
-            "2 objets à valider · Camp"
-        ]
+        assert [n["titre"] for n in _notes(client, lid)] == ["2 objets à valider · Camp"]
 
 
 def test_s_il_en_existe_plusieurs_il_n_en_reste_qu_une(client, conn, atelier):

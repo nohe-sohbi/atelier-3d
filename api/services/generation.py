@@ -92,9 +92,7 @@ def _parcours(o: dict, essai: dict | None) -> tuple[list[tuple[str, str]], int]:
     if o["etape"] in FINIES:
         rang = len(etapes)
     elif o["etape"] == "generation" and essai is None and o["voie"] != "code":
-        rang = (
-            -1
-        )  # lancé sans fabrication (« mixte », « cc0 ») : aucune étape n'a commencé
+        rang = -1  # lancé sans fabrication (« mixte », « cc0 ») : aucune étape n'a commencé
     elif o["etape"] == "generation":
         rang = 1 if o["voie"] == "ia" and _recu_de_meshy(essai) else 0
     elif o["etape"] in ETAPES:
@@ -181,9 +179,7 @@ def _depuis(conn: sqlite3.Connection, o: dict, essai: dict | None) -> str | None
     return (mis_en_file and mis_en_file["le"]) or essai["debute_le"]
 
 
-def credits_a_venir(
-    conn: sqlite3.Connection, lot_id: int, objets: list[dict], meshy
-) -> int:
+def credits_a_venir(conn: sqlite3.Connection, lot_id: int, objets: list[dict], meshy) -> int:
     """Ce que coûtera ce qui est lancé ou choisi dans le projet et pas encore payé, au tarif de Meshy : les travaux
     en file ou en cours qui paieront à l'arrivée (une série d'images de look, un objet 3D commandé : au lancement,
     par « Refaire », par une relance automatique), et l'objet 3D de chaque look choisi qui n'est pas encore lancé,
@@ -216,11 +212,8 @@ def credits_a_venir(
         and not fabrication_ia.reprend_sans_commander(conn, o)
     )
     return (
-        en_file.get(TYPE_IMAGES_DE_LOOK, 0)
-        * meshy.credits_image
-        * IMAGES_REFERENCE_PAR_OBJET
-        + (en_file.get(fabrication_ia.TYPE_GENERATION, 0) + looks_choisis)
-        * meshy.credits_3d
+        en_file.get(TYPE_IMAGES_DE_LOOK, 0) * meshy.credits_image * IMAGES_REFERENCE_PAR_OBJET
+        + (en_file.get(fabrication_ia.TYPE_GENERATION, 0) + looks_choisis) * meshy.credits_3d
     )
 
 
@@ -257,9 +250,7 @@ def refaire(
     du geste (une autre image choisie depuis, une carte pas relue), rien n'est lancé (`facons.PrixChange`). Sans
     `prix`, rien n'est vérifié. Ce qui empêche de fabriquer l'objet (retiré, déjà en cours) se dit d'abord.
     """
-    o = next(
-        (x for x in lots_svc.objets_du_lot(conn, lot_id) if x["id"] == objet_id), None
-    )
+    o = next((x for x in lots_svc.objets_du_lot(conn, lot_id) if x["id"] == objet_id), None)
     ia = o is not None and o["voie"] == "ia"
     if o is not None and prix is not None:
         motif = (
@@ -570,9 +561,7 @@ def vue(conn: sqlite3.Connection, cfg: dict, lot_id: int) -> dict:
             "en_cours": sum(
                 1
                 for o in fabriques
-                if o["etape"] in ETAPES
-                and not o["en_echec"]
-                and not _en_attente_ia(conn, o)
+                if o["etape"] in ETAPES and not o["en_echec"] and not _en_attente_ia(conn, o)
             ),
             "en_echec": sum(1 for o in fabriques if o["en_echec"]),
             # Relances de la file (une tâche refaite) et relances automatiques (un nouvel essai IA après un contrôle).
@@ -588,8 +577,7 @@ def vue(conn: sqlite3.Connection, cfg: dict, lot_id: int) -> dict:
             "credits_utilises": credits["credits"],
             "credits_simules": credits["simule"],
             # La prévision suit ce qui se passe : la dépense, plus ce qui est lancé ou choisi et pas encore payé.
-            "credits_prevus": credits["credits"]
-            + credits_a_venir(conn, lot_id, tous, meshy),
+            "credits_prevus": credits["credits"] + credits_a_venir(conn, lot_id, tous, meshy),
         },
         "objets": lignes,
         "reutilises": [o["nom"] for o in objets if o["voie"] == "reutilise"],
@@ -635,13 +623,9 @@ def taches_recentes(conn: sqlite3.Connection, limite: int = 20) -> list[dict]:
         t = taches._charger(r)
         vue_t = tache_vue(conn, t)
         if t["lot_id"]:
-            lot = db.une(
-                conn, "SELECT nom, besoin FROM lots WHERE id = ?", (t["lot_id"],)
-            )
+            lot = db.une(conn, "SELECT nom, besoin FROM lots WHERE id = ?", (t["lot_id"],))
             # Le nom du projet tel qu'il s'affiche partout : le début de sa demande tant que Claude écrit sa liste.
-            nom = (
-                lots_svc.nom_affiche(lot) if lot else ""
-            ) or f"Projet n° {t['lot_id']}"
+            nom = (lots_svc.nom_affiche(lot) if lot else "") or f"Projet n° {t['lot_id']}"
             vue_t["contexte"] = {"libelle": nom, "lien": lien_du_travail(t)}
         elif t["type"] == "planche_style" and isinstance(t["params"], dict):
             code = t["params"].get("code", "")

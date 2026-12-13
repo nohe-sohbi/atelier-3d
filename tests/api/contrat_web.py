@@ -194,13 +194,9 @@ def _lots(client, contrat: dict, pilote: int) -> None:
     ).json()
     contrat["GET /api/lots/{id}"] = client.get(f"/api/lots/{lid}", params={"etape": "brief"}).json()
     contrat["GET /api/lots/{id}/objets"] = client.get(f"/api/lots/{lid}/objets").json()
-    contrat["POST /api/lots/{id}/proposition"] = client.post(
-        f"/api/lots/{lid}/proposition"
-    ).json()
+    contrat["POST /api/lots/{id}/proposition"] = client.post(f"/api/lots/{lid}/proposition").json()
     # Tant que Claude n'a pas répondu : l'étape Objets dit ce que l'app fait, le projet porte le début de la demande.
-    contrat["GET /api/lots/{id}/objets#attente"] = client.get(
-        f"/api/lots/{lid}/objets"
-    ).json()
+    contrat["GET /api/lots/{id}/objets#attente"] = client.get(f"/api/lots/{lid}/objets").json()
     contrat["GET /api/lots/{id}#attente"] = client.get(
         f"/api/lots/{lid}", params={"etape": "brief"}
     ).json()
@@ -302,9 +298,7 @@ def _lots(client, contrat: dict, pilote: int) -> None:
 def _reglages_remplis(client, defaut: dict) -> dict:
     corps = copy.deepcopy({k: v for k, v in defaut.items() if k != "etat"})
     corps["services"]["meshy"]["cle_api"] = "msy-secret-ab12"
-    corps["services"]["itchio"].update(
-        {"cle_api": "itch-secret-zz99", "compte": "mon-compte"}
-    )
+    corps["services"]["itchio"].update({"cle_api": "itch-secret-zz99", "compte": "mon-compte"})
     # Un chemin qui n'existe sur aucune machine : enregistrer un chemin le teste, et le contrat doit dire la même
     # chose partout (« Introuvable »), sans jamais lancer le Blender de la machine.
     corps["outils"]["blender"]["chemin"] = "/chemin/sans/blender/blender"
@@ -601,9 +595,7 @@ def _echecs(client, contrat: dict) -> None:
         f"/api/lots/{lid}", params={"etape": "generation"}
     ).json()
     contrat["GET /api/lots#echec"] = client.get("/api/lots").json()
-    contrat["GET /api/lots#a_toi"] = client.get(
-        "/api/lots", params={"groupe": "a_toi"}
-    ).json()
+    contrat["GET /api/lots#a_toi"] = client.get("/api/lots", params={"groupe": "a_toi"}).json()
     contrat["GET /api/lots/{id}/validation#echec"] = client.get(
         f"/api/lots/{lid}/validation"
     ).json()
@@ -612,9 +604,7 @@ def _echecs(client, contrat: dict) -> None:
     ).json()
     # « Refaire » : une fabrication n° 2. La tâche de la première, comme toute tâche de fabrication, ne se relance pas.
     premiere = next(
-        t["id"]
-        for t in echecs["taches"]
-        if t["type"] == "finir_ia" and t["objet_id"] == reste
+        t["id"] for t in echecs["taches"] if t["type"] == "finir_ia" and t["objet_id"] == reste
     )
     contrat["POST /api/lots/{id}/fabriquer"] = client.post(
         f"/api/lots/{lid}/fabriquer", json={"objet_id": reste}
@@ -644,12 +634,8 @@ def _outils(client, contrat: dict) -> None:
     def version(args, timeout, cwd=None):
         return CompletedProcess(args, 0, stdout="Blender 5.2.2 LTS", stderr="")
 
-    with mock.patch(
-        "api.services.outils.detecter_blender", lambda *a, **k: BLENDER_AILLEURS
-    ):
-        contrat["GET /api/reglages#blender_ailleurs"] = client.get(
-            "/api/reglages"
-        ).json()
+    with mock.patch("api.services.outils.detecter_blender", lambda *a, **k: BLENDER_AILLEURS):
+        contrat["GET /api/reglages#blender_ailleurs"] = client.get("/api/reglages").json()
         contrat["POST /api/reglages/tester/blender#tape"] = client.post(
             "/api/reglages/tester/blender", json={"chemin": "/ailleurs/blender"}
         ).json()

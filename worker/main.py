@@ -284,9 +284,7 @@ class Worker:
                 log.info("tâche %s (%s) remise en attente", t["id"], t["type"])
             except taches.TacheDefinitive as e:
                 taches.echouer_definitivement(conn, t["id"], str(e), e.annoncee)
-                log.warning(
-                    "tâche %s (%s) impossible, sans relance : %s", t["id"], t["type"], e
-                )
+                log.warning("tâche %s (%s) impossible, sans relance : %s", t["id"], t["type"], e)
             except Exception as e:  # noqa: BLE001
                 # toute erreur du handler = échec de la tâche
                 erreur = f"{type(e).__name__}: {e}"

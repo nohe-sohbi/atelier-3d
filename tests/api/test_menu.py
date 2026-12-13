@@ -53,9 +53,7 @@ def test_menu_depuis_la_base(client, conn, cfg):
     a_toi = client.get("/api/lots?groupe=a_toi").json()
     assert [x["nom"] for x in a_toi["lots"]] == ["A"]
     assert a_toi["compteurs"]["a_toi"] == 1 and a_toi["compteurs"]["en_cours"] == 2
-    assert j["collections"] == [
-        {"id": 1, "nom": "Armes", "couleur": "#112233", "nombre": 1}
-    ]
+    assert j["collections"] == [{"id": 1, "nom": "Armes", "couleur": "#112233", "nombre": 1}]
     assert j["credits"]["utilises"] == 30 and j["credits"]["restants"] == 970
 
 

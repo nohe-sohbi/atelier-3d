@@ -12,9 +12,7 @@ MOTS_IA = ["Meshy", "Import", "Finition", "Contrôles", "Rendus"]
 
 
 def _essai(conn, oid: int) -> dict:
-    return db.une(
-        conn, "SELECT * FROM essais WHERE objet_id = ? ORDER BY numero DESC", (oid,)
-    )
+    return db.une(conn, "SELECT * FROM essais WHERE objet_id = ? ORDER BY numero DESC", (oid,))
 
 
 def _puces(carte: dict) -> list[tuple[str, str]]:
@@ -26,21 +24,15 @@ def test_chez_meshy_puis_a_l_import_depuis_la_livraison(client, conn, cfg):
     tid = client.post(f"/api/lots/{lid}/lancer").json()["taches"][0]
     # Lancé : Meshy fabrique l'objet, depuis le lancement (l'heure où son travail a été mis en file).
     carte = _carte(client, lid, oid)
-    lance_le = db.une(conn, "SELECT cree_le FROM taches WHERE id = ?", (tid,))[
-        "cree_le"
-    ]
+    lance_le = db.une(conn, "SELECT cree_le FROM taches WHERE id = ?", (tid,))["cree_le"]
     assert (carte["statut"], carte["depuis"], carte["pct"]) == ("Meshy", lance_le, 0)
-    assert _puces(carte) == [("Meshy", "en_cours")] + [
-        (mot, "a_faire") for mot in MOTS_IA[1:]
-    ]
+    assert _puces(carte) == [("Meshy", "en_cours")] + [(mot, "a_faire") for mot in MOTS_IA[1:]]
 
     # Meshy a livré, la finition attend son tour : « Import », depuis la livraison.
     from tests.api.test_echecs import _generer
 
     finition = _generer(conn, cfg, tid)
-    conn.execute(
-        "UPDATE taches SET cree_le = '2031-01-01T10:00:00Z' WHERE id = ?", (finition,)
-    )
+    conn.execute("UPDATE taches SET cree_le = '2031-01-01T10:00:00Z' WHERE id = ?", (finition,))
     carte = _carte(client, lid, oid)
     assert (carte["statut"], carte["depuis"]) == ("Import", "2031-01-01T10:00:00Z")
     assert _puces(carte)[:2] == [("Meshy", "fait"), ("Import", "en_cours")]
@@ -49,9 +41,7 @@ def test_chez_meshy_puis_a_l_import_depuis_la_livraison(client, conn, cfg):
 
 def test_la_carte_dit_controles_pendant_les_controles(client, conn, cfg, monkeypatch):
     lid, oid = _objet_recu(client, conn, cfg)
-    heures = iter(
-        ["2031-01-01T10:05:00Z", "2031-01-01T10:06:00Z", "2031-01-01T10:09:00Z"]
-    )
+    heures = iter(["2031-01-01T10:05:00Z", "2031-01-01T10:06:00Z", "2031-01-01T10:09:00Z"])
     monkeypatch.setattr(db, "maintenant", lambda: next(heures))
 
     # La fabrication entre à la finition, puis aux contrôles : la carte dit l'étape seule, et depuis quand.

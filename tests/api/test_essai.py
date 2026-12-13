@@ -111,18 +111,14 @@ def test_un_objet_recoche_apres_l_essai_fait_repasser_par_l_essai(client, conn, 
     r = client.patch(f"/api/lots/{lid}/objets/{caisse}", json={"retenu": True})
     assert r.status_code == 409
     assert r.json()["erreur"].endswith("L'essai accepté sera à refaire.")
-    assert (
-        client.get(f"/api/lots/{lid}").json()["libelle_etape"] == "Étape 6 sur 6 · Jeu"
-    )
+    assert client.get(f"/api/lots/{lid}").json()["libelle_etape"] == "Étape 6 sur 6 · Jeu"
     assert (
         client.patch(
             f"/api/lots/{lid}/objets/{caisse}", json={"retenu": True, "confirme": True}
         ).status_code
         == 200
     )
-    assert (
-        client.get(f"/api/lots/{lid}").json()["libelle_etape"] != "Étape 6 sur 6 · Jeu"
-    )
+    assert client.get(f"/api/lots/{lid}").json()["libelle_etape"] != "Étape 6 sur 6 · Jeu"
     assert client.get(f"/api/lots/{lid}").json()["libelle_etape"] != "Étape 6 sur 6 · Jeu"
 
     conn.execute("UPDATE objets SET etape = 'garde' WHERE id = ?", (caisse,))
@@ -132,9 +128,7 @@ def test_un_objet_recoche_apres_l_essai_fait_repasser_par_l_essai(client, conn, 
     assert client.get(f"/api/lots/{lid}").json()["libelle_etape"] == "Étape 5 sur 6 · Essai"
 
 
-def test_decocher_un_objet_garde_d_un_projet_au_jeu_demande_d_abord(
-    client, conn, atelier
-):
+def test_decocher_un_objet_garde_d_un_projet_au_jeu_demande_d_abord(client, conn, atelier):
     """Projet au Jeu, deux objets gardés ; on décoche l'un d'eux à l'écran Objets : il sort du projet, et l'essai
     accepté valait pour lui. La case le demande d'abord, comme pour recocher un objet retiré ; sans le oui, rien ne
     change."""

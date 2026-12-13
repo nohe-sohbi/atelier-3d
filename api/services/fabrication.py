@@ -200,9 +200,7 @@ def _echec_qualite(
     la tâche se termine sans alerte, l'essai garde son rapport. Sans relance, l'objet est en échec : sa cause dit
     combien de nouveaux objets ont été commandés à Meshy avant l'arrêt."""
     if not ia:
-        raise _echec(
-            conn, essai, message, {"cause": echecs.CONTROLES}, rapport, tache_id
-        )
+        raise _echec(conn, essai, message, {"cause": echecs.CONTROLES}, rapport, tache_id)
     from api.services import fabrication_ia
 
     n = fabrication_ia.relances_faites(conn, essai)
@@ -213,7 +211,9 @@ def _echec_qualite(
         raise InterruptedError(ARRET)
     suite = fabrication_ia.relancer_auto(conn, cfg, essai, message)
     if suite is None:
-        final = f"{message} (après {n} relance{'s' if n > 1 else ''} automatique{'s' if n > 1 else ''})"
+        final = (
+            f"{message} (après {n} relance{'s' if n > 1 else ''} automatique{'s' if n > 1 else ''})"
+        )
         raise _echec(conn, essai, final, cause, tache_id=tache_id)
     return {"essai": essai["id"], "relance": suite, "motif": message}
 
@@ -278,9 +278,7 @@ def lancer(
                     "dossier": f"{lot_id}/{o['id']}/essai-{numero}",
                 },
             )
-            conn.execute(
-                "UPDATE objets SET etape = 'generation' WHERE id = ?", (o["id"],)
-            )
+            conn.execute("UPDATE objets SET etape = 'generation' WHERE id = ?", (o["id"],))
             # Il repart : ses échecs d'avant ne sont plus des nouvelles.
             echecs.marquer_lues(conn, o["id"])
         ids.append(
@@ -385,16 +383,10 @@ def arret_demande(conn: sqlite3.Connection, tache_id: int | None, arret):
     return demande
 
 
-def arreter(
-    conn: sqlite3.Connection, essai_id: int | None, tache_id: int | None = None
-) -> None:
+def arreter(conn: sqlite3.Connection, essai_id: int | None, tache_id: int | None = None) -> None:
     """La fabrication arrêtée par « Annuler » : en échec, sans notification (c'est le geste de l'utilisateur). Une
     fabrication prête ou déjà en échec ne change pas."""
-    essai = (
-        db.une(conn, "SELECT * FROM essais WHERE id = ?", (essai_id,))
-        if essai_id
-        else None
-    )
+    essai = db.une(conn, "SELECT * FROM essais WHERE id = ?", (essai_id,)) if essai_id else None
     if essai is None or essai["etat"] in ("pret", "echec"):
         return
     _echec(
@@ -515,9 +507,7 @@ def executer(
 ) -> dict[str, Any]:
     """Corps des tâches `fabriquer_code` et `finir_ia` : la fabrication d'un essai, de l'étape où elle en est
     jusqu'à la revue."""
-    essai = db.une(
-        conn, "SELECT * FROM essais WHERE id = ?", (int(params["essai_id"]),)
-    )
+    essai = db.une(conn, "SELECT * FROM essais WHERE id = ?", (int(params["essai_id"]),))
     if essai is None:
         raise TacheDefinitive(f"fabrication {params['essai_id']} introuvable")
     try:
@@ -739,9 +729,7 @@ def _fabriquer(
             ]
             if rates or not rapport.licence.get("ok", False):
                 motifs = rates + (
-                    []
-                    if rapport.licence.get("ok")
-                    else [rapport.licence.get("detail", "licence")]
+                    [] if rapport.licence.get("ok") else [rapport.licence.get("detail", "licence")]
                 )
                 return _echec_qualite(
                     conn,
@@ -796,19 +784,11 @@ def _fabriquer(
             # Une machine occupée : une relance peut passer (`abandon` à la dernière tentative).
             raise DelaiDepasse(str(e)) from e
         importe = ia and etape_courante == "generation"
-        if (
-            importe
-            and isinstance(e, blender.ErreurRapportee)
-            and not pack_glb.est_entier(recu)
-        ):
+        if importe and isinstance(e, blender.ErreurRapportee) and not pack_glb.est_entier(recu):
             # « Abîmé » se décide sur le fichier lui-même : il lui manque des octets, le reprendre le retrouverait
             # tel quel. Un fichier entier que Blender n'a pas ouvert, c'est une panne de Blender à l'import.
             cause = {"cause": echecs.FICHIER_ABIME}
-        elif (
-            not ia
-            and etape_courante == "generation"
-            and isinstance(e, blender.ErreurRapportee)
-        ):
+        elif not ia and etape_courante == "generation" and isinstance(e, blender.ErreurRapportee):
             # Blender a tourné et le script de l'objet rapporte son erreur : avec les mêmes réglages, il la
             # redonnerait. Une autre version peut passer.
             cause = {"cause": echecs.SCRIPT}

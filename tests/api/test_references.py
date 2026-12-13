@@ -307,8 +307,7 @@ def test_lancer_la_generation(client, conn, cfg, avec_scutum):
         attente["etapes"][0]["etat"],
     ) == ("Meshy", "en_cours")
     assert (
-        attente["vignette"]
-        == f"/api/fichiers/references/{ia[0]['propositions'][2]['id']}"
+        attente["vignette"] == f"/api/fichiers/references/{ia[0]['propositions'][2]['id']}"
     )  # l'image choisie
     assert g["tuiles"]["en_cours"] == 2  # le scutum par Blender, l'objet IA par Meshy
     etapes = {e["cle"]: e["atteinte"] for e in client.get(f"/api/lots/{lid}").json()["etapes"]}
@@ -446,12 +445,8 @@ def test_deux_apercus_identiques_sont_reconnus(tmp_path):
         return references._signature(tmp_path / nom)
 
     lisse, encore = apercu("a.png"), apercu("b.png")
-    chapiteau = apercu(
-        "c.png", (130, 30, 250, 52)
-    )  # un chapiteau : à peine 2 % de l'image
-    assert references._meme_image(lisse, encore) and not references._meme_image(
-        lisse, chapiteau
-    )
+    chapiteau = apercu("c.png", (130, 30, 250, 52))  # un chapiteau : à peine 2 % de l'image
+    assert references._meme_image(lisse, encore) and not references._meme_image(lisse, chapiteau)
 
 
 def test_le_look_dit_que_rien_n_est_paye_en_simule_et_rien_en_reel(client, atelier):
@@ -460,10 +455,7 @@ def test_le_look_dit_que_rien_n_est_paye_en_simule_et_rien_en_reel(client, ateli
     lot = client.post("/api/lots", json={"theme": "T", "besoin": "Des caisses."}).json()
     vue = client.get(f"/api/lots/{lot['id']}/references").json()
     assert vue["meshy_simule"] is True and vue["credits_serie"] == 12
-    assert (
-        vue["credits_note"]
-        == "Rien n'est payé : le compteur simulé baisse comme en réel"
-    )
+    assert vue["credits_note"] == "Rien n'est payé : le compteur simulé baisse comme en réel"
     # En réel, les images se paient : aucune note, aucun « simulé ».
     ecrire_config(
         atelier.config,

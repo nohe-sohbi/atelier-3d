@@ -19,9 +19,7 @@ from pathlib import Path
 
 from api.resultat import resultat_test
 
-VERSION_BLENDER_ATTENDUE = (
-    "5.2"  # CLAUDE.md : Blender 5.2 LTS, figé pour tout le projet
-)
+VERSION_BLENDER_ATTENDUE = "5.2"  # CLAUDE.md : Blender 5.2 LTS, figé pour tout le projet
 TROUVE = "Trouvé"
 INTROUVABLE = "Introuvable"
 EXTENSIONS_LFS = (".blend", ".glb", ".fbx", ".png")
@@ -136,9 +134,7 @@ def tester_blender(cfg: dict, lancer: Lancer = _lancer) -> dict:
             message = f"Blender introuvable à « {chemin} »"
         else:
             message = "Aucun Blender renseigné : installe Blender 5.2 LTS (blender.org) ou colle le chemin de l'exécutable"
-        return resultat_test(
-            False, INTROUVABLE, message, {"suggestion": detecter_blender()}
-        )
+        return resultat_test(False, INTROUVABLE, message, {"suggestion": detecter_blender()})
     try:
         r = lancer([exe, "-b", "--version"], 90)
     except subprocess.TimeoutExpired:

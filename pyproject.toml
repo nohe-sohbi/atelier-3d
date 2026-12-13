@@ -45,6 +45,8 @@ target-version = "py312"
 exclude = ["scripts/memoire.py"]
 
 [tool.black]
-# Le nettoyage automatique de main passe black (88 colonnes) : il laisse la copie du contrôle de la méthode,
-# et les scénarios verrouillés, que seul un commit « Acceptance-Lock » peut changer.
+# 100 colonnes, comme ruff et comme le nettoyage automatique de main (#29) : un black lancé sans option donne la même
+# mise en forme. Il laisse la copie du contrôle de la méthode, et les scénarios verrouillés, que seul un commit
+# « Acceptance-Lock » peut changer.
+line-length = 100
 force-exclude = "scripts/memoire\\.py|tests/acceptance/"

@@ -74,9 +74,7 @@ def est_entier(chemin: str | Path) -> bool:
             entete = f.read(20)
             if len(entete) < 20 or entete[:4] != MAGIE:
                 return False
-            version, longueur, taille_bloc, genre = struct.unpack_from(
-                "<IIII", entete, 4
-            )
+            version, longueur, taille_bloc, genre = struct.unpack_from("<IIII", entete, 4)
             if version != 2 or longueur != taille or genre != BLOC_JSON:
                 return False
             if 20 + taille_bloc > taille:
