@@ -488,9 +488,9 @@ def _debut_de(nom, demande: str) -> bool:
 @phrase(
     "P-07",
     "Un projet commencé avant la refonte reprend où il en était : ses objets, ses décisions et ses crédits sont les "
-    "mêmes, sa ligne de Projets dit ce qui l'attend, son nom « Lot simulé 9cb4 » laisse la place au début de sa "
-    "demande (un nom choisi au crayon reste), et ses notifications se lisent sans mot retiré ni nom de travail, avec "
-    "des liens /projets/….",
+    "mêmes, sa ligne de Projets dit ce qui l'attend, le nom que le simulé lui avait donné (« … simulé 9cb4 ») laisse "
+    "la place au début de sa demande (un nom choisi au crayon reste), et ses notifications se lisent sans mot retiré "
+    "ni nom de travail, avec des liens /projets/….",
     statut="validated",
 )
 def test_un_projet_commence_avant_la_refonte_reprend_ou_il_en_etait(atelier):

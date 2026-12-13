@@ -449,8 +449,8 @@ def _noms_du_projet(atelier, lot_id: int) -> dict[str, str]:
     "O-06",
     "Après la réponse de Claude, un projet créé depuis Créer porte un nom tiré de sa demande : en simulé, ses premiers "
     "mots, sans ponctuation finale ni « … » (« Des tonneaux, des caisses et une lanterne pour un petit port de "
-    "pêche » donne un nom qui commence par « Des tonneaux ») ; aucun nom de projet ne dit « Lot simulé » ; renommé "
-    "au crayon, il garde son nouveau nom, même quand Claude repropose la liste.",
+    "pêche » donne un nom qui commence par « Des tonneaux »), jamais le nom que le simulé donnait d'office (« … "
+    "simulé 9cb4 ») ; renommé au crayon, il garde son nouveau nom, même quand Claude repropose la liste.",
     statut="validated",
 )
 def test_un_projet_cree_porte_un_nom_tire_de_sa_demande(atelier):

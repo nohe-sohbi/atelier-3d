@@ -137,8 +137,8 @@ def _refaire(atelier, vu: _Vu, lot_id: int) -> int:
 @phrase(
     "M-01",
     "Sur un projet mené de Créer au pack téléchargé, Blender introuvable puis réparé et une finition passée à sa "
-    "deuxième tentative compris, rien de ce que l'app montre ou envoie ne dit « lot », « brief », « référence », "
-    "« revue », « essai n° » ou « nouvel essai », ni un nom de travail ou d'erreur interne (« generer_ia », "
+    "deuxième tentative compris, rien de ce que l'app montre ou envoie ne dit un mot retiré, ni « essai n° » ou "
+    "« nouvel essai » pour une fabrication, ni un nom de travail ou d'erreur interne (« generer_ia », "
     "« RuntimeError ») : seul le repli « Détails » d'un objet en échec garde le texte brut de l'outil.",
     statut="validated",
 )
