@@ -110,7 +110,7 @@
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  min-height: 32px;
+  min-height: max(32px, var(--cible-doigt));
   cursor: pointer;
 }
 .case input {
@@ -131,7 +131,7 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-height: 40px;
+  min-height: max(40px, var(--cible-doigt));
   min-width: 72px;
   padding: 0 12px;
   font-size: 13px;

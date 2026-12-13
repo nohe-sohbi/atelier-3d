@@ -164,6 +164,18 @@
 .afficheur__pastille--cachee {
   opacity: 0.3;
 }
+@media (max-width: 1000px) {
+  .afficheur__pastille {
+    top: -22px;
+    left: -22px;
+    width: var(--cible);
+    height: var(--cible);
+    border: 9px solid transparent;
+    background-clip: padding-box;
+    box-shadow: inset 0 0 0 2px var(--blanc);
+    filter: drop-shadow(0 2px 4px var(--ombre));
+  }
+}
 .afficheur__cote {
   position: absolute;
   top: 0;
@@ -206,7 +218,8 @@
 }
 .scene3d__segment button {
   white-space: nowrap;
-  min-height: 36px;
+  min-height: max(36px, var(--cible-doigt));
+  min-width: var(--cible-doigt);
   padding: 0 11px;
   border: 0;
   border-radius: 9px;
@@ -293,7 +306,7 @@
   gap: 6px;
 }
 .scene3d__choix button {
-  min-height: 32px;
+  min-height: max(32px, var(--cible-doigt));
   padding: 0 11px;
   border: 0;
   border-radius: 999px;
@@ -318,8 +331,8 @@
 .scene3d__outils button {
   display: grid;
   place-items: center;
-  width: 40px;
-  height: 40px;
+  width: max(40px, var(--cible-doigt));
+  height: max(40px, var(--cible-doigt));
   border: 1px solid var(--bordure);
   border-radius: 50%;
   background: var(--voile-clair);
@@ -658,7 +671,8 @@
   gap: 6px;
 }
 .guide__reponses button {
-  min-height: 36px;
+  min-height: max(36px, var(--cible-doigt));
+  min-width: var(--cible-doigt);
   padding: 0 14px;
   border: 1px solid var(--bordure-forte);
   border-radius: 999px;
@@ -676,21 +690,6 @@
   border-color: var(--alerte);
   background: var(--alerte);
   color: var(--blanc);
-}
-.lien-bouton {
-  justify-self: start;
-  min-height: 32px;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--accent);
-  font-size: 13px;
-  cursor: pointer;
-  text-align: left;
-}
-.lien-bouton:hover {
-  color: var(--accent-sombre);
-  text-decoration: underline;
 }
 .guide__suite {
   display: grid;
@@ -826,7 +825,7 @@
   gap: 6px;
 }
 .validation__motifs button {
-  min-height: 36px;
+  min-height: max(36px, var(--cible-doigt));
   padding: 0 12px;
   border: 0;
   border-radius: 999px;
@@ -892,7 +891,7 @@
   font-size: 14px;
 }
 .validation__toast-action {
-  min-height: 36px;
+  min-height: max(36px, var(--cible-doigt));
   padding: 0 8px;
   border: 0;
   background: none;
@@ -1012,6 +1011,19 @@
   .scene3d {
     height: min(62vh, 520px);
     min-height: 400px;
+  }
+  .scene3d__vue {
+    top: 64px;
+  }
+  .scene3d__outils,
+  .scene3d__menu--lumiere {
+    top: 72px;
+  }
+  .scene3d__menu--affichage {
+    top: 64px;
+  }
+  .scene3d__consigne {
+    top: 72px;
   }
 }
 @media (max-width: 720px) {

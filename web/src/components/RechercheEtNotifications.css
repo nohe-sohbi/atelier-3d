@@ -115,7 +115,7 @@
   flex: 1 1 auto;
 }
 .notifs__tout-lu {
-  min-height: 36px;
+  min-height: max(36px, var(--cible-doigt));
   padding: 0 10px;
   border: 0;
   border-radius: var(--rayon);

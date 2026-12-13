@@ -393,14 +393,17 @@ export function Brief({ lotId, onChangement }: Props) {
                   key={o.id}
                   className={`brief__objet${o.retire ? " brief__objet--retire" : ""}`}
                 >
-                  <input
-                    type="checkbox"
-                    id={`objet-${o.id}`}
-                    className="brief__case"
-                    checked={!o.retire}
-                    disabled={o.voie === "hors_perimetre"}
-                    onChange={() => basculer(o)}
-                  />
+                  {/* Au doigt, la case se touche dans une zone de 44 px autour de son dessin. */}
+                  <label className="brief__case-zone">
+                    <input
+                      type="checkbox"
+                      id={`objet-${o.id}`}
+                      className="brief__case"
+                      checked={!o.retire}
+                      disabled={o.voie === "hors_perimetre"}
+                      onChange={() => basculer(o)}
+                    />
+                  </label>
                   <div className="brief__objet-texte">
                     <label
                       htmlFor={`objet-${o.id}`}

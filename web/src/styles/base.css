@@ -77,6 +77,7 @@ ol[role="list"] {
   justify-content: center;
   gap: 8px;
   min-height: var(--cible);
+  min-width: var(--cible-doigt);
   padding: 0 16px;
   border-radius: var(--rayon);
   background: var(--blanc);
@@ -99,10 +100,11 @@ ol[role="list"] {
 }
 .bouton--primaire:hover {
   background: var(--accent-sombre);
-  color: var(--blanc); /* un lien en forme de bouton (« Télécharger le pack ») garde son texte lisible au survol */
+  /* un lien en forme de bouton (« Télécharger le pack ») garde son texte lisible au survol */
+  color: var(--blanc);
 }
 .bouton--petit {
-  min-height: 40px;
+  min-height: max(40px, var(--cible-doigt));
   padding: 0 12px;
   font-size: 13.5px;
 }
@@ -110,10 +112,26 @@ ol[role="list"] {
   opacity: 0.6;
   cursor: default;
 }
+/* Un bouton en forme de lien, sous une question (« Voir côte à côte avec ton image ») */
+.lien-bouton {
+  justify-self: start;
+  min-height: max(32px, var(--cible-doigt));
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font-size: 13px;
+  cursor: pointer;
+  text-align: left;
+}
+.lien-bouton:hover {
+  color: var(--accent-sombre);
+  text-decoration: underline;
+}
 
 /* Champs */
 .champ {
-  height: 40px;
+  height: max(40px, var(--cible-doigt));
   padding: 0 12px;
   border: 1px solid var(--bordure-forte);
   border-radius: var(--rayon);
@@ -130,6 +148,13 @@ ol[role="list"] {
 }
 select.champ {
   padding: 0 10px;
+}
+
+/* Un repli (« Détails ») se touche sur 44 px de haut, au doigt */
+@media (max-width: 1000px) {
+  summary {
+    padding-block: calc((var(--cible) - 1lh) / 2);
+  }
 }
 
 /* Pastilles d'état */

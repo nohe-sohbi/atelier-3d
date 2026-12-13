@@ -57,7 +57,7 @@
   gap: 6px;
 }
 .lots__filtre {
-  min-height: 40px;
+  min-height: max(40px, var(--cible-doigt));
   padding: 0 14px;
   border-radius: 999px;
   border: 1px solid var(--bordure-forte);
@@ -107,6 +107,14 @@
 }
 .lots__nom:hover {
   color: var(--accent);
+}
+@media (max-width: 1000px) {
+  .lots__nom {
+    display: inline-flex;
+    align-items: center;
+    min-height: var(--cible);
+    min-width: var(--cible);
+  }
 }
 .lots__theme,
 .lots__date {
@@ -174,6 +182,12 @@
 .entete-lot .etapes {
   margin: 14px 0 16px;
 }
+/* Téléphone : la frise prend 8 px de chaque marge du cadre, pour que chaque étape garde ses 44 px. */
+@media (max-width: 720px) {
+  .entete-lot .etapes {
+    margin-inline: -8px;
+  }
+}
 /* « Aller à l'étape en cours », sous la frise d'une étape rouverte : le même espace dessous que sur les côtés du
    cadre (son padding). */
 .entete-lot .etapes__aller {
@@ -193,7 +207,7 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  min-height: 36px;
+  min-height: max(36px, var(--cible-doigt));
   color: var(--accent);
   text-decoration: none;
   font-weight: 500;
@@ -215,8 +229,8 @@
   letter-spacing: -0.015em;
 }
 .entete-lot__icone {
-  width: 40px;
-  height: 40px;
+  width: max(40px, var(--cible-doigt));
+  height: max(40px, var(--cible-doigt));
   padding: 0;
   border: 1px solid transparent;
   border-radius: var(--rayon);
@@ -252,6 +266,15 @@
 }
 a.entete-lot__puce:hover {
   color: var(--accent);
+}
+/* Au doigt, la puce du style, un lien, se touche sur 44 px de haut : sa zone grandit (un bord transparent, compensé
+   par une marge), pas son dessin. */
+@media (max-width: 1000px) {
+  a.entete-lot__puce {
+    border-block: 11px solid transparent;
+    margin-block: -11px;
+    background-clip: padding-box;
+  }
 }
 .entete-lot__etat {
   font-size: 13px;
@@ -380,6 +403,16 @@ textarea.brief__saisie {
   accent-color: var(--accent);
   cursor: pointer;
 }
+/* La zone de la case : son dessin seul sur ordinateur ; au doigt, 44 × 44 px autour de lui, sans déplacer la ligne. */
+.brief__case-zone {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: var(--cible-doigt);
+  min-height: var(--cible-doigt);
+  margin: calc((20px - max(20px, var(--cible-doigt))) / 2);
+  cursor: pointer;
+}
 .brief__objet--retire .brief__objet-nom {
   color: var(--texte-secondaire);
 }
@@ -405,7 +438,7 @@ textarea.brief__saisie {
 }
 .brief__lien,
 .fenetre-lot__lien {
-  min-height: 40px;
+  min-height: max(40px, var(--cible-doigt));
   padding: 0 4px;
   border: 0;
   background: none;
@@ -923,8 +956,8 @@ textarea.brief__saisie {
   align-items: center;
   justify-content: center;
   gap: 6px;
-  min-height: 36px;
-  min-width: 36px;
+  min-height: max(36px, var(--cible-doigt));
+  min-width: max(36px, var(--cible-doigt));
   padding: 0 8px;
   border: 0;
   border-radius: var(--rayon);
