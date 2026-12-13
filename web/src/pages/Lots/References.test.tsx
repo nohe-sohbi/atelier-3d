@@ -73,7 +73,7 @@ describe("Références", () => {
     ).toBeInTheDocument();
     expect(screen.queryByText(/Images simulées/)).not.toBeInTheDocument();
     expect(
-      screen.getByRole("button", { name: "Lancer la fabrication 3D" }),
+      screen.getByRole("button", { name: "Lancer la fabrication 3D →" }),
     ).toBeDisabled();
     expect(
       screen.getByRole("link", { name: "Modifier le style" }),
@@ -105,7 +105,7 @@ describe("Références", () => {
       tuiles.every((t) => t.getAttribute("aria-pressed") === "false"),
     ).toBe(true);
     expect(
-      screen.getByRole("button", { name: "Lancer la fabrication 3D" }),
+      screen.getByRole("button", { name: "Lancer la fabrication 3D →" }),
     ).toBeDisabled();
 
     await utilisateur.click(tuiles[0]!);
@@ -126,7 +126,7 @@ describe("Références", () => {
     ).toBeInTheDocument();
 
     await utilisateur.click(
-      screen.getByRole("button", { name: "Lancer la fabrication 3D" }),
+      screen.getByRole("button", { name: "Lancer la fabrication 3D →" }),
     );
     expect(
       await screen.findByRole("list", { name: "Où en est la fabrication" }),

@@ -103,7 +103,7 @@ export function Jeu({ lotId, onChangement }: Props) {
         titre="Aucun objet gardé : pas de pack à récupérer"
         texte="Garde au moins un objet à la validation : il entrera dans le pack."
         enfants={
-          <Link to={`/lots/${lotId}/revue`} className="bouton bouton--primaire">
+          <Link to={`/lots/${lotId}/revue`} className="bouton">
             ← Revenir à la validation
           </Link>
         }

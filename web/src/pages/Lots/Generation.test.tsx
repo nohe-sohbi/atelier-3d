@@ -148,7 +148,7 @@ describe("Génération", () => {
       ).toMatch(/^\/api\/fichiers\/references\/\d+$/);
     }
     expect(
-      screen.getByRole("button", { name: "Valider les objets · 0 prêt" }),
+      screen.getByRole("button", { name: "Valider les objets · 0 prêt →" }),
     ).toBeDisabled();
 
     expect(screen.getByText(PROPOSITION.libelle)).toBeInTheDocument();
@@ -206,7 +206,7 @@ describe("Génération", () => {
       "Finition : en cours",
     );
     expect(
-      screen.getByRole("link", { name: "Valider les objets · 1 prêt" }),
+      screen.getByRole("link", { name: "Valider les objets · 1 prêt →" }),
     ).toHaveAttribute("href", `/lots/${LID}/revue`);
     // La tuile compare la dépense à la prévision, et dit que rien n'est payé en simulé.
     expect(

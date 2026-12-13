@@ -548,7 +548,7 @@ describe("Validation", () => {
       await screen.findByText("Rien à valider pour l'instant"),
     ).toBeInTheDocument();
     expect(
-      screen.getByRole("link", { name: "Voir la fabrication" }),
+      screen.getByRole("link", { name: "← Voir la fabrication" }),
     ).toHaveAttribute("href", `/lots/${LID}/generation`);
   });
   it("un objet en échec n'est ni à valider ni en fabrication : sa vignette le dit, le compte aussi", async () => {

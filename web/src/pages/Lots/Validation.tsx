@@ -259,7 +259,7 @@ export function Validation({ lotId, onChangement }: Props) {
         texte="Les objets arrivent ici dès qu'ils sont fabriqués."
         enfants={
           <Link to={`/lots/${lotId}/generation`} className="bouton">
-            Voir la fabrication
+            ← Voir la fabrication
           </Link>
         }
       />
@@ -356,14 +356,14 @@ export function Validation({ lotId, onChangement }: Props) {
               className="bouton bouton--petit"
               onClick={() => aller(-1)}
             >
-              ← Précédent
+              Précédent
             </button>
             <button
               type="button"
               className="bouton bouton--petit"
               onClick={() => aller(1)}
             >
-              Suivant →
+              Suivant
             </button>
           </div>
         ) : null}

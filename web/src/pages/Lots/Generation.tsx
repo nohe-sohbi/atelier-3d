@@ -366,14 +366,14 @@ export function Generation({ lotId, onChangement }: Props) {
 
           <div className="generation__pied">
             <Link to={`/lots/${lotId}/references`} className="bouton">
-              Retour aux références
+              ← Retour aux références
             </Link>
             {t.prets_revue > 0 ? (
               <Link
                 to={`/lots/${lotId}/revue`}
                 className="bouton bouton--primaire"
               >
-                Valider les objets · {pluriel(t.prets_revue, "prêt", "prêts")}
+                {`Valider les objets · ${pluriel(t.prets_revue, "prêt", "prêts")} →`}
               </Link>
             ) : (
               <button
@@ -382,7 +382,7 @@ export function Generation({ lotId, onChangement }: Props) {
                 disabled
                 title="Aucun objet prêt à valider"
               >
-                Valider les objets · 0 prêt
+                Valider les objets · 0 prêt →
               </button>
             )}
           </div>

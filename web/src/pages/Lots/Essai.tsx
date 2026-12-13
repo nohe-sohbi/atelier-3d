@@ -24,6 +24,11 @@ interface Props {
 type Question = "tailles" | "ambiance";
 type Reponse = "oui" | "non";
 
+/** Un lien qui ramène à une étape d'avant porte la flèche de son rôle, « ← », une seule fois. */
+function retour(texte: string): string {
+  return texte.startsWith("←") ? texte : `← ${texte}`;
+}
+
 /** Essai : les objets gardés ensemble dans une scène, le verdict de l'app, deux questions, puis « Récupérer pour mon jeu ». */
 export function Essai({ lotId, onChangement }: Props) {
   const naviguer = useNavigate();
@@ -89,11 +94,8 @@ export function Essai({ lotId, onChangement }: Props) {
             : "Garde au moins un objet à la validation pour l'essayer ici."
         }
         enfants={
-          <Link
-            to={pasPret?.lien.vers ?? versValidation}
-            className="bouton bouton--primaire"
-          >
-            {pasPret?.lien.texte ?? "← Revenir à la validation"}
+          <Link to={pasPret?.lien.vers ?? versValidation} className="bouton">
+            {pasPret ? retour(pasPret.lien.texte) : "← Revenir à la validation"}
           </Link>
         }
       />
@@ -316,10 +318,11 @@ export function Essai({ lotId, onChangement }: Props) {
                 Récupérer pour mon jeu →
               </button>
             )}
-            <Link to={versValidation} className="lien-bouton essai__retour">
-              ← Revenir à la validation
-            </Link>
           </div>
+          {/* Revenir : un bouton simple, hors de la barre de l'étape qui reste sous le pouce. */}
+          <Link to={versValidation} className="bouton essai__retour">
+            ← Revenir à la validation
+          </Link>
         </section>
       </div>
     </div>

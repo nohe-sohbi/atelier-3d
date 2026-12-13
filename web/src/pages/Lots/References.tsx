@@ -529,7 +529,7 @@ export function References({ lotId, onChangement }: Props) {
 
         <div className="references__pied barre-etape">
           <Link to={`/lots/${lotId}/brief`} className="bouton">
-            Retour au brief
+            ← Retour au brief
           </Link>
           <div className="references__lancer">
             {r.sans_choix.length > 0 ? (
@@ -552,18 +552,7 @@ export function References({ lotId, onChangement }: Props) {
               onClick={lancer}
               disabled={occupe || !r.peut_lancer}
             >
-              Lancer la fabrication 3D
-              <svg
-                width="16"
-                height="16"
-                viewBox="0 0 16 16"
-                aria-hidden="true"
-              >
-                <path
-                  d="M3 8 H13 M9 4 L13 8 L9 12"
-                  className="references__trait"
-                />
-              </svg>
+              Lancer la fabrication 3D →
             </button>
           </div>
         </div>
