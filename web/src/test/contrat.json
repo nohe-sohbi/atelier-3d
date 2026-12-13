@@ -2357,7 +2357,8 @@
         "en_echec": false,
         "voie_texte": null,
         "facons": [],
-        "confirmation_remise": null
+        "confirmation_remise": null,
+        "confirmation_retrait": null
       },
       {
         "id": 5,
@@ -2401,7 +2402,8 @@
         "en_echec": false,
         "voie_texte": null,
         "facons": [],
-        "confirmation_remise": null
+        "confirmation_remise": null,
+        "confirmation_retrait": null
       },
       {
         "id": 6,
@@ -2441,7 +2443,8 @@
         "en_echec": false,
         "voie_texte": "Par IA · 42 crédits",
         "facons": [],
-        "confirmation_remise": null
+        "confirmation_remise": null,
+        "confirmation_retrait": null
       },
       {
         "id": 7,
@@ -2505,7 +2508,8 @@
         "en_echec": false,
         "voie_texte": null,
         "facons": [],
-        "confirmation_remise": null
+        "confirmation_remise": null,
+        "confirmation_retrait": null
       },
       {
         "id": 8,
@@ -2545,7 +2549,8 @@
         "en_echec": false,
         "voie_texte": null,
         "facons": [],
-        "confirmation_remise": null
+        "confirmation_remise": null,
+        "confirmation_retrait": null
       }
     ],
     "resume": {
@@ -2752,7 +2757,8 @@
         "en_echec": false,
         "voie_texte": null,
         "facons": [],
-        "confirmation_remise": null
+        "confirmation_remise": null,
+        "confirmation_retrait": null
       },
       {
         "id": 5,
@@ -2796,7 +2802,8 @@
         "en_echec": false,
         "voie_texte": null,
         "facons": [],
-        "confirmation_remise": null
+        "confirmation_remise": null,
+        "confirmation_retrait": null
       },
       {
         "id": 6,
@@ -2836,7 +2843,8 @@
         "en_echec": false,
         "voie_texte": "Par IA · 42 crédits",
         "facons": [],
-        "confirmation_remise": null
+        "confirmation_remise": null,
+        "confirmation_retrait": null
       },
       {
         "id": 7,
@@ -2900,7 +2908,8 @@
         "en_echec": false,
         "voie_texte": null,
         "facons": [],
-        "confirmation_remise": null
+        "confirmation_remise": null,
+        "confirmation_retrait": null
       },
       {
         "id": 8,
@@ -2940,7 +2949,8 @@
         "en_echec": false,
         "voie_texte": null,
         "facons": [],
-        "confirmation_remise": null
+        "confirmation_remise": null,
+        "confirmation_retrait": null
       }
     ],
     "resume": {
@@ -3100,7 +3110,8 @@
         "en_echec": false,
         "voie_texte": "Par IA · 42 crédits",
         "facons": [],
-        "confirmation_remise": null
+        "confirmation_remise": null,
+        "confirmation_retrait": null
       },
       {
         "id": 5,
@@ -3144,7 +3155,8 @@
         "en_echec": false,
         "voie_texte": "Par IA · 42 crédits",
         "facons": [],
-        "confirmation_remise": null
+        "confirmation_remise": null,
+        "confirmation_retrait": null
       },
       {
         "id": 6,
@@ -3184,7 +3196,8 @@
         "en_echec": false,
         "voie_texte": "Par IA · 42 crédits",
         "facons": [],
-        "confirmation_remise": null
+        "confirmation_remise": null,
+        "confirmation_retrait": null
       },
       {
         "id": 7,
@@ -3248,7 +3261,8 @@
         "en_echec": false,
         "voie_texte": "Par IA · 42 crédits",
         "facons": [],
-        "confirmation_remise": null
+        "confirmation_remise": null,
+        "confirmation_retrait": null
       },
       {
         "id": 8,
@@ -3288,7 +3302,8 @@
         "en_echec": false,
         "voie_texte": null,
         "facons": [],
-        "confirmation_remise": null
+        "confirmation_remise": null,
+        "confirmation_retrait": null
       }
     ],
     "resume": {
