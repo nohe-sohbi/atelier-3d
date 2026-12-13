@@ -96,6 +96,9 @@ flowchart LR
 | Changer un objet avant son lancement | Sa taille et sa façon d'être fabriqué se changent sur sa ligne, et son look suit | à prouver (`fiches/refonte-maturite.md`, jalon 4) |
 | Archiver un projet sans objet gardé | « Archiver ce projet » le range sous « Archivés », hors de « À toi de jouer » et des autres filtres ; « Désarchiver » le remet à son étape ; refusé tant qu'un travail du projet tourne ou qu'il garde un objet | V-06 ; le refus quand un objet est gardé, les tests de l'API ; le reste de l'archivage à prouver (`fiches/refonte-maturite.md`, jalon 6) |
 | Reprendre un objet de sa bibliothèque | Il n'est pas refabriqué ; il compte dans l'Essai, le pack et le « Terminé » du projet qui le reprend | J-12, J-13 ; le reste à prouver (`fiches/refonte-maturite.md`, jalon 5) |
+| Nommer et retrouver un projet | Un projet créé depuis Créer porte le nom que Claude tire de sa demande (en simulé, ses premiers mots) ; un nom compte 120 caractères au plus et n'est jamais vide ; son style se lit « Rome antique stylisée · v1 », jamais par un code ; ses pages ont des adresses en /projets/… et les anciennes y mènent | O-06, P-05, P-06 ; les adresses, F-13 et les phrases qui lisent un lien |
+| Lire l'app dans ses mots | Rien de ce que l'app montre ou envoie ne dit un mot retiré ni un nom interne, hors du repli « Détails » d'un objet en échec ; un objet fait par IA ne parle pas de ses pièces ; les versions d'un objet fait par script se légendent en mots simples | M-01, O-07, L-06 |
+| Reprendre un projet d'avant | Un projet commencé avant la refonte garde ses objets, ses décisions et ses crédits ; sa ligne dit ce qui l'attend ; ses notifications se lisent avec les mots d'aujourd'hui et mènent aux nouvelles adresses | P-07 |
 
 ### P2 · Régler l'app
 
@@ -114,6 +117,7 @@ flowchart LR
 | Tester un service simulé | « Tester la connexion » d'un service simulé répond « Simulé · rien n'est relié », pastille neutre ; jamais « Connecté », jamais de vert | R-07 |
 | Lire ses crédits | En simulé, le compteur de l'en-tête et le solde de Meshy dans Réglages le disent en toutes lettres : « 988 crédits (simulé) » ; le compteur suit chaque dépense sans recharger la page | R-08 ; le suivi sans recharger, les tests de l'interface |
 | Retrouver le projet d'un travail | Dans la liste des tâches, le lien du projet ouvre l'étape où ce travail compte : la proposition de liste, les Objets ; les images, le Look ; une fabrication, la Fabrication | R-09 ; les autres travaux, les tests de l'API |
+| Corriger une valeur refusée | Une valeur refusée se dit sous son champ, avec la règle, en mots de l'écran ; jamais « Valeurs invalides » | R-11 |
 
 ## Les règles
 
@@ -206,14 +210,20 @@ flowchart LR
 | 12 déc. 2026 | « Choisir une autre image · 30 crédits » dit le prix de l'objet qui sera recommandé au lancement, pas celui du clic ; le bouton de lancement du Look recevra son prix au jalon 4 (décidé pour Nohé) | vigilance humaine, jusqu'au jalon 4 |
 | 13 déc. 2026 | Après un changement de façon, le Look ne propose et ne laisse choisir que les looks de la nouvelle façon ; ceux de l'ancienne restent dans l'histoire de l'objet, rien n'est effacé (décidé pour Nohé) | `tests/api/test_facons.py` |
 | 13 déc. 2026 | Quand un objet repart (« Refaire », la relance groupée, une autre image, l'autre façon), ses notifications d'échec passent en lues : la cloche ne dit plus « nouveau » d'une panne réparée (décidé pour Nohé) | `tests/api/test_echecs.py`, `tests/api/test_derniers_tests.py` |
+| 13 déc. 2026 | Les adresses des pages disent les mots de l'app : /projets, /projets/{id}/objets, /look, /fabrication, /validation, /essai, /jeu ; tout lien que l'app écrit y mène ; les anciennes adresses /lots/… mènent à la même page, et une migration réécrit les liens des notifications gardées ; les routes de l'API ne changent pas, elles ne s'affichent nulle part (décidé pour Nohé) | F-13, F-18, J-05, P-07 ; les renvois des anciennes adresses, les tests de l'interface |
+| 13 déc. 2026 | Un style se nomme par son nom et sa version, comptée à partir de 1 : « Rome antique stylisée · v1 » ; aucun code de style ne s'affiche (décidé pour Nohé) | P-05 |
+| 13 déc. 2026 | Un projet créé depuis Créer porte le nom que Claude tire de sa demande ; en simulé, ses premiers mots ; 120 caractères au plus, jamais vide ; les projets d'avant nommés « Lot simulé … » s'affichent par le début de leur demande (décidé pour Nohé) | O-06, P-06, P-07 |
+| 13 déc. 2026 | Aucun texte montré ou envoyé ne porte un mot retiré ni un nom interne (nom de travail, nom d'erreur) ; seul le repli « Détails » d'un objet en échec garde le texte brut de l'outil, pour qui le cherche (décidé pour Nohé) | M-01, O-07, L-06, P-07 |
+| 13 déc. 2026 | Une valeur refusée se dit sous son champ, avec la règle, en mots de l'écran ; un refus de l'API porte un message par champ ; jamais « Valeurs invalides » (décidé pour Nohé) | R-11, P-06 |
+| 13 déc. 2026 | Sous 1 000 px de large, chaque cible fait 44 × 44 px au moins ; « aller plus loin » est un bouton primaire avec « → », « revenir » un bouton simple avec « ← », les autres boutons n'ont pas de flèche (décidé pour Nohé) | vigilance humaine, jusqu'à la recette du jalon 3 |
+| 13 déc. 2026 | Les réglages qui ne font encore rien (cases de notification, effacement des fichiers jetés, dossier de la bibliothèque) ne s'affichent plus ; le jalon qui les fait marcher les ramène (décidé pour Nohé) | vigilance humaine, jusqu'au jalon 7 |
+| 13 déc. 2026 | Les messages qui nomment un objet s'accordent avec lui quand l'app connaît le genre de son nom (Claude le donne avec la liste) ; sinon ils se tournent sans accord : « « Amphore » : objet gardé » (décidé pour Nohé) | vigilance humaine, jusqu'à la recette du jalon 3 |
 | 7 déc. 2026 | Le style livré « Rome antique stylisée » arrive avec sa planche validée, les 4 images Rome de la maquette (décidé pour Nohé) | vigilance humaine, jusqu'au jalon 7 |
 
 ## Les chantiers
 
 **Suivant**, dans l'ordre : les jalons de la refonte « maturité » (`fiches/refonte-maturite.md`).
 
-- Jalon 2, une panne se voit, se comprend et se répare : chaque écran dit quel objet a échoué et quoi faire, et
-  l'objet repart d'un geste.
 - Jalon 3, les mêmes mots partout : aucun mot retiré ni mot technique, une erreur dit quoi faire à côté du champ, et
   chaque écran marche au doigt sur un téléphone.
 - Jalon 4, rien ne se paie deux fois, rien ne se perd : un double clic ou deux onglets ne dépensent qu'une fois, le
