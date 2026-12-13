@@ -733,6 +733,78 @@ describe("Validation", () => {
     ).toBeInTheDocument();
   });
 
+  it("tout décidé, le bilan propose aussi l'autre façon d'un objet jeté : son prix, puis sa question avant que rien ne parte", async () => {
+    const jete = VALIDATION_JEU.objets.find((o) => o.etat === "jete")!;
+    const garde = VALIDATION_JEU.objets.find((o) => o.etat === "garde")!;
+    const texte = "Refaire par IA · 42 crédits";
+    const question = `« ${jete.nom} » repart par IA : 4 images maintenant (12 crédits), puis l'objet (30 crédits) quand tu lances sa fabrication. Le projet revient au Look.`;
+    const adresse = `/api/lots/${LID}/objets/${jete.id}/facon`;
+    // Dérivé du contrat (même forme) : l'objet jeté, fait par script, peut repartir par IA.
+    const vue: ValidationVue = {
+      ...VALIDATION_JEU,
+      objets: VALIDATION_JEU.objets.map((o) =>
+        o.id === jete.id
+          ? {
+              ...o,
+              voie: "code",
+              actions: [
+                {
+                  texte,
+                  post: adresse,
+                  corps: { voie: "ia", prix: 42 },
+                  confirmation: question,
+                  puis: `/lots/${LID}/references`,
+                },
+              ],
+            }
+          : o,
+      ),
+    };
+    const { appels } = servir(
+      {
+        [`POST ${adresse}`]: { tache_id: 5 },
+        [`GET /api/lots/${LID}/references`]: REFERENCES,
+      },
+      vue,
+    );
+    const u = userEvent.setup();
+    rendreApp(`/lots/${LID}/revue`);
+    await screen.findByRole("heading", { name: "Tout est validé" });
+    // Sur la ligne de l'objet jeté, après « Revenir dessus » : le bouton, avec son prix. L'objet gardé n'en a pas.
+    const ligne = (nom: string) =>
+      within(screen.getByText(nom).closest("li") as HTMLElement);
+    const boutons = (nom: string) =>
+      ligne(nom)
+        .getAllByRole("button")
+        .map((b) => b.textContent);
+    expect(boutons(jete.nom)).toEqual(["Revenir dessus", texte]);
+    expect(boutons(garde.nom)).toEqual(["Revenir dessus"]);
+    const refaire = ligne(jete.nom).getByRole("button", {
+      name: `${texte} : ${jete.nom}`,
+    });
+    // Sa question d'abord, comme sur sa fiche : « Annuler » n'envoie rien.
+    await u.click(refaire);
+    let fenetre = within(await screen.findByRole("dialog", { name: texte }));
+    expect(fenetre.getByText(question)).toBeInTheDocument();
+    await u.click(fenetre.getByRole("button", { name: "Annuler" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(posts(appels)).toEqual([]);
+    // Le oui : l'objet repart par IA, au prix du bouton, et le Look s'ouvre.
+    await u.click(refaire);
+    fenetre = within(await screen.findByRole("dialog", { name: texte }));
+    await u.click(fenetre.getByRole("button", { name: texte }));
+    await waitFor(() => expect(posts(appels)).toHaveLength(1));
+    expect(posts(appels)[0]!.chemin).toBe(adresse);
+    expect(posts(appels)[0]!.corps).toEqual({
+      voie: "ia",
+      prix: 42,
+      confirme: true,
+    });
+    expect(
+      await screen.findByRole("heading", { name: "Choisis un look par objet" }),
+    ).toBeInTheDocument();
+  });
+
   it.each([
     [true, "42 crédits (simulé) · 1 fabrication"],
     [false, "42 crédits · 1 fabrication"],

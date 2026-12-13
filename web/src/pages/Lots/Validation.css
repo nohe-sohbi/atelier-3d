@@ -927,12 +927,29 @@
 }
 .validation__bilan li {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 12px;
   padding: 10px 12px;
   border-radius: 12px;
   background: var(--fond);
   text-align: left;
+}
+/* L'objet : sa vignette, son nom et la décision prise, toujours côte à côte. */
+.validation__bilan-objet {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: 12px;
+}
+/* Les boutons d'une ligne : « Revenir dessus », et ceux qui refont un objet jeté de l'autre façon. À droite de
+   l'objet quand ils y tiennent, dessous sinon. */
+.validation__bilan-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-left: auto;
 }
 .validation__bilan img {
   width: 48px;
@@ -1022,6 +1039,11 @@
   }
   .validation__decision {
     padding: 16px;
+  }
+  /* Téléphone : les boutons d'une ligne du bilan passent sous son nom. */
+  .validation__bilan-actions {
+    flex-basis: 100%;
+    justify-content: flex-start;
   }
   .validation__verifs {
     grid-template-columns: 1fr;

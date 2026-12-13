@@ -465,20 +465,36 @@ function FinValidation({
       <ul role="list" className="validation__bilan">
         {donnees.objets.map((o) => (
           <li key={o.id}>
-            {vignette(o) ? <img src={vignette(o)!} alt="" /> : null}
-            <span>
-              {o.nom}
-              <b>{decisionTexte(o)}</b>
-            </span>
-            <button
-              type="button"
-              className="bouton bouton--petit"
-              disabled={occupe}
-              onClick={() => onAnnuler(o)}
-              aria-label={`Revenir sur la décision : ${o.nom}`}
-            >
-              Revenir dessus
-            </button>
+            <div className="validation__bilan-objet">
+              {vignette(o) ? <img src={vignette(o)!} alt="" /> : null}
+              <span>
+                {o.nom}
+                <b>{decisionTexte(o)}</b>
+              </span>
+            </div>
+            <div className="validation__bilan-actions">
+              <button
+                type="button"
+                className="bouton bouton--petit"
+                disabled={occupe}
+                onClick={() => onAnnuler(o)}
+                aria-label={`Revenir sur la décision : ${o.nom}`}
+              >
+                Revenir dessus
+              </button>
+              {/* Jeté : il peut repartir par l'autre façon, comme depuis sa fiche, au prix que dit le bouton ; sa
+                  question le redit avant que rien ne parte. */}
+              {o.actions.map((a) => (
+                <BoutonAction
+                  key={a.texte}
+                  action={a}
+                  className="bouton bouton--petit"
+                  ariaLabel={`${a.texte} : ${o.nom}`}
+                  onFait={onFait}
+                  onErreur={onErreur}
+                />
+              ))}
+            </div>
           </li>
         ))}
       </ul>
