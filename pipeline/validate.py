@@ -127,9 +127,7 @@ class Rapport:
         }
 
     def to_json(self, indent: int = 2) -> str:
-        return json.dumps(
-            self.to_dict(), ensure_ascii=False, indent=indent, default=str
-        )
+        return json.dumps(self.to_dict(), ensure_ascii=False, indent=indent, default=str)
 
     def ecrire(self, chemin: str | Path) -> Path:
         chemin = Path(chemin)
@@ -272,9 +270,7 @@ def faces_inversees(mesh: trimesh.Trimesh) -> tuple[int, bool, float]:
     return total_inverses, coherent_global, volume_total
 
 
-def distance_surface(
-    mesh: trimesh.Trimesh, points: np.ndarray, k: int = 8
-) -> np.ndarray:
+def distance_surface(mesh: trimesh.Trimesh, points: np.ndarray, k: int = 8) -> np.ndarray:
     """Distance de chaque point à la surface : k triangles aux centroïdes les plus proches,
     puis point le plus proche exact sur ces triangles (trimesh.triangles.closest_point).
     """
@@ -295,9 +291,7 @@ def distance_surface(
         d = np.linalg.norm(proches - pts, axis=1).reshape(len(p), k)
         # Le sommet le plus proche borne aussi la distance : un point qui tombe sur un sommet est à 0, même quand
         # les centres des grands triangles voisins sont plus loin que d'autres (le raccourci ci-dessus les rate).
-        dv = np.sqrt(
-            ((p[:, None, :] - mesh.vertices[None, :, :]) ** 2).sum(axis=2)
-        ).min(axis=1)
+        dv = np.sqrt(((p[:, None, :] - mesh.vertices[None, :, :]) ** 2).sum(axis=2)).min(axis=1)
         resultat[i : i + lot] = np.minimum(d.min(axis=1), dv)
     return resultat
 
@@ -422,9 +416,7 @@ def charger_maillages(glb: str | Path) -> dict[str, trimesh.Trimesh]:
 
 def _recoller(morceaux: list[trimesh.Trimesh]) -> trimesh.Trimesh:
     """Un seul maillage, UV d'origine gardées (trimesh.util.concatenate referait un atlas et ses UV)."""
-    tailles = [
-        m.metadata.get("texture_px") for m in morceaux if m.metadata.get("texture_px")
-    ]
+    tailles = [m.metadata.get("texture_px") for m in morceaux if m.metadata.get("texture_px")]
     if len(morceaux) == 1:
         return morceaux[0]
     sommets, faces, uvs, decalage = [], [], [], 0
@@ -492,9 +484,7 @@ def valider(
 
     id_asset = str(info("id") or dossier.name)
     categorie = info("categorie")
-    type_objet = (
-        info("dimensions_type") or info("type") or interne.get("dimensions_type")
-    )
+    type_objet = info("dimensions_type") or info("type") or interne.get("dimensions_type")
     symetrique = info("symetrique")
     pieces = info("pieces_declarees", 1)
     pieces = int(pieces) if pieces is not None else 1
@@ -502,9 +492,7 @@ def valider(
     # mesurées pour la revue (une relance payante ne se décide pas sur des dimensions estimées).
     importe = str(info("voie") or "") in ("ia", "A", "cc0", "import", "mixte", "A+B")
 
-    rapport = Rapport(
-        id=id_asset, style=f"{style.nom}@{style.version}", dossier=str(dossier)
-    )
+    rapport = Rapport(id=id_asset, style=f"{style.nom}@{style.version}", dossier=str(dossier))
     glb = dossier / f"{id_asset}.glb"
     fbx = dossier / f"{id_asset}.fbx"
 
@@ -589,9 +577,7 @@ def valider(
     if attendu is None and type_objet:
         attendu = style.dimensions(str(type_objet))
     if lod0 is None:
-        rapport.controles.append(
-            sans_maillage("Dimensions", f"±{tol['dimensions_pct']} %")
-        )
+        rapport.controles.append(sans_maillage("Dimensions", f"±{tol['dimensions_pct']} %"))
     elif not attendu:
         rapport.controles.append(
             Controle(
@@ -682,9 +668,7 @@ def valider(
             tris["tris_col"] = len(col.faces)
             details.append(f"collision {len(col.faces)} tris")
         rapport.extras.update(tris)
-        rapport.controles.append(
-            Controle("Polycount", t0, budget, True, ok, " ; ".join(details))
-        )
+        rapport.controles.append(Controle("Polycount", t0, budget, True, ok, " ; ".join(details)))
 
     # 6. Symétrie
     if symetrique in ("X", "Y"):
@@ -695,9 +679,7 @@ def valider(
             centre = topo.bounds.mean(axis=0)
             pts = topo.vertices
             if len(pts) > _ECHANTILLON_SYM:
-                idx = np.random.default_rng(0).choice(
-                    len(pts), _ECHANTILLON_SYM, replace=False
-                )
+                idx = np.random.default_rng(0).choice(len(pts), _ECHANTILLON_SYM, replace=False)
                 pts = pts[np.sort(idx)]
             miroir = pts.copy()
             miroir[:, axe] = 2 * centre[axe] - miroir[:, axe]
@@ -712,11 +694,7 @@ def valider(
                     pire <= tol["symetrie_m"],
                     f"miroir sur l'axe {symetrique} : écart max {pire * 1000:.2f} mm, "
                     f"moyen {float(d.mean()) * 1000 if len(d) else 0:.2f} mm sur {len(pts)} sommets"
-                    + (
-                        " (objet venu d'une image : à juger en revue)"
-                        if importe
-                        else ""
-                    ),
+                    + (" (objet venu d'une image : à juger en revue)" if importe else ""),
                 )
             )
     else:
@@ -777,9 +755,7 @@ def valider(
         )  # texture de couleur intégrée au GLB (voie IA, import)
     if taille_tex is None:
         for p in (
-            sorted((dossier / "textures").glob("*.png"))
-            if (dossier / "textures").is_dir()
-            else []
+            sorted((dossier / "textures").glob("*.png")) if (dossier / "textures").is_dir() else []
         ):
             try:
                 from PIL import Image
@@ -839,16 +815,12 @@ def valider(
         ok = False
         details.append(erreur_glb)
     else:
-        manquants = [
-            s for s in SUFFIXES_GLB if maillage_par_suffixe(maillages, s) is None
-        ]
+        manquants = [s for s in SUFFIXES_GLB if maillage_par_suffixe(maillages, s) is None]
         if manquants:
             ok = False
             details.append("objets manquants dans le GLB : " + ", ".join(manquants))
         else:
-            details.append(
-                f"GLB relu : {len(maillages)} objets ({', '.join(sorted(maillages))})"
-            )
+            details.append(f"GLB relu : {len(maillages)} objets ({', '.join(sorted(maillages))})")
     if fbx.is_file() and fbx.stat().st_size > 0:
         tete = fbx.read_bytes()[:32]
         if tete.startswith(b"Kaydara FBX Binary") or tete.lstrip().startswith(b";"):
@@ -860,9 +832,7 @@ def valider(
         ok = False
         details.append("FBX absent ou vide")
     rapport.controles.append(
-        Controle(
-            "Export", "ok" if ok else "erreur", "OK", True, ok, " ; ".join(details)
-        )
+        Controle("Export", "ok" if ok else "erreur", "OK", True, ok, " ; ".join(details))
     )
 
     # 10. Conformité du fichier (glTF-Validator)
@@ -875,9 +845,7 @@ def valider(
         for v in VUES
         if (rendus / f"{v}.png").is_file() and (rendus / f"{v}.png").stat().st_size > 0
     ]
-    planche = (rendus / "planche.png").is_file() and (
-        rendus / "planche.png"
-    ).stat().st_size > 0
+    planche = (rendus / "planche.png").is_file() and (rendus / "planche.png").stat().st_size > 0
     vignette = (rendus / "vignette.png").is_file()
     ok = len(presentes) == len(VUES) and planche
     rapport.controles.append(
@@ -922,9 +890,7 @@ def valider(
     # Licences : liste blanche
     rapport.licence = verifier_licences(info("licence"), info("sources") or [])
     if interne:
-        rapport.extras["rapport_interne"] = {
-            k: v for k, v in interne.items() if k != "textures"
-        }
+        rapport.extras["rapport_interne"] = {k: v for k, v in interne.items() if k != "textures"}
     return rapport
 
 
@@ -956,11 +922,7 @@ def verifier_licences(licence: Any, sources: list[Any]) -> dict[str, Any]:
             " ; ".join(refus)
             if refus
             else "licences conformes"
-            + (
-                ""
-                if licence
-                else " ; licence de publication à choisir à la publication"
-            )
+            + ("" if licence else " ; licence de publication à choisir à la publication")
         ),
     }
 
@@ -984,9 +946,7 @@ def conformite_gltf(glb: Path, config: dict[str, Any] | None) -> Controle:
             etat="non exécuté",
         )
     if not glb.is_file():
-        return Controle(
-            nom, "non exécuté", "0 erreur", True, False, "GLB absent", etat="echec"
-        )
+        return Controle(nom, "non exécuté", "0 erreur", True, False, "GLB absent", etat="echec")
     try:
         # -o : le rapport JSON sur la sortie standard (sans -o, il serait écrit à côté du GLB).
         r = subprocess.run(
@@ -1025,11 +985,9 @@ def conformite_gltf(glb: Path, config: dict[str, Any] | None) -> Controle:
         )
     erreurs = int(issues.get("numErrors", 0))
     avert = int(issues.get("numWarnings", 0))
-    messages = [
-        m.get("message", "")
-        for m in issues.get("messages", [])
-        if m.get("severity") == 0
-    ][:5]
+    messages = [m.get("message", "") for m in issues.get("messages", []) if m.get("severity") == 0][
+        :5
+    ]
     return Controle(
         nom,
         erreurs,

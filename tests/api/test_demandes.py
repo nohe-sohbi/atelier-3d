@@ -76,17 +76,13 @@ def test_markdown_depuis_le_style_et_l_objet(client, conn, atelier):
         "budget      : 15 000 tris (grand objet, style rome-stylise-v0)" in md
     )  # lu dans le style, jamais en dur
     assert (
-        "matériaux   : bois, fer (palette du style)" in md
-        and "pivot       : au sol, centré" in md
+        "matériaux   : bois, fer (palette du style)" in md and "pivot       : au sol, centré" in md
     )
     assert (
         "Intention : Râtelier vertical en bois" in md
         and "Paramètres attendus : emplacements, hauteur, usure." in md
     )
-    assert (
-        "Demandé par : lot Camp de légionnaires." in md
-        and "generators/CONTRAT.md" in md
-    )
+    assert "Demandé par : lot Camp de légionnaires." in md and "generators/CONTRAT.md" in md
     assert d["tests"] == {
         "disponibles": False,
         "raison": "Les tests du script (finition, Blender) arrivent à l'étape 5 du plan",
@@ -102,11 +98,7 @@ def test_ecrire_est_idempotent_et_reste_dans_le_depot(client, conn, atelier):
     d = r.json()
     fichier = atelier.generateurs / "demandes" / "ratelier_darmes.md"
     assert fichier.read_text(encoding="utf-8") == d["markdown"]
-    assert (
-        d["etat"] == "ecrite"
-        and d["libelle_etat"] == "Écrite dans le dépôt"
-        and d["ecrite_le"]
-    )
+    assert d["etat"] == "ecrite" and d["libelle_etat"] == "Écrite dans le dépôt" and d["ecrite_le"]
     assert (
         conn.execute(
             "SELECT COUNT(*) AS n FROM evenements WHERE type = 'demande_ecrite'"
@@ -116,19 +108,14 @@ def test_ecrire_est_idempotent_et_reste_dans_le_depot(client, conn, atelier):
 
     d2 = client.post(f"/api/lots/{lid}/objets/{oid}/demande").json()
     assert d2["ecrite_le"] == d["ecrite_le"]
-    assert (
-        conn.execute("SELECT COUNT(*) AS n FROM demandes_generateurs").fetchone()["n"]
-        == 1
-    )
+    assert conn.execute("SELECT COUNT(*) AS n FROM demandes_generateurs").fetchone()["n"] == 1
     assert (
         conn.execute(
             "SELECT COUNT(*) AS n FROM evenements WHERE type = 'demande_ecrite'"
         ).fetchone()["n"]
         == 1
     )
-    assert [p.name for p in (atelier.generateurs / "demandes").iterdir()] == [
-        "ratelier_darmes.md"
-    ]
+    assert [p.name for p in (atelier.generateurs / "demandes").iterdir()] == ["ratelier_darmes.md"]
     assert demandes.lister(conn)[0]["type_objet"] == "ratelier d'armes"
 
 
@@ -164,9 +151,7 @@ def test_script_detecte_reroute_les_objets(client, conn, atelier):
         and o["regle_id"] == 3
         and o["voie_forcee"] is False
     )
-    ev = conn.execute(
-        "SELECT * FROM evenements WHERE type = 'script_detecte'"
-    ).fetchone()
+    ev = conn.execute("SELECT * FROM evenements WHERE type = 'script_detecte'").fetchone()
     assert (
         ev["titre"] == "Script détecté : generators/ratelier_darmes.py"
         and ev["lien"] == f"/lots/{lid}/brief"
@@ -183,9 +168,7 @@ def test_script_detecte_reroute_les_objets(client, conn, atelier):
 def test_une_voie_forcee_n_est_pas_reroutee(client, conn, atelier):
     lid, oid = _lot_avec_objet(client, conn, voie="ia", voie_forcee=1)
     client.post(f"/api/lots/{lid}/objets/{oid}/demande")
-    ecrire_generateur(
-        atelier.generateurs, "ratelier_darmes", types=["ratelier d'armes"]
-    )
+    ecrire_generateur(atelier.generateurs, "ratelier_darmes", types=["ratelier d'armes"])
     assert demandes.scanner(conn) == ["ratelier_darmes"]
     assert client.get(f"/api/lots/{lid}/objets").json()["objets"][0]["voie"] == "ia"
 

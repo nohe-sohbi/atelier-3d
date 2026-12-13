@@ -30,9 +30,7 @@ def _pilote(client):
 
 def test_le_style_pilote_est_importe_au_demarrage(client):
     s = _pilote(client)
-    assert (
-        s["code"] == "rome-stylise-v0" and s["etat"] == "valide" and s["version"] == 0
-    )
+    assert s["code"] == "rome-stylise-v0" and s["etat"] == "valide" and s["version"] == 0
     assert s["usage"] == {"lots": 0, "assets": 0} and len(s["palette"]) == 10
     d = client.get(f"/api/styles/{s['id']}").json()
     assert [b["libelle"] for b in d["budgets"]] == [
@@ -41,11 +39,7 @@ def test_le_style_pilote_est_importe_au_demarrage(client):
         "Grand objet",
         "Module d'architecture",
     ]
-    assert (
-        d["budgets"][1]["tris"] == 6000
-        and d["texel_density"] == 512
-        and d["unite"] == "1 = 1 m"
-    )
+    assert d["budgets"][1]["tris"] == 6000 and d["texel_density"] == 512 and d["unite"] == "1 = 1 m"
     assert (
         d["materiaux"][0]["usage_assets"] is None
         and d["planche"] == []
@@ -83,11 +77,7 @@ def test_creer_depuis_un_style_de_reference(client, atelier):
     )
     assert r.status_code == 201, r.text
     d = r.json()
-    assert (
-        d["code"] == "medieval-stylise-v0"
-        and d["etat"] == "brouillon"
-        and d["version"] == 0
-    )
+    assert d["code"] == "medieval-stylise-v0" and d["etat"] == "brouillon" and d["version"] == 0
     assert d["budgets"][0]["tris"] == 2000 and d["dimensions_m"]["scutum"] == [
         0.65,
         0.2,
@@ -178,15 +168,10 @@ def test_creer_a_la_main(client):
     )
     assert d["objets_planche"] == ["caisse"]
     # Les tolérances d'un nouveau style, couleurs de l'Essai comprises (fiches/essai.md, R11).
-    assert (
-        d["tolerances"]["palette_delta_e"] == 25
-        and d["tolerances"]["palette_hors_pct"] == 25
-    )
+    assert d["tolerances"]["palette_delta_e"] == 25 and d["tolerances"]["palette_hors_pct"] == 25
 
 
-def test_un_style_d_apres_un_ancien_style_recoit_les_tolerances_de_couleur(
-    client, atelier
-):
+def test_un_style_d_apres_un_ancien_style_recoit_les_tolerances_de_couleur(client, atelier):
     """Un style de référence écrit avant les tolérances de couleur les transmet complétées au style créé d'après lui."""
     pilote = atelier.styles / "rome-stylise-v0" / "style.yaml"
     pilote.write_text(
@@ -241,9 +226,7 @@ def test_modifier_puis_refus_si_un_lot_utilise(client, conn):
         and r.json()["budgets"][0]["tris"] == 2500
         and r.json()["description"] == "Nouvelle description"
     )
-    r = client.put(
-        f"/api/styles/{pilote['id']}", json={"palette": dict(list(PALETTE.items())[:3])}
-    )
+    r = client.put(f"/api/styles/{pilote['id']}", json={"palette": dict(list(PALETTE.items())[:3])})
     assert r.status_code == 422
     conn.execute(
         "INSERT INTO lots(nom, theme, style_id, cree_le, maj_le) VALUES ('L', 'ROM', ?, 'x', 'x')",
@@ -267,15 +250,11 @@ def test_dupliquer_en_v1_laisse_la_v0_intacte(client, conn, atelier):
         (pilote["id"],),
     )
     conn.commit()
-    r = client.post(
-        f"/api/styles/{pilote['id']}/versions", json={"note": "Palette plus chaude"}
-    )
+    r = client.post(f"/api/styles/{pilote['id']}/versions", json={"note": "Palette plus chaude"})
     assert r.status_code == 201, r.text
     v1 = r.json()
     assert (
-        v1["code"] == "rome-stylise-v1"
-        and v1["version"] == 1
-        and v1["parent_id"] == pilote["id"]
+        v1["code"] == "rome-stylise-v1" and v1["version"] == 1 and v1["parent_id"] == pilote["id"]
     )
     assert (
         v1["racine_id"] == pilote["id"]
@@ -285,18 +264,11 @@ def test_dupliquer_en_v1_laisse_la_v0_intacte(client, conn, atelier):
     assert [v["code"] for v in v1["versions"]] == ["rome-stylise-v0", "rome-stylise-v1"]
     assert (atelier.styles / "rome-stylise-v1" / "style.yaml").exists()
     # le lot reste sur la v0 ; la v1 est modifiable, pas la v0
-    assert (
-        conn.execute("SELECT style_id FROM lots").fetchone()["style_id"] == pilote["id"]
-    )
+    assert conn.execute("SELECT style_id FROM lots").fetchone()["style_id"] == pilote["id"]
     assert client.get(f"/api/styles/{pilote['id']}").json()["peut_modifier"] is False
+    assert client.put(f"/api/styles/{v1['id']}", json={"description": "v1"}).status_code == 200
     assert (
-        client.put(f"/api/styles/{v1['id']}", json={"description": "v1"}).status_code
-        == 200
-    )
-    assert (
-        yaml.safe_load((atelier.styles / "rome-stylise-v0" / "style.yaml").read_text())[
-            "version"
-        ]
+        yaml.safe_load((atelier.styles / "rome-stylise-v0" / "style.yaml").read_text())["version"]
         == 0
     )
     r = client.post(f"/api/styles/{pilote['id']}/versions", json={})
@@ -355,23 +327,17 @@ def test_planche_simulee_refaire_valider(client, conn, cfg, atelier):
     assert r.status_code == 202 and r.json()["credits_estimes"] == 3
     _worker_tourne(conn, cfg)
     d = client.get(f"/api/styles/{sid}").json()
-    assert len(d["planche"]) == 6 and ancienne["id"] not in [
-        i["id"] for i in d["planche"]
-    ]
+    assert len(d["planche"]) == 6 and ancienne["id"] not in [i["id"] for i in d["planche"]]
     assert (
         d["credits_planche"] == 21
-        and not (
-            atelier.styles / "planche-test-v0" / "board" / ancienne["fichier"]
-        ).exists()
+        and not (atelier.styles / "planche-test-v0" / "board" / ancienne["fichier"]).exists()
     )
     assert d["planche"][-1]["objet"] == "amphore"
 
     # Garder deux images puis valider
     for i in d["planche"][:2]:
         assert (
-            client.put(
-                f"/api/styles/{sid}/planche/{i['id']}", json={"gardee": True}
-            ).status_code
+            client.put(f"/api/styles/{sid}/planche/{i['id']}", json={"gardee": True}).status_code
             == 200
         )
     d = client.post(f"/api/styles/{sid}/valider").json()
@@ -396,41 +362,26 @@ def test_planche_credits_insuffisants_echec_sans_relance(client, conn, cfg, atel
     ).json()["id"]
     get_meshy(cfg).image_vers_3d("x.png")  # 30 crédits
     cfg2 = copy.deepcopy(cfg)
-    cfg2["services"]["meshy"][
-        "credits_mensuels"
-    ] = 40  # il reste 10, la planche en veut 18
+    cfg2["services"]["meshy"]["credits_mensuels"] = 40  # il reste 10, la planche en veut 18
     cfgmod.enregistrer(cfg2)
     tid = client.post(f"/api/styles/{sid}/planche").json()["tache_id"]
     _worker_tourne(conn, cfgmod.charger())
     t = client.get(f"/api/taches/{tid}").json()
+    assert t["etat"] == "echouee" and t["tentatives"] == 1 and "insuffisants" in t["erreur"]
     assert (
-        t["etat"] == "echouee"
-        and t["tentatives"] == 1
-        and "insuffisants" in t["erreur"]
-    )
-    assert (
-        conn.execute(
-            "SELECT titre FROM evenements WHERE type = 'tache_echec_final'"
-        ).fetchone()["titre"]
+        conn.execute("SELECT titre FROM evenements WHERE type = 'tache_echec_final'").fetchone()[
+            "titre"
+        ]
         == "Tâche planche_style impossible"
     )
 
 
 def test_fichiers_refusent_la_traversee(client):
     assert (
-        client.get(
-            "/api/fichiers/styles/rome-stylise-v0/board/..%2Fstyle.yaml"
-        ).status_code
-        == 404
+        client.get("/api/fichiers/styles/rome-stylise-v0/board/..%2Fstyle.yaml").status_code == 404
     )
-    assert (
-        client.get("/api/fichiers/styles/rome-stylise-v0/autre/x.png").status_code
-        == 404
-    )
-    assert (
-        client.get("/api/fichiers/styles/rome-stylise-v0/board/absent.png").status_code
-        == 404
-    )
+    assert client.get("/api/fichiers/styles/rome-stylise-v0/autre/x.png").status_code == 404
+    assert client.get("/api/fichiers/styles/rome-stylise-v0/board/absent.png").status_code == 404
 
 
 def test_inspirations(client, atelier):
@@ -460,9 +411,7 @@ def test_inspirations(client, atelier):
 
 def test_slug_et_codes():
     assert styles.slug("Médiéval stylisé !") == "medieval-stylise"
-    assert (
-        styles.code_depuis_nom("Science-fiction propre") == "science-fiction-propre-v0"
-    )
+    assert styles.code_depuis_nom("Science-fiction propre") == "science-fiction-propre-v0"
     assert styles.base_du_code("rome-stylise-v12") == "rome-stylise"
     with pytest.raises(ValueError):
         styles.valider_code("Rome/../x")

@@ -126,9 +126,7 @@ def _palette(gardes: list[dict], style: Any | None) -> tuple[list[dict], dict | 
             tout_mesure = False
             continue
         couleurs, aires = g["_couleurs"]
-        c = palette.comparer_a_la_palette(
-            couleurs, aires, style.palette, tol["palette_delta_e"]
-        )
+        c = palette.comparer_a_la_palette(couleurs, aires, style.palette, tol["palette_delta_e"])
         hors = c["hors"] * 100
         if hors > tol["palette_hors_pct"]:
             defauts.append(
@@ -146,9 +144,7 @@ def _palette(gardes: list[dict], style: Any | None) -> tuple[list[dict], dict | 
     # Les couleurs de la palette qui couvrent le plus de surface : au moins une, trois au plus, 10 % au moins chacune.
     total = sum(aires_par_couleur.values())
     rangees = sorted(aires_par_couleur, key=lambda n: -aires_par_couleur[n])
-    citees = [n for n in rangees if aires_par_couleur[n] >= 0.1 * total][:3] or rangees[
-        :1
-    ]
+    citees = [n for n in rangees if aires_par_couleur[n] >= 0.1 * total][:3] or rangees[:1]
     noms = [n.replace("_", " ") for n in citees]
     return [], {
         "ok": True,
@@ -179,9 +175,7 @@ def verdict(
         if c is not None and not c.get("ok"):
             tailles_ok = False
             detail = f" ({c['detail']})" if c.get("detail") else ""
-            pas_bien.append(
-                {"ok": False, "texte": f"{g['nom']} n'a pas la taille prévue{detail}"}
-            )
+            pas_bien.append({"ok": False, "texte": f"{g['nom']} n'a pas la taille prévue{detail}"})
 
     hors_palette, meme_palette = _palette(lisibles, style)
     pas_bien += hors_palette
@@ -203,11 +197,7 @@ def verdict(
             )
 
     # Les objets à leur place dans la scène : deux boîtes qui se croisent de plus de 3 mm se chevauchent.
-    places = [
-        (g, p)
-        for g, p in zip(gardes, positions, strict=True)
-        if g["_mesure"] is not None
-    ]
+    places = [(g, p) for g, p in zip(gardes, positions, strict=True) if g["_mesure"] is not None]
     chevauchent = False
     for i, (a, pa) in enumerate(places):
         for b, pb in places[i + 1 :]:
@@ -237,8 +227,7 @@ def verdict(
     bien: list[dict] = []
     if lisibles and tailles_ok:
         hauteurs = ", ".join(
-            f"{g['nom'].lower()} {validation.metre(g['_mesure']['hauteur'])} m"
-            for g in lisibles
+            f"{g['nom'].lower()} {validation.metre(g['_mesure']['hauteur'])} m" for g in lisibles
         )
         bien.append(
             {
@@ -263,9 +252,7 @@ def verdict(
     attention = bool(pas_bien)
     return {
         "etat": "attention" if attention else "ok",
-        "titre": (
-            "À regarder avant de récupérer" if attention else "Ça tient bien ensemble"
-        ),
+        "titre": ("À regarder avant de récupérer" if attention else "Ça tient bien ensemble"),
         "raisons": pas_bien + bien,
     }
 

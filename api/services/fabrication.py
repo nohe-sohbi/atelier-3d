@@ -35,7 +35,9 @@ LIBELLES = {
     "rendus": "Rendus",
 }
 ETAPES_RELANCABLES = ("references", *ETAPES)
-VARIANTE_PAR_DEFAUT = "A"  # objet sans référence choisie (lot d'avant l'étape 6) : la première variante du générateur
+VARIANTE_PAR_DEFAUT = (
+    "A"  # objet sans référence choisie (lot d'avant l'étape 6) : la première variante du générateur
+)
 FICHIERS_PUBLICS = (
     "vignette.png",
     "planche.png",
@@ -56,15 +58,8 @@ class FabricationImpossible(RuntimeError):
 
 def _mot(texte: str) -> str:
     """'bouclier rond' -> 'BouclierRond' (ASCII, pour un nom d'asset)."""
-    ascii_ = (
-        unicodedata.normalize("NFKD", texte or "")
-        .encode("ascii", "ignore")
-        .decode("ascii")
-    )
-    return (
-        "".join(m.capitalize() for m in re.split(r"[^A-Za-z0-9]+", ascii_) if m)
-        or "Objet"
-    )
+    ascii_ = unicodedata.normalize("NFKD", texte or "").encode("ascii", "ignore").decode("ascii")
+    return "".join(m.capitalize() for m in re.split(r"[^A-Za-z0-9]+", ascii_) if m) or "Objet"
 
 
 def identifiant(
@@ -160,9 +155,7 @@ def infos_objet(objet: dict) -> dict[str, Any]:
         "categorie": objet["categorie"] or "prop_moyen",
         "famille": objet["famille"] or "props",
         "dimensions_type": objet["type_objet"],
-        "symetrique": (
-            objet["symetrique"] if objet["symetrique"] in ("X", "Y") else None
-        ),
+        "symetrique": (objet["symetrique"] if objet["symetrique"] in ("X", "Y") else None),
         "dimensions_m": (
             [float(x) for x in dimensions]
             if all(isinstance(x, int | float) and x > 0 for x in dimensions)
@@ -191,10 +184,10 @@ def _echec_qualite(
     suite = fabrication_ia.relancer_auto(conn, cfg, essai, message)
     if suite is None:
         n = fabrication_ia.relances_faites(conn, essai)
-        final = f"{message} (après {n} relance{'s' if n > 1 else ''} automatique{'s' if n > 1 else ''})"
-        conn.execute(
-            "UPDATE essais SET erreur = ? WHERE id = ?", (final[:2000], essai["id"])
+        final = (
+            f"{message} (après {n} relance{'s' if n > 1 else ''} automatique{'s' if n > 1 else ''})"
         )
+        conn.execute("UPDATE essais SET erreur = ? WHERE id = ?", (final[:2000], essai["id"]))
         conn.commit()
         raise TacheDefinitive(final)
     return {"essai": essai["id"], "relance": suite, "motif": message}
@@ -224,14 +217,10 @@ def lancer(
     if lot["style_id"] is None:
         raise FabricationImpossible("le lot n'a pas de style")
     objets = [
-        o
-        for o in lots_svc.objets_du_lot(conn, lot_id)
-        if objet_id is None or o["id"] == objet_id
+        o for o in lots_svc.objets_du_lot(conn, lot_id) if objet_id is None or o["id"] == objet_id
     ]
     if objet_id is not None and not objets:
-        raise lots_svc.LotIntrouvable(
-            f"objet {objet_id} introuvable dans le lot {lot_id}"
-        )
+        raise lots_svc.LotIntrouvable(f"objet {objet_id} introuvable dans le lot {lot_id}")
     manifestes, _ = generateurs_registre.manifestes()
     prets = [o for o in objets if motif_refus(conn, o, manifestes) is None]
     if not prets:
@@ -264,9 +253,7 @@ def lancer(
                     "dossier": f"{lot_id}/{o['id']}/essai-{numero}",
                 },
             )
-            conn.execute(
-                "UPDATE objets SET etape = 'generation' WHERE id = ?", (o["id"],)
-            )
+            conn.execute("UPDATE objets SET etape = 'generation' WHERE id = ?", (o["id"],))
         ids.append(
             taches.creer_tache(
                 conn,
@@ -352,9 +339,7 @@ def executer(
 ) -> dict[str, Any]:
     from pipeline import blender, meta, planche, validate
 
-    essai = db.une(
-        conn, "SELECT * FROM essais WHERE id = ?", (int(params["essai_id"]),)
-    )
+    essai = db.une(conn, "SELECT * FROM essais WHERE id = ?", (int(params["essai_id"]),))
     if essai is None:
         raise TacheDefinitive(f"fabrication {params['essai_id']} introuvable")
     objet = db.une(conn, "SELECT * FROM objets WHERE id = ?", (essai["objet_id"],))
@@ -466,14 +451,9 @@ def executer(
             )
             noter(
                 "finition",
-                {
-                    k: r.get(k)
-                    for k in ("tris_lod0", "tris_lod1", "tris_lod2", "tris_collision")
-                },
+                {k: r.get(k) for k in ("tris_lod0", "tris_lod1", "tris_lod2", "tris_collision")},
             )
-            interne = json.loads(
-                (asset / "rapport_interne.json").read_text(encoding="utf-8")
-            )
+            interne = json.loads((asset / "rapport_interne.json").read_text(encoding="utf-8"))
             if ia:
                 provenance = {
                     "generateur": f"meshy:{params_essai.get('ai_model', 'latest')}",
@@ -538,9 +518,7 @@ def executer(
             ]
             if echecs or not rapport.licence.get("ok", False):
                 motifs = echecs + (
-                    []
-                    if rapport.licence.get("ok")
-                    else [rapport.licence.get("detail", "licence")]
+                    [] if rapport.licence.get("ok") else [rapport.licence.get("detail", "licence")]
                 )
                 return _echec_qualite(
                     conn,
@@ -575,9 +553,7 @@ def executer(
                 ia,
                 "contrôles en échec : "
                 + " ; ".join(
-                    f"{c.nom} ({c.detail})"
-                    for c in rapport.controles
-                    if c.bloquant and not c.ok
+                    f"{c.nom} ({c.detail})" for c in rapport.controles if c.bloquant and not c.ok
                 ),
                 rapport.to_dict(),
             )
@@ -585,9 +561,7 @@ def executer(
         raise _echec(conn, essai, str(e)) from e
     except blender.EchecBlender as e:
         if "délai dépassé" in str(e):
-            raise RuntimeError(
-                str(e)
-            ) from e  # une machine occupée : une relance peut passer
+            raise RuntimeError(str(e)) from e  # une machine occupée : une relance peut passer
         raise _echec(conn, essai, f"{LIBELLES[etape_courante]} : {e}") from e
     _ranger(conn, essai, objet, lot, style, id_asset, m, asset, rapport, voie)
     avancer(100, "prêt pour la revue")

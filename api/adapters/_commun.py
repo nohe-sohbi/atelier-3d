@@ -21,9 +21,7 @@ _cadenas = threading.RLock()
 
 def empreinte(*parties: Any, longueur: int = 12) -> str:
     """Identifiant déterministe à partir de ses entrées."""
-    h = hashlib.sha1(
-        json.dumps(parties, sort_keys=True, default=str).encode("utf-8")
-    ).hexdigest()
+    h = hashlib.sha1(json.dumps(parties, sort_keys=True, default=str).encode("utf-8")).hexdigest()
     return h[:longueur]
 
 
@@ -46,9 +44,7 @@ class EtatSimule:
         with _cadenas:
             self.chemin.parent.mkdir(parents=True, exist_ok=True)
             tmp = self.chemin.with_suffix(".json.tmp")
-            tmp.write_text(
-                json.dumps(etat, ensure_ascii=False, indent=1), encoding="utf-8"
-            )
+            tmp.write_text(json.dumps(etat, ensure_ascii=False, indent=1), encoding="utf-8")
             tmp.replace(self.chemin)
 
     @contextmanager

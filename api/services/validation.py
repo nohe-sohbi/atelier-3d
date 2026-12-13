@@ -40,10 +40,10 @@ MOTIFS_JET = {
     "hors_style": "Hors du style",
     "inutile": "Inutile",
 }
-JETES_CITES = (
-    20  # les objets jetés avec un motif qu'une demande de liste cite, les plus récents
+JETES_CITES = 20  # les objets jetés avec un motif qu'une demande de liste cite, les plus récents
+PRECISION_M = (
+    0.003  # posé au sol à 3 mm près ; deux objets de l'Essai se chevauchent au-delà de 3 mm
 )
-PRECISION_M = 0.003  # posé au sol à 3 mm près ; deux objets de l'Essai se chevauchent au-delà de 3 mm
 CONFIRMER_RETOUR = "L'essai accepté sera à refaire. Revenir dessus ?"
 
 # Les mots de l'écran pour chaque contrôle du rapport. « Dimensions » n'a pas de ligne à lui : il juge la ligne de
@@ -177,9 +177,7 @@ def verifications(controles: list[dict], mesure: dict | None) -> dict:
             dimensions = c
             continue
         ok = bool(c.get("ok"))
-        texte = (_BIEN if ok else _PAS_BIEN).get(nom) or (
-            str(nom) if ok else f"{nom} : à revoir"
-        )
+        texte = (_BIEN if ok else _PAS_BIEN).get(nom) or (str(nom) if ok else f"{nom} : à revoir")
         lignes.append(_ligne(texte, ok, str(c.get("detail") or "")))
     if mesure is None:
         lignes.append(
@@ -208,9 +206,7 @@ def verifications(controles: list[dict], mesure: dict | None) -> dict:
         if abs(pied) <= PRECISION_M:
             lignes.append(_ligne("Posé au sol", True, tolere))
         elif pied > 0:
-            lignes.append(
-                _ligne(f"Flotte à {cm(pied)} au-dessus du sol", False, tolere)
-            )
+            lignes.append(_ligne(f"Flotte à {cm(pied)} au-dessus du sol", False, tolere))
         else:
             lignes.append(_ligne(f"Enfoncé de {cm(pied)} sous le sol", False, tolere))
         tolerance = tolerance_ancrage(mesure["largeur"], mesure["profondeur"])
@@ -219,9 +215,7 @@ def verifications(controles: list[dict], mesure: dict | None) -> dict:
             lignes.append(_ligne("Centré sur son point d'ancrage", True, tolere))
         else:
             lignes.append(
-                _ligne(
-                    f"Point d'ancrage décalé de {cm(mesure['decalage'])}", False, tolere
-                )
+                _ligne(f"Point d'ancrage décalé de {cm(mesure['decalage'])}", False, tolere)
             )
     reussies = sum(1 for x in lignes if x["ok"])
     return {
@@ -288,11 +282,7 @@ def _source(o: dict, essai: dict) -> str:
 
 def _objet_vue(conn: sqlite3.Connection, cfg: dict | None, o: dict) -> dict:
     etat = _etat(o)
-    motif = (
-        o.get("motif_jet")
-        if etat == "jete" and o.get("motif_jet") in MOTIFS_JET
-        else None
-    )
+    motif = o.get("motif_jet") if etat == "jete" and o.get("motif_jet") in MOTIFS_JET else None
     vue: dict[str, Any] = {
         "id": o["id"],
         "nom": o["nom"],
@@ -302,9 +292,7 @@ def _objet_vue(conn: sqlite3.Connection, cfg: dict | None, o: dict) -> dict:
         "motif": motif,
         "peut_annuler": etat in ("garde", "jete"),
         "peut_corriger": o["voie"] == "ia",
-        "credits_correction": (
-            CREDITS_IMAGE * references.PAR_SERIE if o["voie"] == "ia" else 0
-        ),
+        "credits_correction": (CREDITS_IMAGE * references.PAR_SERIE if o["voie"] == "ia" else 0),
         "modele": None,
         "reference": None,
         "vues": [],
@@ -456,9 +444,7 @@ def _objet(conn: sqlite3.Connection, lot_id: int, objet_id: int) -> dict:
     for o in lots_svc.objets_du_lot(conn, lot_id):
         if o["id"] == objet_id:
             return o
-    raise lots_svc.LotIntrouvable(
-        f"objet {objet_id} introuvable dans le projet {lot_id}"
-    )
+    raise lots_svc.LotIntrouvable(f"objet {objet_id} introuvable dans le projet {lot_id}")
 
 
 def _asset(conn: sqlite3.Connection, objet_id: int) -> dict | None:
@@ -468,11 +454,7 @@ def _asset(conn: sqlite3.Connection, objet_id: int) -> dict | None:
 def _collection(conn: sqlite3.Connection, lot: dict) -> int:
     nom = _nom_collection(lot)
     existante = db.une(conn, "SELECT id FROM collections WHERE nom = ?", (nom,))
-    return (
-        int(existante["id"])
-        if existante
-        else db.inserer(conn, "collections", {"nom": nom})
-    )
+    return int(existante["id"]) if existante else db.inserer(conn, "collections", {"nom": nom})
 
 
 def _exiger(o: dict, *etapes: str, action: str) -> None:
@@ -496,9 +478,7 @@ def decider(
     pour revenir sur un objet d'un projet dont l'essai est accepté, tant que ce n'est pas confirmé (`confirme`) :
     l'essai sera à refaire, et rien ne change sans confirmation."""
     if decision not in DECISIONS:
-        raise ValueError(
-            f"décision inconnue : {decision} (attendu : {', '.join(DECISIONS)})"
-        )
+        raise ValueError(f"décision inconnue : {decision} (attendu : {', '.join(DECISIONS)})")
     lot = lots_svc._ligne(conn, lot_id)
     o = _objet(conn, lot_id, objet_id)
     maintenant = db.maintenant()
@@ -530,9 +510,7 @@ def decider(
     elif decision == "jeter":
         _exiger(o, "revue", action="Jeter")
         if motif is not None and motif not in MOTIFS_JET:
-            raise ValueError(
-                f"motif inconnu : {motif} (attendu : {', '.join(MOTIFS_JET)})"
-            )
+            raise ValueError(f"motif inconnu : {motif} (attendu : {', '.join(MOTIFS_JET)})")
         asset = _asset(conn, objet_id)
         with db.transaction(conn):
             conn.execute(
@@ -601,21 +579,17 @@ def decider(
                     "Corriger : dis ce qui ne va pas (pointe un défaut ou écris une phrase)"
                 )
             _, style = references._style_du_lot(conn, lot)
-            consigne = f"{references.consigne_par_defaut(style, o)} Corrections demandées : {remarques}"
+            consigne = (
+                f"{references.consigne_par_defaut(style, o)} Corrections demandées : {remarques}"
+            )
             if len(consigne) > references.MAX_CONSIGNE:
                 raise ValueError(
                     f"Corriger : tes remarques sont trop longues (reste sous {references.MAX_CONSIGNE - len(references.consigne_par_defaut(style, o)) - 30} caractères)"
                 )
-            conn.execute(
-                "UPDATE objets SET consigne = ? WHERE id = ?", (consigne, objet_id)
-            )
+            conn.execute("UPDATE objets SET consigne = ? WHERE id = ?", (consigne, objet_id))
         with db.transaction(conn):
-            conn.execute(
-                "UPDATE objets SET etape = 'references' WHERE id = ?", (objet_id,)
-            )
-            conn.execute(
-                "UPDATE pieces SET etape = 'references' WHERE objet_id = ?", (objet_id,)
-            )
+            conn.execute("UPDATE objets SET etape = 'references' WHERE id = ?", (objet_id,))
+            conn.execute("UPDATE pieces SET etape = 'references' WHERE objet_id = ?", (objet_id,))
             evenements.ecrire(
                 conn,
                 "objet_refait",
