@@ -30,9 +30,7 @@ from api.services import couts, images_meshy, style_yaml, taches
 log = logging.getLogger("api.styles")
 
 TYPE_TACHE_PLANCHE = "planche_style"
-NB_IMAGES_PLANCHE = (
-    6  # au plus : un style qui connaît moins de types d'objets en dessine moins
-)
+NB_IMAGES_PLANCHE = 6  # au plus : un style qui connaît moins de types d'objets en dessine moins
 MAX_INSPIRATIONS = 5  # images de référence envoyées à Meshy (limite de l'API)
 EXTENSIONS_IMAGE = images_meshy.EXTENSIONS_IMAGE
 _CODE = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*-v(\d+)$")
@@ -79,10 +77,7 @@ class AucuneImageGardee(ValueError):
 
 def slug(texte: str) -> str:
     base = (
-        unicodedata.normalize("NFKD", texte or "")
-        .encode("ascii", "ignore")
-        .decode("ascii")
-        .lower()
+        unicodedata.normalize("NFKD", texte or "").encode("ascii", "ignore").decode("ascii").lower()
     )
     base = re.sub(r"[^a-z0-9]+", "-", base).strip("-")
     return base or "style"
@@ -132,9 +127,7 @@ def style_du_lot(conn: sqlite3.Connection, lot: dict) -> style_yaml.Style | None
     try:
         return charger_style(r["code"])
     except (OSError, yaml.YAMLError, style_yaml.StyleInvalide) as e:
-        log.warning(
-            "style %s illisible, rien n'est vérifié à son sujet : %s", r["code"], e
-        )
+        log.warning("style %s illisible, rien n'est vérifié à son sujet : %s", r["code"], e)
         return None
 
 
@@ -249,9 +242,7 @@ def importer_dossier(conn: sqlite3.Connection) -> list[str]:
             log.warning("style %s ignoré : %s", code, e)
             continue
         if s.nom != code:
-            log.warning(
-                "style %s ignoré : le champ `style` du yaml vaut %r", code, s.nom
-            )
+            log.warning("style %s ignoré : le champ `style` du yaml vaut %r", code, s.nom)
             continue
         # Validé quand le yaml a sa planche (écrite à la validation). Sa famille : la dernière version du même code de base.
         parent = db.une(
@@ -291,9 +282,7 @@ def _palette(s: style_yaml.Style) -> list[dict]:
 
 
 def _usage(conn: sqlite3.Connection, style_id: int) -> dict:
-    lots = db.une(
-        conn, "SELECT COUNT(*) AS n FROM lots WHERE style_id = ?", (style_id,)
-    )["n"]
+    lots = db.une(conn, "SELECT COUNT(*) AS n FROM lots WHERE style_id = ?", (style_id,))["n"]
     assets = db.une(
         conn,
         """SELECT COUNT(*) AS n FROM assets a JOIN lots l ON l.id = a.lot_id
@@ -310,9 +299,7 @@ def objets_a_dessiner(s: style_yaml.Style) -> list[str]:
 def inspirations(code: str) -> list[Path]:
     dossier = dossier_style(code) / "inspiration"
     return sorted(
-        p
-        for p in dossier.glob("*")
-        if p.is_file() and p.suffix.lower() in EXTENSIONS_IMAGE
+        p for p in dossier.glob("*") if p.is_file() and p.suffix.lower() in EXTENSIONS_IMAGE
     )
 
 
@@ -412,9 +399,7 @@ def detail(conn: sqlite3.Connection, style_id: int) -> dict:
         "SELECT * FROM styles WHERE racine_id = ? ORDER BY version, id",
         (r["racine_id"],),
     )
-    lots = db.toutes(
-        conn, "SELECT id, nom FROM lots WHERE style_id = ? ORDER BY id", (style_id,)
-    )
+    lots = db.toutes(conn, "SELECT id, nom FROM lots WHERE style_id = ? ORDER BY id", (style_id,))
     images = _images(conn, r)
     return {
         **_resume(conn, r),
@@ -531,18 +516,14 @@ def creer(conn: sqlite3.Connection, donnees: dict) -> dict:
         raise ConflitCode(f"le code {code} existe déjà")
     reference = None
     if donnees.get("budgets_depuis") is not None:
-        reference = charger_style(
-            _ligne(conn, int(donnees["budgets_depuis"]))["code"]
-        ).brut
+        reference = charger_style(_ligne(conn, int(donnees["budgets_depuis"]))["code"]).brut
     palette = _cles_palette(donnees.get("palette"))
     description = str(donnees.get("description", ""))
     brut: dict[str, Any] = {
         "style": code,
         "nom": nom,
         "theme": str(
-            donnees.get("theme")
-            or (reference or {}).get("theme")
-            or slug(nom)[:3].upper()
+            donnees.get("theme") or (reference or {}).get("theme") or slug(nom)[:3].upper()
         ),
         "version": int(code.rsplit("-v", 1)[1]),
         "direction": str(
@@ -555,12 +536,9 @@ def creer(conn: sqlite3.Connection, donnees: dict) -> dict:
         "texel_density_px_per_m": donnees.get("texel_density")
         or (reference or {}).get("texel_density_px_per_m"),
         "palette": palette,
-        "materiaux": _materiaux_depuis_palette(
-            palette, (reference or {}).get("materiaux")
-        ),
+        "materiaux": _materiaux_depuis_palette(palette, (reference or {}).get("materiaux")),
         "budgets_tris": donnees.get("budgets") or (reference or {}).get("budgets_tris"),
-        "textures_px": donnees.get("textures_px")
-        or (reference or {}).get("textures_px"),
+        "textures_px": donnees.get("textures_px") or (reference or {}).get("textures_px"),
         "lod_ratios": (reference or {}).get("lod_ratios") or [1.0, 0.5, 0.25],
         "usure": (reference or {}).get("usure") or {"aretes": 0.4, "cavites": 0.3},
         "tolerances": _tolerances(
@@ -568,8 +546,7 @@ def creer(conn: sqlite3.Connection, donnees: dict) -> dict:
             or (reference or {}).get("tolerances")
             or dict(TOLERANCES_PAR_DEFAUT)
         ),
-        "dimensions_m": donnees.get("dimensions_m")
-        or (reference or {}).get("dimensions_m"),
+        "dimensions_m": donnees.get("dimensions_m") or (reference or {}).get("dimensions_m"),
         "objets_planche": (reference or {}).get("objets_planche"),
         "pivot": (reference or {}).get("pivot")
         or {"defaut": "sol_centre", "armes": "poignee", "outils": "poignee"},
@@ -754,9 +731,7 @@ def executer_planche(
     references = inspirations(r["code"])[:MAX_INSPIRATIONS]
     simule = 1 if getattr(meshy, "mode", "") == "simule" else 0
     service = "Meshy simulé" if simule else "Meshy"
-    demandes = [
-        images_meshy.Demande(prompt_planche(s, o), references, o) for o in objets
-    ]
+    demandes = [images_meshy.Demande(prompt_planche(s, o), references, o) for o in objets]
 
     board = dossier_style(r["code"]) / "board"
     tmp = board / f".tmp-{tache_id if tache_id is not None else 'direct'}"
@@ -782,9 +757,7 @@ def executer_planche(
             rangees.append((objet, nom, image.credits))
         with db.transaction(conn):
             if tache_id is not None:
-                conn.execute(
-                    "DELETE FROM planche_images WHERE tache_id = ?", (tache_id,)
-                )
+                conn.execute("DELETE FROM planche_images WHERE tache_id = ?", (tache_id,))
                 conn.execute(
                     "DELETE FROM couts WHERE tache_id = ? AND service = 'meshy'",
                     (tache_id,),
@@ -862,9 +835,7 @@ def _ecrire_planche_yaml(conn: sqlite3.Connection, r: dict) -> None:
     style_yaml.ecrire(brut, chemin_yaml(r["code"]))
 
 
-def garder_image(
-    conn: sqlite3.Connection, style_id: int, image_id: int, gardee: bool
-) -> dict:
+def garder_image(conn: sqlite3.Connection, style_id: int, image_id: int, gardee: bool) -> dict:
     r = _ligne(conn, style_id)
     with db.transaction(conn):
         cur = conn.execute(
@@ -885,9 +856,7 @@ def valider(conn: sqlite3.Connection, style_id: int) -> dict:
         "SELECT 1 FROM planche_images WHERE style_id = ? AND gardee = 1 AND remplacee = 0",
         (style_id,),
     ):
-        raise AucuneImageGardee(
-            "garde au moins une image de la planche avant de valider le style"
-        )
+        raise AucuneImageGardee("garde au moins une image de la planche avant de valider le style")
     with db.transaction(conn):
         conn.execute(
             "UPDATE styles SET etat = 'valide', valide_le = ? WHERE id = ?",
@@ -901,10 +870,7 @@ def ajouter_inspiration(
     conn: sqlite3.Connection, style_id: int, nom_fichier: str, contenu: bytes
 ) -> list[str]:
     r = _ligne(conn, style_id)
-    nom = (
-        re.sub(r"[^A-Za-z0-9._-]+", "-", Path(nom_fichier or "image").name).strip("-.")
-        or "image"
-    )
+    nom = re.sub(r"[^A-Za-z0-9._-]+", "-", Path(nom_fichier or "image").name).strip("-.") or "image"
     if Path(nom).suffix.lower() not in (".png", ".jpg", ".jpeg", ".webp"):
         raise ValueError("image attendue (.png, .jpg, .webp)")
     dossier = dossier_style(r["code"]) / "inspiration"

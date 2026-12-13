@@ -48,8 +48,7 @@ def test_migrations_appliquees_et_idempotentes(atelier, conn):
     assert db.appliquer_migrations(conn) == []
     assert db.versions_appliquees(conn) == toutes
     noms = {
-        r["name"]
-        for r in conn.execute("SELECT name FROM sqlite_master WHERE type IN ('table')")
+        r["name"] for r in conn.execute("SELECT name FROM sqlite_master WHERE type IN ('table')")
     }
     assert TABLES <= noms
     assert conn.execute("PRAGMA foreign_keys").fetchone()["foreign_keys"] == 1
@@ -81,10 +80,7 @@ def test_initialisation_concurrente(tmp_path):
     conn = db.connexion(Path(chemin))
     try:
         assert db.versions_appliquees(conn) == [v for v, _, _ in db.lister_migrations()]
-        assert (
-            conn.execute("SELECT COUNT(*) AS n FROM migrations").fetchone()["n"]
-            == n_migrations
-        )
+        assert conn.execute("SELECT COUNT(*) AS n FROM migrations").fetchone()["n"] == n_migrations
     finally:
         conn.close()
 
@@ -142,17 +138,15 @@ def test_une_migration_en_attente_copie_la_base_avant_de_la_changer(
     monkeypatch.setattr(db, "DOSSIER_MIGRATIONS", nouvelle)
     assert db.appliquer_migrations(conn) == [999]
     copies = _sauvegardes(atelier)
-    assert [c.name.split("-v")[0] for c in copies] == [
-        "atelier-avant-migration"
-    ] and copies[0].name.split("-v")[1].startswith("999-")
+    assert [c.name.split("-v")[0] for c in copies] == ["atelier-avant-migration"] and copies[
+        0
+    ].name.split("-v")[1].startswith("999-")
     # La copie est lisible et contient les données d'avant la migration, sans la nouvelle table.
     c = sqlite3.connect(str(copies[0]))
     try:
         assert c.execute("SELECT nom FROM lots").fetchone()[0] == "Précieux"
         assert (
-            c.execute(
-                "SELECT 1 FROM sqlite_master WHERE name = 'essai_sauvegarde'"
-            ).fetchone()
+            c.execute("SELECT 1 FROM sqlite_master WHERE name = 'essai_sauvegarde'").fetchone()
             is None
         )
     finally:
@@ -173,8 +167,7 @@ def test_la_sauvegarde_quotidienne_n_est_faite_qu_une_fois_par_jour_et_les_ancie
         (dossier / f"atelier-quotidienne-20200101-0000{i:02d}.db").write_bytes(b"")
     db.sauvegarder_base(conn, "quotidienne")
     assert (
-        len(list(dossier.glob("atelier-quotidienne-*.db")))
-        == db.SAUVEGARDES_GARDEES["quotidienne"]
+        len(list(dossier.glob("atelier-quotidienne-*.db"))) == db.SAUVEGARDES_GARDEES["quotidienne"]
     )
 
 

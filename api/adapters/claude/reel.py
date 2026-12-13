@@ -55,9 +55,7 @@ class ClaudeReel(Claude):
                 r.raise_for_status()
                 modeles = [m.get("id") for m in r.json().get("data", [])]
         except Exception as e:  # noqa: BLE001 - un test de connexion répond toujours
-            return _commun.resultat_test(
-                False, "Erreur", f"API Claude : {_commun.erreur_http(e)}"
-            )
+            return _commun.resultat_test(False, "Erreur", f"API Claude : {_commun.erreur_http(e)}")
         ok_modele = self.modele in modeles
         message = f"API Claude : {len(modeles)} modèle{'s' if len(modeles) > 1 else ''} accessible"
         if not ok_modele:
@@ -91,9 +89,7 @@ class ClaudeReel(Claude):
     @staticmethod
     def _texte(data: dict) -> str:
         return "".join(
-            b.get("text", "")
-            for b in data.get("content", [])
-            if b.get("type") == "text"
+            b.get("text", "") for b in data.get("content", []) if b.get("type") == "text"
         )
 
     def completer_json(self, system: str, user: str, schema: dict) -> tuple[dict, dict]:
@@ -140,11 +136,7 @@ class ClaudeReel(Claude):
         try:
             avis = json.loads(self._texte(data))
         except ValueError as e:
-            raise ReponseIllisible(
-                "la réponse de Claude n'est pas le JSON demandé", usage
-            ) from e
+            raise ReponseIllisible("la réponse de Claude n'est pas le JSON demandé", usage) from e
         if not isinstance(avis, dict):
-            raise ReponseIllisible(
-                "la réponse de Claude n'est pas le JSON demandé", usage
-            )
+            raise ReponseIllisible("la réponse de Claude n'est pas le JSON demandé", usage)
         return avis, usage

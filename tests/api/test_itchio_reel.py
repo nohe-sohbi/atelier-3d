@@ -49,11 +49,7 @@ def _itchio_repond(monkeypatch, handler):
 
 def test_butler_introuvable(tmp_path):
     r = reel.ItchioReel(_cfg(tmp_path / "absent")).tester_butler()
-    assert (
-        r["ok"] is False
-        and r["etat"] == "Introuvable"
-        and "introuvable" in r["message"]
-    )
+    assert r["ok"] is False and r["etat"] == "Introuvable" and "introuvable" in r["message"]
 
 
 def test_butler_sans_cle(butler):
@@ -63,9 +59,7 @@ def test_butler_sans_cle(butler):
 
 
 def test_butler_cle_refusee(butler, monkeypatch):
-    _itchio_repond(
-        monkeypatch, lambda req: httpx.Response(401, json={"errors": ["invalid key"]})
-    )
+    _itchio_repond(monkeypatch, lambda req: httpx.Response(401, json={"errors": ["invalid key"]}))
     r = reel.ItchioReel(_cfg(butler, cle="secret-123")).tester_butler()
     assert r["ok"] is False and r["message"] == "clé API itch.io refusée"
     assert "secret" not in str(r)
@@ -81,17 +75,11 @@ def test_butler_cle_acceptee_et_compte(butler, monkeypatch):
 
     _itchio_repond(monkeypatch, handler)
     r = reel.ItchioReel(_cfg(butler, cle="secret-123", compte="nohe")).tester_butler()
-    assert (
-        r["ok"] is True and r["etat"] == "Connecté" and r["details"]["compte"] == "Nohe"
-    )
+    assert r["ok"] is True and r["etat"] == "Connecté" and r["details"]["compte"] == "Nohe"
     assert vu == {"auth": "Bearer secret-123", "url": reel.URL_CLE}
 
     r = reel.ItchioReel(_cfg(butler, cle="secret-123", compte="autre")).tester_butler()
-    assert (
-        r["ok"] is False
-        and "autre" in r["message"]
-        and r["details"]["compte_regle"] == "autre"
-    )
+    assert r["ok"] is False and "autre" in r["message"] and r["details"]["compte_regle"] == "autre"
 
 
 def test_butler_itchio_injoignable(butler, monkeypatch):

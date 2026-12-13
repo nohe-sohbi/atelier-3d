@@ -208,9 +208,7 @@ def _anse(profil, rep, style, signe: float):
     )
     M = (P0 + P1) / 2.0
     u = (P1 - P0).normalized()
-    w = Vector(
-        (math.cos(math.radians(angle / 2.0)), math.sin(math.radians(angle / 2.0)), 0.0)
-    )
+    w = Vector((math.cos(math.radians(angle / 2.0)), math.sin(math.radians(angle / 2.0)), 0.0))
     n = u.cross(w)
     local = Matrix((u, w, n)).transposed().to_4x4()
     local.translation = M

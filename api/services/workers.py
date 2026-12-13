@@ -36,9 +36,7 @@ _lance: subprocess.Popen | None = None
 _verrou_lance = threading.Lock()
 
 
-def battre(
-    conn: sqlite3.Connection, verrou: str, hote: str = "", pid: int | None = None
-) -> None:
+def battre(conn: sqlite3.Connection, verrou: str, hote: str = "", pid: int | None = None) -> None:
     maintenant = db.maintenant()
     conn.execute(
         """INSERT INTO workers(verrou, hote, pid, demarre_le, battu_le) VALUES (?, ?, ?, ?, ?)
@@ -48,9 +46,7 @@ def battre(
 
 
 def arreter(conn: sqlite3.Connection, verrou: str) -> None:
-    conn.execute(
-        "UPDATE workers SET arrete_le = ? WHERE verrou = ?", (db.maintenant(), verrou)
-    )
+    conn.execute("UPDATE workers SET arrete_le = ? WHERE verrou = ?", (db.maintenant(), verrou))
 
 
 def etat(conn: sqlite3.Connection) -> dict:

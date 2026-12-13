@@ -20,9 +20,7 @@ def test_le_projet_de_demonstration_est_lisible_par_la_validation(client, conn):
         "a_valider",
         "en_fabrication",
     )
-    assert (
-        amphore["verdict"]["etat"] == "ok" and caisse["verdict"]["etat"] == "attention"
-    )
+    assert amphore["verdict"]["etat"] == "ok" and caisse["verdict"]["etat"] == "attention"
     assert amphore["modele"] and [x["nom"] for x in amphore["vues"]] == [
         "face",
         "dos",

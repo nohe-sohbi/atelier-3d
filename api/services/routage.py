@@ -168,9 +168,7 @@ def router(
                 )
                 return decision
         elif c == "personnage" and nature == "personnage":
-            decision["raison"] = (
-                "Personnage ou créature : hors périmètre pour l'instant"
-            )
+            decision["raison"] = "Personnage ou créature : hors périmètre pour l'instant"
             return decision
     # Aucune règle : honnête, à créer.
     return {

@@ -106,9 +106,7 @@ def _reference(conn: sqlite3.Connection, o: dict) -> dict | None:
     }
 
 
-def _tache_active(
-    conn: sqlite3.Connection, objet_id: int, sauf_essai: int | None = None
-) -> bool:
+def _tache_active(conn: sqlite3.Connection, objet_id: int, sauf_essai: int | None = None) -> bool:
     """Une tâche Meshy ou Blender en file ou en cours pour cet objet ; celles de l'essai `sauf_essai` ne comptent pas
     (la relance automatique part de la tâche de cet essai, encore en cours)."""
     return (
@@ -122,9 +120,7 @@ def _tache_active(
     )
 
 
-def motif_refus(
-    conn: sqlite3.Connection, o: dict, sauf_essai: int | None = None
-) -> str | None:
+def motif_refus(conn: sqlite3.Connection, o: dict, sauf_essai: int | None = None) -> str | None:
     """Pourquoi cet objet IA ne peut pas être fabriqué maintenant, ou None s'il le peut."""
     if o["voie"] != "ia":
         return "pas un objet fait par IA"
@@ -153,13 +149,9 @@ def lancer(
     part à la finition, la commande déjà passée est attendue par une tâche Meshy qui ne commande rien.
     """
     lot = lots_svc._ligne(conn, lot_id)
-    o = next(
-        (x for x in lots_svc.objets_du_lot(conn, lot_id) if x["id"] == objet_id), None
-    )
+    o = next((x for x in lots_svc.objets_du_lot(conn, lot_id) if x["id"] == objet_id), None)
     if o is None:
-        raise lots_svc.LotIntrouvable(
-            f"objet {objet_id} introuvable dans le lot {lot_id}"
-        )
+        raise lots_svc.LotIntrouvable(f"objet {objet_id} introuvable dans le lot {lot_id}")
     motif = motif_refus(conn, o, sauf_essai=relance_de)
     if motif:
         raise fabrication.FabricationImpossible(motif)
@@ -297,9 +289,7 @@ def relances_faites(conn: sqlite3.Connection, essai: dict) -> int:
     return n
 
 
-def relancer_auto(
-    conn: sqlite3.Connection, cfg: dict, essai: dict, motif: str
-) -> int | None:
+def relancer_auto(conn: sqlite3.Connection, cfg: dict, essai: dict, motif: str) -> int | None:
     """Un nouvel essai après un contrôle en échec, s'il reste des relances ; None sinon."""
     objet = db.une(conn, "SELECT * FROM objets WHERE id = ?", (essai["objet_id"],))
     if relances_faites(conn, essai) >= cfgmod.relances_max(cfg):
@@ -336,9 +326,7 @@ def executer_generation(
     max_lectures: int = 1200,
 ) -> dict:
     """Corps de la tâche `generer_ia` (file Meshy) : image → objet 3D, GLB téléchargé, finition mise en file."""
-    essai = db.une(
-        conn, "SELECT * FROM essais WHERE id = ?", (int(params["essai_id"]),)
-    )
+    essai = db.une(conn, "SELECT * FROM essais WHERE id = ?", (int(params["essai_id"]),))
     if essai is None:
         raise TacheDefinitive(f"fabrication {params['essai_id']} introuvable")
     try:
@@ -474,9 +462,7 @@ def _generer(
             # « Annuler » avant la commande : rien n'est demandé à Meshy.
             raise InterruptedError(fabrication.ARRET)
         try:
-            meshy_id = meshy.image_vers_3d(
-                image, json.loads(essai["params_json"] or "{}")
-            )
+            meshy_id = meshy.image_vers_3d(image, json.loads(essai["params_json"] or "{}"))
         except RefusMeshy as e:
             cause = (
                 {"cause": echecs.MESHY_CREDITS}

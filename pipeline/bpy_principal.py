@@ -40,9 +40,7 @@ def charger_generateur(fichier: str):
     import importlib.util
 
     chemin = Path(fichier)
-    spec = importlib.util.spec_from_file_location(
-        f"atelier_generateur_{chemin.stem}", chemin
-    )
+    spec = importlib.util.spec_from_file_location(f"atelier_generateur_{chemin.stem}", chemin)
     if spec is None or spec.loader is None:
         raise ValueError(f"générateur illisible : {chemin}")
     module = importlib.util.module_from_spec(spec)
@@ -79,11 +77,7 @@ def generer(entree: dict, style) -> dict:
         "dimensions_m": [round(float(x), 4) for x in (maxi - mini)],
         "materiaux": [mat.name for mat in obj.data.materials if mat is not None],
         "generateur": {"nom": m["nom"], "version": m["version"]},
-        "params": {
-            k: v
-            for k, v in dict(obj.items()).items()
-            if isinstance(v, int | float | str)
-        },
+        "params": {k: v for k, v in dict(obj.items()).items() if isinstance(v, int | float | str)},
     }
 
 

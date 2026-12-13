@@ -80,9 +80,7 @@ def _liste_du_prompt(system: str, cle: str) -> list[str]:
 def _dims(graine: int, base: tuple[float, float, float]) -> dict:
     """Dimensions plausibles, déterministes, autour d'une base (± 20 %)."""
     out = {}
-    for i, (cle, b) in enumerate(
-        zip(("largeur", "profondeur", "hauteur"), base, strict=True)
-    ):
+    for i, (cle, b) in enumerate(zip(("largeur", "profondeur", "hauteur"), base, strict=True)):
         facteur = 0.8 + ((graine >> (4 * i)) & 0xF) / 15 * 0.4
         out[cle] = round(b * facteur, 2)
     return out
@@ -204,9 +202,7 @@ class ClaudeSimule(Claude):
 
     def __init__(self, config: dict) -> None:
         self.modele = str(
-            config.get("services", {})
-            .get("claude", {})
-            .get("modele", MODELES_SIMULES[0])
+            config.get("services", {}).get("claude", {}).get("modele", MODELES_SIMULES[0])
         )
 
     def tester_connexion(self) -> dict:
@@ -238,10 +234,7 @@ class ClaudeSimule(Claude):
         garder = graine % 5 != 0
         cloche = _CLOCHE_SIMULE if garder else _CLOCHE_GRAVE_SIMULE
         avis = {
-            "va": [
-                f"{_VA_SIMULE[(graine + k) % len(_VA_SIMULE)]} (simulé)"
-                for k in range(2)
-            ],
+            "va": [f"{_VA_SIMULE[(graine + k) % len(_VA_SIMULE)]} (simulé)" for k in range(2)],
             "cloche": [f"{cloche[graine % len(cloche)]} (simulé)"],
             "garder": garder,
             "phrase": f"Avis simulé sur {len(noms)} vue{'s' if len(noms) > 1 else ''} : en réel, Claude "

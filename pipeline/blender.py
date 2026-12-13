@@ -52,9 +52,7 @@ def _fin_du_journal(journal: Path) -> str:
     if not journal.is_file():
         return ""
     lignes = [
-        x
-        for x in journal.read_text(encoding="utf-8", errors="replace").splitlines()
-        if x.strip()
+        x for x in journal.read_text(encoding="utf-8", errors="replace").splitlines() if x.strip()
     ]
     return " | ".join(lignes[-LIGNES_JOURNAL:])[-1500:]
 

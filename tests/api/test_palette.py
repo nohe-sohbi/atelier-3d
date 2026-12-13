@@ -22,8 +22,7 @@ def _proche(hexa: str, rgb) -> bool:
     return (
         float(
             np.linalg.norm(
-                palette.lab(palette._rgb(hexa))
-                - palette.lab(np.array(rgb, dtype=float))
+                palette.lab(palette._rgb(hexa)) - palette.lab(np.array(rgb, dtype=float))
             )
         )
         < 4
@@ -44,19 +43,14 @@ def test_les_couleurs_des_images_sans_leur_fond_nommees_et_au_moins_8():
     assert palette.MIN_COULEURS <= len(p) <= palette.MAX_COULEURS
     for (
         rgb
-    ) in (
-        vraies
-    ):  # chaque vraie couleur est là, même la très claire posée sur un fond presque blanc
+    ) in vraies:  # chaque vraie couleur est là, même la très claire posée sur un fond presque blanc
         assert any(_proche(c["hex"], rgb) for c in p), rgb
     assert not any(
-        _proche(c["hex"], (255, 255, 255)) or _proche(c["hex"], (250, 250, 250))
-        for c in p
+        _proche(c["hex"], (255, 255, 255)) or _proche(c["hex"], (250, 250, 250)) for c in p
     )  # pas le fond
     noms = [c["nom"] for c in p]
     assert len(set(noms)) == len(noms)
-    assert {"terre cuite", "bronze", "fer", "marbre"} <= set(
-        noms
-    )  # le nom courant le plus proche
+    assert {"terre cuite", "bronze", "fer", "marbre"} <= set(noms)  # le nom courant le plus proche
 
 
 def test_une_image_toute_unie_garde_sa_couleur():
@@ -75,11 +69,7 @@ def test_route_palette(client):
             ),
         ],
     )
-    assert (
-        r.status_code == 200
-        and r.json()["images"] == 2
-        and len(r.json()["palette"]) >= 8
-    )
+    assert r.status_code == 200 and r.json()["images"] == 2 and len(r.json()["palette"]) >= 8
     r = client.post(
         "/api/styles/palette",
         files=[("fichiers", ("notes.png", b"pas une image", "image/png"))],
@@ -136,17 +126,13 @@ def test_une_texture_compte_avec_son_facteur(tmp_path):
     texture = Image.new(
         "RGB", (8, 8), (60, 120, 196)
     )  # #3C78C4, en sRGB comme toute texture de couleur
-    glb = _glb(
-        tmp_path, {"Caisse_LOD0": _boite(facteur=[255, 255, 255, 255], texture=texture)}
-    )
+    glb = _glb(tmp_path, {"Caisse_LOD0": _boite(facteur=[255, 255, 255, 255], texture=texture)})
     couleurs, aires = palette.couleurs_de_surface(glb)
     assert _proche("#3C78C4", couleurs[0])
     c = palette.comparer_a_la_palette(couleurs, aires, PALETTE, 25)
     assert c["hors"] == 1.0 and c["hors_nom"] == "bleu" and c["parts"] == {}
     # Avec un écart toléré plus large, le bleu compte pour le fer, la couleur la plus proche de la palette.
-    assert palette.comparer_a_la_palette(couleurs, aires, PALETTE, 50)["parts"] == {
-        "fer": 1.0
-    }
+    assert palette.comparer_a_la_palette(couleurs, aires, PALETTE, 50)["parts"] == {"fer": 1.0}
 
 
 def test_seul_le_niveau_le_plus_fin_compte_jamais_la_collision(tmp_path):
@@ -159,9 +145,7 @@ def test_seul_le_niveau_le_plus_fin_compte_jamais_la_collision(tmp_path):
         },
     )
     couleurs, aires = palette.couleurs_de_surface(glb)
-    assert palette.comparer_a_la_palette(couleurs, aires, PALETTE, 25)["parts"] == {
-        "pierre": 1.0
-    }
+    assert palette.comparer_a_la_palette(couleurs, aires, PALETTE, 25)["parts"] == {"pierre": 1.0}
 
 
 def test_un_fichier_illisible_n_a_pas_de_couleurs(tmp_path):

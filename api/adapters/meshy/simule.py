@@ -76,9 +76,7 @@ class MeshySimule(Meshy):
         return task_id
 
     def image_vers_3d(self, image: str | Path, options: dict | None = None) -> str:
-        return self._creer(
-            "3d", CREDITS_3D, {"image": str(image), "options": options or {}}
-        )
+        return self._creer("3d", CREDITS_3D, {"image": str(image), "options": options or {}})
 
     def image_vers_image(self, prompt: str, image: Images = None, n: int = 1) -> str:
         n = max(1, int(n))
@@ -121,9 +119,7 @@ class MeshySimule(Meshy):
         if t is None:
             raise CommandeInconnue(f"commande {task_id} inconnue de Meshy simulé")
         if t["status"] != "SUCCEEDED":
-            raise RuntimeError(
-                f"tâche {task_id} pas finie ({t['status']}, {t['progress']} %)"
-            )
+            raise RuntimeError(f"tâche {task_id} pas finie ({t['status']}, {t['progress']} %)")
         dossier = Path(dossier)
         if t["genre"] == "3d":
             _commun.ecrire_png_simule(dossier / f"{task_id}.png", task_id)

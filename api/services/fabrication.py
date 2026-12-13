@@ -41,7 +41,9 @@ LIBELLES = {
     "rendus": "Rendus",
 }
 ETAPES_RELANCABLES = ("references", *ETAPES)
-VARIANTE_PAR_DEFAUT = "A"  # objet sans référence choisie (lot d'avant l'étape 6) : la première variante du générateur
+VARIANTE_PAR_DEFAUT = (
+    "A"  # objet sans référence choisie (lot d'avant l'étape 6) : la première variante du générateur
+)
 FICHIERS_PUBLICS = (
     "vignette.png",
     "planche.png",
@@ -77,15 +79,8 @@ class DelaiDepasse(ErreurPassagere):
 
 def _mot(texte: str) -> str:
     """'bouclier rond' -> 'BouclierRond' (ASCII, pour un nom d'asset)."""
-    ascii_ = (
-        unicodedata.normalize("NFKD", texte or "")
-        .encode("ascii", "ignore")
-        .decode("ascii")
-    )
-    return (
-        "".join(m.capitalize() for m in re.split(r"[^A-Za-z0-9]+", ascii_) if m)
-        or "Objet"
-    )
+    ascii_ = unicodedata.normalize("NFKD", texte or "").encode("ascii", "ignore").decode("ascii")
+    return "".join(m.capitalize() for m in re.split(r"[^A-Za-z0-9]+", ascii_) if m) or "Objet"
 
 
 def identifiant(
@@ -181,9 +176,7 @@ def infos_objet(objet: dict) -> dict[str, Any]:
         "categorie": objet["categorie"] or "prop_moyen",
         "famille": objet["famille"] or "props",
         "dimensions_type": objet["type_objet"],
-        "symetrique": (
-            objet["symetrique"] if objet["symetrique"] in ("X", "Y") else None
-        ),
+        "symetrique": (objet["symetrique"] if objet["symetrique"] in ("X", "Y") else None),
         "dimensions_m": (
             [float(x) for x in dimensions]
             if all(isinstance(x, int | float) and x > 0 for x in dimensions)
@@ -249,14 +242,10 @@ def lancer(
     if lot["style_id"] is None:
         raise FabricationImpossible("le lot n'a pas de style")
     objets = [
-        o
-        for o in lots_svc.objets_du_lot(conn, lot_id)
-        if objet_id is None or o["id"] == objet_id
+        o for o in lots_svc.objets_du_lot(conn, lot_id) if objet_id is None or o["id"] == objet_id
     ]
     if objet_id is not None and not objets:
-        raise lots_svc.LotIntrouvable(
-            f"objet {objet_id} introuvable dans le lot {lot_id}"
-        )
+        raise lots_svc.LotIntrouvable(f"objet {objet_id} introuvable dans le lot {lot_id}")
     manifestes, _ = generateurs_registre.manifestes()
     prets = [o for o in objets if motif_refus(conn, o, manifestes) is None]
     if not prets:
@@ -682,14 +671,9 @@ def _fabriquer(
             )
             noter(
                 "finition",
-                {
-                    k: r.get(k)
-                    for k in ("tris_lod0", "tris_lod1", "tris_lod2", "tris_collision")
-                },
+                {k: r.get(k) for k in ("tris_lod0", "tris_lod1", "tris_lod2", "tris_collision")},
             )
-            interne = json.loads(
-                (asset / "rapport_interne.json").read_text(encoding="utf-8")
-            )
+            interne = json.loads((asset / "rapport_interne.json").read_text(encoding="utf-8"))
             if ia:
                 provenance = {
                     "generateur": f"meshy:{params_essai.get('ai_model', 'latest')}",
@@ -794,9 +778,7 @@ def _fabriquer(
                 ia,
                 "contrôles en échec : "
                 + " ; ".join(
-                    f"{c.nom} ({c.detail})"
-                    for c in rapport.controles
-                    if c.bloquant and not c.ok
+                    f"{c.nom} ({c.detail})" for c in rapport.controles if c.bloquant and not c.ok
                 ),
                 rapport.to_dict(),
                 tache_id,

@@ -25,14 +25,16 @@ from pipeline._bpy import (
     supprimer_objet,
 )
 
-DIST_FUSION = 1e-4  # fusion des sommets confondus : 0,1 mm (précision numérique, pas un seuil de style)
+DIST_FUSION = (
+    1e-4  # fusion des sommets confondus : 0,1 mm (précision numérique, pas un seuil de style)
+)
 ATTRIBUTS_GARDES = {"position", "material_index", "sharp_face", "sharp_edge"}
 SUFFIXES_SECONDAIRES = ("_LOD1", "_LOD2", "_COL")
 # Voie IA et import : ce que la finition corrige seule (cahier : « échelle, petits morceaux, triangles en trop »).
-PART_DEBRIS = (
-    0.02  # un morceau sous 2 % de la surface de l'objet est un débris : retiré
+PART_DEBRIS = 0.02  # un morceau sous 2 % de la surface de l'objet est un débris : retiré
+COTES_TROU_MAX = (
+    16  # un trou jusqu'à 16 côtés est une fissure : bouché ; plus grand, c'est une ouverture voulue
 )
-COTES_TROU_MAX = 16  # un trou jusqu'à 16 côtés est une fissure : bouché ; plus grand, c'est une ouverture voulue
 
 
 class NormalisationImpossible(RuntimeError):
@@ -55,9 +57,7 @@ def importer_glb(chemin: str | Path, nom: str | None = None) -> bpy.types.Object
     maillages = [o for o in nouveaux if o.type == "MESH" and len(o.data.polygons) > 0]
     if any(o.name.endswith("_LOD0") for o in maillages):
         maillages = [
-            o
-            for o in maillages
-            if not any(o.name.endswith(s) for s in SUFFIXES_SECONDAIRES)
+            o for o in maillages if not any(o.name.endswith(s) for s in SUFFIXES_SECONDAIRES)
         ]
     if not maillages:
         for o in nouveaux:
@@ -119,7 +119,9 @@ def verifier_orientation(obj: bpy.types.Object, attendu: list[float] | None) -> 
     aux dimensions réelles (objet importé Y vers le haut, ou couché). Renvoie ce qui a été fait.
     """
     if not attendu:
-        return "non vérifiée (pas de dimensions de référence) ; convention +Z haut / -Y face supposée"
+        return (
+            "non vérifiée (pas de dimensions de référence) ; convention +Z haut / -Y face supposée"
+        )
     att = np.asarray(attendu, dtype=float)
     ext = _extents(obj)
     if ext.min() <= 0:
@@ -168,13 +170,9 @@ def mettre_a_l_echelle(
     att = np.asarray(attendu, dtype=float)
     ext = _extents(obj)
     if ext.min() <= 0 and not par_taille:
-        raise NormalisationImpossible(
-            "objet sans volume : impossible de le mettre à l'échelle"
-        )
+        raise NormalisationImpossible("objet sans volume : impossible de le mettre à l'échelle")
     if ext.max() <= 0:
-        raise NormalisationImpossible(
-            "objet sans volume : impossible de le mettre à l'échelle"
-        )
+        raise NormalisationImpossible("objet sans volume : impossible de le mettre à l'échelle")
     if par_taille:
         ecart_avant = abs(float(ext.max() / att.max()) - 1) * 100
         facteur = float(att.max() / ext.max())
@@ -258,12 +256,7 @@ def nettoyer_maillage(obj: bpy.types.Object) -> dict[str, Any]:
     supprimes = []
     for attr in list(me.attributes):
         nom = attr.name
-        if (
-            nom.startswith(".")
-            or nom in ATTRIBUTS_GARDES
-            or attr.is_internal
-            or attr.is_required
-        ):
+        if nom.startswith(".") or nom in ATTRIBUTS_GARDES or attr.is_internal or attr.is_required:
             continue
         if attr.domain == "CORNER" and attr.data_type == "FLOAT2":
             continue  # couche UV, traitée ci-dessous
@@ -310,11 +303,7 @@ def reparer_import(obj: bpy.types.Object) -> dict[str, Any]:
         morceaux.append(faces)
     aires = [sum(f.calc_area() for f in faces) for faces in morceaux]
     total = sum(aires) or 1.0
-    debris = [
-        faces
-        for faces, a in zip(morceaux, aires, strict=True)
-        if a / total < PART_DEBRIS
-    ]
+    debris = [faces for faces, a in zip(morceaux, aires, strict=True) if a / total < PART_DEBRIS]
     if debris and len(debris) < len(morceaux):
         a_retirer = {v for faces in debris for f in faces for v in f.verts}
         bmesh.ops.delete(bm, geom=list(a_retirer), context="VERTS")

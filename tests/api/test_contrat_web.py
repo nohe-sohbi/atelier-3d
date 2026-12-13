@@ -6,9 +6,7 @@ from tests.api.contrat_web import CHEMIN_CONTRAT, generer
 
 
 def test_contrat_web_a_jour():
-    assert (
-        CHEMIN_CONTRAT.exists()
-    ), "régénère avec : python -m tests.api.contrat_web --ecrire"
+    assert CHEMIN_CONTRAT.exists(), "régénère avec : python -m tests.api.contrat_web --ecrire"
     attendu = json.loads(CHEMIN_CONTRAT.read_text(encoding="utf-8"))
     obtenu = generer()
     assert (

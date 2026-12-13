@@ -383,9 +383,7 @@ def _aide(cfg: dict, credits_3d: int) -> str:
 
 def tache_vue(conn: sqlite3.Connection, t: dict) -> dict:
     progression = (
-        (t["resultat"] or {}).get("progression")
-        if isinstance(t["resultat"], dict)
-        else None
+        (t["resultat"] or {}).get("progression") if isinstance(t["resultat"], dict) else None
     )
     return {
         "id": t["id"],
@@ -456,15 +454,11 @@ def vue(conn: sqlite3.Connection, cfg: dict, lot_id: int) -> dict:
             "SELECT * FROM essais WHERE objet_id = ? ORDER BY numero DESC LIMIT 1",
             (o["id"],),
         )
-        rendus = (
-            fabrication.dossier_essai(essai) / "asset" / "rendus" if essai else None
-        )
+        rendus = fabrication.dossier_essai(essai) / "asset" / "rendus" if essai else None
         texte, ton, pct = _statut(o, essai)
         if rendus is None or not (rendus / "vignette.png").is_file():
             vignette = (
-                f"/api/fichiers/references/{o['reference_id']}"
-                if o.get("reference_id")
-                else None
+                f"/api/fichiers/references/{o['reference_id']}" if o.get("reference_id") else None
             )
         else:
             vignette = f"/api/fichiers/essais/{essai['id']}/vignette.png"

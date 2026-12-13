@@ -21,10 +21,7 @@ def test_preparer_config_chemin_windows(atelier, monkeypatch):
     monkeypatch.setattr(outils, "detecter_blender", lambda *a, **k: CHEMIN_WINDOWS)
     chemin = dev.preparer_config()
     assert chemin == atelier.config
-    assert (
-        yaml.safe_load(chemin.read_text(encoding="utf-8"))["blender"]["chemin"]
-        == CHEMIN_WINDOWS
-    )
+    assert yaml.safe_load(chemin.read_text(encoding="utf-8"))["blender"]["chemin"] == CHEMIN_WINDOWS
     assert cfgmod.charger()["blender"]["chemin"] == CHEMIN_WINDOWS
     assert "# Copie ce fichier" in chemin.read_text(
         encoding="utf-8"

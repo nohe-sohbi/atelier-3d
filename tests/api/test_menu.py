@@ -42,16 +42,12 @@ def test_menu_depuis_la_base(client, conn, cfg):
     conn.execute(
         "INSERT INTO bancs(nom, generateur_a, generateur_b, etat, cree_le) VALUES ('b', 'x', 'y', 'termine', 'x')"
     )
-    conn.execute(
-        "INSERT INTO collections(nom, couleur, epinglee) VALUES ('Armes', '#112233', 1)"
-    )
+    conn.execute("INSERT INTO collections(nom, couleur, epinglee) VALUES ('Armes', '#112233', 1)")
     conn.execute(
         "INSERT INTO collections(nom, couleur, epinglee) VALUES ('Brouillon', '#000000', 0)"
     )
     conn.execute("INSERT INTO collections_assets VALUES (1, 'ROM_PROP_Scutum_A')")
-    get_meshy(cfg).image_vers_3d(
-        "reference.png"
-    )  # 30 crédits simulés, même source que le menu
+    get_meshy(cfg).image_vers_3d("reference.png")  # 30 crédits simulés, même source que le menu
     j = client.get("/api/menu").json()
     assert j["badges"] == {"lots": 1, "bibliotheque": 1, "generateurs": 1}
     a_toi = client.get("/api/lots?groupe=a_toi").json()

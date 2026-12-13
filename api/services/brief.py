@@ -139,18 +139,12 @@ class PropositionInvalide(ValueError):
 # --- prompts -------------------------------------------------------------------------
 
 
-def prompt_systeme(
-    style, types_connus: list[str], jetes: list[dict] | None = None
-) -> str:
+def prompt_systeme(style, types_connus: list[str], jetes: list[dict] | None = None) -> str:
     """Le message système de la demande de liste. `jetes` : les objets jetés avec un motif dans ce style
     (`validation.jetes_avec_motif`), cités pour que Claude ne refasse pas leurs défauts.
     """
-    cats = ", ".join(
-        f"{c} (≤ {style.budgets_tris.get(c, '?')} tris)" for c in CATEGORIES
-    )
-    dims = "; ".join(
-        f"{t} {d[0]}×{d[1]}×{d[2]} m" for t, d in style.dimensions_m.items()
-    )
+    cats = ", ".join(f"{c} (≤ {style.budgets_tris.get(c, '?')} tris)" for c in CATEGORIES)
+    dims = "; ".join(f"{t} {d[0]}×{d[1]}×{d[2]} m" for t, d in style.dimensions_m.items())
     return (
         "Tu es l'assistant d'un atelier qui fabrique des assets 3D de jeu vidéo. À partir d'un besoin, tu proposes "
         "la liste des objets à fabriquer, chacun classé. Tu ne choisis jamais la voie de fabrication : tu décris et "
@@ -249,17 +243,11 @@ def valider_reponse(reponse: Any) -> dict:
             raise PropositionInvalide(f"objet {i} : nom manquant")
         nature = str(o.get("nature", "")).strip()
         if nature not in NATURES:
-            raise PropositionInvalide(
-                f"objet {i} ({o['nom']}) : nature {nature!r} inconnue"
-            )
+            raise PropositionInvalide(f"objet {i} ({o['nom']}) : nature {nature!r} inconnue")
         categorie = str(o.get("categorie", "")).strip()
         if categorie not in CATEGORIES:
-            raise PropositionInvalide(
-                f"objet {i} ({o['nom']}) : catégorie {categorie!r} inconnue"
-            )
-        type_objet = generateurs_registre.normaliser_type(
-            o.get("type_objet") or o["nom"]
-        )
+            raise PropositionInvalide(f"objet {i} ({o['nom']}) : catégorie {categorie!r} inconnue")
+        type_objet = generateurs_registre.normaliser_type(o.get("type_objet") or o["nom"])
         if type_objet in vus:
             continue  # doublon : on garde le premier
         vus.add(type_objet)
@@ -269,18 +257,12 @@ def valider_reponse(reponse: Any) -> dict:
         pieces = []
         for j, p in enumerate(o.get("pieces") or [], start=1):
             if not isinstance(p, dict) or not str(p.get("nom", "")).strip():
-                raise PropositionInvalide(
-                    f"objet {i} ({o['nom']}) : pièce {j} sans nom"
-                )
+                raise PropositionInvalide(f"objet {i} ({o['nom']}) : pièce {j} sans nom")
             pieces.append(
                 {
                     "ordre": j,
                     "nom": str(p["nom"]).strip(),
-                    "nature": (
-                        "ornemental"
-                        if p.get("nature") == "ornemental"
-                        else "geometrique"
-                    ),
+                    "nature": ("ornemental" if p.get("nature") == "ornemental" else "geometrique"),
                     "type_objet": generateurs_registre.normaliser_type(
                         p.get("type_objet") or p["nom"]
                     ),
@@ -309,14 +291,10 @@ def valider_reponse(reponse: Any) -> dict:
                     "profondeur": _nombre(dims.get("profondeur")),
                     "hauteur": _nombre(dims.get("hauteur")),
                 },
-                "materiaux": [
-                    str(m) for m in (o.get("materiaux") or []) if str(m).strip()
-                ][:8],
+                "materiaux": [str(m) for m in (o.get("materiaux") or []) if str(m).strip()][:8],
                 "pieces": pieces,
                 "parametres": [
-                    str(p)
-                    for p in (o.get("parametres_suggeres") or [])
-                    if str(p).strip()
+                    str(p) for p in (o.get("parametres_suggeres") or []) if str(p).strip()
                 ][:12],
             }
         )
@@ -376,9 +354,7 @@ def appliquer(
     generateurs, _ = generateurs_registre.manifestes()
     anciens = {o["type_objet"]: o for o in lots_svc.objets_du_lot(conn, lot_id)}
     with db.transaction(conn):
-        conn.execute(
-            "DELETE FROM objets WHERE lot_id = ? AND etape = 'brief'", (lot_id,)
-        )
+        conn.execute("DELETE FROM objets WHERE lot_id = ? AND etape = 'brief'", (lot_id,))
         ids = []
         for ordre, o in enumerate(proposition["objets"], start=1):
             ancien = anciens.get(o["type_objet"])
@@ -408,8 +384,7 @@ def appliquer(
                     "etape": "brief",
                     "retire": (
                         1
-                        if (ancien and ancien["retire"])
-                        or decision["voie"] == "hors_perimetre"
+                        if (ancien and ancien["retire"]) or decision["voie"] == "hors_perimetre"
                         else 0
                     ),
                     "reutilise_asset_id": decision["reutilise_asset_id"],
@@ -495,9 +470,7 @@ def executer_proposition(
             raise TacheDefinitive(str(e)) from e
     try:
         reponse, usage = claude.completer_json(
-            prompt_systeme(
-                style, types, validation.jetes_avec_motif(conn, lot["style_id"])
-            ),
+            prompt_systeme(style, types, validation.jetes_avec_motif(conn, lot["style_id"])),
             prompt_utilisateur(lot),
             SCHEMA,
         )
@@ -510,9 +483,7 @@ def executer_proposition(
     except PropositionInvalide as e:
         raise RuntimeError(f"réponse de Claude inexploitable : {e}") from e
     simule = getattr(claude, "mode", "") == "simule"
-    return appliquer(
-        conn, lot_id, proposition, usage, simule, tache_id=tache_id, cfg=cfg
-    )
+    return appliquer(conn, lot_id, proposition, usage, simule, tache_id=tache_id, cfg=cfg)
 
 
 def rerouter_lot(

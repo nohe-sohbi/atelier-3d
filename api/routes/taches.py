@@ -19,11 +19,7 @@ def lister(
     file: str | None = None,
     limit: int = Query(200, ge=1, le=1000),
 ) -> dict:
-    return {
-        "taches": taches.lister_taches(
-            conn, etat=etat, lot_id=lot_id, file=file, limit=limit
-        )
-    }
+    return {"taches": taches.lister_taches(conn, etat=etat, lot_id=lot_id, file=file, limit=limit)}
 
 
 @router.get("/{tache_id}")

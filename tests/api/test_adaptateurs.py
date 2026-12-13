@@ -86,9 +86,7 @@ def test_claude_simule_json_et_usage(cfg):
     assert c.completer_json("a", "b", schema)[0] == rep  # déterministe
     avis, usage2 = c.avis_rendus(["face.png", "trois-quarts.png"], "Scutum, style ROM")
     # L'avis simulé a la forme de l'avis réel (SCHEMA_AVIS), chaque point marqué « simulé ».
-    assert set(avis) == set(SCHEMA_AVIS["required"]) and isinstance(
-        avis["garder"], bool
-    )
+    assert set(avis) == set(SCHEMA_AVIS["required"]) and isinstance(avis["garder"], bool)
     assert avis["va"] and avis["cloche"]
     assert all(t.endswith("(simulé)") for t in avis["va"] + avis["cloche"])
     assert "2 vues" in avis["phrase"]
@@ -130,9 +128,7 @@ def test_comfyui_simule(cfg, tmp_path):
         c.recuperer_fichiers(pid, tmp_path)
     assert c.etat(pid)["status"] == "termine"
     fichiers = c.recuperer_fichiers(pid, tmp_path)
-    assert [f.suffix for f in fichiers] == [".glb", ".png"] and all(
-        f.exists() for f in fichiers
-    )
+    assert [f.suffix for f in fichiers] == [".glb", ".png"] and all(f.exists() for f in fichiers)
 
 
 def test_itchio_simule(cfg, tmp_path, atelier):

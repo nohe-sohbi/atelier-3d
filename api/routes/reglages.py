@@ -51,9 +51,7 @@ class ItchioIn(_Modele):
     mode: Mode = "simule"
     cle_api: str | None = ""
     compte: str = Field("", max_length=100, pattern=r"^[A-Za-z0-9_.-]*$")
-    canal: str = Field(
-        "assets", min_length=1, max_length=50, pattern=r"^[A-Za-z0-9_-]+$"
-    )
+    canal: str = Field("assets", min_length=1, max_length=50, pattern=r"^[A-Za-z0-9_-]+$")
 
 
 class ServicesIn(_Modele):

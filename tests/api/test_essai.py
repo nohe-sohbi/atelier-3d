@@ -32,23 +32,17 @@ def test_un_fichier_3d_disparu_est_nomme_par_le_verdict(client, conn, atelier):
     ]
     assert vue["verdict"]["etat"] == "attention"
     assert vue["verdict"]["titre"] == "À regarder avant de récupérer"
-    assert [r["texte"] for r in vue["verdict"]["raisons"]] == [
-        "Fichier 3D illisible : Amphore"
-    ]
+    assert [r["texte"] for r in vue["verdict"]["raisons"]] == ["Fichier 3D illisible : Amphore"]
     # La décision reste la sienne.
     assert vue["peut_accepter"] is True
 
 
-def test_revoir_cet_objet_ouvre_la_validation_sur_lui_meme_repris(
-    client, conn, atelier
-):
+def test_revoir_cet_objet_ouvre_la_validation_sur_lui_meme_repris(client, conn, atelier):
     """« Revoir cet objet » ouvre la Validation sur l'objet touché ; un objet repris d'un autre projet se revoit dans la
     Validation du projet qui l'a fait, comme au Jeu."""
     origine, oid, _ = _projet(client, conn, atelier)
     assert _decider(client, origine, oid, "garder").status_code == 200
-    lid = client.post("/api/lots", json={"besoin": "Un camp.", "nom": "Camp 2"}).json()[
-        "id"
-    ]
+    lid = client.post("/api/lots", json={"besoin": "Un camp.", "nom": "Camp 2"}).json()["id"]
     conn.execute(
         "INSERT INTO objets(lot_id, nom, type_objet, etape, voie, reutilise_asset_id) "
         "VALUES (?, 'Amphore', 'amphore', 'garde', 'reutilise', 'ROM_PROP_Amphore_A')",
@@ -78,9 +72,7 @@ def test_voir_et_accepter_l_essai_ne_coute_rien(client, conn, atelier):
     assert _compte(conn, "couts") == couts
     taches = conn.execute("SELECT type, file FROM taches").fetchall()
     assert taches == [{"type": "preparer_pack", "file": "api"}]
-    assert (
-        client.get(f"/api/lots/{lid}").json()["libelle_etape"] == "Étape 6 sur 6 · Jeu"
-    )
+    assert client.get(f"/api/lots/{lid}").json()["libelle_etape"] == "Étape 6 sur 6 · Jeu"
 
 
 def test_un_controle_absent_n_est_pas_une_mesure(client, conn, atelier):
@@ -90,8 +82,7 @@ def test_un_controle_absent_n_est_pas_une_mesure(client, conn, atelier):
     assert _decider(client, lid, oid, "garder").status_code == 200
 
     raisons = [
-        r["texte"]
-        for r in client.get(f"/api/lots/{lid}/essai").json()["verdict"]["raisons"]
+        r["texte"] for r in client.get(f"/api/lots/{lid}/essai").json()["verdict"]["raisons"]
     ]
 
     assert raisons == [
@@ -100,9 +91,7 @@ def test_un_controle_absent_n_est_pas_une_mesure(client, conn, atelier):
     ]
 
 
-def test_un_objet_recoche_apres_l_essai_fait_repasser_par_l_essai(
-    client, conn, atelier
-):
+def test_un_objet_recoche_apres_l_essai_fait_repasser_par_l_essai(client, conn, atelier):
     """Projet au Jeu ; on recoche à l'écran Objets un objet retiré, puis on le fabrique et on le garde : le projet
     revient à l'Essai, pas au Jeu (l'essai accepté valait pour les objets gardés d'alors).
     """
@@ -116,9 +105,7 @@ def test_un_objet_recoche_apres_l_essai_fait_repasser_par_l_essai(
     conn.commit()
     assert _decider(client, lid, oid, "garder").status_code == 200
     assert client.post(f"/api/lots/{lid}/essai/accepter").status_code == 200
-    assert (
-        client.get(f"/api/lots/{lid}").json()["libelle_etape"] == "Étape 6 sur 6 · Jeu"
-    )
+    assert client.get(f"/api/lots/{lid}").json()["libelle_etape"] == "Étape 6 sur 6 · Jeu"
 
     # Recocher un objet retiré d'un projet dont l'essai est accepté se confirme d'abord : sans le oui, rien ne change.
     r = client.patch(f"/api/lots/{lid}/objets/{caisse}", json={"retenu": True})
@@ -136,15 +123,13 @@ def test_un_objet_recoche_apres_l_essai_fait_repasser_par_l_essai(
     assert (
         client.get(f"/api/lots/{lid}").json()["libelle_etape"] != "Étape 6 sur 6 · Jeu"
     )
+    assert client.get(f"/api/lots/{lid}").json()["libelle_etape"] != "Étape 6 sur 6 · Jeu"
 
     conn.execute("UPDATE objets SET etape = 'garde' WHERE id = ?", (caisse,))
     conn.commit()
     lots_svc.synchroniser_etat(conn, lid)
     conn.commit()
-    assert (
-        client.get(f"/api/lots/{lid}").json()["libelle_etape"]
-        == "Étape 5 sur 6 · Essai"
-    )
+    assert client.get(f"/api/lots/{lid}").json()["libelle_etape"] == "Étape 5 sur 6 · Essai"
 
 
 def test_decocher_un_objet_garde_d_un_projet_au_jeu_demande_d_abord(
@@ -199,22 +184,16 @@ def test_decocher_un_objet_garde_d_un_projet_au_jeu_demande_d_abord(
 
 
 def _raisons(client, lid):
-    return [
-        r["texte"]
-        for r in client.get(f"/api/lots/{lid}/essai").json()["verdict"]["raisons"]
-    ]
+    return [r["texte"] for r in client.get(f"/api/lots/{lid}/essai").json()["verdict"]["raisons"]]
 
 
-def test_la_vraie_amphore_de_la_maquette_est_dans_la_palette_du_style(
-    client, conn, atelier
-):
+def test_la_vraie_amphore_de_la_maquette_est_dans_la_palette_du_style(client, conn, atelier):
     """L'amphore de la maquette (couleur de base linéaire, vue #B5582E) : « terre cuite », la couleur du style."""
     lid, oid, _ = _projet(client, conn, atelier)
     assert _decider(client, lid, oid, "garder").status_code == 200
 
-    assert (
-        "Même palette : terre cuite, tirée du style Rome antique stylisée"
-        in _raisons(client, lid)
+    assert "Même palette : terre cuite, tirée du style Rome antique stylisée" in _raisons(
+        client, lid
     )
 
 

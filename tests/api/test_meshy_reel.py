@@ -37,9 +37,7 @@ class FauxMeshy:
         if requete.url.host == "fichiers.meshy.test":
             return httpx.Response(
                 200,
-                content=(
-                    b"glTF-binaire" if chemin.endswith(".glb") else b"\x89PNG-image"
-                ),
+                content=(b"glTF-binaire" if chemin.endswith(".glb") else b"\x89PNG-image"),
             )
         if requete.headers.get("authorization") != f"Bearer {CLE}":
             return httpx.Response(401, json={"message": "Invalid API key"})
@@ -55,9 +53,7 @@ class FauxMeshy:
             )
         if requete.method == "POST":
             if self.refus:
-                return httpx.Response(
-                    self.refus, json={"message": "Insufficient credits"}
-                )
+                return httpx.Response(self.refus, json={"message": "Insufficient credits"})
             genre = chemin.rsplit("/", 1)[-1]
             tid = f"018a-{genre}-{len(self.etats)}"
             self.etats[tid] = {"genre": genre, "lectures": 0}
@@ -89,9 +85,7 @@ class FauxMeshy:
                     "consumed_credits": 30,
                     "thumbnail_url": "https://fichiers.meshy.test/vignette.png",
                     "model_urls": {"glb": "https://fichiers.meshy.test/modele.glb"},
-                    "texture_urls": [
-                        {"base_color": "https://fichiers.meshy.test/couleur.png"}
-                    ],
+                    "texture_urls": [{"base_color": "https://fichiers.meshy.test/couleur.png"}],
                 }
             )
         else:
@@ -117,9 +111,7 @@ def faux(monkeypatch):
 
 
 def _meshy(cle=CLE) -> MeshyReel:
-    return MeshyReel(
-        {"services": {"meshy": {"cle_api": cle, "credits_mensuels": 1000}}}
-    )
+    return MeshyReel({"services": {"meshy": {"cle_api": cle, "credits_mensuels": 1000}}})
 
 
 def _image(tmp_path):
@@ -151,10 +143,7 @@ def test_image_vers_3d_suit_la_documentation(faux, tmp_path):
     assert envoi.method == "POST" and envoi.url.path == "/openapi/v1/image-to-3d"
     corps = json.loads(envoi.content)
     assert corps["image_url"].startswith("data:image/png;base64,")
-    assert (
-        base64.b64decode(corps["image_url"].split(",", 1)[1])
-        == _image(tmp_path).read_bytes()
-    )
+    assert base64.b64decode(corps["image_url"].split(",", 1)[1]) == _image(tmp_path).read_bytes()
     # Les réglages de la doc : modèle, texture PBR 2K, remaillage en triangles au budget du style.
     assert {
         k: corps[k]
@@ -176,9 +165,7 @@ def test_image_vers_3d_suit_la_documentation(faux, tmp_path):
         "topology": "triangle",
         "target_polycount": 6000,
     }
-    assert (
-        100 <= corps["target_polycount"] <= 300000
-    )  # plage acceptée par Meshy avec remaillage
+    assert 100 <= corps["target_polycount"] <= 300000  # plage acceptée par Meshy avec remaillage
     assert CLE not in envoi.content.decode()  # la clé voyage dans l'en-tête seulement
     assert m.etat_tache(tid)["status"] == "IN_PROGRESS"
     assert faux.requetes[-1].url.path == f"/openapi/v1/image-to-3d/{tid}"
@@ -194,31 +181,22 @@ def test_image_vers_3d_suit_la_documentation(faux, tmp_path):
 
 def test_images_de_reference_suivent_la_documentation(faux, tmp_path):
     m = _meshy()
-    tid = m.image_vers_image(
-        "Une amphore, Rome antique stylisée", [_image(tmp_path)] * 7
-    )
+    tid = m.image_vers_image("Une amphore, Rome antique stylisée", [_image(tmp_path)] * 7)
     envoi = faux.requetes[-1]
     corps = json.loads(envoi.content)
-    assert (
-        envoi.url.path == "/openapi/v1/image-to-image"
-        and corps["ai_model"] == "nano-banana"
-    )
+    assert envoi.url.path == "/openapi/v1/image-to-image" and corps["ai_model"] == "nano-banana"
     assert len(corps["reference_image_urls"]) == 5 and all(
         u.startswith("data:image/png;base64,") for u in corps["reference_image_urls"]
     )
     m.etat_tache(tid)
     assert faux.requetes[-1].url.path.startswith("/openapi/v1/image-to-image/")
     texte = m.image_vers_image("Une amphore")  # sans image : texte vers image
-    assert faux.requetes[
-        -1
-    ].url.path == "/openapi/v1/text-to-image" and texte.startswith("txt:")
+    assert faux.requetes[-1].url.path == "/openapi/v1/text-to-image" and texte.startswith("txt:")
     m.etat_tache(texte)
     assert faux.requetes[-1].url.path.startswith("/openapi/v1/text-to-image/")
     m.etat_tache(texte)
     dossier = m.telecharger(texte, tmp_path / "images")
-    assert sorted(p.name for p in dossier.iterdir()) == [
-        f"{texte.split(':', 1)[1]}_1.png"
-    ]
+    assert sorted(p.name for p in dossier.iterdir()) == [f"{texte.split(':', 1)[1]}_1.png"]
 
 
 @pytest.mark.parametrize(
@@ -238,9 +216,7 @@ def test_un_refus_ne_se_relance_pas(faux, tmp_path, code, motif):
 
 
 def test_trop_de_requetes_se_relance(faux, tmp_path):
-    faux.refus = (
-        429  # limite de débit : la file réessaie plus tard (pas un refus définitif)
-    )
+    faux.refus = 429  # limite de débit : la file réessaie plus tard (pas un refus définitif)
     with pytest.raises(httpx.HTTPStatusError):
         _meshy().image_vers_3d(_image(tmp_path), {})
 

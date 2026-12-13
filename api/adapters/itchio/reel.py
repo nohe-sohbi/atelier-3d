@@ -58,9 +58,7 @@ class ItchioReel(Itchio):
         try:
             v = self._lancer("version", timeout=20)
         except (OSError, subprocess.SubprocessError) as e:
-            return _commun.resultat_test(
-                False, "Erreur", f"butler : {type(e).__name__}"
-            )
+            return _commun.resultat_test(False, "Erreur", f"butler : {type(e).__name__}")
         if v.returncode != 0:
             return _commun.resultat_test(
                 False, "Erreur", f"butler version a échoué ({v.returncode})"
@@ -76,9 +74,7 @@ class ItchioReel(Itchio):
             )
         try:
             with _commun.client_http() as client:
-                r = client.get(
-                    URL_CLE, headers={"Authorization": f"Bearer {self._cle}"}
-                )
+                r = client.get(URL_CLE, headers={"Authorization": f"Bearer {self._cle}"})
                 if r.status_code in (401, 403):
                     return _commun.resultat_test(
                         False, "Erreur", "clé API itch.io refusée", {"version": version}
