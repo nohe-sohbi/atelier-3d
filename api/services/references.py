@@ -55,6 +55,21 @@ TAILLE_APERCU_PX = 384
 IDENTIQUE = 0.004
 EXTENSIONS = (".png", ".jpg", ".jpeg", ".webp")
 _FICHIER = re.compile(r"^[A-Za-z0-9._-]+$")
+# Les looks de chaque façon de fabriquer : les images d'un objet fait par IA (celles de Meshy, celles que tu as
+# données), les versions que Blender dessine pour un objet fait par script. Un objet qui a changé de façon garde les
+# looks de l'autre (rien n'est effacé), mais ils ne lui servent plus : le Look ne les propose pas, et ils ne se
+# choisissent pas (`AUTRE_FACON`).
+LOOKS_DE = {"images": ("image", "perso"), "variantes": ("variante",)}
+AUTRE_FACON = {
+    "images": (
+        "cette version date de quand il était fait par script : il est fait par IA maintenant, choisis l'une de "
+        "ses images"
+    ),
+    "variantes": (
+        "cette image date de quand il était fait par IA : il est fait par script maintenant, choisis l'une de ses "
+        "versions"
+    ),
+}
 
 
 class ReferenceImpossible(RuntimeError):
@@ -734,14 +749,19 @@ def choisir(
     o = _objet(conn, lot_id, objet_id)
     if o["etape"] != "references":
         raise ReferenceImpossible("déjà lancé : sa référence ne change plus")
-    if not db.une(
+    p = db.une(
         conn,
-        "SELECT 1 FROM propositions WHERE id = ? AND objet_id = ?",
+        "SELECT genre FROM propositions WHERE id = ? AND objet_id = ?",
         (proposition_id, objet_id),
-    ):
+    )
+    if p is None:
         raise lots_svc.LotIntrouvable(
             f"proposition {proposition_id} introuvable pour cet objet"
         )
+    genre = genre_de(o)
+    if genre is not None and p["genre"] not in LOOKS_DE[genre]:
+        # Un look de son ancienne façon : il ne partirait pas (une version à Meshy, une image à son script).
+        raise ReferenceImpossible(AUTRE_FACON[genre])
     conn.execute(
         "UPDATE objets SET reference_id = ? WHERE id = ?", (proposition_id, objet_id)
     )
@@ -1009,9 +1029,9 @@ def objet_vue(conn: sqlite3.Connection, lot_id: int, objet_id: int, style=None) 
     choisie = next((p for p in toutes if p["id"] == o["reference_id"]), None)
     if choisie is not None and choisie not in visibles:
         visibles.insert(0, choisie)
-    if genre == "variantes":
-        # Un objet passé par IA avant d'être refait par script garde ses images : son script ne s'en sert pas.
-        visibles = [p for p in visibles if p["genre"] == "variante"]
+    if genre is not None:
+        # Un objet qui a changé de façon garde les looks de l'autre : ils ne lui servent plus (`LOOKS_DE`).
+        visibles = [p for p in visibles if p["genre"] in LOOKS_DE[genre]]
     active = _tache_active(conn, objet_id)
     progression = (
         (active["resultat"] or {}).get("progression")

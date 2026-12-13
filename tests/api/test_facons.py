@@ -385,7 +385,7 @@ def test_un_objet_fait_par_ia_jete_repart_par_script(client, conn, cfg, atelier)
     assert _a_la_validation(client, lid, oid)["actions"] == []
     ecrire_generateur(atelier.generateurs, "amphore")
     # Il avait reçu une image de l'utilisateur, quand il était fait par IA.
-    db.inserer(
+    perso = db.inserer(
         conn,
         "propositions",
         {
@@ -422,6 +422,22 @@ def test_un_objet_fait_par_ia_jete_repart_par_script(client, conn, cfg, atelier)
     look = client.get(f"/api/lots/{lid}/references").json()["objets"][0]
     assert look["genre"] == "variantes"
     assert [p["genre"] for p in look["propositions"] if p["genre"] != "variante"] == []
+    # Elle ne se choisit pas non plus : son script ne s'en servirait pas. Refusé, rien ne change, rien n'est effacé.
+    r = client.put(
+        f"/api/lots/{lid}/objets/{oid}/reference", json={"proposition_id": perso}
+    )
+    assert r.status_code == 409
+    assert r.json()["erreur"] == (
+        "cette image date de quand il était fait par IA : il est fait par script maintenant, choisis l'une de ses "
+        "versions"
+    )
+    assert (
+        db.une(conn, "SELECT reference_id FROM objets WHERE id = ?", (oid,))[
+            "reference_id"
+        ]
+        is None
+    )
+    assert db.une(conn, "SELECT 1 FROM propositions WHERE id = ?", (perso,))
     # Le projet revient au Look avec lui, et rien n'est commandé ni payé.
     assert client.get(f"/api/lots/{lid}").json()["libelle_etape"] == (
         "Étape 2 sur 6 · Look"
@@ -509,6 +525,63 @@ def test_refait_par_ia_la_carte_previent_sous_refaire(client, conn, cfg, atelier
     assert carte["en_echec"] is False
     assert "Refaire · 30 crédits" in _boutons(carte)
     assert carte["ensuite"] == ENSUITE
+
+
+def test_refait_par_ia_le_look_ne_propose_plus_sa_version_par_script(
+    client, conn, cfg, atelier
+):
+    # Un objet fait par script d'après sa version « Réglages par défaut », jeté, repart par IA. Sa version reste dans
+    # ses données, mais elle ne lui sert plus : Meshy ne fabrique pas d'après elle, et le lancement la refuserait.
+    lid, oid = _jete(client, conn, atelier, "code")
+    version = db.inserer(
+        conn,
+        "propositions",
+        {
+            "objet_id": oid,
+            "serie": 1,
+            "rang": 0,
+            "genre": "variante",
+            "fichier": "s1-1.png",
+            "legende": "Réglages par défaut",
+            "params_json": "{}",
+            "credits": 0,
+            "simule": 0,
+            "cree_le": db.maintenant(),
+        },
+    )
+    conn.execute("UPDATE objets SET reference_id = ? WHERE id = ?", (version, oid))
+    conn.commit()
+    par_ia = _bouton(_a_la_validation(client, lid, oid), REFAIRE_PAR_IA)
+    r = client.post(par_ia["post"], json={**par_ia["corps"], "confirme": True})
+    assert r.status_code == 202
+
+    def look() -> dict:
+        return client.get(f"/api/lots/{lid}/references").json()
+
+    # Le Look ne la propose pas, ni pendant que ses 4 images se préparent, ni après.
+    assert look()["objets"][0]["propositions"] == []
+    _worker_tourne(cfg)
+    images = look()["objets"][0]["propositions"]
+    assert [p["genre"] for p in images] == ["image"] * 4
+    # Choisie quand même (un écran pas relu) : refusé, rien ne change, et rien n'est effacé.
+    adresse = f"/api/lots/{lid}/objets/{oid}/reference"
+    r = client.put(adresse, json={"proposition_id": version})
+    assert r.status_code == 409
+    assert r.json()["erreur"] == (
+        "cette version date de quand il était fait par script : il est fait par IA maintenant, choisis l'une de "
+        "ses images"
+    )
+    vue = look()
+    assert (vue["objets"][0]["choix_id"], vue["choisies"], vue["peut_lancer"]) == (
+        None,
+        0,
+        False,
+    )
+    assert db.une(conn, "SELECT 1 FROM propositions WHERE id = ?", (version,))
+    # L'une de ses images choisie, il part.
+    r = client.put(adresse, json={"proposition_id": images[0]["id"]})
+    assert r.status_code == 200
+    assert client.post(f"/api/lots/{lid}/lancer").status_code == 202
 
 
 def test_un_objet_retire_ne_change_pas_de_facon(client, conn, cfg, atelier):
