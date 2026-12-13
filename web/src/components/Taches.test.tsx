@@ -1,0 +1,55 @@
+import { render, screen } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
+import { describe, expect, it } from "vitest";
+import type { EtatWorker } from "../api/types";
+import { WORKER_ARRETE } from "../test/api-mock";
+import { EtatDuWorker } from "./Taches";
+
+function monter(worker: EtatWorker) {
+  return render(
+    <MemoryRouter>
+      <EtatDuWorker worker={worker} onChangement={() => undefined} />
+    </MemoryRouter>,
+  );
+}
+
+describe("L'état du travail de fond", () => {
+  it("des travaux attendent et rien ne les prend : « L'app ne fabrique plus », avec « Relancer »", () => {
+    monter(WORKER_ARRETE);
+    expect(screen.getByText("L'app ne fabrique plus")).toHaveAttribute(
+      "role",
+      "alert",
+    );
+    expect(
+      screen.getByRole("button", { name: "Relancer la fabrication" }),
+    ).toHaveTextContent("Relancer");
+    expect(screen.queryByText(/Worker actif/)).not.toBeInTheDocument();
+  });
+
+  it("arrêté sans rien en attente : l'écran n'a rien à dire, ni commande à taper", () => {
+    const { container } = monter({
+      ...WORKER_ARRETE,
+      en_attente: 0,
+      texte: null,
+      actions: [],
+    });
+    expect(container).toBeEmptyDOMElement();
+  });
+
+  it("elle fabrique : ce qui tourne et ce qui attend", () => {
+    monter({
+      ...WORKER_ARRETE,
+      actif: true,
+      arrete_le: null,
+      en_cours: 1,
+      texte: null,
+      actions: [],
+    });
+    expect(screen.getByRole("status")).toHaveTextContent(
+      `Worker actif · 1 en cours · ${WORKER_ARRETE.en_attente} en attente`,
+    );
+    expect(
+      screen.queryByText("L'app ne fabrique plus"),
+    ).not.toBeInTheDocument();
+  });
+});

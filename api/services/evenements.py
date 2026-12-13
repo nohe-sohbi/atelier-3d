@@ -1,8 +1,8 @@
 """Journal d'événements (table evenements) et notifications.
 
 Chaque changement d'état de la file, chaque alerte, écrit ici. `notification=1` marque les
-types qui remontent dans la cloche : références prêtes, revue prête, échec après N relances, banc terminé,
-crédits à 80 %, pack prêt.
+types qui remontent dans la cloche : références prêtes, revue prête, échec après N relances, objet en échec,
+banc terminé, crédits à 80 %, pack prêt.
 """
 
 from __future__ import annotations
@@ -16,6 +16,7 @@ from api import db
 REVUE_PRETE = "revue_prete"
 REFERENCES_PRETES = "references_pretes"
 TACHE_ECHEC_FINAL = "tache_echec_final"
+OBJET_ECHEC = "objet_echec"  # « <objet> (<projet>) a échoué » : écrite par sa fabrication (api/services/echecs.py)
 BANC_TERMINE = "banc_termine"
 CREDITS_ALERTE = "credits_alerte"
 PACK_PRET = "pack_pret"
@@ -24,6 +25,7 @@ TYPES_NOTIFIES = frozenset(
         REFERENCES_PRETES,
         REVUE_PRETE,
         TACHE_ECHEC_FINAL,
+        OBJET_ECHEC,
         BANC_TERMINE,
         CREDITS_ALERTE,
         PACK_PRET,

@@ -142,3 +142,46 @@ def test_contexte_donne_config_db_et_adaptateurs(atelier, conn, cfg):
     q.prendre_tache(conn, "api", w.verrou, 4)
     ctx.progression(10, "en route")
     assert q.lire_tache(conn, tid)["resultat"]["progression"]["pct"] == 10
+
+
+def test_le_worker_bat_pendant_le_test_de_ses_outils(atelier, conn, monkeypatch):
+    """Un Blender lent à répondre au démarrage ne fait pas dire « L'app ne fabrique plus » : le worker s'annonce
+    vivant avant de tester ses outils, et bat pendant que le test dure."""
+    from api.services import derniers_tests, workers
+
+    monkeypatch.setattr(workers, "BATTEMENT_S", 0.05)
+    vu = {}
+
+    def vivant() -> bool:
+        autre = db.connexion()
+        try:
+            return workers.etat(autre)["actif"]
+        finally:
+            autre.close()
+
+    def test_lent(conn_, cfg, force=False):
+        # Le premier battement est déjà parti.
+        vu["avant"] = vivant()
+        # Le test dure : sans battement depuis longtemps, l'app dirait que le worker ne tourne pas.
+        autre = db.connexion()
+        autre.execute("UPDATE workers SET battu_le = '2026-01-01T00:00:00Z'")
+        autre.close()
+        fin = time.monotonic() + 5
+        while not vivant() and time.monotonic() < fin:
+            time.sleep(0.02)
+        vu["pendant"] = vivant()
+
+    monkeypatch.setattr(derniers_tests, "rafraichir", test_lent)
+    w = _worker()
+    try:
+        w.demarrer()
+        assert vu == {"avant": True, "pendant": True}
+        # Le test fini, ce battement-là s'arrête : la boucle du worker reprend le sien.
+        conn.execute("UPDATE workers SET battu_le = '2026-01-01T00:00:00Z'")
+        time.sleep(0.3)
+        assert vivant() is False
+        w._dernier_signe_de_vie = 0.0
+        w.tour()
+        assert vivant() is True
+    finally:
+        w.arreter(delai_s=1)

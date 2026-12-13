@@ -26,13 +26,24 @@ def oublier_cache() -> None:
 
 
 def solde_meshy(conn: sqlite3.Connection, cfg: dict) -> dict | None:
-    """{"restants", "total", "utilises", "mode"} ou None si le solde n'a pas pu être lu.
+    """{"restants", "total", "utilises", "mode", "texte"} ou None si le solde n'a pas pu être lu.
 
-    En mode réel, le solde est gardé une minute : le menu et Réglages le lisent à chaque ouverture.
+    En mode réel, le solde est gardé une minute (le menu et Réglages le lisent à chaque ouverture), sauf quand
+    une dépense Meshy vient d'être notée : il est alors relu.
     """
     mode = cfgmod.mode(cfg, "meshy")
     meshy = cfgmod.service(cfg, "meshy")
-    cle = (mode, cfgmod.apercu_cle(meshy.get("cle_api")), meshy.get("credits_mensuels"))
+    # La dernière dépense Meshy notée fait partie de la clé : dès qu'une dépense part (le worker la note dans la
+    # base), le solde gardé ne vaut plus et le compteur la suit, sans attendre la minute.
+    depense = conn.execute(
+        "SELECT COALESCE(MAX(id), 0) AS n FROM couts WHERE service = 'meshy'"
+    ).fetchone()["n"]
+    cle = (
+        mode,
+        cfgmod.apercu_cle(meshy.get("cle_api")),
+        meshy.get("credits_mensuels"),
+        depense,
+    )
     if (
         mode == "reel"
         and _cache["cle"] == cle
@@ -56,14 +67,25 @@ def solde_meshy(conn: sqlite3.Connection, cfg: dict) -> dict | None:
         _cache.update({"cle": cle, "lu_a": time.monotonic(), "solde": s})
     total = int(s.get("total") or 0)
     restants = int(s.get("restants") or 0)
+    mode = cfgmod.mode(cfg, "meshy")
     solde = {
         "restants": restants,
         "total": total,
         "utilises": max(0, total - restants),
-        "mode": cfgmod.mode(cfg, "meshy"),
+        "mode": mode,
+        # Le compteur, en toutes lettres : en simulé, il le dit (« 988 crédits (simulé) »).
+        "texte": texte_solde(restants, mode),
     }
     _alerter_si_besoin(conn, cfg, solde)
     return solde
+
+
+def texte_solde(restants: int, mode: str) -> str:
+    """« 988 crédits », et « 988 crédits (simulé) » quand Meshy est simulé : rien n'est payé, et l'écran le dit."""
+    # Les milliers séparés par une espace fine insécable, comme l'écran écrit ses nombres.
+    nombre = f"{restants:,}".replace(",", "\u202f")
+    texte = f"{nombre} crédit{'s' if restants > 1 else ''}"
+    return f"{texte} (simulé)" if mode == "simule" else texte
 
 
 def _alerter_si_besoin(conn: sqlite3.Connection, cfg: dict, solde: dict) -> None:

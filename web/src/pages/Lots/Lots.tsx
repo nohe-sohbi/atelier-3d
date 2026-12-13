@@ -143,7 +143,13 @@ export function Lots() {
                       {nomDuLot(l.nom)}
                     </Link>
                     <div className="lots__theme">
-                      {[l.theme, pluriel(l.nb_objets, "objet", "objets")]
+                      {/* Sans liste (Claude l'écrit, ou rien n'est demandé), la ligne ne compte pas « 0 objet ». */}
+                      {[
+                        l.theme,
+                        l.nb_objets > 0
+                          ? pluriel(l.nb_objets, "objet", "objets")
+                          : "",
+                      ]
                         .filter(Boolean)
                         .join(" · ")}
                     </div>

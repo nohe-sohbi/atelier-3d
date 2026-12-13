@@ -759,9 +759,9 @@ def test_le_pack_telecharge_rend_le_projet_termine(atelier):
     lot_id, _, _ = _au_jeu(atelier)
     url = _pack_pret(atelier, lot_id)["pack"]["telecharger"]["url"]
     attendu(
-        _dans(atelier.projets("en_cours"), lot_id),
+        _dans(atelier.projets("a_toi"), lot_id),
         f"avant le téléchargement, le projet {lot_id} devrait être dans « À toi de jouer » (groupe "
-        "en_cours, celui que lit l'accueil)",
+        "a_toi, celui que lit l'accueil)",
     )
     termines = atelier.projets("tous")["compteurs"]["termines"]
 
@@ -771,8 +771,8 @@ def test_le_pack_telecharge_rend_le_projet_termine(atelier):
 
     _etape(atelier, lot_id, "Terminé")
     attendu(
-        not _dans(atelier.projets("en_cours"), lot_id),
-        f"le pack téléchargé, le projet {lot_id} devrait quitter « À toi de jouer » (groupe en_cours)",
+        not _dans(atelier.projets("a_toi"), lot_id),
+        f"le pack téléchargé, le projet {lot_id} devrait quitter « À toi de jouer » (groupe a_toi)",
     )
     compte = atelier.projets("tous")["compteurs"]["termines"]
     attendu(

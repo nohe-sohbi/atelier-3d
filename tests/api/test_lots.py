@@ -38,6 +38,7 @@ def test_liste_vide(client):
             "termines": 0,
             "brouillons": 0,
             "archives": 0,
+            "a_toi": 0,
         },
         "lots": [],
     }
@@ -80,7 +81,8 @@ def test_nouveau_lot_vide_au_brief(client, atelier):
         False,
     ]
     assert [e["faite"] for e in lot["etapes"]] == [False] * 6
-    assert lot["ligne_etat"].startswith("0 objet · créé le ")
+    # Sans liste, l'en-tête ne compte pas « 0 objet ».
+    assert lot["ligne_etat"].startswith("créé le ") and "objet" not in lot["ligne_etat"]
     assert (atelier.lots / str(lot["id"])).is_dir()
     liste = client.get("/api/lots").json()
     assert liste["compteurs"] == {
@@ -89,6 +91,7 @@ def test_nouveau_lot_vide_au_brief(client, atelier):
         "termines": 0,
         "brouillons": 1,
         "archives": 0,
+        "a_toi": 0,
     }
     assert liste["lots"][0]["nb_objets"] == 0 and liste["lots"][0]["action"] == "Reprendre"
     assert client.get("/api/lots?groupe=en_cours").json()["lots"] == []
@@ -126,9 +129,10 @@ def test_etape_calculee_depuis_l_objet_le_moins_avance(client, conn):
     e = client.get(f"/api/lots/{lid}?etape=references").json()
     assert (
         e["etape_courante"] == 2
-        and e["statut"] == "À toi"
-        and e["detail"] == "1 look à choisir"
+        and e["statut"] == "1 look à choisir"
+        and e["detail"] == "1 look choisi"
         and e["ton"] == "warn"
+        and e["actions"] == [{"texte": "Choisir", "vers": f"/lots/{lid}/references"}]
     )
     assert (
         e["ligne_etat"]
@@ -167,6 +171,12 @@ def test_etape_calculee_depuis_l_objet_le_moins_avance(client, conn):
         False,
         False,
     ]
+    # Un objet à valider passe avant celui qui se fabrique encore : la ligne le dit, avec « Valider ».
+    assert (
+        e["statut"] == "1 objet à valider"
+        and e["detail"] == "1 sur 2 fabriqués"
+        and e["actions"] == [{"texte": "Valider", "vers": f"/lots/{lid}/revue"}]
+    )
 
     conn.execute(
         "UPDATE objets SET etape = 'revue' WHERE lot_id = ? AND voie != 'reutilise' AND retire = 0",
@@ -176,8 +186,9 @@ def test_etape_calculee_depuis_l_objet_le_moins_avance(client, conn):
     e = client.get(f"/api/lots/{lid}?etape=revue").json()
     assert (
         e["etape_courante"] == 4
-        and e["statut"] == "À valider"
-        and e["detail"] == "2 objets à regarder"
+        and e["statut"] == "2 objets à valider"
+        and e["detail"] == "2 sur 2 fabriqués"
+        and e["action"] == "Valider"
     )
     assert e["ligne_etat"] == "3 objets · 0 gardé · 2 à décider · 1 réutilisé"
 
@@ -207,9 +218,8 @@ def test_etape_calculee_depuis_l_objet_le_moins_avance(client, conn):
     e = client.get(f"/api/lots/{lid}?etape=jeu").json()
     assert (
         e["etape_courante"] == 6
-        and e["statut"] == "Jeu"
-        and e["lien"] == f"/lots/{lid}/jeu"
-        and e["action"] == "Récupérer"
+        and e["statut"] == "Pack à télécharger"
+        and e["actions"] == [{"texte": "Récupérer", "vers": f"/lots/{lid}/jeu"}]
     )
     assert e["ligne_etat"] == "3 objets · 1 gardé · 1 jeté"
 
@@ -236,6 +246,7 @@ def test_etape_calculee_depuis_l_objet_le_moins_avance(client, conn):
         "termines": 1,
         "brouillons": 0,
         "archives": 0,
+        "a_toi": 0,
     }
 
 
@@ -446,3 +457,78 @@ def test_un_projet_qui_garde_un_objet_ne_s_archive_pas(client, conn):
     apres = client.get(f"/api/lots/{lid}").json()
     assert apres["statut"] == avant["statut"] != "Archivé"
     assert all(a["texte"] != "Archiver ce projet" for a in apres["actions"])
+
+
+def test_le_nom_provisoire_est_le_debut_de_la_demande():
+    n = lots_svc.nom_provisoire
+    assert (
+        n("Des contenants et un peu de décor pour un port romain.")
+        == "Des contenants et un peu de décor pour…"
+    )
+    # Une demande courte tient en entier, sans son point final ni « … ».
+    assert n("Des caisses.") == "Des caisses" and n("Tonneaux") == "Tonneaux"
+    assert n("  Des amphores !  ") == "Des amphores"
+    # La première ligne seulement ; un mot sans fin est coupé à la longueur.
+    assert n("Une ligne\nune autre") == "Une ligne…"
+    assert n("x" * 60) == "x" * lots_svc.NOM_PROVISOIRE_MAX + "…"
+    assert n("") == "" and n(None) == ""
+    for demande in ("Des tonneaux, des caisses et une lanterne pour un petit port de pêche",):
+        nom = n(demande)
+        assert len(nom) <= lots_svc.NOM_PROVISOIRE_MAX + 1
+        assert demande.startswith(nom.removesuffix("…")) and nom.endswith("…")
+
+
+def test_un_projet_sans_nom_porte_le_debut_de_sa_demande_puis_le_nom_propose(client, conn, cfg):
+    from tests.api.test_fabrication_ia import _worker_tourne
+
+    demande = "Des contenants et un peu de décor pour un port romain."
+    lot = client.post("/api/lots", json={"besoin": demande, "nom": ""}).json()
+    provisoire = "Des contenants et un peu de décor pour…"
+    assert lot["nom"] == provisoire and not lot["nom_propose"]
+    lid = lot["id"]
+    assert client.post(f"/api/lots/{lid}/proposition").status_code == 202
+    # En attendant Claude : l'en-tête, Projets et la liste des tâches le nomment par le début de la demande.
+    assert client.get(f"/api/lots/{lid}").json()["nom"] == provisoire
+    ligne = client.get("/api/lots").json()["lots"][0]
+    assert ligne["nom"] == provisoire
+    # Projets dit ce que l'app fait, pas « aucun objet pour l'instant ».
+    assert (ligne["statut"], ligne["detail"]) == ("Brouillon", "Claude écrit ta liste…")
+    tache = client.get("/api/worker/taches").json()["taches"][0]
+    assert tache["contexte"]["libelle"] == provisoire
+    attente = client.get(f"/api/lots/{lid}/objets").json()["proposition"]
+    assert (attente["etat"], attente["texte"]) == (
+        "en_attente",
+        "Claude écrit ta liste…",
+    )
+    # Rien n'est écrit dans la base : le nom reste à prendre.
+    assert db.une(conn, "SELECT nom FROM lots WHERE id = ?", (lid,))["nom"] == ""
+
+    # Claude répond : le projet prend le nom qu'il propose, et l'étape Objets ne dit plus qu'il écrit.
+    _worker_tourne(cfg)
+    assert client.get("/api/lots").json()["lots"][0]["detail"] == "liste à valider"
+    projet = client.get(f"/api/lots/{lid}").json()
+    assert projet["nom"] == projet["nom_propose"] != provisoire
+    assert client.get(f"/api/lots/{lid}/objets").json()["proposition"]["texte"] is None
+
+    # Un nom donné à la main n'est jamais remplacé, ni par le début de la demande ni par Claude.
+    autre = client.post("/api/lots", json={"besoin": demande, "nom": "Port de pêche"}).json()
+    assert autre["nom"] == "Port de pêche"
+    client.post(f"/api/lots/{autre['id']}/proposition")
+    _worker_tourne(cfg)
+    assert client.get(f"/api/lots/{autre['id']}").json()["nom"] == "Port de pêche"
+    # Un projet sans nom ni demande n'a pas de nom : l'écran dit alors qu'il n'en a pas.
+    assert client.post("/api/lots", json={}).json()["nom"] == ""
+
+
+def test_un_objet_inconnu_se_dit_introuvable_dans_le_projet(client):
+    # « Lot » est un mot retiré : retirer, remettre ou refaire autrement un objet inconnu le dit « dans le projet ».
+    lid = client.post("/api/lots", json={"besoin": "Des caisses."}).json()["id"]
+    attendu = f"objet 999 introuvable dans le projet {lid}"
+    for chemin, corps in (
+        ("retirer", {"confirme": True}),
+        ("remettre", None),
+        ("facon", {"voie": "ia", "confirme": True}),
+    ):
+        r = client.post(f"/api/lots/{lid}/objets/999/{chemin}", json=corps)
+        assert r.status_code == 404, chemin
+        assert r.json()["erreur"] == attendu, chemin

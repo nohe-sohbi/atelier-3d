@@ -206,9 +206,7 @@ class ClaudeSimule(Claude):
         )
 
     def tester_connexion(self) -> dict:
-        return _commun.resultat_test(
-            True,
-            "Connecté",
+        return _commun.resultat_simule(
             f"API Claude simulée, modèle {self.modele}",
             {"mode": "simule", "modeles": MODELES_SIMULES, "modele": self.modele},
         )

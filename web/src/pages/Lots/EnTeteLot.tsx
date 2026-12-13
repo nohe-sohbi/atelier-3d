@@ -213,6 +213,13 @@ export function EnTeteLot({ lotId, etape, version }: Props) {
           0,
           lot.etapes.findIndex((e) => e.cle === etape),
         )}
+        // L'étape où en est le projet (1 à 6 ; terminé, il n'en a plus) : la frise la montre quand on en regarde
+        // une autre.
+        enCours={
+          lot.etape_courante >= 1 && lot.etape_courante <= lot.etapes.length
+            ? lot.etape_courante - 1
+            : undefined
+        }
       />
 
       {lot.style_plus_recent ? (

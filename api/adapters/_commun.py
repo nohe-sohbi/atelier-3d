@@ -13,7 +13,10 @@ from typing import Any
 import httpx
 
 from api import chemins
-from api.resultat import resultat_test  # noqa: F401 - réexporté pour les adaptateurs
+from api.resultat import (  # noqa: F401 - réexportés pour les adaptateurs
+    resultat_simule,
+    resultat_test,
+)
 
 TIMEOUT_S = 30.0
 _cadenas = threading.RLock()

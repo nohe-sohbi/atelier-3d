@@ -10,18 +10,12 @@
   font-size: 13.5px;
   line-height: 1.5;
 }
-.worker--arrete {
-  background: var(--alerte-fond);
-}
 .worker__point {
   flex: none;
   width: 8px;
   height: 8px;
   border-radius: 50%;
   background: var(--succes);
-}
-.worker--arrete .worker__point {
-  background: var(--alerte);
 }
 .taches {
   display: flex;

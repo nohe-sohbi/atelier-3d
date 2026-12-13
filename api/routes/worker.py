@@ -1,4 +1,4 @@
-"""État du worker (battement en base) : actif ou arrêté, et ce qui attend dans la file."""
+"""État du worker (battement en base) : actif ou arrêté, et ce qui attend dans la file ; « Relancer »."""
 
 from __future__ import annotations
 
@@ -19,3 +19,10 @@ def etat(conn: Db) -> dict:
 def taches_recentes(conn: Db) -> dict:
     """Réglages · File de tâches : l'état du worker et les tâches actives ou récentes, tous lots et styles confondus."""
     return {"worker": workers.etat(conn), "taches": generation.taches_recentes(conn)}
+
+
+@router.post("/relancer", status_code=202)
+def relancer(conn: Db) -> dict:
+    """« Relancer », sous « L'app ne fabrique plus » : la demande est enregistrée pour le lanceur, qui relance le
+    worker ; l'API lancée seule le relance elle-même. Répond l'état du worker."""
+    return {"worker": workers.demander_relance(conn)}

@@ -21,9 +21,7 @@ class ItchioSimule(Itchio):
 
     def tester_butler(self) -> dict:
         compte = self.compte or "(compte non renseigné)"
-        return _commun.resultat_test(
-            True,
-            "Connecté",
+        return _commun.resultat_simule(
             f"butler simulé {VERSION_SIMULEE}, compte {compte}",
             {"mode": "simule", "version": VERSION_SIMULEE, "compte": self.compte},
         )

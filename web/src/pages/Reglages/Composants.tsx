@@ -1,18 +1,16 @@
 import { useId, type ReactNode } from "react";
-import type { EtatTest, ModeService } from "../../api/types";
+import type { ModeService } from "../../api/types";
 
-export type EtatPastille = EtatTest | "Non testé" | "Test en cours…";
+/** Vert : le dernier test de la valeur enregistrée a réussi ; rouge : un test raté ; gris : pas testé, ou testé
+ *  sans être enregistré. */
+export type TonPastille = "succes" | "erreur" | "neutre";
 
-export function Pastille({ etat }: { etat: EtatPastille }) {
-  const ton =
-    etat === "Erreur" || etat === "Introuvable"
-      ? "erreur"
-      : etat === "Non testé" || etat === "Test en cours…"
-        ? "neutre"
-        : "succes";
+/** L'état d'un outil ou d'un service, en toutes lettres (« Trouvé · testé à 9 h 12 », « Non testé ») : la couleur
+ *  ne fait que l'appuyer. */
+export function Pastille({ texte, ton }: { texte: string; ton: TonPastille }) {
   return (
     <span className={`pastille pastille--${ton}`} role="status">
-      {etat}
+      {texte}
     </span>
   );
 }

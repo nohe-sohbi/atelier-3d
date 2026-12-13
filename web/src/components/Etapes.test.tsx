@@ -98,4 +98,65 @@ describe("Etapes", () => {
       "true",
     );
   });
+
+  it("une étape passée rouverte : l'étape regardée garde aria-current, celle du projet est mise en avant, dite « en cours », et « Aller à l'étape en cours » y mène", () => {
+    const etapes = ETAPES.map((e, i) => ({
+      ...e,
+      lien: `/lots/1/${e.cle}`,
+      faite: i < 2,
+      atteinte: i <= 2,
+    }));
+    render(
+      <MemoryRouter>
+        <Etapes etapes={etapes} courante={0} enCours={2} />
+      </MemoryRouter>,
+    );
+    const items = screen.getAllByRole("listitem");
+    // L'étape regardée : Objets, une étape passée.
+    expect(items[0]).toHaveAttribute("aria-current", "step");
+    expect(items.filter((li) => li.hasAttribute("aria-current"))).toHaveLength(
+      1,
+    );
+    // L'étape où en est le projet : Fabrication, dite en toutes lettres, pas seulement par sa couleur.
+    expect(items[2]).toHaveClass("etapes__etape--en-cours");
+    expect(items[2]).toHaveTextContent("3Fabricationen cours");
+    expect(within(items[2]!).getByText("en cours")).toBeVisible();
+    expect(items[1]).toHaveTextContent("✓Look (terminée)");
+    expect(items[3]).not.toHaveTextContent("en cours");
+    // Le geste pour y revenir, avec l'étape nommée à côté.
+    const aller = screen.getByRole("link", {
+      name: "Aller à l'étape en cours",
+    });
+    expect(aller).toHaveAttribute("href", "/lots/1/fabrication");
+    expect(
+      screen.getByText("Le projet en est à l'étape 3, Fabrication."),
+    ).toBeInTheDocument();
+  });
+
+  it("on regarde l'étape où en est le projet, ou le projet est terminé : pas de « Aller à l'étape en cours »", () => {
+    const etapes = ETAPES.map((e) => ({ ...e, lien: `/lots/1/${e.cle}` }));
+    const { unmount } = render(
+      <MemoryRouter>
+        <Etapes etapes={etapes} courante={2} enCours={2} />
+      </MemoryRouter>,
+    );
+    expect(
+      screen.queryByRole("link", { name: "Aller à l'étape en cours" }),
+    ).not.toBeInTheDocument();
+    const items = screen.getAllByRole("listitem");
+    expect(items[2]).toHaveAttribute("aria-current", "step");
+    expect(items[2]).toHaveTextContent("3Fabrication (en cours)");
+    expect(document.querySelector(".etapes__etape--en-cours")).toBeNull();
+    unmount();
+    // Un projet terminé n'a plus d'étape en cours : on regarde ses étapes sans rien à rejoindre.
+    render(
+      <MemoryRouter>
+        <Etapes etapes={etapes} courante={1} />
+      </MemoryRouter>,
+    );
+    expect(
+      screen.queryByRole("link", { name: "Aller à l'étape en cours" }),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByText("en cours")).not.toBeInTheDocument();
+  });
 });

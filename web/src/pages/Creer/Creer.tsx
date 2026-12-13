@@ -1,24 +1,38 @@
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type FormEvent,
+} from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { api, messageErreur } from "../../api/client";
-import { signalerChangement } from "../../api/rafraichissement";
+import {
+  signalerChangement,
+  surChangementEtPeriodique,
+} from "../../api/rafraichissement";
 import type {
+  Bandeau as BandeauApi,
   EnTeteLot,
   LotResume,
   Lots,
+  Menu,
   StyleResume,
   Styles,
 } from "../../api/types";
+import { Bandeau, NeFabriquePlus } from "../../components/Bandeau";
 import { Erreur } from "../../components/Etats";
 import { nomDuLot } from "../Lots/commun";
 import "./Creer.css";
 
-/** « À toi » : les projets qui attendent une action de l'utilisateur (un look à choisir, des objets à valider…). */
-const TONS_A_TOI = new Set(["warn", "accent"]);
+/** « À toi de jouer » montre les premiers projets qui attendent un geste : l'API dit lesquels (`groupe=a_toi` : un
+ *  objet en échec, des objets à valider, un look à choisir, un pack à télécharger), la pastille du menu les compte. */
+const MONTRES = 3;
 
 /**
  * Créer (la page d'accueil) : une phrase, un style, et l'app propose la liste des objets.
- * Les projets qui t'attendent passent avant le formulaire.
+ * Les projets qui t'attendent passent avant le formulaire ; et, avant tout, ce que l'app dit d'elle-même quand elle
+ * ne peut pas fabriquer (Blender introuvable, l'app qui ne fabrique plus) : les bandeaux que donne le menu.
  */
 export function Creer() {
   const naviguer = useNavigate();
@@ -26,22 +40,44 @@ export function Creer() {
   const [styles, setStyles] = useState<StyleResume[] | null>(null);
   const [styleId, setStyleId] = useState<number | null>(null);
   const [attente, setAttente] = useState<LotResume[]>([]);
+  const [bandeaux, setBandeaux] = useState<BandeauApi[]>([]);
   const [erreur, setErreur] = useState<string | null>(null);
+  // Ce qui a échoué : l'envoi de la demande (« Réessayer » la renvoie telle quelle) ou la lecture de l'écran.
+  const [envoiRate, setEnvoiRate] = useState(false);
+  const projetCree = useRef<{
+    id: number;
+    besoin: string;
+    styleId: number;
+  } | null>(null);
   const [occupe, setOccupe] = useState(false);
+
+  // Les bandeaux suivent l'app sans recharger la page : ils se relisent comme le menu. Sans réponse, l'accueil
+  // garde ce qu'il montrait : le formulaire ne dépend pas d'eux.
+  const lireBandeaux = useCallback(() => {
+    api<Menu>("/menu")
+      .then((m) => setBandeaux(m.bandeaux ?? []))
+      .catch(() => undefined);
+  }, []);
+
+  useEffect(() => {
+    lireBandeaux();
+    return surChangementEtPeriodique(lireBandeaux);
+  }, [lireBandeaux]);
 
   const charger = useCallback(async () => {
     try {
       const [s, l] = await Promise.all([
         api<Styles>("/styles"),
-        api<Lots>("/lots?groupe=en_cours"),
+        api<Lots>("/lots?groupe=a_toi"),
       ]);
       const prets = s.styles.filter((x) => x.etat === "valide");
       setStyles(prets);
       setStyleId((courant) => courant ?? prets[0]?.id ?? null);
-      setAttente(l.lots.filter((x) => TONS_A_TOI.has(x.ton)).slice(0, 3));
+      setAttente(l.lots.slice(0, MONTRES));
       setErreur(null);
     } catch (e) {
       setErreur(messageErreur(e));
+      setEnvoiRate(false);
     }
   }, []);
 
@@ -49,29 +85,62 @@ export function Creer() {
     charger();
   }, [charger]);
 
-  const proposer = async (e: FormEvent) => {
-    e.preventDefault();
-    if (!besoin.trim() || styleId === null || occupe) return;
+  /** « Proposer les objets », et « Réessayer » après un échec de l'envoi : la même demande repart, sans rien
+   *  retaper. Le projet qu'un essai précédent a déjà créé pour cette demande sert de nouveau : il n'est pas créé
+   *  deux fois quand seule la demande de liste avait échoué. */
+  const envoyer = async () => {
+    const demande = besoin.trim();
+    if (!demande || styleId === null || occupe) return;
     setOccupe(true);
     setErreur(null);
     try {
-      const lot = await api<EnTeteLot>("/lots", {
-        method: "POST",
-        body: JSON.stringify({ besoin: besoin.trim(), style_id: styleId }),
-      });
-      await api(`/lots/${lot.id}/proposition`, { method: "POST" });
+      let cree = projetCree.current;
+      if (!cree || cree.besoin !== demande || cree.styleId !== styleId) {
+        const lot = await api<EnTeteLot>("/lots", {
+          method: "POST",
+          body: JSON.stringify({ besoin: demande, style_id: styleId }),
+        });
+        cree = { id: lot.id, besoin: demande, styleId };
+        projetCree.current = cree;
+      }
+      await api(`/lots/${cree.id}/proposition`, { method: "POST" });
       signalerChangement();
-      naviguer(`/lots/${lot.id}/brief`);
+      naviguer(`/lots/${cree.id}/brief`);
     } catch (err) {
       setErreur(messageErreur(err));
+      setEnvoiRate(true);
       setOccupe(false);
     }
+  };
+
+  const proposer = (e: FormEvent) => {
+    e.preventDefault();
+    void envoyer();
   };
 
   const sansStyle = styles !== null && styles.length === 0;
 
   return (
     <div className="creer">
+      {bandeaux.map((b) =>
+        b.id === "ne_fabrique_plus" ? (
+          <NeFabriquePlus
+            key={b.id}
+            texte={b.texte}
+            actions={b.actions}
+            onFait={lireBandeaux}
+          />
+        ) : (
+          <Bandeau
+            key={b.id}
+            texte={b.texte}
+            actions={b.actions}
+            ton="erreur"
+            role="status"
+            onFait={lireBandeaux}
+          />
+        ),
+      )}
       {attente.length > 0 ? (
         <section aria-labelledby="creer-a-toi" className="creer__a-toi">
           <h2 id="creer-a-toi" className="creer__titre-section">
@@ -163,7 +232,10 @@ export function Creer() {
         </fieldset>
 
         {erreur ? (
-          <Erreur message={erreur} onReessayer={occupe ? undefined : charger} />
+          <Erreur
+            message={erreur}
+            onReessayer={occupe ? undefined : envoiRate ? envoyer : charger}
+          />
         ) : null}
 
         <div className="creer__action">

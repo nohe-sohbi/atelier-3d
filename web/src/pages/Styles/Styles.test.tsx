@@ -408,7 +408,7 @@ describe("Styles", () => {
     );
     expect(
       await within(fenetre).findByText(
-        /le worker la prendra dès qu'il tourne/,
+        /l'app la prendra dès qu'elle fabrique de nouveau/,
         {},
         { timeout: 5000 },
       ),

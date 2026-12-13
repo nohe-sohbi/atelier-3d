@@ -2,20 +2,16 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { api, messageErreur } from "../../api/client";
 import { signalerChangement } from "../../api/rafraichissement";
-import {
-  ATTENTE_WORKER_MS,
-  AttenteAbandonnee,
-  attendreTache,
-} from "../../api/taches";
+import { AttenteAbandonnee, attendreTache } from "../../api/taches";
 import type {
   EnTeteLot,
   ObjetLot,
   ObjetsLot,
   StyleResume,
   Styles,
-  Tache,
 } from "../../api/types";
 import { Chargement, Erreur, EtatVide } from "../../components/Etats";
+import { Fenetre } from "../../components/Fenetre";
 import { DemandeClaudeCode } from "./DemandeClaudeCode";
 import {
   LIBELLES_VOIES,
@@ -40,10 +36,10 @@ export function Brief({ lotId, onChangement }: Props) {
   const [besoin, setBesoin] = useState("");
   const [erreur, setErreur] = useState<string | null>(null);
   const [alerte, setAlerte] = useState<string | null>(null);
-  const [tache, setTache] = useState<Tache | null>(null);
-  const [enAttenteMs, setEnAttenteMs] = useState(0);
   const [occupe, setOccupe] = useState(false);
   const [demande, setDemande] = useState<ObjetLot | null>(null);
+  /** L'objet qu'on coche ou décoche dans un projet dont l'essai est accepté : sa question est à l'écran. */
+  const [aConfirmer, setAConfirmer] = useState<ObjetLot | null>(null);
   const attente = useRef<AbortController | null>(null);
   // Le thème et le besoin déjà envoyés, et l'enregistrement en cours : la proposition l'attend et ne renvoie rien en double.
   const envoye = useRef({ theme: "", besoin: "" });
@@ -61,14 +57,9 @@ export function Brief({ lotId, onChangement }: Props) {
       attente.current = controle;
       setOccupe(true);
       try {
-        const t = await attendreTache(
-          tacheId,
-          (lue, ms) => {
-            setTache(lue);
-            setEnAttenteMs(ms);
-          },
-          { signal: controle.signal },
-        );
+        const t = await attendreTache(tacheId, undefined, {
+          signal: controle.signal,
+        });
         if (t.etat !== "terminee")
           setAlerte(t.erreur ?? `La proposition est ${t.etat}.`);
         setObjets(
@@ -84,11 +75,7 @@ export function Brief({ lotId, onChangement }: Props) {
         if (e instanceof AttenteAbandonnee || controle.signal.aborted) return;
         setAlerte(messageErreur(e));
       } finally {
-        if (!controle.signal.aborted) {
-          setTache(null);
-          setEnAttenteMs(0);
-          setOccupe(false);
-        }
+        if (!controle.signal.aborted) setOccupe(false);
       }
     },
     [lotId, changer],
@@ -179,6 +166,9 @@ export function Brief({ lotId, onChangement }: Props) {
         `/lots/${lotId}/proposition`,
         { method: "POST" },
       );
+      // L'étape relit sa liste : elle porte ce que l'app dit en attendant Claude, et le projet son nom du moment.
+      setObjets(await api<ObjetsLot>(`/lots/${lotId}/objets`));
+      changer();
       await suivre(tache_id);
     } catch (e) {
       setAlerte(messageErreur(e));
@@ -186,8 +176,13 @@ export function Brief({ lotId, onChangement }: Props) {
     }
   };
 
-  const basculer = async (o: ObjetLot) => {
+  const basculer = async (o: ObjetLot, confirme = false) => {
     setAlerte(null);
+    // Cocher ou décocher un objet d'un projet dont l'essai est accepté : la question se pose d'abord, rien ne part.
+    if (questionDeLaCase(o) && !confirme) {
+      setAConfirmer(o);
+      return;
+    }
     const poser = (retire: boolean) =>
       setObjets(
         (avant) =>
@@ -204,12 +199,32 @@ export function Brief({ lotId, onChangement }: Props) {
       setObjets(
         await api<ObjetsLot>(`/lots/${lotId}/objets/${o.id}`, {
           method: "PATCH",
-          body: JSON.stringify({ retenu: o.retire }),
+          body: JSON.stringify(
+            confirme
+              ? { retenu: o.retire, confirme: true }
+              : { retenu: o.retire },
+          ),
         }),
       );
       changer();
     } catch (e) {
       poser(o.retire);
+      setAlerte(messageErreur(e));
+    }
+  };
+
+  /** Un objet d'une liste d'avant que l'app ne sait pas fabriquer comme il est : la façon choisie sur sa ligne. */
+  const choisirFacon = async (o: ObjetLot, voie: "ia" | "code") => {
+    setAlerte(null);
+    try {
+      setObjets(
+        await api<ObjetsLot>(`/lots/${lotId}/objets/${o.id}`, {
+          method: "PATCH",
+          body: JSON.stringify({ voie }),
+        }),
+      );
+      changer();
+    } catch (e) {
       setAlerte(messageErreur(e));
     }
   };
@@ -229,6 +244,7 @@ export function Brief({ lotId, onChangement }: Props) {
   };
 
   const fermerDemande = useCallback(() => setDemande(null), []);
+  const fermerConfirmation = useCallback(() => setAConfirmer(null), []);
   const voieChangee = useCallback(async () => {
     setObjets(await api<ObjetsLot>(`/lots/${lotId}/objets`));
     changer();
@@ -239,6 +255,9 @@ export function Brief({ lotId, onChangement }: Props) {
 
   const resume = objets.resume;
   const aDesObjets = objets.objets.length > 0;
+  // Tant que Claude n'a pas répondu, l'API donne ce que l'étape dit (« Claude écrit ta liste… »), et rien d'autre
+  // ne parle d'une liste qui n'existe pas encore.
+  const texteAttente = objets.proposition?.texte ?? null;
 
   return (
     <div className="brief">
@@ -324,152 +343,154 @@ export function Brief({ lotId, onChangement }: Props) {
           </svg>
           {aDesObjets ? "Reproposer la liste" : "Proposer la liste"}
         </button>
-        {tache ? (
+        {texteAttente ? (
           <p role="status" className="brief__progression">
-            {tache.etat === "en_cours"
-              ? "Claude prépare la liste…"
-              : "Demande envoyée…"}
-            {enAttenteMs >= ATTENTE_WORKER_MS
-              ? ` En attente depuis ${Math.round(enAttenteMs / 1000)} s : le worker la prendra dès qu'il tourne (python dev.py le lance avec l'API).`
-              : ""}
+            {texteAttente}
           </p>
         ) : null}
       </section>
 
-      <section
-        aria-labelledby="liste-titre"
-        className="brief__panneau brief__panneau--liste"
-      >
-        <div className="brief__liste-entete">
-          <h2 id="liste-titre" className="brief__titre brief__titre--liste">
-            Liste proposée
-          </h2>
-          <span className="secondaire">
-            {pluriel(resume.retenus, "objet retenu", "objets retenus")}
-          </span>
-        </div>
-        <p className="brief__texte">
-          Claude classe chaque objet, puis les règles de routage choisissent sa
-          voie : ta bibliothèque d'abord, puis un équivalent CC0, le code pour
-          le géométrique, l'IA pour l'ornemental. Un objet géométrique sans
-          générateur est marqué « À créer ».
-        </p>
-        {objets.simule ? (
-          <p className="brief__simule">
-            <span className="pastille pastille--neutre">simulé</span> Liste
-            simulée : l'API Claude est en mode simulé (Réglages). Ces objets
-            servent à essayer l'écran.
-          </p>
-        ) : null}
-        {alerte ? (
-          <div role="alert" className="brief__alerte">
-            {alerte}
+      {texteAttente && !aDesObjets ? null : (
+        <section
+          aria-labelledby="liste-titre"
+          className="brief__panneau brief__panneau--liste"
+        >
+          <div className="brief__liste-entete">
+            <h2 id="liste-titre" className="brief__titre brief__titre--liste">
+              Liste proposée
+            </h2>
+            <span className="secondaire">
+              {pluriel(resume.retenus, "objet retenu", "objets retenus")}
+            </span>
           </div>
-        ) : null}
+          <p className="brief__texte">
+            Claude classe chaque objet, puis les règles de routage choisissent
+            sa voie : ta bibliothèque d'abord, puis le code pour le géométrique,
+            l'IA pour l'ornemental. Un objet géométrique sans générateur est
+            marqué « À créer ».
+          </p>
+          {objets.simule ? (
+            <p className="brief__simule">
+              <span className="pastille pastille--neutre">simulé</span> Liste
+              simulée : l'API Claude est en mode simulé (Réglages). Ces objets
+              servent à essayer l'écran.
+            </p>
+          ) : null}
+          {alerte ? (
+            <div role="alert" className="brief__alerte">
+              {alerte}
+            </div>
+          ) : null}
 
-        {aDesObjets ? (
-          <ul
-            role="list"
-            aria-label="Objets proposés"
-            className="brief__objets"
-          >
-            {objets.objets.map((o) => (
-              <li
-                key={o.id}
-                className={`brief__objet${o.retire ? " brief__objet--retire" : ""}`}
-              >
-                <input
-                  type="checkbox"
-                  id={`objet-${o.id}`}
-                  className="brief__case"
-                  checked={!o.retire}
-                  disabled={o.voie === "hors_perimetre"}
-                  onChange={() => basculer(o)}
-                />
-                <div className="brief__objet-texte">
-                  <label htmlFor={`objet-${o.id}`} className="brief__objet-nom">
-                    {o.nom}
-                  </label>
-                  {o.description ? (
-                    <div className="brief__objet-desc">{o.description}</div>
-                  ) : null}
-                  {o.pieces.length > 0 ? (
-                    <div className="brief__objet-desc">
-                      {pluriel(o.pieces.length, "pièce", "pièces")} :{" "}
-                      {o.pieces
-                        .map((p) => `${p.nom} (${LIBELLES_VOIES[p.voie]})`)
-                        .join(" · ")}
-                    </div>
-                  ) : null}
-                  {o.raison_voie ? (
-                    <div className="brief__objet-raison">{o.raison_voie}</div>
-                  ) : null}
-                  {o.voie === "a_creer" ? (
-                    <button
-                      type="button"
-                      className="brief__lien"
-                      onClick={() => setDemande(o)}
-                    >
-                      Préparer la demande pour Claude Code
-                    </button>
-                  ) : null}
-                </div>
-                <span className={`voie voie--${o.voie}`}>
-                  {LIBELLES_VOIES[o.voie]}
-                </span>
-                <span
-                  className="brief__dimensions mono"
-                  title={
-                    o.dimensions
-                      ? o.dimensions.source === "style"
-                        ? "Dimensions du style"
-                        : "Dimensions proposées par Claude"
-                      : undefined
-                  }
-                >
-                  {texteDimensions(o.dimensions)}
-                </span>
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <EtatVide
-            titre="Aucune liste pour l'instant"
-            texte="Écris ce que tu veux, puis « Proposer la liste » : Claude propose les objets, les règles de routage choisissent leur voie."
-          />
-        )}
-
-        {aDesObjets ? (
-          <div className="brief__pied barre-etape">
-            <p className="brief__resume">{texteResume(resume)}</p>
-            <button
-              type="button"
-              className="bouton bouton--primaire"
-              onClick={valider}
-              disabled={occupe || resume.retenus === 0}
+          {aDesObjets ? (
+            <ul
+              role="list"
+              aria-label="Objets proposés"
+              className="brief__objets"
             >
-              Choisir les looks →
-              <svg
-                width="16"
-                height="16"
-                viewBox="0 0 16 16"
-                aria-hidden="true"
+              {objets.objets.map((o) => (
+                <li
+                  key={o.id}
+                  className={`brief__objet${o.retire ? " brief__objet--retire" : ""}`}
+                >
+                  <input
+                    type="checkbox"
+                    id={`objet-${o.id}`}
+                    className="brief__case"
+                    checked={!o.retire}
+                    disabled={o.voie === "hors_perimetre"}
+                    onChange={() => basculer(o)}
+                  />
+                  <div className="brief__objet-texte">
+                    <label
+                      htmlFor={`objet-${o.id}`}
+                      className="brief__objet-nom"
+                    >
+                      {o.nom}
+                    </label>
+                    {o.description ? (
+                      <div className="brief__objet-desc">{o.description}</div>
+                    ) : null}
+                    {o.pieces.length > 0 ? (
+                      <div className="brief__objet-desc">
+                        {pluriel(o.pieces.length, "pièce", "pièces")} :{" "}
+                        {o.pieces
+                          .map((p) => `${p.nom} (${LIBELLES_VOIES[p.voie]})`)
+                          .join(" · ")}
+                      </div>
+                    ) : null}
+                    {o.raison_voie ? (
+                      <div className="brief__objet-raison">{o.raison_voie}</div>
+                    ) : null}
+                    {o.voie === "a_creer" ? (
+                      <button
+                        type="button"
+                        className="brief__lien"
+                        onClick={() => setDemande(o)}
+                      >
+                        Préparer la demande pour Claude Code
+                      </button>
+                    ) : null}
+                    {o.facons?.length ? (
+                      <div
+                        role="group"
+                        aria-label={`Façon de fabriquer ${o.nom}`}
+                        className="brief__facons"
+                      >
+                        <span>L'app ne sait pas le fabriquer ainsi :</span>
+                        {o.facons.map((f) => (
+                          <button
+                            key={f.voie}
+                            type="button"
+                            className="bouton bouton--petit"
+                            onClick={() => choisirFacon(o, f.voie)}
+                          >
+                            {f.texte}
+                          </button>
+                        ))}
+                      </div>
+                    ) : null}
+                  </div>
+                  <span className={`voie voie--${o.voie}`}>
+                    {o.voie_texte ?? LIBELLES_VOIES[o.voie]}
+                  </span>
+                  <span
+                    className="brief__dimensions mono"
+                    title={
+                      o.dimensions
+                        ? o.dimensions.source === "style"
+                          ? "Dimensions du style"
+                          : "Dimensions proposées par Claude"
+                        : undefined
+                    }
+                  >
+                    {texteDimensions(o.dimensions)}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <EtatVide
+              titre="Aucune liste pour l'instant"
+              texte="Écris ce que tu veux, puis « Proposer la liste » : Claude propose les objets, les règles de routage choisissent leur voie."
+            />
+          )}
+
+          {aDesObjets ? (
+            <div className="brief__pied barre-etape">
+              <p className="brief__resume">{texteResume(resume)}</p>
+              <button
+                type="button"
+                className="bouton bouton--primaire"
+                onClick={valider}
+                disabled={occupe || resume.retenus === 0}
               >
-                <path
-                  d="M3 8 H13 M9 4 L13 8 L9 12"
-                  style={{
-                    fill: "none",
-                    stroke: "currentColor",
-                    strokeWidth: 1.8,
-                    strokeLinecap: "round",
-                    strokeLinejoin: "round",
-                  }}
-                />
-              </svg>
-            </button>
-          </div>
-        ) : null}
-      </section>
+                Choisir les looks →
+              </button>
+            </div>
+          ) : null}
+        </section>
+      )}
 
       <DemandeClaudeCode
         lotId={lotId}
@@ -477,6 +498,44 @@ export function Brief({ lotId, onChangement }: Props) {
         onFermer={fermerDemande}
         onVoieChangee={voieChangee}
       />
+      {/* Cocher ou décocher un objet d'un projet dont l'essai est accepté : sa question, avant que rien ne parte. */}
+      <Fenetre
+        ouverte={aConfirmer !== null}
+        titre={gesteDeLaCase(aConfirmer)}
+        onFermer={fermerConfirmation}
+      >
+        <div className="fenetre-lot__corps">
+          <p>{aConfirmer ? questionDeLaCase(aConfirmer) : null}</p>
+        </div>
+        <div className="fenetre-lot__pied">
+          <span className="fenetre-lot__espace" />
+          <button type="button" className="bouton" onClick={fermerConfirmation}>
+            Annuler
+          </button>
+          <button
+            type="button"
+            className="bouton bouton--primaire"
+            onClick={() => {
+              const o = aConfirmer;
+              setAConfirmer(null);
+              if (o) void basculer(o, true);
+            }}
+          >
+            {gesteDeLaCase(aConfirmer)}
+          </button>
+        </div>
+      </Fenetre>
     </div>
   );
+}
+
+/** Ce que la case d'un objet demande avant de changer, dans un projet dont l'essai est accepté : le recocher le remet
+ *  dans le projet, le décocher l'en retire. null : elle change sans question. */
+function questionDeLaCase(o: ObjetLot): string | null {
+  return o.retire ? o.confirmation_remise : o.confirmation_retrait;
+}
+
+/** Le geste que fait la case, dit par le titre de sa question et par son bouton. */
+function gesteDeLaCase(o: ObjetLot | null): string {
+  return o?.retire ? "Remettre dans le projet" : "Retirer du projet";
 }

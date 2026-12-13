@@ -93,7 +93,10 @@ def test_claude_simule_json_et_usage(cfg):
     # Chaque vue compte comme une image de 512 × 512 px lue par l'API.
     assert usage2["tokens_entree"] > 2 * JETONS_IMAGE_SIMULEE and usage2["tokens_sortie"] > 0
     assert c.avis_rendus(["face.png", "trois-quarts.png"], "Scutum, style ROM")[0] == avis
-    assert c.tester_connexion()["etat"] == "Connecté"
+    # Simulé : rien n'est relié, le test ne dit ni réussi ni raté, et jamais « Connecté ».
+    t = c.tester_connexion()
+    assert (t["ok"], t["etat"]) == (None, "Simulé · rien n'est relié")
+    assert "Connecté" not in t["message"]
     assert _exemple({"type": "number", "minimum": 2}) == 2.0
 
 
@@ -112,7 +115,8 @@ def test_l_avis_simule_dit_un_defaut_qui_va_avec_son_conseil(cfg):
 def test_comfyui_simule(cfg, tmp_path):
     c = get_comfyui(cfg)
     t = c.tester_connexion()
-    assert t["ok"] and t["etat"] == "Joignable" and "Pixal3D" in t["details"]["modeles"]
+    assert (t["ok"], t["etat"]) == (None, "Simulé · rien n'est relié")
+    assert "Pixal3D" in t["details"]["modeles"]
     pid = c.lancer_workflow({"3": {"class_type": "LoadImage"}})
     assert c.etat(pid)["status"] == "en_cours"
     with pytest.raises(RuntimeError):
@@ -124,7 +128,7 @@ def test_comfyui_simule(cfg, tmp_path):
 
 def test_itchio_simule(cfg, tmp_path, atelier):
     i = get_itchio(cfg)
-    assert i.tester_butler()["etat"] == "Connecté"
+    assert i.tester_butler()["etat"] == "Simulé · rien n'est relié"
     (tmp_path / "pack").mkdir()
     (tmp_path / "pack" / "a.glb").write_bytes(b"glTF")
     r = i.pousser(tmp_path / "pack", "nohe/rome-antique", "html")

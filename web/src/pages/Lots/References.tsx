@@ -204,7 +204,7 @@ function CarteObjet({ lotId, o, credits, onObjet, onRecharger }: CarteProps) {
                   title="Modifier la consigne envoyée à l'IA"
                   aria-expanded={edition !== null}
                   onClick={() =>
-                    setEdition(edition === null ? o.consigne ?? "" : null)
+                    setEdition(edition === null ? (o.consigne ?? "") : null)
                   }
                   disabled={!actif}
                 >
@@ -332,7 +332,7 @@ function CarteObjet({ lotId, o, credits, onObjet, onRecharger }: CarteProps) {
                   {i === 0
                     ? o.preparation!.etat === "en_attente"
                       ? "En attente…"
-                      : o.preparation!.texte ?? "En préparation…"
+                      : (o.preparation!.texte ?? "En préparation…")
                     : ""}
                 </span>
               </li>
@@ -479,6 +479,12 @@ export function References({ lotId, onChangement }: Props) {
               code : 4 versions rendues par Blender, gratuites. Ton choix sert
               d'entrée à la fabrication.
             </p>
+            {r.credits_note ? (
+              <p className="brief__simule">
+                <span className="pastille pastille--neutre">simulé</span>{" "}
+                {r.credits_note}.
+              </p>
+            ) : null}
           </div>
           {r.a_choisir > 0 ? (
             <div className="references__progression">
@@ -495,14 +501,6 @@ export function References({ lotId, onChangement }: Props) {
             </div>
           ) : null}
         </div>
-
-        {r.meshy_simule ? (
-          <p className="brief__simule">
-            <span className="pastille pastille--neutre">simulé</span> Images
-            simulées : Meshy est en mode simulé (Réglages). Elles servent à
-            essayer l'écran, sans dépenser de crédits.
-          </p>
-        ) : null}
 
         {r.objets.length === 0 ? (
           <p className="secondaire">

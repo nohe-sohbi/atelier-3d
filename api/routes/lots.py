@@ -14,7 +14,7 @@ from api.services import (
     demandes,
     essai,
     fabrication,
-    fabrication_ia,
+    facons,
     pack,
     references,
     validation,
@@ -23,7 +23,7 @@ from api.services import generation as generation_svc
 from api.services import lots as lots_svc
 
 router = APIRouter(prefix="/lots", tags=["lots"])
-Groupe = Literal["tous", "en_cours", "termines", "brouillons", "archives"]
+Groupe = Literal["tous", "en_cours", "termines", "brouillons", "archives", "a_toi"]
 Etape = Literal["brief", "references", "generation", "revue", "essai", "jeu"]
 
 
@@ -47,6 +47,8 @@ class LotModif(_Modele):
 
 class FabricationIn(_Modele):
     objet_id: int
+    # Le prix que le bouton cliqué affichait, en crédits : le geste est refusé si ce n'est plus le sien.
+    prix: int | None = Field(None, ge=0)
 
 
 class DecisionIn(_Modele):
@@ -61,6 +63,21 @@ class DecisionIn(_Modele):
 class ObjetModif(_Modele):
     retenu: bool | None = None
     voie: Literal["ia", "code", "a_creer"] | None = None
+    # Cocher ou décocher un objet d'un projet dont l'essai est accepté : la confirmation de la question de l'écran.
+    confirme: bool = False
+
+
+class RetraitIn(_Modele):
+    # « Retirer du projet », « Remettre dans le projet » : la confirmation de la question de l'écran.
+    confirme: bool = False
+
+
+class FaconIn(_Modele):
+    # « Refaire par IA », « Refaire par script » : la façon voulue, et la confirmation de la question de l'écran.
+    voie: Literal["ia", "code"]
+    confirme: bool = False
+    # Le prix que le bouton cliqué affichait, en crédits : le geste est refusé si ce n'est plus le sien.
+    prix: int | None = Field(None, ge=0)
 
 
 class LogicielIn(_Modele):
@@ -75,6 +92,9 @@ def _erreurs(fn, *args, **kwargs):
     except (
         lots_svc.BriefIncomplet,
         lots_svc.ArchivageImpossible,
+        lots_svc.RetraitImpossible,
+        facons.ChangementImpossible,
+        facons.PrixChange,
         avis.AvisImpossible,
         validation.DecisionImpossible,
         references.ReferenceImpossible,
@@ -130,16 +150,35 @@ def proposition(lot_id: int, conn: Db, cfg: Config) -> dict:
     return {"tache_id": tache_id}
 
 
-def _objets(conn, lot_id: int) -> dict:
+def _objets(conn, cfg: dict, lot_id: int) -> dict:
     lot = lots_svc._ligne(conn, lot_id)
     objets = lots_svc.objets_du_lot(conn, lot_id)
+    for o in objets:
+        # La façon de fabriquer l'objet, avec son prix : « Par IA · 42 crédits », « Par script · gratuit ».
+        o["voie_texte"] = facons.texte(o["voie"], cfg)
+        # Un objet « mixte » ou « cc0 » d'une liste d'avant : les façons qu'il peut prendre, sur sa ligne.
+        o["facons"] = facons.choix(o, cfg)
+        # Recocher un objet retiré d'un projet dont l'essai est accepté : la question à poser d'abord.
+        o["confirmation_remise"] = (
+            lots_svc.question_remise(conn, lot_id, o["nom"]) if o["retire"] else None
+        )
+        # Le décocher, gardé ou non, aussi : il sort du projet, et l'essai accepté sera à refaire.
+        o["confirmation_retrait"] = (
+            None if o["retire"] else lots_svc.question_decoche(conn, lot_id, o["nom"])
+        )
     tache = None
     if lot["proposition_tache_id"]:
         from api.services import taches
 
         try:
             t = taches.lire_tache(conn, lot["proposition_tache_id"])
-            tache = {"id": t["id"], "etat": t["etat"], "erreur": t["erreur"]}
+            tache = {
+                "id": t["id"],
+                "etat": t["etat"],
+                "erreur": t["erreur"],
+                # « Claude écrit ta liste… » tant qu'il n'a pas répondu : l'écran le dit tel quel.
+                "texte": brief.texte_attente(t["etat"]),
+            }
         except taches.TacheIntrouvable:
             tache = None
     # La liste affichée vient de la dernière proposition : simulée si son appel à Claude l'était.
@@ -159,14 +198,67 @@ def _objets(conn, lot_id: int) -> dict:
 
 
 @router.get("/{lot_id}/objets")
-def objets(lot_id: int, conn: Db) -> dict:
-    return _erreurs(_objets, conn, lot_id)
+def objets(lot_id: int, conn: Db, cfg: Config) -> dict:
+    return _erreurs(_objets, conn, cfg, lot_id)
 
 
 @router.patch("/{lot_id}/objets/{objet_id}")
-def modifier_objet(lot_id: int, objet_id: int, corps: ObjetModif, conn: Db) -> dict:
-    _erreurs(lots_svc.retenir_objet, conn, lot_id, objet_id, corps.retenu, corps.voie)
-    return _erreurs(_objets, conn, lot_id)
+def modifier_objet(lot_id: int, objet_id: int, corps: ObjetModif, conn: Db, cfg: Config) -> dict:
+    _erreurs(
+        lots_svc.retenir_objet,
+        conn,
+        lot_id,
+        objet_id,
+        corps.retenu,
+        corps.voie,
+        corps.confirme,
+    )
+    return _erreurs(_objets, conn, cfg, lot_id)
+
+
+@router.post("/{lot_id}/objets/{objet_id}/retirer")
+def retirer_objet(lot_id: int, objet_id: int, conn: Db, corps: RetraitIn | None = None) -> dict:
+    """« Retirer du projet » un objet en échec : le projet avance sans lui, rien n'est dépensé. Sans confirmation,
+    409 avec la question à poser."""
+    return _erreurs(
+        lots_svc.retirer_objet,
+        conn,
+        lot_id,
+        objet_id,
+        corps.confirme if corps else False,
+    )
+
+
+@router.post("/{lot_id}/objets/{objet_id}/remettre")
+def remettre_objet(lot_id: int, objet_id: int, conn: Db, corps: RetraitIn | None = None) -> dict:
+    """« Remettre dans le projet » un objet retiré depuis la Fabrication : il y revient en échec. Dans un projet dont
+    l'essai est accepté, sans confirmation : 409 avec la question à poser."""
+    return _erreurs(
+        lots_svc.remettre_objet,
+        conn,
+        lot_id,
+        objet_id,
+        corps.confirme if corps else False,
+    )
+
+
+@router.post("/{lot_id}/objets/{objet_id}/facon", status_code=202)
+def changer_de_facon(lot_id: int, objet_id: int, corps: FaconIn, conn: Db, cfg: Config) -> dict:
+    """« Refaire par IA », « Refaire par script » : un objet en échec ou jeté repart par l'autre façon, au prix
+    affiché. Il revient au Look, où ses 4 propositions se préparent (202 avec leur tâche). Sans confirmation, 409
+    avec la question à poser ; 409 aussi pour un objet retiré, ou pendant qu'un travail tourne pour lui.
+    """
+    tache_id = _erreurs(
+        facons.changer,
+        conn,
+        cfg,
+        lot_id,
+        objet_id,
+        corps.voie,
+        corps.confirme,
+        corps.prix,
+    )
+    return {"tache_id": tache_id}
 
 
 @router.get("/{lot_id}/objets/{objet_id}/demande")
@@ -189,20 +281,15 @@ def valider_brief(lot_id: int, conn: Db, cfg: Config) -> dict:
 
 @router.post("/{lot_id}/fabriquer", status_code=202)
 def fabriquer(lot_id: int, corps: FabricationIn, conn: Db, cfg: Config) -> dict:
-    """« Refaire » un objet code de Génération : un nouvel essai avec sa référence choisie (le lancement du lot se fait
-    depuis les Références)."""
+    """« Refaire » un objet depuis sa carte, à la Fabrication : une nouvelle fabrication avec le look choisi (le
+    lancement du projet se fait depuis le Look). 409 quand l'objet ne peut pas être fabriqué, et quand le bouton
+    cliqué affichait un autre prix (`prix`) que celui du geste : rien n'est lancé."""
     try:
-        o = next(
-            (
-                x
-                for x in _erreurs(lots_svc.objets_du_lot, conn, lot_id)
-                if x["id"] == corps.objet_id
-            ),
-            None,
-        )
-        if o is not None and o["voie"] == "ia":
-            return {"taches": [_erreurs(fabrication_ia.lancer, conn, cfg, lot_id, corps.objet_id)]}
-        return {"taches": _erreurs(fabrication.lancer, conn, cfg, lot_id, corps.objet_id)}
+        return {
+            "taches": _erreurs(
+                generation_svc.refaire, conn, cfg, lot_id, corps.objet_id, corps.prix
+            )
+        }
     except fabrication.FabricationImpossible as e:
         raise HTTPException(409, str(e)) from e
 

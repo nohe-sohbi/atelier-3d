@@ -11,7 +11,9 @@ import { Validation } from "./Validation";
 import { References } from "./References";
 import "./Lots.css";
 
-/** Ce que l'utilisateur fait à chaque étape, en une phrase : l'encadré d'aide en haut de l'écran. */
+/** Ce que l'utilisateur fait à chaque étape, en une phrase : l'encadré d'aide en haut de l'écran. La Fabrication
+ *  porte la sienne (Generation.tsx) : elle passe après l'annonce des objets en échec, et ses nombres viennent de
+ *  l'API. */
 const AIDES: Partial<Record<CleEtapeLot, { titre: string; texte: string }>> = {
   brief: {
     titre: "Ici, tu choisis ce qui sera fabriqué.",
@@ -22,11 +24,6 @@ const AIDES: Partial<Record<CleEtapeLot, { titre: string; texte: string }>> = {
     titre: "Ici, tu choisis à quoi ressemble chaque objet.",
     texte:
       "Pour chacun, l'app a dessiné plusieurs images. Garde celle qui ressemble le plus à ce que tu imagines : la 3D sera fabriquée d'après elle.",
-  },
-  generation: {
-    titre: "Ici, il n'y a rien à faire.",
-    texte:
-      "L'app fabrique les objets. Tu es prévenu quand c'est prêt. Si un objet échoue, elle réessaie seule, sans te demander.",
   },
   essai: {
     titre: "Ici, tu vois tous tes objets ensemble.",

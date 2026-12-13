@@ -5,9 +5,11 @@ import shutil
 
 from api import chemins, db
 from api.adapters.claude.simule import ClaudeSimule
-from api.services import brief, validation
+from api.services import brief, couts, validation
 from api.services import lots as lots_svc
 from pipeline import validate
+from tests.api.test_echecs import _objet_recu
+from tests.api.test_fabrication_ia import _worker_tourne
 
 AMPHORE = (
     chemins.racine() / "docs" / "maquette" / "modeles" / "amphore-lod0.glb"
@@ -81,8 +83,34 @@ def _decider(client, lid, oid, decision, **corps):
     )
 
 
+def _depenser(conn, lid, oid, *, images_simulees=False, objet_simule=False) -> tuple[int, int]:
+    """Ce que le projet a payé à Meshy pour l'objet, noté comme l'app le note : ses 4 images du Look (12 crédits),
+    puis l'objet 3D (30 crédits). Renvoie les deux lignes de coût."""
+    images = couts.enregistrer(
+        conn,
+        "meshy",
+        "reference",
+        simule=images_simulees,
+        credits=12,
+        lot_id=lid,
+        detail={"objet_id": oid, "fichier": "s1-1.png"},
+    )
+    objet = couts.enregistrer(
+        conn,
+        "meshy",
+        "generation_3d",
+        simule=objet_simule,
+        credits=30,
+        lot_id=lid,
+        detail={"objet_id": oid, "meshy": "commande-1"},
+    )
+    conn.commit()
+    return images, objet
+
+
 def test_la_vue_donne_le_verdict_les_fichiers_et_les_mesures_du_vrai_fichier(client, conn, atelier):
-    lid, _oid, essai = _projet(client, conn, atelier)
+    lid, oid, essai = _projet(client, conn, atelier)
+    _depenser(conn, lid, oid)
     v = client.get(f"/api/lots/{lid}/validation").json()
     assert (
         v["resume"]
@@ -107,7 +135,8 @@ def test_la_vue_donne_le_verdict_les_fichiers_et_les_mesures_du_vrai_fichier(cli
     assert o["faits"] == {
         "dimensions_m": [0.35, 0.35, 0.9],
         "tris": {"lod0": 3816, "lod1": 1908, "lod2": 954},
-        "credits": 42,
+        "credits": 42,  # ses 4 images et l'objet 3D
+        "credits_simules": False,  # rien n'a été dépensé en simulé
         "nombre_essais": 1,
     }
     # 8 contrôles, dont « Dimensions » qui juge la ligne de taille sans en avoir une, puis les 3 mesures du
@@ -395,3 +424,87 @@ def test_un_motif_efface_ne_part_plus_avec_la_demande_de_liste(client, conn, ate
     brief.executer_proposition(conn, espion, {"lot_id": autre}, cfg=cfg)
     assert "Amphore : Détails flous" not in espion.systemes[-1]
     assert "ont été jetés à la validation" not in espion.systemes[-1]
+
+
+def test_une_depense_faite_en_simule_le_dit(client, conn, atelier):
+    lid, oid, essai = _projet(client, conn, atelier)
+
+    def faits() -> dict:
+        vue = client.get(f"/api/lots/{lid}/validation").json()
+        o = next(x for x in vue["objets"] if x["id"] == oid)
+        return {"source": o["source"], **o["faits"]}
+
+    # Rien de dépensé pour lui : rien à dire de simulé.
+    vu = faits()
+    assert (vu["credits"], vu["credits_simules"]) == (0, False)
+    # Ses images et l'objet payés au vrai Meshy : la dépense ne dit pas « simulé ». Ce que le projet a dépensé pour
+    # un autre de ses objets ne compte pas.
+    images, objet = _depenser(conn, lid, oid)
+    conn.execute(
+        "INSERT INTO objets(lot_id, nom, type_objet, etape, voie, generateur) "
+        "VALUES (?, 'Caisse', 'caisse', 'references', 'ia', 'meshy')",
+        (lid,),
+    )
+    autre = conn.execute("SELECT last_insert_rowid() AS id").fetchone()["id"]
+    _depenser(conn, lid, autre, images_simulees=True, objet_simule=True)
+    vu = faits()
+    assert (vu["credits"], vu["credits_simules"]) == (42, False)
+    assert "(simulé)" not in vu["source"]
+    # L'objet fabriqué par Meshy simulé : la dépense le dit, comme sa source « Faite par Meshy (simulé)… ».
+    conn.execute("UPDATE couts SET simule = 1 WHERE id = ?", (objet,))
+    conn.execute(
+        "UPDATE essais SET source_json = ? WHERE id = ?",
+        (json.dumps({"simule": True}), essai),
+    )
+    vu = faits()
+    assert (vu["credits"], vu["credits_simules"]) == (42, True)
+    assert vu["source"].startswith("Faite par Meshy (simulé)")
+    # Une part simulée suffit : ses images seules, l'objet payé au vrai Meshy.
+    conn.execute("UPDATE couts SET simule = 0 WHERE id = ?", (objet,))
+    conn.execute("UPDATE couts SET simule = 1 WHERE id = ?", (images,))
+    vu = faits()
+    assert (vu["credits"], vu["credits_simules"]) == (42, True)
+
+
+def test_le_cout_est_tout_ce_que_l_objet_a_coute(client, conn, cfg):
+    # Un objet fait par IA, Meshy simulé : ses 4 images du Look (12 crédits), puis sa fabrication n° 1, l'objet
+    # commandé (30 crédits) puis arrêté faute de Blender ; « Refaire · gratuit » reprend l'objet reçu, sans rien
+    # commander, à la fabrication n° 2.
+    lid, oid = _objet_recu(client, conn, cfg)
+    _worker_tourne(cfg)  # la config de test n'a pas de Blender
+    r = client.post(f"/api/lots/{lid}/fabriquer", json={"objet_id": oid, "prix": 0})
+    assert r.status_code == 202
+    # Sa finition faite (Blender n'est pas là : la fabrication n° 2 est mise prête à la main), l'objet attend.
+    conn.execute("UPDATE taches SET etat = 'terminee' WHERE id = ?", (r.json()["taches"][0],))
+    conn.execute("UPDATE essais SET etat = 'pret' WHERE objet_id = ? AND numero = 2", (oid,))
+    conn.execute("UPDATE objets SET etape = 'revue' WHERE id = ?", (oid,))
+
+    vue = client.get(f"/api/lots/{lid}/validation").json()
+    o = next(x for x in vue["objets"] if x["id"] == oid)
+    assert o["etat"] == "a_valider"
+    assert o["source"] == "Faite par Meshy (simulé) d'après ton look · fabrication n° 2"
+    # Le coût est celui de l'objet entier, pas celui de sa dernière fabrication (0 crédit) : ses images et ses deux
+    # fabrications, ce que le projet a dépensé pour lui, et c'est du simulé.
+    assert (
+        o["faits"]["credits"],
+        o["faits"]["credits_simules"],
+        o["faits"]["nombre_essais"],
+    ) == (42, True, 2)
+
+
+def test_la_source_dit_simule_quand_la_fabrication_l_etait_et_jamais_en_reel():
+    objet = {"voie": "ia", "generateur": None}
+    simule = {"numero": 1, "source_json": json.dumps({"simule": True})}
+    assert (
+        validation._source(objet, simule)
+        == "Faite par Meshy (simulé) d'après ton look · fabrication n° 1"
+    )
+    # En réel : aucun « simulé ». Une fabrication qui n'a rien noté n'est pas dite simulée non plus.
+    for source in ({"simule": False}, {}, None):
+        essai = {"numero": 2, "source_json": json.dumps(source) if source else None}
+        assert (
+            validation._source(objet, essai)
+            == "Faite par Meshy d'après ton look · fabrication n° 2"
+        )
+    script = {"voie": "code", "generateur": "amphore"}
+    assert validation._source(script, simule) == ("Faite par script (amphore) · fabrication n° 1")

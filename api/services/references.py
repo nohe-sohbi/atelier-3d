@@ -29,6 +29,7 @@ from api.adapters import get_meshy
 from api.adapters.meshy.base import IMAGES_REFERENCE_PAR_OBJET
 from api.services import (
     couts,
+    echecs,
     evenements,
     fabrication,
     generateurs_registre,
@@ -43,6 +44,8 @@ from api.services.taches import TacheDefinitive
 TYPE_IMAGES = "references_images"
 TYPE_VARIANTES = "references_variantes"
 PAR_SERIE = IMAGES_REFERENCE_PAR_OBJET  # 4 propositions par série
+# Ce que le Look dit du prix des images quand Meshy est simulé.
+CREDITS_SIMULES = "Rien n'est payé : le compteur simulé baisse comme en réel"
 MAX_MODELES_STYLE = (
     4  # images de la planche envoyées à Meshy avec la consigne (limite de l'API : 5 en tout)
 )
@@ -55,6 +58,21 @@ TAILLE_APERCU_PX = 384
 IDENTIQUE = 0.004
 EXTENSIONS = (".png", ".jpg", ".jpeg", ".webp")
 _FICHIER = re.compile(r"^[A-Za-z0-9._-]+$")
+# Les looks de chaque façon de fabriquer : les images d'un objet fait par IA (celles de Meshy, celles que tu as
+# données), les versions que Blender dessine pour un objet fait par script. Un objet qui a changé de façon garde les
+# looks de l'autre (rien n'est effacé), mais ils ne lui servent plus : le Look ne les propose pas, et ils ne se
+# choisissent pas (`AUTRE_FACON`).
+LOOKS_DE = {"images": ("image", "perso"), "variantes": ("variante",)}
+AUTRE_FACON = {
+    "images": (
+        "cette version date de quand il était fait par script : il est fait par IA maintenant, choisis l'une de "
+        "ses images"
+    ),
+    "variantes": (
+        "cette image date de quand il était fait par IA : il est fait par script maintenant, choisis l'une de ses "
+        "versions"
+    ),
+}
 
 
 class ReferenceImpossible(RuntimeError):
@@ -686,12 +704,17 @@ def choisir(conn: sqlite3.Connection, lot_id: int, objet_id: int, proposition_id
     o = _objet(conn, lot_id, objet_id)
     if o["etape"] != "references":
         raise ReferenceImpossible("déjà lancé : sa référence ne change plus")
-    if not db.une(
+    p = db.une(
         conn,
-        "SELECT 1 FROM propositions WHERE id = ? AND objet_id = ?",
+        "SELECT genre FROM propositions WHERE id = ? AND objet_id = ?",
         (proposition_id, objet_id),
-    ):
+    )
+    if p is None:
         raise lots_svc.LotIntrouvable(f"proposition {proposition_id} introuvable pour cet objet")
+    genre = genre_de(o)
+    if genre is not None and p["genre"] not in LOOKS_DE[genre]:
+        # Un look de son ancienne façon : il ne partirait pas (une version à Meshy, une image à son script).
+        raise ReferenceImpossible(AUTRE_FACON[genre])
     conn.execute("UPDATE objets SET reference_id = ? WHERE id = ?", (proposition_id, objet_id))
     conn.commit()
     return objet_vue(conn, lot_id, objet_id)
@@ -786,11 +809,14 @@ def fichier_public(proposition_id: int) -> Path:
 
 def rouvrir(conn: sqlite3.Connection, lot_id: int, objet_id: int) -> dict:
     """« Choisir une autre référence » depuis Génération : un objet dont la fabrication a échoué revient aux Références
-    (un générateur refait toujours le même objet ; pour l'IA, une autre image change tout).
+    (un générateur refait toujours le même objet ; pour l'IA, une autre image change tout). Un objet retiré du projet
+    ne bouge pas tant qu'il n'est pas remis.
     """
     from api.services import fabrication_ia
 
     o = _objet(conn, lot_id, objet_id)
+    if o["retire"]:
+        raise ReferenceImpossible("objet retiré du projet : remets-le d'abord dans le projet")
     if o["voie"] not in ("code", "ia") or o["etape"] not in fabrication.ETAPES:
         raise ReferenceImpossible("seul un objet en échec de fabrication revient aux Références")
     essai = db.une(
@@ -806,6 +832,8 @@ def rouvrir(conn: sqlite3.Connection, lot_id: int, objet_id: int) -> dict:
     with db.transaction(conn):
         conn.execute("UPDATE objets SET etape = 'references' WHERE id = ?", (objet_id,))
         conn.execute("UPDATE pieces SET etape = 'references' WHERE objet_id = ?", (objet_id,))
+        # Il repart : son échec n'est plus une nouvelle.
+        echecs.marquer_lues(conn, objet_id)
     lots_svc.synchroniser_etat(conn, lot_id)
     conn.commit()
     return objet_vue(conn, lot_id, objet_id)
@@ -818,7 +846,8 @@ def lancer(conn: sqlite3.Connection, cfg: dict, lot_id: int) -> dict:
     """« Lancer la génération 3D » : chaque objet aux Références part avec sa référence choisie.
 
     Code : fabrication par Blender avec la variante choisie. IA : l'image choisie part à Meshy, puis la même chaîne.
-    Mixte et import CC0 : en attente de leur fabrication (suite de l'étape 7). Sans référence choisie : mis de côté.
+    Un objet « mixte » ou « cc0 » (des données d'avant) passe à la Fabrication sans travail : il y est en échec, et sa
+    carte propose de le refaire par IA ou par script. Sans référence choisie : mis de côté.
     """
     objets = [
         o
@@ -935,6 +964,9 @@ def objet_vue(conn: sqlite3.Connection, lot_id: int, objet_id: int, style=None) 
     choisie = next((p for p in toutes if p["id"] == o["reference_id"]), None)
     if choisie is not None and choisie not in visibles:
         visibles.insert(0, choisie)
+    if genre is not None:
+        # Un objet qui a changé de façon garde les looks de l'autre : ils ne lui servent plus (`LOOKS_DE`).
+        visibles = [p for p in visibles if p["genre"] in LOOKS_DE[genre]]
     active = _tache_active(conn, objet_id)
     progression = (
         (active["resultat"] or {}).get("progression")
@@ -995,6 +1027,8 @@ def vue(conn: sqlite3.Connection, cfg: dict, lot_id: int) -> dict:
         or any(not genre_de(o) and o["etape"] == "references" for o in tous),
         "credits_serie": meshy.credits_image * PAR_SERIE,
         "meshy_simule": cfgmod.mode(cfg, "meshy") == "simule",
+        # À côté du prix des images : en simulé, rien n'est payé, et le compteur baisse quand même.
+        "credits_note": (CREDITS_SIMULES if cfgmod.mode(cfg, "meshy") == "simule" else None),
         "style": {
             "id": detail["id"],
             "code": detail["code"],

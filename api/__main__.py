@@ -1,11 +1,18 @@
-"""`python -m api` : lance uvicorn sur 127.0.0.1:8000."""
+"""`python -m api` : lance uvicorn sur 127.0.0.1:8000.
+
+Lancée seule (sans dev.py), l'API relance elle-même le worker quand « Relancer » est demandé depuis l'app : elle le
+dit ici, par `ATELIER_RELANCE`, que dev.py fixe à « lanceur » pour la lancer lui-même.
+"""
 
 from __future__ import annotations
 
 import argparse
+import os
 from pathlib import Path
 
 import uvicorn
+
+from api.services import workers
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -16,6 +23,7 @@ def main(argv: list[str] | None = None) -> int:
         "--reload", action="store_true", help="rechargement automatique (développement)"
     )
     args = parser.parse_args(argv)
+    os.environ.setdefault(workers.QUI_RELANCE, workers.API)
     uvicorn.run(
         "api.main:create_app",
         factory=True,
