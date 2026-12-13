@@ -493,3 +493,43 @@ def test_un_projet_cree_porte_un_nom_tire_de_sa_demande(atelier):
             f"renommé au crayon puis la liste reproposée par Claude, {ecran} devrait garder le nom « {NOUVEAU_NOM} » : "
             f"il dit {nom!r}",
         )
+
+
+# --- un objet en deux pièces, passé par IA ------------------------------------------------------------------
+
+PIECE = re.compile(r"\bpi[eè]ces?\b", re.IGNORECASE)
+
+
+@phrase(
+    "O-07",
+    "Un objet en deux pièces passé « Par IA » sur sa ligne dit « Par IA · 42 crédits », comme les autres objets faits "
+    "par IA, et plus rien de ses pièces : aucun texte de sa ligne ne dit « pièce ».",
+    statut="validated",
+)
+def test_un_objet_en_deux_pieces_passe_par_ia_ne_parle_plus_de_ses_pieces(atelier):
+    lot_id = atelier.creer_projet(BESOIN)["id"]
+    # L'objet que Claude dit fait de deux pièces, dont l'une sans script : il arrive « à créer », avec ses pièces.
+    objet = _en_deux_pieces(atelier, lot_id)
+    attendu(
+        objet["voie"] == "a_creer" and len(objet.get("pieces") or []) == 2,
+        f"« {objet['nom']} » devrait arriver « à créer », avec ses 2 pièces : voie {objet['voie']!r}, pièces "
+        f"{objet.get('pieces')!r}",
+    )
+
+    # « Par IA », sur sa ligne.
+    r = atelier.modifier_objet(lot_id, objet["id"], voie="ia")
+    attendu(r.code == 200, f"passer « {objet['nom']} » « {PAR_IA} » sur sa ligne devrait être accepté : {r!r}")
+    ligne = next((o for o in atelier.objets(lot_id)["objets"] if o["id"] == objet["id"]), None) or {}
+    attendu(
+        ligne.get("voie_texte") == PAR_IA,
+        f"passé par IA, « {objet['nom']} » devrait dire « {PAR_IA} », comme les autres objets faits par IA : sa "
+        f"ligne dit {ligne.get('voie_texte')!r}",
+    )
+    # L'écran montre les pièces d'un objet (« 2 pièces : … ») tant que sa ligne en porte.
+    pieces = ligne.get("pieces") or []
+    dits = [t for t in _textes(ligne) if PIECE.search(t)]
+    attendu(
+        not pieces and not dits,
+        f"passé par IA, « {objet['nom']} » ne devrait plus rien dire de ses pièces : sa ligne en porte {len(pieces)} "
+        f"({[p.get('nom') for p in pieces]}) et dit {dits}",
+    )
