@@ -106,9 +106,7 @@ _MAT_MOTIF = "ocre"
 _MAT_POIGNEE = "cuir"
 
 
-def _masque_motif(
-    motif: str, x: float, dz: float, largeur: float, hauteur: float
-) -> bool:
+def _masque_motif(motif: str, x: float, dz: float, largeur: float, hauteur: float) -> bool:
     """Le point (x, dz) (dz relatif au centre) est-il dans le motif ? Symétrique en X."""
     if motif == "uni":
         return False
@@ -173,17 +171,13 @@ def _coque(p: dict, style, geo: dict):
     r_exclusion = p["umbo_rayon_m"] * 1.45
     for j in range(nz):
         for i in range(nx):
-            f = bm.faces.new(
-                (avant[j][i], avant[j][i + 1], avant[j + 1][i + 1], avant[j + 1][i])
-            )
+            f = bm.faces.new((avant[j][i], avant[j][i + 1], avant[j + 1][i + 1], avant[j + 1][i]))
             bord = i == 0 or i == nx - 1 or j == 0 or j == nz - 1
             cx = -W / 2.0 + W * (i + 0.5) / nx
             cz = H * (j + 0.5) / nz - zc
             if bord:
                 f.material_index = mats["bronze"]
-            elif math.hypot(cx, cz) > r_exclusion and _masque_motif(
-                p["motif"], cx, cz, W, H
-            ):
+            elif math.hypot(cx, cz) > r_exclusion and _masque_motif(p["motif"], cx, cz, W, H):
                 f.material_index = mats["ocre"]
             else:
                 f.material_index = mats["pourpre"]

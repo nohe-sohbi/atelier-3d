@@ -46,9 +46,7 @@ class ItchioIn(_Modele):
     mode: Mode = "simule"
     cle_api: str | None = ""
     compte: str = Field("", max_length=100, pattern=r"^[A-Za-z0-9_.-]*$")
-    canal: str = Field(
-        "assets", min_length=1, max_length=50, pattern=r"^[A-Za-z0-9_-]+$"
-    )
+    canal: str = Field("assets", min_length=1, max_length=50, pattern=r"^[A-Za-z0-9_-]+$")
 
 
 class ServicesIn(_Modele):
@@ -118,9 +116,7 @@ def lire_reglages(conn: Db, cfg: Config) -> dict:
 def ecrire_reglages(reglages: ReglagesIn, conn: Db, cfg: Config) -> dict:
     nouveau = cfgmod.appliquer_reglages(cfg, reglages.model_dump(exclude_unset=False))
     cfgmod.enregistrer(nouveau)
-    evenements.ecrire(
-        conn, "reglages_enregistres", "Réglages enregistrés", niveau="debug"
-    )
+    evenements.ecrire(conn, "reglages_enregistres", "Réglages enregistrés", niveau="debug")
     return _reponse(conn, cfgmod.charger())
 
 

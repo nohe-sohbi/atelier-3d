@@ -113,9 +113,7 @@ def router(
                         g = registre.trouver_pour_type(
                             str(p.get("type_objet") or p.get("nom") or ""), generateurs
                         )
-                        p["voie"], p["generateur"] = (
-                            ("code", g) if g else ("a_creer", None)
-                        )
+                        p["voie"], p["generateur"] = ("code", g) if g else ("a_creer", None)
                 sans_generateur = [p for p in pieces if p["voie"] == "a_creer"]
                 if sans_generateur:
                     # Honnête : tant que la pièce géométrique n'a pas de générateur, l'objet est « à créer ».
@@ -129,12 +127,8 @@ def router(
                         }
                     )
                     return decision
-                en_code = [
-                    str(p.get("nom", "")).lower() for p in pieces if p["voie"] == "code"
-                ]
-                en_ia = [
-                    str(p.get("nom", "")).lower() for p in pieces if p["voie"] == "ia"
-                ]
+                en_code = [str(p.get("nom", "")).lower() for p in pieces if p["voie"] == "code"]
+                en_ia = [str(p.get("nom", "")).lower() for p in pieces if p["voie"] == "ia"]
                 decision["raison"] = (
                     f"{len(pieces)} pièces : {', '.join(en_code)} en code, {', '.join(en_ia)} en IA"
                 )
@@ -149,9 +143,7 @@ def router(
                 )
                 return decision
         elif c == "personnage" and nature == "personnage":
-            decision["raison"] = (
-                "Personnage ou créature : hors périmètre pour l'instant"
-            )
+            decision["raison"] = "Personnage ou créature : hors périmètre pour l'instant"
             return decision
     # Aucune règle : honnête, à créer.
     return {

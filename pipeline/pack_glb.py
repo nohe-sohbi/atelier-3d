@@ -110,11 +110,7 @@ def _locale(n: dict[str, Any]) -> np.ndarray:
 
 
 def _parents(gltf: dict[str, Any]) -> dict[int, int]:
-    return {
-        c: p
-        for p, n in enumerate(gltf.get("nodes") or [])
-        for c in n.get("children") or []
-    }
+    return {c: p for p, n in enumerate(gltf.get("nodes") or []) for c in n.get("children") or []}
 
 
 def _en_racine(gltf: dict[str, Any], indices: list[int]) -> None:
@@ -155,9 +151,7 @@ def fichier_maitre(octets: bytes, id_asset: str) -> bytes:
     for suffixe, i in presents.items():
         gltf["nodes"][i]["name"] = f"{id_asset}{suffixe}"
     gltf["scenes"] = [{"name": id_asset, "nodes": [presents["_LOD0"]]}] + [
-        {"name": f"{id_asset}{s}", "nodes": [i]}
-        for s, i in presents.items()
-        if s != "_LOD0"
+        {"name": f"{id_asset}{s}", "nodes": [i]} for s, i in presents.items() if s != "_LOD0"
     ]
     gltf["scene"] = 0
     return ecrire(gltf, binaire)
@@ -226,9 +220,7 @@ def _elaguer(
     for ancien in list(nums["meshes"]):
         m = copy.deepcopy(listes["meshes"][ancien])
         for p in m.get("primitives") or []:
-            p["attributes"] = {
-                k: num("accessors", v) for k, v in p.get("attributes", {}).items()
-            }
+            p["attributes"] = {k: num("accessors", v) for k, v in p.get("attributes", {}).items()}
             if "indices" in p:
                 p["indices"] = num("accessors", p["indices"])
             if "targets" in p:

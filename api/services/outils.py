@@ -19,9 +19,7 @@ from pathlib import Path
 
 from api.resultat import resultat_test
 
-VERSION_BLENDER_ATTENDUE = (
-    "5.2"  # CLAUDE.md : Blender 5.2 LTS, figé pour tout le projet
-)
+VERSION_BLENDER_ATTENDUE = "5.2"  # CLAUDE.md : Blender 5.2 LTS, figé pour tout le projet
 INTROUVABLE = "Introuvable"
 EXTENSIONS_LFS = (".blend", ".glb", ".fbx", ".png")
 Which = Callable[[str], str | None]
@@ -60,21 +58,14 @@ Lancer = Callable[..., subprocess.CompletedProcess]
 # --- Blender ---------------------------------------------------------------
 
 
-def candidats_blender(
-    plateforme: str, environ: Mapping[str, str], home: Path
-) -> list[Path]:
+def candidats_blender(plateforme: str, environ: Mapping[str, str], home: Path) -> list[Path]:
     """Emplacements connus de Blender, par plateforme, la version attendue d'abord."""
     c: list[Path] = []
     if plateforme.startswith("win"):
         pf = Path(environ.get("ProgramFiles", r"C:\Program Files"))
         pf86 = Path(environ.get("ProgramFiles(x86)", r"C:\Program Files (x86)"))
         local = Path(environ.get("LOCALAPPDATA", str(home / "AppData" / "Local")))
-        c.append(
-            pf
-            / "Blender Foundation"
-            / f"Blender {VERSION_BLENDER_ATTENDUE}"
-            / "blender.exe"
-        )
+        c.append(pf / "Blender Foundation" / f"Blender {VERSION_BLENDER_ATTENDUE}" / "blender.exe")
         for base in (
             pf / "Blender Foundation",
             local / "Programs" / "Blender Foundation",
@@ -90,13 +81,7 @@ def candidats_blender(
         c += [
             Path("/snap/bin/blender"),
             Path("/var/lib/flatpak/exports/bin/org.blender.Blender"),
-            home
-            / ".local"
-            / "share"
-            / "flatpak"
-            / "exports"
-            / "bin"
-            / "org.blender.Blender",
+            home / ".local" / "share" / "flatpak" / "exports" / "bin" / "org.blender.Blender",
             Path("/usr/bin/blender"),
             Path("/usr/local/bin/blender"),
         ]
@@ -167,8 +152,7 @@ def tester_blender(cfg: dict, lancer: Lancer = _lancer) -> dict:
         )
     version = m.group(1)
     version_ok = (
-        version.startswith(VERSION_BLENDER_ATTENDUE + ".")
-        or version == VERSION_BLENDER_ATTENDUE
+        version.startswith(VERSION_BLENDER_ATTENDUE + ".") or version == VERSION_BLENDER_ATTENDUE
     )
     message = f"Blender {version}" + (" LTS" if m.group(2) else "")
     if not version_ok:
@@ -198,16 +182,12 @@ def tester_gltf_validator(cfg: dict, lancer: Lancer = _lancer) -> dict:
     try:
         r = lancer([exe, "--version"], 30)
     except subprocess.TimeoutExpired:
-        return resultat_test(
-            False, "Erreur", "glTF-Validator ne répond pas (délai dépassé)"
-        )
+        return resultat_test(False, "Erreur", "glTF-Validator ne répond pas (délai dépassé)")
     except OSError as e:
         return resultat_test(False, "Erreur", f"glTF-Validator : {type(e).__name__}")
     sortie = (r.stdout + r.stderr).strip()
     if r.returncode != 0 and not sortie:
-        return resultat_test(
-            False, "Erreur", f"glTF-Validator a échoué (code {r.returncode})"
-        )
+        return resultat_test(False, "Erreur", f"glTF-Validator a échoué (code {r.returncode})")
     m = re.search(r"(\d+\.\d+\.\d+)", sortie)
     version = m.group(1) if m else sortie.splitlines()[0][:40] if sortie else "?"
     return resultat_test(
@@ -226,15 +206,9 @@ def extensions_lfs(gitattributes: Path) -> list[str]:
     if not gitattributes.is_file():
         return []
     out = []
-    for ligne in gitattributes.read_text(
-        encoding="utf-8", errors="replace"
-    ).splitlines():
+    for ligne in gitattributes.read_text(encoding="utf-8", errors="replace").splitlines():
         parties = ligne.split()
-        if (
-            len(parties) >= 2
-            and "filter=lfs" in parties[1:]
-            and parties[0].startswith("*.")
-        ):
+        if len(parties) >= 2 and "filter=lfs" in parties[1:] and parties[0].startswith("*."):
             out.append(parties[0][1:])
     return out
 
@@ -284,8 +258,7 @@ def tester_git_lfs(
         return resultat_test(
             False,
             "Erreur",
-            f"Git LFS {version} actif, mais .gitattributes ne suit pas "
-            + ", ".join(manquantes),
+            f"Git LFS {version} actif, mais .gitattributes ne suit pas " + ", ".join(manquantes),
             {"version": version, "suivies": suivies},
         )
     return resultat_test(
@@ -320,9 +293,7 @@ def presence_outils(cfg: dict, which: Which | None = None) -> dict:
             is not None
         },
         "butler": {
-            "present": resoudre_chemin(
-                cfg.get("butler", {}).get("chemin", "") or "butler", which
-            )
+            "present": resoudre_chemin(cfg.get("butler", {}).get("chemin", "") or "butler", which)
             is not None
         },
         "git_lfs": {"present": which("git") is not None},

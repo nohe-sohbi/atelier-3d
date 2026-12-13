@@ -47,13 +47,9 @@ def vue(lot_id: int, conn: Db, cfg: Config) -> dict:
 
 
 @router.post("/{lot_id}/objets/{objet_id}/propositions", status_code=202)
-def propositions(
-    lot_id: int, objet_id: int, corps: PropositionsIn, conn: Db, cfg: Config
-) -> dict:
+def propositions(lot_id: int, objet_id: int, corps: PropositionsIn, conn: Db, cfg: Config) -> dict:
     """« 4 autres » (ou les 4 premières) ; avec modele_id : 4 images d'après l'image donnée."""
-    tache_id = _erreurs(
-        references.preparer, conn, cfg, lot_id, objet_id, corps.modele_id
-    )
+    tache_id = _erreurs(references.preparer, conn, cfg, lot_id, objet_id, corps.modele_id)
     return {"tache_id": tache_id, "objet": references.objet_vue(conn, lot_id, objet_id)}
 
 
@@ -64,9 +60,7 @@ def choisir(lot_id: int, objet_id: int, corps: ChoixIn, conn: Db) -> dict:
 
 @router.put("/{lot_id}/objets/{objet_id}/consigne")
 def consigne(lot_id: int, objet_id: int, corps: ConsigneIn, conn: Db) -> dict:
-    return _erreurs(
-        references.modifier_consigne, conn, lot_id, objet_id, corps.consigne
-    )
+    return _erreurs(references.modifier_consigne, conn, lot_id, objet_id, corps.consigne)
 
 
 @router.post("/{lot_id}/objets/{objet_id}/image", status_code=201)

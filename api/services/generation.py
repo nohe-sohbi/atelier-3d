@@ -48,16 +48,16 @@ FILES = {
     "blender": "Blender",
     "api": "API Claude",
 }
-FABRICATION_IA = "Les objets mixtes et l'import CC0 se fabriqueront ici avec la suite de l'étape 7 du plan"
+FABRICATION_IA = (
+    "Les objets mixtes et l'import CC0 se fabriqueront ici avec la suite de l'étape 7 du plan"
+)
 
 
 def _puces(o: dict, essai: dict | None = None) -> list[dict]:
     if o["etape"] in FINIES:
         rang = len(ETAPES)
     elif o["etape"] == "generation" and essai is None and o["voie"] != "code":
-        rang = (
-            -1
-        )  # mixte ou import en attente de la suite de l'étape 7 : rien ne tourne encore
+        rang = -1  # mixte ou import en attente de la suite de l'étape 7 : rien ne tourne encore
     elif o["etape"] in ETAPES:
         rang = ETAPES.index(o["etape"])
     else:
@@ -66,11 +66,7 @@ def _puces(o: dict, essai: dict | None = None) -> list[dict]:
     return [
         {
             "cle": cle,
-            "libelle": (
-                "Import"
-                if cle == "generation" and o["voie"] == "cc0"
-                else LIBELLES[cle]
-            ),
+            "libelle": ("Import" if cle == "generation" and o["voie"] == "cc0" else LIBELLES[cle]),
             "etat": (
                 "fait"
                 if i < rang
@@ -139,9 +135,7 @@ def _en_attente_ia(conn: sqlite3.Connection, o: dict) -> bool:
 
 def tache_vue(t: dict) -> dict:
     progression = (
-        (t["resultat"] or {}).get("progression")
-        if isinstance(t["resultat"], dict)
-        else None
+        (t["resultat"] or {}).get("progression") if isinstance(t["resultat"], dict) else None
     )
     return {
         "id": t["id"],
@@ -204,15 +198,11 @@ def vue(conn: sqlite3.Connection, cfg: dict, lot_id: int) -> dict:
             "SELECT * FROM essais WHERE objet_id = ? ORDER BY numero DESC LIMIT 1",
             (o["id"],),
         )
-        rendus = (
-            fabrication.dossier_essai(essai) / "asset" / "rendus" if essai else None
-        )
+        rendus = fabrication.dossier_essai(essai) / "asset" / "rendus" if essai else None
         texte, ton, pct = _statut(o, essai)
         if rendus is None or not (rendus / "vignette.png").is_file():
             vignette = (
-                f"/api/fichiers/references/{o['reference_id']}"
-                if o.get("reference_id")
-                else None
+                f"/api/fichiers/references/{o['reference_id']}" if o.get("reference_id") else None
             )
         else:
             vignette = f"/api/fichiers/essais/{essai['id']}/vignette.png"
@@ -274,9 +264,7 @@ def vue(conn: sqlite3.Connection, cfg: dict, lot_id: int) -> dict:
             "fabriques": len(fabriques),
             # Un objet mixte ou importé lancé attend la suite de l'étape 7 : rien ne tourne encore pour lui.
             "en_cours": sum(
-                1
-                for o in fabriques
-                if o["etape"] in ETAPES and not _en_attente_ia(conn, o)
+                1 for o in fabriques if o["etape"] in ETAPES and not _en_attente_ia(conn, o)
             ),
             # Relances de la file (une tâche refaite) et relances automatiques (un nouvel essai IA après un contrôle).
             "relances": sum(max(0, t["tentatives"] - 1) for t in liste)

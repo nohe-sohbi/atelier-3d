@@ -94,9 +94,7 @@ def _serveur_claude(monkeypatch, reponse: dict | None = None):
     monkeypatch.setattr(
         _commun,
         "client_http",
-        lambda timeout=None, **kw: httpx.Client(
-            transport=httpx.MockTransport(serveur), **kw
-        ),
+        lambda timeout=None, **kw: httpx.Client(transport=httpx.MockTransport(serveur), **kw),
     )
     return requetes
 
@@ -120,9 +118,7 @@ def _demander(client, lid, oid):
 
 def _executer(conn, tache_id, essai_id):
     cfg = cfgmod.charger()
-    return avis.executer(
-        conn, get_claude(cfg), {"essai_id": essai_id}, tache_id=tache_id, cfg=cfg
-    )
+    return avis.executer(conn, get_claude(cfg), {"essai_id": essai_id}, tache_id=tache_id, cfg=cfg)
 
 
 def _worker_tourne(cfg):
@@ -143,9 +139,7 @@ def _taches_avis(conn):
 # --- une demande à la fois, une fois par fabrication ---------------------------------------------------------
 
 
-def test_une_seconde_demande_pendant_la_premiere_rend_la_meme_tache(
-    client, conn, atelier
-):
+def test_une_seconde_demande_pendant_la_premiere_rend_la_meme_tache(client, conn, atelier):
     lid, oid, _ = _projet_avec_vues(client, conn, atelier)
     assert _avis(client, lid)["bouton"] == "Demander l'avis de l'IA · simulé, gratuit"
     premiere, seconde = _demander(client, lid, oid), _demander(client, lid, oid)
@@ -171,9 +165,7 @@ def test_un_avis_deja_la_ne_se_redemande_pas(client, conn, atelier):
 def test_sans_ses_5_vues_l_avis_ne_se_demande_pas(client, conn, atelier):
     lid, oid, _ = _projet(client, conn, atelier)  # une seule vue rendue
     a = _avis(client, lid)
-    assert a["bouton"] is None and a["erreur"].startswith(
-        "il manque des vues de l'objet : "
-    )
+    assert a["bouton"] is None and a["erreur"].startswith("il manque des vues de l'objet : ")
     r = _demander(client, lid, oid)
     assert r.status_code == 409 and "il manque des vues" in r.json()["erreur"]
     assert _taches_avis(conn) == 0
@@ -190,16 +182,11 @@ def test_l_attente_puis_l_echec_disent_ou_en_est_l_avis_et_proposent_de_reessaye
         ClaudeSimule, "avis_rendus", side_effect=RuntimeError("Claude ne répond pas")
     ):
         _worker_tourne(cfg)
-    t = conn.execute(
-        "SELECT etat, tentatives FROM taches WHERE id = ?", (tache,)
-    ).fetchone()
+    t = conn.execute("SELECT etat, tentatives FROM taches WHERE id = ?", (tache,)).fetchone()
     assert (t["etat"], t["tentatives"]) == ("echouee", 1)  # pas de relance automatique
     echec = _avis(client, lid)
     assert echec["etat"] == "echec"
-    assert (
-        echec["erreur"]
-        == "l'avis de l'IA n'a pas pu être demandé : Claude ne répond pas"
-    )
+    assert echec["erreur"] == "l'avis de l'IA n'a pas pu être demandé : Claude ne répond pas"
     assert echec["bouton"] == "Réessayer · simulé, gratuit"
 
     # « Réessayer » : une nouvelle demande, qui aboutit.
@@ -226,9 +213,7 @@ def test_en_reel_le_bouton_annonce_un_prix_au_plus(client, conn, atelier):
     assert avis.prix_au_plus(cfgmod.charger(), modele, images, "") >= au_moins
 
 
-def test_en_reel_sans_tarif_pas_de_prix_et_pas_de_demande(
-    client, conn, atelier, monkeypatch
-):
+def test_en_reel_sans_tarif_pas_de_prix_et_pas_de_demande(client, conn, atelier, monkeypatch):
     _reel(atelier)
     ecrire_config(
         atelier.config,
@@ -243,9 +228,7 @@ def test_en_reel_sans_tarif_pas_de_prix_et_pas_de_demande(
     assert _taches_avis(conn) == 0 and requetes == []
 
 
-def test_en_reel_le_plafond_refuse_avant_toute_requete(
-    client, conn, atelier, monkeypatch
-):
+def test_en_reel_le_plafond_refuse_avant_toute_requete(client, conn, atelier, monkeypatch):
     _reel(atelier, plafond=0.04)  # moins que le prix au plus (0,05 $)
     requetes = _serveur_claude(monkeypatch)
     lid, oid, _ = _projet_avec_vues(client, conn, atelier)
@@ -257,9 +240,7 @@ def test_en_reel_le_plafond_refuse_avant_toute_requete(
     assert _taches_avis(conn) == 0 and requetes == []
 
 
-def test_en_reel_le_plafond_se_reverifie_juste_avant_l_appel(
-    client, conn, atelier, monkeypatch
-):
+def test_en_reel_le_plafond_se_reverifie_juste_avant_l_appel(client, conn, atelier, monkeypatch):
     _reel(atelier, plafond=5.0)
     requetes = _serveur_claude(monkeypatch)
     lid, oid, essai = _projet_avec_vues(client, conn, atelier)
@@ -357,21 +338,16 @@ def test_en_reel_la_requete_envoie_les_5_vues_le_schema_et_l_effort(
     textes = [b for b in message["content"] if b["type"] == "text"]
     assert len(images) == 5 and len(textes) == 1
     assert all(
-        b["source"]["type"] == "base64" and b["source"]["media_type"] == "image/png"
-        for b in images
+        b["source"]["type"] == "base64" and b["source"]["media_type"] == "image/png" for b in images
     )
     assert "Amphore" in textes[0]["text"]
 
 
-def test_en_reel_le_cout_de_l_avis_est_note_et_affiche(
-    client, conn, atelier, monkeypatch
-):
+def test_en_reel_le_cout_de_l_avis_est_note_et_affiche(client, conn, atelier, monkeypatch):
     modele = _reel(atelier)
     _serveur_claude(
         monkeypatch,
-        _reponse(
-            modele, json.dumps(AVIS_LU, ensure_ascii=False), entree=2100, sortie=300
-        ),
+        _reponse(modele, json.dumps(AVIS_LU, ensure_ascii=False), entree=2100, sortie=300),
     )
     lid, oid, essai = _projet_avec_vues(client, conn, atelier)
     tache = _demander(client, lid, oid).json()["tache_id"]
@@ -402,18 +378,14 @@ def test_en_reel_un_modele_date_dans_la_reponse_se_paie_au_tarif_du_modele_deman
     assert couts.usd_claude(cfgmod.charger(), date, 1_000, 1_000) is None
     _serveur_claude(
         monkeypatch,
-        _reponse(
-            date, json.dumps(AVIS_LU, ensure_ascii=False), entree=2100, sortie=300
-        ),
+        _reponse(date, json.dumps(AVIS_LU, ensure_ascii=False), entree=2100, sortie=300),
     )
     lid, oid, essai = _projet_avec_vues(client, conn, atelier)
     tache = _demander(client, lid, oid).json()["tache_id"]
     _executer(conn, tache, essai)
 
     ligne = conn.execute("SELECT usd, detail FROM couts WHERE type = 'avis'").fetchone()
-    attendu = (
-        2100 * TARIF[0] + 300 * TARIF[1]
-    ) / 1_000_000  # au tarif du modèle demandé
+    attendu = (2100 * TARIF[0] + 300 * TARIF[1]) / 1_000_000  # au tarif du modèle demandé
     assert ligne["usd"] == pytest.approx(attendu)
     detail = json.loads(ligne["detail"])
     assert (detail["modele"], detail["tarif_connu"], detail["tarif_de"]) == (
@@ -436,9 +408,7 @@ def test_en_reel_une_reponse_illisible_se_paie_et_se_note_quand_meme(
     tache = _demander(client, lid, oid).json()["tache_id"]
     with pytest.raises(TacheDefinitive, match="l'avis de l'IA ne se lit pas"):
         _executer(conn, tache, essai)
-    ligne = conn.execute(
-        "SELECT usd, simule, detail FROM couts WHERE type = 'avis'"
-    ).fetchone()
+    ligne = conn.execute("SELECT usd, simule, detail FROM couts WHERE type = 'avis'").fetchone()
     assert ligne["simule"] == 0 and ligne["usd"] > 0
     assert json.loads(ligne["detail"])["lisible"] is False
     assert _avis(client, lid)["etat"] != "pret"
@@ -464,18 +434,14 @@ def test_en_reel_un_appel_coupe_ne_repart_pas_tout_seul_et_compte_son_prix_au_pl
     monkeypatch.setattr(
         _commun,
         "client_http",
-        lambda timeout=None, **kw: httpx.Client(
-            transport=httpx.MockTransport(serveur), **kw
-        ),
+        lambda timeout=None, **kw: httpx.Client(transport=httpx.MockTransport(serveur), **kw),
     )
     lid, oid, _ = _projet_avec_vues(client, conn, atelier)
     tache = _demander(client, lid, oid).json()["tache_id"]
     cfg = cfgmod.charger()
 
     # L'appel part, puis tout s'arrête : la tâche reste « en cours », rien n'est revenu.
-    avant = Worker(
-        verrou="avant", tick_s=0.05, backoff_base_s=0, charger_config=lambda: cfg
-    )
+    avant = Worker(verrou="avant", tick_s=0.05, backoff_base_s=0, charger_config=lambda: cfg)
     try:
         avant.tour()
         assert avant.attendre_fin(30)
@@ -520,9 +486,7 @@ def _reseau_qui_leve(monkeypatch, erreur: type[httpx.TransportError]) -> list:
     monkeypatch.setattr(
         _commun,
         "client_http",
-        lambda timeout=None, **kw: httpx.Client(
-            transport=httpx.MockTransport(serveur), **kw
-        ),
+        lambda timeout=None, **kw: httpx.Client(transport=httpx.MockTransport(serveur), **kw),
     )
     return tentatives
 

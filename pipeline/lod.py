@@ -34,9 +34,7 @@ def trianguler(obj: bpy.types.Object) -> None:
     me = obj.data
     bm = bmesh.new()
     bm.from_mesh(me)
-    bmesh.ops.triangulate(
-        bm, faces=bm.faces, quad_method="BEAUTY", ngon_method="BEAUTY"
-    )
+    bmesh.ops.triangulate(bm, faces=bm.faces, quad_method="BEAUTY", ngon_method="BEAUTY")
     bm.to_mesh(me)
     bm.free()
     me.update()
@@ -93,9 +91,7 @@ def _decimer_vers(
         ratio = max(0.001, min(1.0, ratio * cible / t))
         if au_plus and t > cible:
             ratio *= 0.97
-    if (
-        meilleur[1] is None
-    ):  # rien d'acceptable : on garde la dernière tentative la plus proche
+    if meilleur[1] is None:  # rien d'acceptable : on garde la dernière tentative la plus proche
         decimer(obj, cible / t_source)
         return compter_tris(obj)
     ancien = obj.data
@@ -183,9 +179,7 @@ def _enveloppe(bm: bmesh.types.BMesh) -> None:
     if a_supprimer:
         bmesh.ops.delete(bm, geom=a_supprimer, context="VERTS")
     # faces d'origine éventuelles non membres de l'enveloppe
-    enveloppe = {
-        g.index for g in res.get("geom", []) if isinstance(g, bmesh.types.BMFace)
-    }
+    enveloppe = {g.index for g in res.get("geom", []) if isinstance(g, bmesh.types.BMFace)}
     bm.faces.ensure_lookup_table()
     orphelines = [f for f in bm.faces if f.index not in enveloppe] if enveloppe else []
     if orphelines and len(orphelines) < len(bm.faces):

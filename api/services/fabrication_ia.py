@@ -68,9 +68,7 @@ def _reference(conn: sqlite3.Connection, o: dict) -> dict | None:
     }
 
 
-def _tache_active(
-    conn: sqlite3.Connection, objet_id: int, sauf_essai: int | None = None
-) -> bool:
+def _tache_active(conn: sqlite3.Connection, objet_id: int, sauf_essai: int | None = None) -> bool:
     """Une tâche Meshy ou Blender en file ou en cours pour cet objet ; celles de l'essai `sauf_essai` ne comptent pas
     (la relance automatique part de la tâche de cet essai, encore en cours)."""
     return (
@@ -84,9 +82,7 @@ def _tache_active(
     )
 
 
-def motif_refus(
-    conn: sqlite3.Connection, o: dict, sauf_essai: int | None = None
-) -> str | None:
+def motif_refus(conn: sqlite3.Connection, o: dict, sauf_essai: int | None = None) -> str | None:
     """Pourquoi cet objet IA ne peut pas être fabriqué maintenant, ou None s'il le peut."""
     if o["voie"] != "ia":
         return "pas un objet fait par IA"
@@ -110,22 +106,14 @@ def lancer(
 ) -> int:
     """Un essai et sa tâche Meshy pour un objet IA ; renvoie l'id de la tâche."""
     lot = lots_svc._ligne(conn, lot_id)
-    o = next(
-        (x for x in lots_svc.objets_du_lot(conn, lot_id) if x["id"] == objet_id), None
-    )
+    o = next((x for x in lots_svc.objets_du_lot(conn, lot_id) if x["id"] == objet_id), None)
     if o is None:
-        raise lots_svc.LotIntrouvable(
-            f"objet {objet_id} introuvable dans le lot {lot_id}"
-        )
+        raise lots_svc.LotIntrouvable(f"objet {objet_id} introuvable dans le lot {lot_id}")
     motif = motif_refus(conn, o, sauf_essai=relance_de)
     if motif:
         raise fabrication.FabricationImpossible(motif)
     reference = _reference(conn, o)
-    repris = (
-        None
-        if relance_de is not None
-        else _objet_a_reprendre(conn, objet_id, reference)
-    )
+    repris = None if relance_de is not None else _objet_a_reprendre(conn, objet_id, reference)
     style = styles_svc.charger_style(
         db.une(conn, "SELECT code FROM styles WHERE id = ?", (lot["style_id"],))["code"]
     )
@@ -171,9 +159,7 @@ def lancer(
             },
         )
         conn.execute("UPDATE objets SET etape = 'generation' WHERE id = ?", (objet_id,))
-        conn.execute(
-            "UPDATE pieces SET etape = 'generation' WHERE objet_id = ?", (objet_id,)
-        )
+        conn.execute("UPDATE pieces SET etape = 'generation' WHERE objet_id = ?", (objet_id,))
     tid = taches.creer_tache(
         conn,
         TYPE_GENERATION if repris is None else TYPE_FINITION,
@@ -206,11 +192,7 @@ def _objet_a_reprendre(
         return None
     source = json.loads(dernier["source_json"] or "{}")
     avant = (source.get("reference") or {}).get("proposition_id")
-    if (
-        not source.get("glb")
-        or reference is None
-        or avant != reference["proposition_id"]
-    ):
+    if not source.get("glb") or reference is None or avant != reference["proposition_id"]:
         return None
     if not (fabrication.dossier_essai(dernier) / source["glb"]).is_file():
         return None
@@ -230,9 +212,7 @@ def relances_faites(conn: sqlite3.Connection, essai: dict) -> int:
     return n
 
 
-def relancer_auto(
-    conn: sqlite3.Connection, cfg: dict, essai: dict, motif: str
-) -> int | None:
+def relancer_auto(conn: sqlite3.Connection, cfg: dict, essai: dict, motif: str) -> int | None:
     """Un nouvel essai après un contrôle en échec, s'il reste des relances ; None sinon."""
     objet = db.une(conn, "SELECT * FROM objets WHERE id = ?", (essai["objet_id"],))
     if relances_faites(conn, essai) >= cfgmod.relances_max(cfg):
@@ -269,9 +249,7 @@ def executer_generation(
     max_lectures: int = 1200,
 ) -> dict:
     """Corps de la tâche `generer_ia` (file Meshy) : image → objet 3D, GLB téléchargé, finition mise en file."""
-    essai = db.une(
-        conn, "SELECT * FROM essais WHERE id = ?", (int(params["essai_id"]),)
-    )
+    essai = db.une(conn, "SELECT * FROM essais WHERE id = ?", (int(params["essai_id"]),))
     if essai is None:
         raise TacheDefinitive(f"fabrication {params['essai_id']} introuvable")
     objet = db.une(conn, "SELECT * FROM objets WHERE id = ?", (essai["objet_id"],))
@@ -307,9 +285,7 @@ def executer_generation(
     meshy_id = reprise.get("meshy_id")
     if not meshy_id:
         try:
-            meshy_id = meshy.image_vers_3d(
-                image, json.loads(essai["params_json"] or "{}")
-            )
+            meshy_id = meshy.image_vers_3d(image, json.loads(essai["params_json"] or "{}"))
         except RefusMeshy as e:
             raise fabrication._echec(conn, essai, f"{service} refuse : {e}") from e
         noter(meshy_id=meshy_id)
@@ -323,12 +299,8 @@ def executer_generation(
         if statut == "SUCCEEDED":
             break
         if statut in ("FAILED", "CANCELED"):
-            noter(
-                meshy_id=None
-            )  # Meshy rembourse un échec ; la relance de la file en redemande un
-            raise RuntimeError(
-                f"{service} n'a pas pu faire l'objet : {_erreur_meshy(etat)}"
-            )
+            noter(meshy_id=None)  # Meshy rembourse un échec ; la relance de la file en redemande un
+            raise RuntimeError(f"{service} n'a pas pu faire l'objet : {_erreur_meshy(etat)}")
         avancer(
             5 + 0.85 * float(etat.get("progress") or 0),
             f"objet 3D · {int(etat.get('progress') or 0)} %",

@@ -132,9 +132,7 @@ def inserer_tache(
     if file not in FILES:
         raise ValueError(f"file inconnue : {file} (attendu {', '.join(FILES)})")
     if max_tentatives is None:
-        max_tentatives = 1 + cfgmod.relances_max(
-            cfg if cfg is not None else cfgmod.charger()
-        )
+        max_tentatives = 1 + cfgmod.relances_max(cfg if cfg is not None else cfgmod.charger())
     tache_id = db.inserer(
         conn,
         "taches",
@@ -174,9 +172,7 @@ def compter_en_cours(conn: sqlite3.Connection, file: str) -> int:
     return int(r["n"])
 
 
-def prendre_tache(
-    conn: sqlite3.Connection, file: str, verrou: str, limite: int
-) -> dict | None:
+def prendre_tache(conn: sqlite3.Connection, file: str, verrou: str, limite: int) -> dict | None:
     """Prend atomiquement la prochaine tâche en attente de la file, si la limite le permet."""
     maintenant = db.maintenant()
     with db.transaction(conn):
@@ -215,9 +211,7 @@ def prendre_tache(
     return t
 
 
-def rafraichir_verrou(
-    conn: sqlite3.Connection, tache_ids: list[int], verrou: str
-) -> None:
+def rafraichir_verrou(conn: sqlite3.Connection, tache_ids: list[int], verrou: str) -> None:
     if not tache_ids:
         return
     marques = ",".join("?" for _ in tache_ids)
@@ -227,9 +221,7 @@ def rafraichir_verrou(
     )
 
 
-def progression(
-    conn: sqlite3.Connection, tache_id: int, pct: float, texte: str = ""
-) -> None:
+def progression(conn: sqlite3.Connection, tache_id: int, pct: float, texte: str = "") -> None:
     """Écrit l'avancement dans resultat_json.progression et un événement (niveau debug)."""
     with db.transaction(conn):
         t = lire_tache(conn, tache_id)
@@ -276,21 +268,15 @@ def ecrire_reprise(conn: sqlite3.Connection, tache_id: int, reprise: dict) -> No
 def lire_reprise(conn: sqlite3.Connection, tache_id: int) -> dict:
     t = lire_tache(conn, tache_id)
     return (
-        dict((t["resultat"] or {}).get("reprise") or {})
-        if isinstance(t["resultat"], dict)
-        else {}
+        dict((t["resultat"] or {}).get("reprise") or {}) if isinstance(t["resultat"], dict) else {}
     )
 
 
-def terminer_tache(
-    conn: sqlite3.Connection, tache_id: int, resultat: dict | None = None
-) -> None:
+def terminer_tache(conn: sqlite3.Connection, tache_id: int, resultat: dict | None = None) -> None:
     with db.transaction(conn):
         t = lire_tache(conn, tache_id)
         if t["etat"] != "en_cours":
-            raise TransitionInterdite(
-                f"tâche {tache_id} n'est pas en cours ({t['etat']})"
-            )
+            raise TransitionInterdite(f"tâche {tache_id} n'est pas en cours ({t['etat']})")
         res = t["resultat"] if isinstance(t["resultat"], dict) else {}
         res.update(resultat or {})
         res.pop("progression", None)
@@ -324,9 +310,7 @@ def echouer_tache(
     with db.transaction(conn):
         t = lire_tache(conn, tache_id)
         if t["etat"] != "en_cours":
-            raise TransitionInterdite(
-                f"tâche {tache_id} n'est pas en cours ({t['etat']})"
-            )
+            raise TransitionInterdite(f"tâche {tache_id} n'est pas en cours ({t['etat']})")
         erreur = (erreur or "erreur inconnue")[:4000]
         if t["tentatives"] < t["max_tentatives"]:
             delai = delai_backoff(t["tentatives"], backoff_base_s)
@@ -372,9 +356,7 @@ def echouer_definitivement(conn: sqlite3.Connection, tache_id: int, erreur: str)
     with db.transaction(conn):
         t = lire_tache(conn, tache_id)
         if t["etat"] != "en_cours":
-            raise TransitionInterdite(
-                f"tâche {tache_id} n'est pas en cours ({t['etat']})"
-            )
+            raise TransitionInterdite(f"tâche {tache_id} n'est pas en cours ({t['etat']})")
         erreur = (erreur or "erreur inconnue")[:4000]
         conn.execute(
             """UPDATE taches SET etat = 'echouee', erreur = ?, fini_le = ?, verrou = NULL,
@@ -425,20 +407,12 @@ def relancer_tache(conn: sqlite3.Connection, tache_id: int) -> dict:
             raise TransitionInterdite(
                 f"tâche {tache_id} est {t['etat']} : seule une tâche échouée ou annulée se relance"
             )
-        reprise = (
-            (t["resultat"] or {}).get("reprise")
-            if isinstance(t["resultat"], dict)
-            else None
-        )
+        reprise = (t["resultat"] or {}).get("reprise") if isinstance(t["resultat"], dict) else None
         conn.execute(
             """UPDATE taches SET etat = 'en_attente', tentatives = 0, erreur = NULL, fini_le = NULL,
                         resultat_json = ?, reprise_le = NULL WHERE id = ?""",
             (
-                (
-                    json.dumps({"reprise": reprise}, ensure_ascii=False)
-                    if reprise
-                    else None
-                ),
+                (json.dumps({"reprise": reprise}, ensure_ascii=False) if reprise else None),
                 tache_id,
             ),
         )

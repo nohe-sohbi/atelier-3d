@@ -34,9 +34,7 @@ def tarifs_claude(cfg: dict) -> dict[str, tuple[float, float]]:
     return tarifs
 
 
-def usd_claude(
-    cfg: dict, modele: str, tokens_entree: int, tokens_sortie: int
-) -> float | None:
+def usd_claude(cfg: dict, modele: str, tokens_entree: int, tokens_sortie: int) -> float | None:
     """Le prix d'un appel, ou None quand le modèle n'a pas de tarif connu (jamais un prix inventé)."""
     tarif = tarifs_claude(cfg).get(modele)
     if tarif is None:
@@ -51,9 +49,7 @@ def usd_appel_claude(cfg: dict, usage: dict) -> tuple[float | None, str]:
     """
     demande = str(cfgmod.service(cfg, "claude").get("modele") or "")
     repondu = str(usage.get("modele") or demande)
-    entree, sortie = int(usage.get("tokens_entree", 0)), int(
-        usage.get("tokens_sortie", 0)
-    )
+    entree, sortie = int(usage.get("tokens_entree", 0)), int(usage.get("tokens_sortie", 0))
     for modele in dict.fromkeys(m for m in (repondu, demande) if m):
         usd = usd_claude(cfg, modele, entree, sortie)
         if usd is not None:
@@ -105,12 +101,8 @@ def enregistrer_claude(
     tache_id: int | None = None,
     detail: dict | None = None,
 ) -> int:
-    modele = str(
-        usage.get("modele") or cfgmod.service(cfg, "claude").get("modele") or ""
-    )
-    entree, sortie = int(usage.get("tokens_entree", 0)), int(
-        usage.get("tokens_sortie", 0)
-    )
+    modele = str(usage.get("modele") or cfgmod.service(cfg, "claude").get("modele") or "")
+    entree, sortie = int(usage.get("tokens_entree", 0)), int(usage.get("tokens_sortie", 0))
     usd, tarif = usd_appel_claude(cfg, usage)
     return enregistrer(
         conn,
@@ -195,16 +187,8 @@ def verifier_plafond_claude(
     if engage >= plafond or engage + prevu_usd > plafond:
         raise PlafondAtteint(
             f"plafond mensuel de l'API Claude atteint ({depense:.2f} $ sur {plafond:.2f} $"
-            + (
-                f", {reserve:.2f} $ réservés par les avis déjà demandés"
-                if reserve > 0
-                else ""
-            )
-            + (
-                f", et cette demande peut coûter jusqu'à {prevu_usd:.2f} $"
-                if prevu_usd > 0
-                else ""
-            )
+            + (f", {reserve:.2f} $ réservés par les avis déjà demandés" if reserve > 0 else "")
+            + (f", et cette demande peut coûter jusqu'à {prevu_usd:.2f} $" if prevu_usd > 0 else "")
             + ") : relève-le dans Réglages, ou attends le mois prochain"
         )
 

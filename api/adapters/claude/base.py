@@ -31,7 +31,9 @@ SCHEMA_AVIS: dict = {
     },
     "required": ["va", "cloche", "garder", "phrase"],
 }
-AVIS_MAX_TOKENS = 4000  # la réponse d'un avis au plus long (réflexion comprise) : ce que le prix au plus compte
+AVIS_MAX_TOKENS = (
+    4000  # la réponse d'un avis au plus long (réflexion comprise) : ce que le prix au plus compte
+)
 
 
 class ReponseIllisible(RuntimeError):

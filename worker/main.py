@@ -97,9 +97,7 @@ class Worker:
         self.handlers = handlers_ if handlers_ is not None else handlers.HANDLERS
         self.periodiques = periodiques if periodiques is not None else Periodiques()
         self.arret = threading.Event()
-        self._executeur = ThreadPoolExecutor(
-            max_workers=max_threads, thread_name_prefix="tache"
-        )
+        self._executeur = ThreadPoolExecutor(max_workers=max_threads, thread_name_prefix="tache")
         self._en_cours: dict[int, tuple[str, Future]] = {}
         self._cadenas = threading.Lock()
         self._conn = None
@@ -156,12 +154,8 @@ class Worker:
             restantes = [tid for tid, (_, f) in self._en_cours.items() if not f.done()]
         if restantes and self._conn is not None:
             for tid in restantes:
-                taches.remettre_en_attente(
-                    self._conn, tid, "arrêt du worker avant la fin"
-                )
-            log.warning(
-                "arrêt : %d tâche(s) remise(s) en attente %s", len(restantes), restantes
-            )
+                taches.remettre_en_attente(self._conn, tid, "arrêt du worker avant la fin")
+            log.warning("arrêt : %d tâche(s) remise(s) en attente %s", len(restantes), restantes)
         self._executeur.shutdown(wait=False, cancel_futures=True)
         if self._conn is not None:
             workers.arreter(self._conn, self.verrou)
@@ -178,9 +172,7 @@ class Worker:
     # --- un tour de boucle ----------------------------------------------
     def nb_en_cours(self, file: str | None = None) -> int:
         with self._cadenas:
-            return sum(
-                1 for f, _ in self._en_cours.values() if file is None or f == file
-            )
+            return sum(1 for f, _ in self._en_cours.values() if file is None or f == file)
 
     def tour(self) -> int:
         """Récolte les tâches finies, rafraîchit les verrous, prend ce que les limites permettent."""
@@ -236,9 +228,7 @@ class Worker:
             handler = self.handlers.get(t["type"])
             try:
                 if handler is None:
-                    raise LookupError(
-                        f"aucun handler pour le type de tâche « {t['type']} »"
-                    )
+                    raise LookupError(f"aucun handler pour le type de tâche « {t['type']} »")
                 resultat = handler(t, ctx)
                 if not isinstance(resultat, dict):
                     resultat = {"resultat": resultat}
@@ -252,29 +242,21 @@ class Worker:
                 log.info("tâche %s (%s) remise en attente", t["id"], t["type"])
             except taches.TacheDefinitive as e:
                 taches.echouer_definitivement(conn, t["id"], str(e))
-                log.warning(
-                    "tâche %s (%s) impossible, sans relance : %s", t["id"], t["type"], e
-                )
+                log.warning("tâche %s (%s) impossible, sans relance : %s", t["id"], t["type"], e)
             except Exception as e:  # noqa: BLE001
                 # toute erreur du handler = échec de la tâche
                 erreur = f"{type(e).__name__}: {e}"
                 etat = taches.echouer_tache(conn, t["id"], erreur, self.backoff_base_s)
-                log.warning(
-                    "tâche %s (%s) échouée → %s : %s", t["id"], t["type"], etat, erreur
-                )
+                log.warning("tâche %s (%s) échouée → %s : %s", t["id"], t["type"], etat, erreur)
         except Exception:  # noqa: BLE001 - le thread ne doit jamais mourir en silence
-            log.error(
-                "erreur interne sur la tâche %s :\n%s", t["id"], traceback.format_exc()
-            )
+            log.error("erreur interne sur la tâche %s :\n%s", t["id"], traceback.format_exc())
         finally:
             conn.close()
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Worker d'Atelier 3D")
-    parser.add_argument(
-        "--tick", type=float, default=0.5, help="pause entre deux tours (s)"
-    )
+    parser.add_argument("--tick", type=float, default=0.5, help="pause entre deux tours (s)")
     parser.add_argument("--verbose", "-v", action="store_true")
     args = parser.parse_args(argv)
     logging.basicConfig(

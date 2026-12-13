@@ -51,14 +51,10 @@ LIBELLES_ETAPES = {
     "jeu": "Jeu",
 }
 TERMINE = len(ETAPES) + 1  # 7
-DEJA_BIBLIOTHEQUE = (
-    "Déjà dans ta bibliothèque"  # la marque d'un objet repris, à l'Essai et au Jeu
-)
+DEJA_BIBLIOTHEQUE = "Déjà dans ta bibliothèque"  # la marque d'un objet repris, à l'Essai et au Jeu
 GROUPES = ("tous", "en_cours", "termines", "brouillons", "archives")
 AUCUN_GARDE = "Aucun objet gardé"
-CREDITS_PAR_OBJET_IA = (
-    CREDITS_3D + CREDITS_IMAGE * IMAGES_REFERENCE_PAR_OBJET
-)  # 30 + 4 × 3 = 42
+CREDITS_PAR_OBJET_IA = CREDITS_3D + CREDITS_IMAGE * IMAGES_REFERENCE_PAR_OBJET  # 30 + 4 × 3 = 42
 
 
 class LotIntrouvable(LookupError):
@@ -84,9 +80,7 @@ def _ligne(conn: sqlite3.Connection, lot_id: int) -> dict:
 
 
 def objets_du_lot(conn: sqlite3.Connection, lot_id: int) -> list[dict]:
-    rows = db.toutes(
-        conn, "SELECT * FROM objets WHERE lot_id = ? ORDER BY ordre, id", (lot_id,)
-    )
+    rows = db.toutes(conn, "SELECT * FROM objets WHERE lot_id = ? ORDER BY ordre, id", (lot_id,))
     for r in rows:
         r["dimensions"] = json.loads(r.pop("dimensions_json") or "null")
         r["pieces"] = db.toutes(
@@ -105,17 +99,13 @@ def objets_du_lot(conn: sqlite3.Connection, lot_id: int) -> list[dict]:
 
 def _fabriques(objets: list[dict]) -> list[dict]:
     """Les objets qui comptent pour l'étape : retenus, et pas réutilisés ni hors périmètre."""
-    return [
-        o for o in objets if not o["retire"] and o["voie"] not in VOIES_SANS_FABRICATION
-    ]
+    return [o for o in objets if not o["retire"] and o["voie"] not in VOIES_SANS_FABRICATION]
 
 
 def _repris(objets: list[dict]) -> list[dict]:
     """Les objets repris de la Bibliothèque une fois la liste validée (étape « garde »), retenus."""
     return [
-        o
-        for o in objets
-        if not o["retire"] and o["voie"] == "reutilise" and o["etape"] == "garde"
+        o for o in objets if not o["retire"] and o["voie"] == "reutilise" and o["etape"] == "garde"
     ]
 
 
@@ -165,9 +155,7 @@ def objets_gardes(
                 if asset["essai_id"]
                 else None
             )
-            gardes.append(
-                {"objet": o, "essai": essai, "asset_id": asset["id"], "repris": True}
-            )
+            gardes.append({"objet": o, "essai": essai, "asset_id": asset["id"], "repris": True})
         else:
             essai = db.une(
                 conn,
@@ -191,9 +179,7 @@ def _compter(objets: list[dict]) -> dict:
     return {
         "total": len([o for o in objets if not o["retire"]]),
         "fabriques": len(fab),
-        "reutilises": len(
-            [o for o in objets if not o["retire"] and o["voie"] == "reutilise"]
-        ),
+        "reutilises": len([o for o in objets if not o["retire"] and o["voie"] == "reutilise"]),
         "hors_perimetre": len(
             [o for o in objets if not o["retire"] and o["voie"] == "hors_perimetre"]
         ),
@@ -395,9 +381,7 @@ def _style(conn: sqlite3.Connection, style_id: int | None) -> dict | None:
     return dict(r) if r else None
 
 
-def _telechargement(
-    conn: sqlite3.Connection, lot: dict, objets: list[dict]
-) -> dict | None:
+def _telechargement(conn: sqlite3.Connection, lot: dict, objets: list[dict]) -> dict | None:
     """Le dernier téléchargement du pack d'un projet Terminé, sinon None."""
     if etape_du_lot(objets, lot) != TERMINE:
         return None
@@ -451,8 +435,7 @@ def lister(conn: sqlite3.Connection, groupe: str = "tous") -> dict:
     """Les projets d'un filtre, et le compte de chaque filtre. Un projet archivé n'est que sous « Archivés » : ni dans
     « Tous », ni dans « En cours » (que lit « À toi de jouer »)."""
     lots = [
-        resume(conn, r)
-        for r in db.toutes(conn, "SELECT * FROM lots ORDER BY maj_le DESC, id DESC")
+        resume(conn, r) for r in db.toutes(conn, "SELECT * FROM lots ORDER BY maj_le DESC, id DESC")
     ]
     compteurs = {g: 0 for g in GROUPES}
     for lot in lots:
@@ -465,9 +448,7 @@ def lister(conn: sqlite3.Connection, groupe: str = "tous") -> dict:
     return {"compteurs": compteurs, "lots": lots}
 
 
-def en_tete(
-    conn: sqlite3.Connection, lot_id: int, etape_courante: str = "brief"
-) -> dict:
+def en_tete(conn: sqlite3.Connection, lot_id: int, etape_courante: str = "brief") -> dict:
     lot = _ligne(conn, lot_id)
     objets = objets_du_lot(conn, lot_id)
     sit = _situation(conn, lot, objets)
@@ -485,9 +466,7 @@ def en_tete(
     for i, cle in enumerate(ETAPES, start=1):
         c = sit["compteurs"]
         # La Validation s'ouvre dès qu'un objet est prêt à être regardé, même si d'autres sont encore en fabrication.
-        un_objet_pret = (
-            cle == "revue" and (c["prets_revue"] + c["gardes"] + c["rejetes"]) > 0
-        )
+        un_objet_pret = cle == "revue" and (c["prets_revue"] + c["gardes"] + c["rejetes"]) > 0
         etapes.append(
             {
                 "cle": cle,
@@ -495,9 +474,7 @@ def en_tete(
                 "numero": i,
                 "lien": f"/lots/{lot_id}/{cle}",
                 "atteinte": (
-                    True
-                    if sit["etape"] >= TERMINE
-                    else i <= max(sit["etape"], 1) or un_objet_pret
+                    True if sit["etape"] >= TERMINE else i <= max(sit["etape"], 1) or un_objet_pret
                 ),
                 "faite": i < sit["etape"],
             }
@@ -612,9 +589,9 @@ def desarchiver(conn: sqlite3.Connection, lot_id: int) -> dict:
 
 
 def style_par_defaut(conn: sqlite3.Connection) -> int | None:
-    r = db.une(
-        conn, "SELECT id FROM styles WHERE etat = 'valide' ORDER BY id LIMIT 1"
-    ) or db.une(conn, "SELECT id FROM styles ORDER BY id LIMIT 1")
+    r = db.une(conn, "SELECT id FROM styles WHERE etat = 'valide' ORDER BY id LIMIT 1") or db.une(
+        conn, "SELECT id FROM styles ORDER BY id LIMIT 1"
+    )
     return r["id"] if r else None
 
 
@@ -636,9 +613,7 @@ def creer(
                 "theme": theme.strip(),
                 "besoin": besoin.strip(),
                 "direction": "",
-                "style_id": (
-                    style_id if style_id is not None else style_par_defaut(conn)
-                ),
+                "style_id": (style_id if style_id is not None else style_par_defaut(conn)),
                 "etat": "brouillon",
                 "cree_le": maintenant,
                 "maj_le": maintenant,
@@ -647,9 +622,7 @@ def creer(
         )
         dossier = chemins.dossier_lots() / str(lot_id)
         dossier.mkdir(parents=True, exist_ok=True)
-        conn.execute(
-            "UPDATE lots SET dossier = ? WHERE id = ?", (f"lots/{lot_id}", lot_id)
-        )
+        conn.execute("UPDATE lots SET dossier = ? WHERE id = ?", (f"lots/{lot_id}", lot_id))
         evenements.ecrire(
             conn,
             "lot_cree",
@@ -668,10 +641,7 @@ def modifier(conn: sqlite3.Connection, lot_id: int, champs: dict) -> dict:
     for k, v in champs.items():
         if k not in CHAMPS_MODIFIABLES or v is None:
             continue
-        if (
-            k == "style_id"
-            and db.une(conn, "SELECT 1 FROM styles WHERE id = ?", (v,)) is None
-        ):
+        if k == "style_id" and db.une(conn, "SELECT 1 FROM styles WHERE id = ?", (v,)) is None:
             raise ValueError(f"style {v} introuvable")
         conn.execute(
             f"UPDATE lots SET {k} = ? WHERE id = ?",
@@ -705,9 +675,7 @@ def dupliquer(conn: sqlite3.Connection, lot_id: int) -> dict:
             },
         )
         (chemins.dossier_lots() / str(nouveau)).mkdir(parents=True, exist_ok=True)
-        conn.execute(
-            "UPDATE lots SET dossier = ? WHERE id = ?", (f"lots/{nouveau}", nouveau)
-        )
+        conn.execute("UPDATE lots SET dossier = ? WHERE id = ?", (f"lots/{nouveau}", nouveau))
         for o in objets:
             oid = db.inserer(
                 conn,
@@ -764,9 +732,7 @@ def dupliquer(conn: sqlite3.Connection, lot_id: int) -> dict:
 def estimation_credits(objets: list[dict]) -> int:
     """Voie IA ou mixte : 3D texturée + 4 images de référence. Code : variantes Blender gratuites (correction 1)."""
     return sum(
-        CREDITS_PAR_OBJET_IA
-        for o in objets
-        if not o["retire"] and o["voie"] in ("ia", "mixte")
+        CREDITS_PAR_OBJET_IA for o in objets if not o["retire"] and o["voie"] in ("ia", "mixte")
     )
 
 
@@ -774,9 +740,7 @@ def resume_brief(objets: list[dict]) -> dict:
     retenus = [o for o in objets if not o["retire"]]
     return {
         "retenus": len(retenus),
-        "a_fabriquer": len(
-            [o for o in retenus if o["voie"] in ("code", "ia", "mixte", "a_creer")]
-        ),
+        "a_fabriquer": len([o for o in retenus if o["voie"] in ("code", "ia", "mixte", "a_creer")]),
         "cc0": len([o for o in retenus if o["voie"] == "cc0"]),
         "reutilises": len([o for o in retenus if o["voie"] == "reutilise"]),
         "hors_perimetre": len([o for o in retenus if o["voie"] == "hors_perimetre"]),
@@ -794,15 +758,11 @@ def retenir_objet(
     voie: str | None = None,
 ) -> dict:
     """Case à cocher (retire l'objet du lot) et choix manuel de la voie (« Passer en voie IA »)."""
-    o = db.une(
-        conn, "SELECT * FROM objets WHERE id = ? AND lot_id = ?", (objet_id, lot_id)
-    )
+    o = db.une(conn, "SELECT * FROM objets WHERE id = ? AND lot_id = ?", (objet_id, lot_id))
     if o is None:
         raise LotIntrouvable(f"objet {objet_id} introuvable dans le lot {lot_id}")
     if retenu is not None:
-        conn.execute(
-            "UPDATE objets SET retire = ? WHERE id = ?", (0 if retenu else 1, objet_id)
-        )
+        conn.execute("UPDATE objets SET retire = ? WHERE id = ?", (0 if retenu else 1, objet_id))
         if bool(o["retire"]) == retenu:
             # Les objets du projet changent : l'essai accepté ne vaut plus pour eux (fiches/essai.md, R7).
             oublier_essai(conn, lot_id)
@@ -814,11 +774,7 @@ def retenir_objet(
             (
                 voie,
                 "Voie choisie à la main",
-                (
-                    "meshy"
-                    if voie == "ia"
-                    else o["generateur"] if voie == "code" else None
-                ),
+                ("meshy" if voie == "ia" else o["generateur"] if voie == "code" else None),
                 objet_id,
             ),
         )
@@ -850,13 +806,9 @@ def valider_brief(conn: sqlite3.Connection, lot_id: int) -> dict:
             if o["voie"] == "hors_perimetre":
                 conn.execute("UPDATE objets SET retire = 1 WHERE id = ?", (o["id"],))
             elif o["voie"] == "reutilise":
-                conn.execute(
-                    "UPDATE objets SET etape = 'garde' WHERE id = ?", (o["id"],)
-                )
+                conn.execute("UPDATE objets SET etape = 'garde' WHERE id = ?", (o["id"],))
             elif o["etape"] == "brief":
-                conn.execute(
-                    "UPDATE objets SET etape = 'references' WHERE id = ?", (o["id"],)
-                )
+                conn.execute("UPDATE objets SET etape = 'references' WHERE id = ?", (o["id"],))
                 conn.execute(
                     "UPDATE pieces SET etape = 'references' WHERE objet_id = ?",
                     (o["id"],),
@@ -878,17 +830,13 @@ def valider_brief(conn: sqlite3.Connection, lot_id: int) -> dict:
     return en_tete(conn, lot_id, "references")
 
 
-def estimation_appliquer_style(
-    conn: sqlite3.Connection, lot_id: int, style_id: int
-) -> dict:
+def estimation_appliquer_style(conn: sqlite3.Connection, lot_id: int, style_id: int) -> dict:
     """Correction 11 : « Appliquer la vN » refait les objets code gratuitement et chiffre les objets IA."""
     _ligne(conn, lot_id)
     if db.une(conn, "SELECT 1 FROM styles WHERE id = ?", (style_id,)) is None:
         raise ValueError(f"style {style_id} introuvable")
     objets = [
-        o
-        for o in objets_du_lot(conn, lot_id)
-        if not o["retire"] and RANG.get(o["etape"], 1) >= 3
+        o for o in objets_du_lot(conn, lot_id) if not o["retire"] and RANG.get(o["etape"], 1) >= 3
     ]
     code = [o["nom"] for o in objets if o["voie"] == "code"]
     ia = [o["nom"] for o in objets if o["voie"] in ("ia", "mixte")]
