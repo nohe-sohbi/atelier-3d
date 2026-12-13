@@ -393,8 +393,8 @@ RIEN_N_EST_RELIE = "Simulé · rien n'est relié"
 CONNECTE = "Connecté"
 # Le compteur de crédits de l'en-tête, Meshy simulé, après les 4 images d'un objet (12 crédits sur 1 000).
 COMPTEUR_SIMULE = "988 crédits (simulé)"
-# Les étapes d'un projet, telles que l'interface les adresse : /lots/<projet>/<étape>.
-OBJETS, LOOK = "brief", "references"
+# Les étapes d'un projet, telles que l'interface les adresse : /projets/<projet>/<étape>.
+OBJETS, LOOK = "objets", "look"
 
 
 @phrase(
@@ -484,9 +484,9 @@ def test_le_lien_d_une_tache_ouvre_l_etape_de_son_travail(atelier):
         )
         lien = urlsplit(str((tache.get("contexte") or {}).get("lien") or "")).path
         attendu(
-            lien == f"/lots/{lot_id}/{etape}",
+            lien == f"/projets/{lot_id}/{etape}",
             f"dans la liste des tâches de Réglages, le lien du projet sur {quoi} devrait ouvrir {ecran} "
-            f"(/lots/{lot_id}/{etape}) : il ouvre {lien!r}",
+            f"(/projets/{lot_id}/{etape}) : il ouvre {lien!r}",
         )
 
 

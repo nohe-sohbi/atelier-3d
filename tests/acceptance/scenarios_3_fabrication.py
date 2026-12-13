@@ -878,9 +878,9 @@ def test_l_echec_d_un_objet_envoie_une_notification(atelier):
     )
     lien = urlsplit(note.get("lien") or "")
     attendu(
-        lien.path == f"/lots/{lot_id}/generation" and parse_qs(lien.query).get("objet") == [str(objet["id"])],
+        lien.path == f"/projets/{lot_id}/fabrication" and parse_qs(lien.query).get("objet") == [str(objet["id"])],
         f"le fichier reçu abîmé, la notification devrait ouvrir la Fabrication du projet sur « {objet['nom']} » "
-        f"(/lots/{lot_id}/generation?objet={objet['id']}) : lien {note.get('lien')!r}",
+        f"(/projets/{lot_id}/fabrication?objet={objet['id']}) : lien {note.get('lien')!r}",
     )
 
 
@@ -1064,7 +1064,7 @@ def _vers_la_validation(atelier, lot_id: int) -> list[dict]:
     return [
         n
         for n in atelier.lire("/notifications")["notifications"]
-        if urlsplit(n.get("lien") or "").path == f"/lots/{lot_id}/revue"
+        if urlsplit(n.get("lien") or "").path == f"/projets/{lot_id}/validation"
     ]
 
 
@@ -1217,7 +1217,7 @@ def test_une_notification_des_qu_un_objet_est_pret(atelier):
     attendu(
         [n["titre"] for n in recues] == [UN_A_VALIDER],
         f"dès qu'un objet est prêt, une notification « {UN_A_VALIDER} » devrait ouvrir la Validation du projet "
-        f"(/lots/{lot_id}/revue), sans attendre l'autre : {[n['titre'] for n in recues]} l'ouvre(nt) ; les dernières "
+        f"(/projets/{lot_id}/validation), sans attendre l'autre : {[n['titre'] for n in recues]} l'ouvre(nt) ; les dernières "
         f"notifications sont {_titres(atelier)}",
     )
     attendu(recues[0]["lu"] is False, f"la notification « {UN_A_VALIDER} » devrait arriver non lue")

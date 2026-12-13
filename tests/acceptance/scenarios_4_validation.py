@@ -4,6 +4,7 @@ peut repartir par IA, au prix affiché ; son histoire garde ses fabrications."""
 
 import hashlib
 import re
+from urllib.parse import parse_qs, urlsplit
 
 from tests.acceptance.acceptance_banc import attendu, phrase
 
@@ -69,13 +70,23 @@ def _action(actions: list[dict] | None, texte: str) -> dict | None:
     return next((a for a in actions or [] if a.get("texte") == texte), None)
 
 
-def _invitent_a_essayer(actions: list[dict], lot_id: int) -> list[dict]:
-    """Les actions qui invitent à essayer : leur texte (« Essayer… ») ou leur lien, vers l'Essai."""
+def _mene_a_l_essai(adresse) -> bool:
+    """L'adresse mène à l'Essai, quelle que soit sa forme (« /projets/3/essai », « /lots/3/essai/ »,
+    « /projets/3?etape=essai ») : un morceau de son chemin, ou la valeur d'un de ses paramètres, est « essai »."""
+    morceaux = urlsplit(str(adresse or ""))
+    chemin = [m.casefold() for m in morceaux.path.split("/") if m]
+    valeurs = [v.casefold() for vs in parse_qs(morceaux.query).values() for v in vs]
+    return "essai" in chemin or "essai" in valeurs
+
+
+def _invitent_a_essayer(actions: list[dict]) -> list[dict]:
+    """Les actions qui invitent à essayer : leur texte (« Essayer… », « Aller à l'Essai »), ou l'une de leurs adresses
+    (vers, lien, puis, post), qui mène à l'Essai."""
     return [
         a
         for a in actions
-        if "essay" in str(a.get("texte") or "").lower()
-        or str(a.get("vers") or "").rstrip("/") == f"/lots/{lot_id}/essai"
+        if re.search(r"\bessa[iy]", str(a.get("texte") or ""), re.IGNORECASE)
+        or any(_mene_a_l_essai(a.get(cle)) for cle in ("vers", "lien", "puis", "post"))
     ]
 
 
@@ -293,7 +304,7 @@ def test_revenir_dessus_au_jeu_se_confirme_d_abord(atelier):
 def test_tous_jetes_la_validation_et_projets_disent_aucun_objet_garde(atelier):
     lot_id, _ = _tous_jetes(atelier)
     archiver = f"/api/lots/{lot_id}/archiver"
-    revue = f"/lots/{lot_id}/revue"
+    validation = f"/projets/{lot_id}/validation"
 
     vue = atelier.validation(lot_id)
     fin = vue.get("fin") or {}
@@ -311,7 +322,7 @@ def test_tous_jetes_la_validation_et_projets_disent_aucun_objet_garde(atelier):
         not sans_retour,
         f"la Validation devrait proposer « {REVENIR} » sur chaque objet jeté : pas sur {sans_retour}",
     )
-    invitent = _invitent_a_essayer(actions, lot_id)
+    invitent = _invitent_a_essayer(actions)
     attendu(not invitent, f"la Validation ne devrait pas inviter à essayer : {invitent}")
 
     ligne = _dans(atelier.projets("tous"), lot_id)
@@ -322,13 +333,13 @@ def test_tous_jetes_la_validation_et_projets_disent_aucun_objet_garde(atelier):
     )
     actions = ligne.get("actions") or []
     attendu(
-        (_action(actions, REVENIR) or {}).get("vers") == revue
+        (_action(actions, REVENIR) or {}).get("vers") == validation
         and (_action(actions, ARCHIVER) or {}).get("post") == archiver,
-        f"la ligne du projet {lot_id} devrait proposer « {REVENIR} » ({revue}) et « {ARCHIVER} » ({archiver}) : "
+        f"la ligne du projet {lot_id} devrait proposer « {REVENIR} » ({validation}) et « {ARCHIVER} » ({archiver}) : "
         f"actions {actions}",
     )
     invitent = _invitent_a_essayer(
-        [*actions, {"texte": ligne.get("action"), "vers": ligne.get("lien")}], lot_id
+        [*actions, {"texte": ligne.get("action"), "vers": ligne.get("lien")}]
     )
     attendu(
         not invitent,

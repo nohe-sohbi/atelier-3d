@@ -120,8 +120,8 @@ def test_un_objet_en_echec_met_son_projet_dans_a_toi_de_jouer(atelier):
     )
     vers = urlsplit(str(_bouton(ligne, "Réparer").get("vers") or "")).path
     attendu(
-        vers == f"/lots/{en_echec}/generation",
-        f"« Réparer » devrait ouvrir la Fabrication du projet {en_echec} (/lots/{en_echec}/generation) : il ouvre "
+        vers == f"/projets/{en_echec}/fabrication",
+        f"« Réparer » devrait ouvrir la Fabrication du projet {en_echec} (/projets/{en_echec}/fabrication) : il ouvre "
         f"{vers!r}",
     )
     attendu(
@@ -278,8 +278,8 @@ def test_retirer_le_seul_objet_d_un_projet_le_laisse_a_la_fabrication(atelier):
     )
     vers = urlsplit(str(_bouton(ligne, "Reprendre").get("vers") or "")).path
     attendu(
-        vers == f"/lots/{lot_id}/generation",
-        f"« Reprendre » devrait ouvrir la Fabrication du projet {lot_id} (/lots/{lot_id}/generation) : il ouvre "
+        vers == f"/projets/{lot_id}/fabrication",
+        f"« Reprendre » devrait ouvrir la Fabrication du projet {lot_id} (/projets/{lot_id}/fabrication) : il ouvre "
         f"{vers!r}",
     )
     attendu(
@@ -287,3 +287,145 @@ def test_retirer_le_seul_objet_d_un_projet_le_laisse_a_la_fabrication(atelier):
         f"le projet {lot_id}, dont tous les objets sont retirés, devrait être dans « À toi de jouer » (groupe "
         f"{A_TOI})",
     )
+
+
+# --- un style se nomme par son nom et sa version -------------------------------------------------------------
+
+# Le style livré, enregistré en version 0 : ses versions se comptent à partir de 1.
+STYLE_LIVRE = "Rome antique stylisée · v1"
+# Ce qui ne s'affiche jamais tel quel : le code d'un style (son identifiant), les adresses de pages et de fichiers.
+NON_AFFICHES = ("code", "lien", "vers", "puis", "post", "url")
+
+
+def _textes_affiches(valeur, cle: str | None = None) -> list[str]:
+    """Les textes d'une réponse de l'API qu'un écran peut afficher, à tout niveau : tout, sauf les valeurs des clés
+    de NON_AFFICHES et les adresses (« /… »)."""
+    if cle in NON_AFFICHES:
+        return []
+    if isinstance(valeur, str):
+        return [] if valeur.startswith("/") else [valeur]
+    if isinstance(valeur, dict):
+        return [t for k, v in valeur.items() for t in _textes_affiches(v, k)]
+    if isinstance(valeur, list):
+        return [t for v in valeur for t in _textes_affiches(v, cle)]
+    return []
+
+
+@phrase(
+    "P-05",
+    "L'en-tête d'un projet, sa ligne dans Projets et le choix du style sur Créer nomment son style par son nom et sa "
+    "version, comptée à partir de 1 : « Rome antique stylisée · v1 » pour le style livré ; aucun code de style "
+    "(« rome-stylise-v0 ») ne s'affiche.",
+    statut="validated",
+)
+def test_un_style_se_nomme_par_son_nom_et_sa_version(atelier):
+    lot_id = atelier.creer_projet(BESOIN)["id"]
+    en_tete = atelier.projet(lot_id)
+    style = en_tete.get("style") or {}
+    code = style.get("code")
+    attendu(
+        style.get("nom") == "Rome antique stylisée" and style.get("version") == 0 and code,
+        f"le projet {lot_id}, créé sans choisir de style, devrait suivre le style livré « Rome antique stylisée », "
+        f"version 0 : son style est {style!r}",
+    )
+    # Créer : les styles prêts à l'emploi, parmi lesquels on choisit.
+    creer = next(
+        (s for s in atelier.lire("/styles")["styles"] if s.get("id") == style.get("id")), None
+    )
+    attendu(
+        creer is not None and creer.get("etat") == "valide",
+        f"Créer devrait proposer le style livré, prêt à l'emploi : {creer!r}",
+    )
+    ligne = _ligne(atelier, lot_id)
+    ecrans = {
+        "l'en-tête du projet": (en_tete, style),
+        "sa ligne dans Projets": (ligne, ligne.get("style") or {}),
+        "le choix du style sur Créer": (creer, creer),
+    }
+    for ecran, (_, vu) in ecrans.items():
+        attendu(
+            vu.get("libelle") == STYLE_LIVRE,
+            f"{ecran} devrait nommer le style « {STYLE_LIVRE} » (son nom et sa version, comptée à partir de 1) : "
+            f"libelle {vu.get('libelle')!r}, style {vu!r}",
+        )
+    for ecran, (reponse, _) in ecrans.items():
+        codes = [t for t in _textes_affiches(reponse) if code in t]
+        attendu(
+            not codes,
+            f"{ecran} ne devrait afficher aucun code de style (« {code} ») : il dit {codes}",
+        )
+
+
+# --- renommer un projet : 120 caractères au plus, jamais vide -------------------------------------------------
+
+NOM_MAX = 120
+TROP_LONG = "120 caractères au plus"
+SANS_NOM = "Donne un nom au projet"
+
+
+def _nom_de(longueur: int) -> str:
+    """Un nom de `longueur` caractères exactement, accents compris (« ê », « à », « ô » comptent chacun pour un), sans
+    espace au début ni à la fin."""
+    return ("Quai des pêcheurs à Ostie · entrepôt du sel · " * 4)[: longueur - 1] + "é"
+
+
+def _champ(r, champ: str) -> str | None:
+    """Ce que le refus dit sous un champ de la requête ({"erreur": …, "champs": {"<champ>": …}}), ou None."""
+    champs = r.corps.get("champs") if isinstance(r.corps, dict) else None
+    return champs.get(champ) if isinstance(champs, dict) else None
+
+
+def _noms(atelier, lot_id: int) -> tuple:
+    """Le nom du projet dans son en-tête et dans Projets."""
+    return atelier.projet(lot_id).get("nom"), _ligne(atelier, lot_id).get("nom")
+
+
+@phrase(
+    "P-06",
+    "Renommer un projet avec un nom de 121 caractères est refusé avec « 120 caractères au plus » sous le champ du nom, "
+    "un nom vide ou fait d'espaces avec « Donne un nom au projet » : le nom ne change pas ; un nom de 120 caractères, "
+    "accents compris, passe ; la copie d'un projet au nom de 118 caractères a un nom de 120 caractères au plus.",
+    statut="validated",
+)
+def test_renommer_un_projet_120_caracteres_au_plus_jamais_vide(atelier):
+    lot_id = atelier.creer_projet(BESOIN)["id"]
+    avant = _noms(atelier, lot_id)
+
+    for tape, refus in ((_nom_de(NOM_MAX + 1), TROP_LONG), ("", SANS_NOM), ("   ", SANS_NOM)):
+        quoi = f"un nom de {len(tape)} caractères" if tape.strip() else f"le nom {tape!r}"
+        r = atelier.appeler("PATCH", f"/lots/{lot_id}", json={"nom": tape})
+        attendu(
+            r.code in (400, 422) and _champ(r, "nom") == refus,
+            f"renommer le projet {lot_id} avec {quoi} devrait être refusé (400 ou 422) avec « {refus} » sous le champ "
+            f"du nom (champs.nom) : {r!r}",
+        )
+        attendu(
+            _noms(atelier, lot_id) == avant,
+            f"refusé, le renommage avec {quoi} ne devrait pas changer le nom du projet {lot_id} : {avant} avant, "
+            f"{_noms(atelier, lot_id)} après",
+        )
+
+    tout_juste = _nom_de(NOM_MAX)
+    r = atelier.appeler("PATCH", f"/lots/{lot_id}", json={"nom": tout_juste})
+    attendu(r.code == 200, f"un nom de {NOM_MAX} caractères, accents compris, devrait passer : {r!r}")
+    attendu(
+        _noms(atelier, lot_id) == (tout_juste, tout_juste),
+        f"renommé avec un nom de {NOM_MAX} caractères, le projet {lot_id} devrait le porter tel quel dans son en-tête "
+        f"et dans Projets : {_noms(atelier, lot_id)}",
+    )
+
+    # « Dupliquer le projet » d'un projet au nom de 118 caractères.
+    presque = _nom_de(NOM_MAX - 2)
+    atelier.appeler("PATCH", f"/lots/{lot_id}", 200, json={"nom": presque})
+    r = atelier.appeler("POST", f"/lots/{lot_id}/dupliquer")
+    attendu(
+        r.code == 201 and isinstance(r.corps, dict) and r.corps.get("id"),
+        f"« Dupliquer le projet » {lot_id} devrait créer sa copie : {r!r}",
+    )
+    copie = r.corps["id"]
+    for ecran, nom in zip(("son en-tête", "Projets"), _noms(atelier, copie), strict=True):
+        attendu(
+            nom and len(nom) <= NOM_MAX,
+            f"la copie d'un projet au nom de {len(presque)} caractères devrait avoir un nom de {NOM_MAX} caractères au "
+            f"plus, dans {ecran} : {len(nom or '')} caractères ({nom!r})",
+        )
