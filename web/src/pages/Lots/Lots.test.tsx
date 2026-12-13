@@ -554,6 +554,52 @@ describe("Brief", () => {
     );
   });
 
+  it("décocher un objet d'un projet dont l'essai est accepté pose d'abord sa question : rien ne part avant le oui", async () => {
+    const question = `Retirer « ${DECOCHE.nom} » du projet ? L'essai accepté sera à refaire.`;
+    // Dérivé du contrat (même forme) : l'objet coché porte la question à poser avant de le décocher.
+    const accepte: typeof OBJETS = {
+      ...OBJETS,
+      objets: OBJETS.objets.map((o) =>
+        o.id === DECOCHE.id ? { ...o, confirmation_retrait: question } : o,
+      ),
+    };
+    const { appels } = mockApi({
+      ...BRIEF,
+      [`GET /api/lots/${LID}/objets`]: accepte,
+      [`PATCH /api/lots/${LID}/objets/${DECOCHE.id}`]: OBJETS_UN_DECOCHE,
+    });
+    const utilisateur = userEvent.setup();
+    rendreApp(`/lots/${LID}/brief`);
+    const patchs = () => appels.filter((a) => a.methode === "PATCH");
+    await utilisateur.click(
+      await screen.findByRole("checkbox", { name: DECOCHE.nom }),
+    );
+    const fenetre = within(
+      await screen.findByRole("dialog", { name: "Retirer du projet" }),
+    );
+    expect(fenetre.getByText(question)).toBeInTheDocument();
+    // « Annuler » : rien n'est envoyé, la case reste cochée.
+    await utilisateur.click(fenetre.getByRole("button", { name: "Annuler" }));
+    expect(patchs()).toHaveLength(0);
+    expect(screen.getByRole("checkbox", { name: DECOCHE.nom })).toBeChecked();
+    // Le oui part avec la case.
+    await utilisateur.click(
+      screen.getByRole("checkbox", { name: DECOCHE.nom }),
+    );
+    await utilisateur.click(
+      within(
+        await screen.findByRole("dialog", { name: "Retirer du projet" }),
+      ).getByRole("button", { name: "Retirer du projet" }),
+    );
+    await waitFor(() => expect(patchs()).toHaveLength(1));
+    expect(patchs()[0]!.corps).toEqual({ retenu: false, confirme: true });
+    await waitFor(() =>
+      expect(
+        screen.getByRole("checkbox", { name: DECOCHE.nom }),
+      ).not.toBeChecked(),
+    );
+  });
+
   it("Choisir les looks : un 409 s'affiche tel quel ; accepté, l'écran Look s'ouvre", async () => {
     let accepte = false;
     mockApi({

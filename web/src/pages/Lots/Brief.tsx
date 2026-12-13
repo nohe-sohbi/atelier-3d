@@ -38,8 +38,8 @@ export function Brief({ lotId, onChangement }: Props) {
   const [alerte, setAlerte] = useState<string | null>(null);
   const [occupe, setOccupe] = useState(false);
   const [demande, setDemande] = useState<ObjetLot | null>(null);
-  /** L'objet retiré qu'on recoche dans un projet dont l'essai est accepté : sa question est à l'écran. */
-  const [aRemettre, setARemettre] = useState<ObjetLot | null>(null);
+  /** L'objet qu'on coche ou décoche dans un projet dont l'essai est accepté : sa question est à l'écran. */
+  const [aConfirmer, setAConfirmer] = useState<ObjetLot | null>(null);
   const attente = useRef<AbortController | null>(null);
   // Le thème et le besoin déjà envoyés, et l'enregistrement en cours : la proposition l'attend et ne renvoie rien en double.
   const envoye = useRef({ theme: "", besoin: "" });
@@ -178,9 +178,9 @@ export function Brief({ lotId, onChangement }: Props) {
 
   const basculer = async (o: ObjetLot, confirme = false) => {
     setAlerte(null);
-    // Recocher un objet retiré d'un projet dont l'essai est accepté : la question se pose d'abord, rien ne part.
-    if (o.retire && o.confirmation_remise && !confirme) {
-      setARemettre(o);
+    // Cocher ou décocher un objet d'un projet dont l'essai est accepté : la question se pose d'abord, rien ne part.
+    if (questionDeLaCase(o) && !confirme) {
+      setAConfirmer(o);
       return;
     }
     const poser = (retire: boolean) =>
@@ -244,7 +244,7 @@ export function Brief({ lotId, onChangement }: Props) {
   };
 
   const fermerDemande = useCallback(() => setDemande(null), []);
-  const fermerRemise = useCallback(() => setARemettre(null), []);
+  const fermerConfirmation = useCallback(() => setAConfirmer(null), []);
   const voieChangee = useCallback(async () => {
     setObjets(await api<ObjetsLot>(`/lots/${lotId}/objets`));
     changer();
@@ -498,33 +498,44 @@ export function Brief({ lotId, onChangement }: Props) {
         onFermer={fermerDemande}
         onVoieChangee={voieChangee}
       />
-      {/* Recocher un objet retiré d'un projet dont l'essai est accepté : sa question, avant que rien ne parte. */}
+      {/* Cocher ou décocher un objet d'un projet dont l'essai est accepté : sa question, avant que rien ne parte. */}
       <Fenetre
-        ouverte={aRemettre !== null}
-        titre="Remettre dans le projet"
-        onFermer={fermerRemise}
+        ouverte={aConfirmer !== null}
+        titre={gesteDeLaCase(aConfirmer)}
+        onFermer={fermerConfirmation}
       >
         <div className="fenetre-lot__corps">
-          <p>{aRemettre?.confirmation_remise}</p>
+          <p>{aConfirmer ? questionDeLaCase(aConfirmer) : null}</p>
         </div>
         <div className="fenetre-lot__pied">
           <span className="fenetre-lot__espace" />
-          <button type="button" className="bouton" onClick={fermerRemise}>
+          <button type="button" className="bouton" onClick={fermerConfirmation}>
             Annuler
           </button>
           <button
             type="button"
             className="bouton bouton--primaire"
             onClick={() => {
-              const o = aRemettre;
-              setARemettre(null);
+              const o = aConfirmer;
+              setAConfirmer(null);
               if (o) void basculer(o, true);
             }}
           >
-            Remettre dans le projet
+            {gesteDeLaCase(aConfirmer)}
           </button>
         </div>
       </Fenetre>
     </div>
   );
+}
+
+/** Ce que la case d'un objet demande avant de changer, dans un projet dont l'essai est accepté : le recocher le remet
+ *  dans le projet, le décocher l'en retire. null : elle change sans question. */
+function questionDeLaCase(o: ObjetLot): string | null {
+  return o.retire ? o.confirmation_remise : o.confirmation_retrait;
+}
+
+/** Le geste que fait la case, dit par le titre de sa question et par son bouton. */
+function gesteDeLaCase(o: ObjetLot | null): string {
+  return o?.retire ? "Remettre dans le projet" : "Retirer du projet";
 }

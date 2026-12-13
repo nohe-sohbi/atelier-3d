@@ -267,3 +267,31 @@ def test_recocher_un_objet_retire_suit_la_meme_regle(client, conn, cfg):
     _decocher(client, lid, oid)
     assert lignes()[oid]["confirmation_remise"] is None
     _decocher(client, lid, oid, retenu=True)
+
+
+def test_retirer_du_projet_dit_aussi_que_l_essai_accepte_sera_a_refaire(
+    client, conn, cfg
+):
+    # Un objet en échec dans un projet dont l'essai est accepté (marqué à la main : seule la question est lue ici).
+    # « Retirer du projet » le sort du projet comme la case décochée : sa question le dit aussi.
+    lid, oid = _objet_ia_choisi(client, cfg)
+    client.post(f"/api/lots/{lid}/lancer")
+    _worker_tourne(cfg)  # sans Blender, sa finition échoue
+    conn.execute("UPDATE lots SET essai_fait = 1 WHERE id = ?", (lid,))
+    carte = _carte(client, lid, oid)
+    retirer = next(a for a in carte["actions"] if a["texte"] == RETIRER)
+    question = (
+        f"Retirer « {carte['nom']} » du projet ? C'est le dernier objet du projet : il n'aura plus rien à "
+        f"fabriquer. {REMISE} Rien n'est dépensé, et tu peux le remettre."
+    )
+    assert retirer["confirmation"] == question
+    # Sans le oui : refusé avec la même question, et rien ne change.
+    r = client.post(retirer["post"], json={})
+    assert r.status_code == 409 and r.json()["erreur"] == question
+    assert _carte(client, lid, oid)["statut"] == "En échec"
+    assert _essai_fait(conn, lid) == 1
+    # Confirmé : retiré, et l'essai accepté est à refaire.
+    r = client.post(retirer["post"], json={"confirme": True})
+    assert r.status_code == 200
+    assert _carte(client, lid, oid)["statut"] == "Retiré"
+    assert _essai_fait(conn, lid) == 0

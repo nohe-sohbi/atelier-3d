@@ -65,6 +65,8 @@ DEJA_BIBLIOTHEQUE = (
 GROUPES = ("tous", "en_cours", "termines", "brouillons", "archives", "a_toi")
 AUCUN_GARDE = "Aucun objet gardé"
 TOUS_RETIRES = "Tous ses objets sont retirés"
+# Ce que dit la question d'un geste qui change les objets d'un projet dont l'essai est accepté.
+ESSAI_A_REFAIRE = "L'essai accepté sera à refaire."
 EN_FABRICATION = (
     "En fabrication"  # la ligne d'un projet où l'app travaille seule : rien n'attend
 )
@@ -966,8 +968,10 @@ def retenir_objet(
     """Case à cocher (retire l'objet du lot) et choix manuel de la voie (« Passer en voie IA »). La voie ne se choisit
     ici que tant que la liste n'est pas validée : ensuite l'objet change de façon depuis sa carte ou depuis la
     Validation, au prix affiché et après confirmation (api/services/facons.py). Décoché après le lancement, plus
-    aucun travail ne part pour sa fabrication (`_arreter_sa_fabrication`). Recoché dans un projet dont l'essai est
-    accepté, il se confirme d'abord, comme « Remettre dans le projet » (`confirme`). Hors de toute transaction.
+    aucun travail ne part pour sa fabrication (`_arreter_sa_fabrication`). Dans un projet dont l'essai est accepté,
+    la case se confirme d'abord, cochée comme « Remettre dans le projet » (`question_remise`), décochée comme
+    « Retirer du projet » (`question_decoche`) : sans `confirme`, refusé avec la question, et rien ne change. Hors
+    de toute transaction.
     """
     avant = db.une(
         conn,
@@ -978,8 +982,12 @@ def retenir_objet(
     change = (
         retenu is not None and avant is not None and bool(avant["retire"]) == retenu
     )
-    if change and retenu:
-        _demander_avant_de_remettre(conn, lot_id, avant["nom"], confirme)
+    if change and not confirme:
+        question = (question_remise if retenu else question_decoche)(
+            conn, lot_id, avant["nom"]
+        )
+        if question:
+            raise RetraitImpossible(question)
     o = _retenir(conn, lot_id, objet_id, retenu, voie)
     if retenu is False:
         o = _arreter_sa_fabrication(conn, lot_id, objet_id)
@@ -1060,7 +1068,16 @@ def question_remise(conn: sqlite3.Connection, lot_id: int, nom: str) -> str | No
     refaire. None quand l'essai n'est pas accepté : l'objet se remet sans question."""
     if not essai_accepte(conn, lot_id):
         return None
-    return f"Remettre « {nom} » dans le projet ? L'essai accepté sera à refaire."
+    return f"Remettre « {nom} » dans le projet ? {ESSAI_A_REFAIRE}"
+
+
+def question_decoche(conn: sqlite3.Connection, lot_id: int, nom: str) -> str | None:
+    """Ce que la case décochée de l'étape Objets demande avant d'agir, quand l'essai du projet est accepté : l'objet,
+    gardé ou non, sort du projet, et l'essai accepté valait pour les objets d'alors. None quand l'essai n'est pas
+    accepté : l'objet se décoche sans question."""
+    if not essai_accepte(conn, lot_id):
+        return None
+    return f"Retirer « {nom} » du projet ? {ESSAI_A_REFAIRE}"
 
 
 def _demander_avant_de_remettre(
@@ -1073,14 +1090,17 @@ def _demander_avant_de_remettre(
         raise RetraitImpossible(question)
 
 
-def question_retrait(nom: str, dernier: bool = False) -> str:
+def question_retrait(nom: str, dernier: bool = False, essai: bool = False) -> str:
     """Ce que « Retirer du projet » demande avant d'agir. `dernier` : c'est le dernier objet du projet
-    (`dernier_objet`), et la question le dit."""
+    (`dernier_objet`), et la question le dit ; `essai` : l'essai du projet est accepté (`essai_accepte`), il sera à
+    refaire, et la question le dit aussi."""
     suite = (
         "C'est le dernier objet du projet : il n'aura plus rien à fabriquer."
         if dernier
         else "Le projet avance sans lui."
     )
+    if essai:
+        suite += f" {ESSAI_A_REFAIRE}"
     return f"Retirer « {nom} » du projet ? {suite} Rien n'est dépensé, et tu peux le remettre."
 
 
@@ -1108,7 +1128,9 @@ def retirer_objet(
         )
     dernier = dernier_objet(objets, objet_id)
     if not confirme:
-        raise RetraitImpossible(question_retrait(o["nom"], dernier))
+        raise RetraitImpossible(
+            question_retrait(o["nom"], dernier, essai_accepte(conn, lot_id))
+        )
     with db.transaction(conn):
         _retenir(conn, lot_id, objet_id, retenu=False)
         evenements.ecrire(

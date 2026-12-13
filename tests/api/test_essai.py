@@ -147,6 +147,57 @@ def test_un_objet_recoche_apres_l_essai_fait_repasser_par_l_essai(
     )
 
 
+def test_decocher_un_objet_garde_d_un_projet_au_jeu_demande_d_abord(
+    client, conn, atelier
+):
+    """Projet au Jeu, deux objets gardés ; on décoche l'un d'eux à l'écran Objets : il sort du projet, et l'essai
+    accepté valait pour lui. La case le demande d'abord, comme pour recocher un objet retiré ; sans le oui, rien ne
+    change."""
+    lid, oid, _ = _projet(client, conn, atelier)
+    conn.execute(
+        "INSERT INTO objets(lot_id, nom, type_objet, etape, voie, generateur) "
+        "VALUES (?, 'Caisse', 'caisse', 'garde', 'ia', 'meshy')",
+        (lid,),
+    )
+    ligne = f"/api/lots/{lid}/objets/{oid}"
+
+    def lignes() -> dict:
+        objets = client.get(f"/api/lots/{lid}/objets").json()["objets"]
+        return {o["nom"]: o for o in objets}
+
+    def etape() -> str:
+        return client.get(f"/api/lots/{lid}").json()["libelle_etape"]
+
+    # L'essai pas encore accepté, aucune ligne ne porte de question.
+    assert {o["confirmation_retrait"] for o in lignes().values()} == {None}
+    assert _decider(client, lid, oid, "garder").status_code == 200
+    assert client.post(f"/api/lots/{lid}/essai/accepter").status_code == 200
+    assert etape() == "Étape 6 sur 6 · Jeu"
+
+    # Au Jeu, la ligne de chaque objet du projet porte la question à poser avant de le décocher.
+    question = "Retirer « Amphore » du projet ? L'essai accepté sera à refaire."
+    assert {n: o["confirmation_retrait"] for n, o in lignes().items()} == {
+        "Amphore": question,
+        "Caisse": "Retirer « Caisse » du projet ? L'essai accepté sera à refaire.",
+    }
+    # Décoché sans le oui : refusé avec la question, et rien ne change.
+    for corps in ({"retenu": False}, {"retenu": False, "confirme": False}):
+        r = client.patch(ligne, json=corps)
+        assert r.status_code == 409 and r.json()["erreur"] == question
+    assert lignes()["Amphore"]["retire"] is False
+    assert etape() == "Étape 6 sur 6 · Jeu"
+    # Avec le oui : il sort du projet, et l'essai accepté est à refaire.
+    r = client.patch(ligne, json={"retenu": False, "confirme": True})
+    assert r.status_code == 200
+    assert lignes()["Amphore"]["retire"] is True
+    assert etape() == "Étape 5 sur 6 · Essai"
+    # L'essai n'est plus accepté : plus aucune ligne ne porte de question, et la case se décoche comme avant.
+    assert {o["confirmation_retrait"] for o in lignes().values()} == {None}
+    caisse = lignes()["Caisse"]["id"]
+    r = client.patch(f"/api/lots/{lid}/objets/{caisse}", json={"retenu": False})
+    assert r.status_code == 200
+
+
 def _raisons(client, lid):
     return [
         r["texte"]

@@ -63,7 +63,7 @@ class DecisionIn(_Modele):
 class ObjetModif(_Modele):
     retenu: bool | None = None
     voie: Literal["ia", "code", "a_creer"] | None = None
-    # Recocher un objet retiré d'un projet dont l'essai est accepté : la confirmation de la question de l'écran.
+    # Cocher ou décocher un objet d'un projet dont l'essai est accepté : la confirmation de la question de l'écran.
     confirme: bool = False
 
 
@@ -163,6 +163,10 @@ def _objets(conn, cfg: dict, lot_id: int) -> dict:
         # Recocher un objet retiré d'un projet dont l'essai est accepté : la question à poser d'abord.
         o["confirmation_remise"] = (
             lots_svc.question_remise(conn, lot_id, o["nom"]) if o["retire"] else None
+        )
+        # Le décocher, gardé ou non, aussi : il sort du projet, et l'essai accepté sera à refaire.
+        o["confirmation_retrait"] = (
+            None if o["retire"] else lots_svc.question_decoche(conn, lot_id, o["nom"])
         )
     tache = None
     if lot["proposition_tache_id"]:

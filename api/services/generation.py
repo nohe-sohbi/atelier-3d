@@ -335,8 +335,10 @@ def _actions(
             {
                 "texte": "Retirer du projet",
                 "post": f"{objet}/retirer",
-                # `dernier` : c'est le dernier objet du projet, et la question le dit.
-                "confirmation": lots_svc.question_retrait(o["nom"], dernier),
+                # `dernier` : c'est le dernier objet du projet, et la question le dit ; l'essai accepté aussi.
+                "confirmation": lots_svc.question_retrait(
+                    o["nom"], dernier, lots_svc.essai_accepte(conn, lot_id)
+                ),
             }
         )
     return actions
