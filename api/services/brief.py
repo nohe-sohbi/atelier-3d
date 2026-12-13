@@ -42,7 +42,7 @@ SCHEMA: dict[str, Any] = {
     "properties": {
         "nom_lot": {
             "type": "string",
-            "description": "Nom court du lot, 2 à 5 mots, dans la langue du besoin.",
+            "description": "Nom court du lot, 2 à 5 mots, 120 caractères au plus, dans la langue du besoin.",
         },
         "objets": {
             "type": "array",
@@ -301,7 +301,8 @@ def valider_reponse(reponse: Any) -> dict:
         )
     if not objets:
         raise PropositionInvalide("aucun objet exploitable dans la réponse")
-    return {"nom_lot": str(reponse.get("nom_lot", "")).strip()[:120], "objets": objets}
+    # Le nom proposé : 120 caractères au plus, coupé entre deux mots s'il est plus long.
+    return {"nom_lot": lots_svc.couper_nom(str(reponse.get("nom_lot", ""))), "objets": objets}
 
 
 def _dimensions_du_style(style, type_objet: str, proposees: dict) -> dict:

@@ -34,7 +34,7 @@ from api.adapters.meshy.base import (
     CREDITS_IMAGE,
     IMAGES_REFERENCE_PAR_OBJET,
 )
-from api.services import adresses, evenements, styles
+from api.services import adresses, evenements, refus, styles
 from api.services.routage import VOIES_PAS_CONSTRUITES, VOIES_SANS_FABRICATION
 
 RANG = {
@@ -424,6 +424,22 @@ def situation(
 
 # Le nom d'un projet à qui Claude n'a pas encore proposé de nom : le début de sa demande, pas plus long que ça.
 NOM_PROVISOIRE_MAX = 40
+# Le nom d'un projet : 120 caractères au plus, jamais vide (au crayon de l'en-tête, proposé par Claude, d'une copie).
+NOM_MAX = 120
+NOM_VIDE = "Donne un nom au projet"
+COPIE = " (copie)"
+
+
+def couper_nom(nom: str, maximum: int = NOM_MAX) -> str:
+    """Un nom de `maximum` caractères au plus : coupé entre deux mots quand il est plus long, sans espace ni
+    ponctuation au bout. L'app coupe ainsi le nom que Claude propose, et celui d'une copie avant « (copie) ».
+    """
+    nom = nom.strip()
+    if len(nom) > maximum:
+        coupe = nom[: maximum + 1]
+        espace = coupe.rfind(" ")
+        nom = coupe[:espace] if espace > 0 else nom[:maximum]
+    return nom.rstrip(" \t\n,;:.!?-…·")
 
 
 def nom_provisoire(besoin: str | None) -> str:
@@ -805,7 +821,12 @@ CHAMPS_MODIFIABLES = ("nom", "theme", "besoin", "style_id")
 
 
 def modifier(conn: sqlite3.Connection, lot_id: int, champs: dict) -> dict:
+    """Le crayon de l'en-tête (le nom), l'étape Objets (la demande, le thème, le style). Un nom vide ou fait d'espaces
+    est refusé (« Donne un nom au projet ») : rien ne change ; sa longueur, le modèle de la route la vérifie.
+    """
     _ligne(conn, lot_id)
+    if "nom" in champs and champs["nom"] is not None and not str(champs["nom"]).strip():
+        raise refus.Refus({"nom": NOM_VIDE})
     for k, v in champs.items():
         if k not in CHAMPS_MODIFIABLES or v is None:
             continue
@@ -829,7 +850,10 @@ def dupliquer(conn: sqlite3.Connection, lot_id: int) -> dict:
             conn,
             "lots",
             {
-                "nom": f"{lot['nom']} (copie)" if lot["nom"] else "",
+                # La copie garde un nom de 120 caractères au plus : le nom est coupé avant « (copie) ».
+                "nom": (
+                    f"{couper_nom(lot['nom'], NOM_MAX - len(COPIE))}{COPIE}" if lot["nom"] else ""
+                ),
                 "theme": lot["theme"],
                 "besoin": lot["besoin"],
                 "direction": lot["direction"],

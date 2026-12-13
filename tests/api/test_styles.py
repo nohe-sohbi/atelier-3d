@@ -119,7 +119,8 @@ def test_creer_refuse_palette_trop_courte_et_code_pris(client):
             "budgets_depuis": pilote["id"],
         },
     )
-    assert r.status_code == 422 and r.json()["erreur"] == "Valeurs invalides"
+    assert r.status_code == 422 and list(r.json()["champs"]) == ["palette"]
+    assert "Valeurs invalides" not in r.text
     r = client.post(
         "/api/styles",
         json={

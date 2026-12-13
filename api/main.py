@@ -2,7 +2,8 @@
 
 - Toutes les routes sous /api ; les modules de api/routes/ sont découverts automatiquement.
 - Si web/dist/index.html existe, l'interface construite est servie à / avec repli SPA.
-- Erreurs en JSON : {"erreur": "...", "detail": ...}.
+- Erreurs en JSON : {"erreur": "...", "detail": ...} ; un refus qui vient de champs porte aussi `champs`, la phrase à
+  afficher sous chacun (api/services/refus.py).
 """
 
 from __future__ import annotations
@@ -21,9 +22,16 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from api import VERSION, chemins, db
 from api import routes as paquet_routes
+from api.services import refus
 
 ORIGINES = ["http://127.0.0.1:5173", "http://localhost:5173"]
 log = logging.getLogger("api")
+
+
+def _modele_du_corps(request: Request):
+    """Le modèle du corps de la route appelée (None sans corps ou sans modèle) : il dit la règle entière d'un champ."""
+    champ = getattr(request.scope.get("route"), "body_field", None)
+    return getattr(getattr(champ, "field_info", None), "annotation", None)
 
 
 def decouvrir_routeurs() -> list:
@@ -87,9 +95,18 @@ def create_app() -> FastAPI:
 
     @app.exception_handler(RequestValidationError)
     async def _validation(request: Request, exc: RequestValidationError):
-        # Seulement type, loc et msg : `input` répéterait le corps envoyé, clés d'API comprises.
-        detail = [{k: e.get(k) for k in ("type", "loc", "msg")} for e in exc.errors()]
-        return JSONResponse({"erreur": "Valeurs invalides", "detail": detail}, status_code=422)
+        # Chaque règle des modèles devient la phrase de son champ, avec sa valeur limite ; le modèle du corps de la
+        # route donne la règle entière d'un champ (ses deux bornes). Rien de ce qui a été envoyé n'est répété : le
+        # corps peut porter des clés d'API.
+        return JSONResponse(
+            refus.corps_du_refus(list(exc.errors()), _modele_du_corps(request)), status_code=422
+        )
+
+    @app.exception_handler(refus.Refus)
+    async def _refus(request: Request, exc: refus.Refus):
+        return JSONResponse(
+            {"erreur": str(exc), "champs": exc.champs, "detail": None}, status_code=exc.code
+        )
 
     @app.exception_handler(Exception)
     async def _interne(request: Request, exc: Exception):

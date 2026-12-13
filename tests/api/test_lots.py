@@ -535,3 +535,48 @@ def test_un_objet_inconnu_se_dit_introuvable_dans_le_projet(client):
         r = client.post(f"/api/lots/{lid}/objets/999/{chemin}", json=corps)
         assert r.status_code == 404, chemin
         assert r.json()["erreur"] == attendu, chemin
+
+
+def _nom_de(longueur: int) -> str:
+    """Un nom de `longueur` caractères, accents compris, sans espace au bout."""
+    return ("Quai des pêcheurs à Ostie · entrepôt du sel · " * 4)[: longueur - 1] + "é"
+
+
+def test_renommer_un_projet_120_caracteres_au_plus_jamais_vide(client):
+    lot = _creer(client, nom="Camp", besoin="Des armes.")
+    lid = lot["id"]
+    for nom, phrase in ((_nom_de(121), "120 caractères au plus"), ("", "Donne un nom au projet")):
+        r = client.patch(f"/api/lots/{lid}", json={"nom": nom})
+        assert r.status_code == 422, r.text
+        assert r.json()["champs"] == {"nom": phrase} and r.json()["erreur"] == phrase
+    r = client.patch(f"/api/lots/{lid}", json={"nom": "   "})
+    assert r.status_code == 422 and r.json()["champs"] == {"nom": "Donne un nom au projet"}
+    # Refusé, le nom ne change pas ; la demande envoyée avec lui non plus.
+    r = client.patch(f"/api/lots/{lid}", json={"nom": " ", "besoin": "Autre chose."})
+    assert r.status_code == 422
+    assert [client.get(f"/api/lots/{lid}").json()[k] for k in ("nom", "besoin")] == [
+        "Camp",
+        "Des armes.",
+    ]
+    # 120 caractères, accents compris : la limite compte des caractères, pas des octets.
+    r = client.patch(f"/api/lots/{lid}", json={"nom": _nom_de(120)})
+    assert r.status_code == 200 and r.json()["nom"] == _nom_de(120)
+    # Les autres champs de l'étape Objets s'enregistrent sans le nom.
+    assert client.patch(f"/api/lots/{lid}", json={"besoin": "Des boucliers."}).status_code == 200
+
+
+def test_la_copie_d_un_projet_garde_un_nom_de_120_caracteres_au_plus(client):
+    lot = _creer(client, nom=_nom_de(118), besoin="Des armes.")
+    copie = client.post(f"/api/lots/{lot['id']}/dupliquer").json()
+    assert len(copie["nom"]) <= lots_svc.NOM_MAX and copie["nom"].endswith(" (copie)")
+    # Coupé entre deux mots, avant « (copie) ».
+    assert _nom_de(118).startswith(copie["nom"].removesuffix(" (copie)"))
+    assert client.get("/api/lots").json()["lots"][0]["nom"] == copie["nom"]
+
+
+def test_un_nom_trop_long_est_coupe_entre_deux_mots():
+    c = lots_svc.couper_nom
+    assert c("Port de pêche") == "Port de pêche" and c("  Port de pêche.  ") == "Port de pêche"
+    assert c("Des tonneaux, des caisses", 15) == "Des tonneaux"
+    assert c("x" * 130) == "x" * 120
+    assert all(len(c(_nom_de(n))) <= 120 for n in (119, 120, 121, 200))

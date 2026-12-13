@@ -33,6 +33,10 @@ _CLOCHE_GRAVE_SIMULE = (
 _LISTE = re.compile(
     r"^(Types connus|Palette|Matériaux disponibles)\s*:\s*(.*?)\.?\s*$", re.MULTILINE
 )
+# La demande, dans le message de la demande de liste (« Besoin : <demande>.\nPropose entre… »), et la fin de sa
+# première phrase.
+_BESOIN = re.compile(r"^Besoin : (.*)\.\nPropose", re.MULTILINE | re.DOTALL)
+_FIN_DE_PHRASE = re.compile(r"[.!?…](?=\s|$)|\n")
 
 
 def _tokens(texte: str) -> int:
@@ -75,6 +79,15 @@ def _liste_du_prompt(system: str, cle: str) -> list[str]:
             valeurs = [v.strip() for v in re.split(r"[,;]", m.group(2)) if v.strip()]
             return [v for v in valeurs if v.lower() != "aucun"]
     return []
+
+
+def nom_tire_de(user: str) -> str:
+    """Le nom que Claude simulé propose pour un projet : les premiers mots de sa demande, mot pour mot, jusqu'à la fin
+    de sa première phrase, sans ponctuation finale (l'app le coupe à 120 caractères entre deux mots). Le vrai Claude
+    en propose un plus court, tiré lui aussi de la demande."""
+    m = _BESOIN.search(user)
+    premiere = _FIN_DE_PHRASE.split(m.group(1).strip() if m else "", maxsplit=1)[0]
+    return premiere.rstrip(" ,;:.!?-…") or "Nouveau projet"
 
 
 def _dims(graine: int, base: tuple[float, float, float]) -> dict:
@@ -192,7 +205,7 @@ def proposition_brief_simulee(system: str, user: str) -> dict:
         sym=None,
     )
     return {
-        "nom_lot": f"Lot simulé {_commun.empreinte(user, longueur=4)}",
+        "nom_lot": nom_tire_de(user),
         "objets": objets,
     }
 
