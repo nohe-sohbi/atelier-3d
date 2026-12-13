@@ -80,7 +80,8 @@ api/            API FastAPI. Point d'entrée : api/main.py (app = create_app()).
                 ligne de la liste, changer de façon après un échec ou un jet, l'histoire des fabrications d'un
                 objet, le prix qu'un bouton affiche et que le clic vérifie, ce que l'app peut commander
                 ensuite), echecs.py (la cause
-                d'un échec de fabrication, gardée avec elle, son motif en une phrase et sa notification), lots.py
+                d'un échec de fabrication, gardée avec elle, son motif en une phrase et sa notification, lue
+                quand l'objet repart), lots.py
                 (écran Projets : étape de chaque projet, ce qui l'attend, « À toi de jouer », filtres, archivage,
                 retirer ou remettre un objet en échec), validation.py (écran Validation : vérifications,
                 garder ou jeter avec son motif, revenir dessus), avis.py (l'avis de l'IA, une fois par
