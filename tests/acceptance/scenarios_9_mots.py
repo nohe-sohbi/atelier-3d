@@ -16,9 +16,10 @@ DEMANDE = "Des tonneaux, des caisses et une lanterne pour un petit port de pêch
 DELAI_DEPASSE = "Blender ne finit pas « finir » (délai dépassé : 900 s)"
 
 # Les mots retirés (PRODUIT.md, « Mots retirés »), cherchés en mot entier, sans tenir compte de la casse : « lot »,
-# « brief », « référence », « revue », et « essai » pour une fabrication (« essai n° 2 », « nouvel essai »).
+# « brief », « référence », « génération », « revue » ; et « essai » pour une fabrication (« essai n° 2 », « nouvel
+# essai »), que la règle du mot « Essai » réserve à l'étape.
 MOTS_RETIRES = re.compile(
-    r"\b(?:lots?|briefs?|r[ée]f[ée]rences?|revues?)\b|\bessai n°|\bnouvel essai\b", re.IGNORECASE
+    r"\b(?:lots?|briefs?|r[ée]f[ée]rences?|g[ée]n[ée]rations?|revues?)\b|\bessai n°|\bnouvel essai\b", re.IGNORECASE
 )
 # Les noms des travaux de l'app, tels que le code les écrit (le type de chaque tâche).
 TRAVAUX = re.compile(

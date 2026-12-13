@@ -443,10 +443,10 @@ QUAND = "2026-12-10T09:12:00Z"
 # La migration qui fait passer une base d'avant aux mots d'aujourd'hui : retirée de la liste des migrations qu'a
 # reçues la base, l'app la joue à sa réouverture, sur les lignes d'avant.
 MIGRATION_DES_MOTS = 22
-# Ce qu'une notification ne dit plus : les mots retirés (en mot entier, sans tenir compte de la casse), le nom simulé
-# d'avant, les noms des travaux de l'app.
+# Ce qu'une notification ne dit plus : les mots retirés de PRODUIT.md (en mot entier, sans tenir compte de la casse)
+# et « essai » pour une fabrication, le nom simulé d'avant, les noms des travaux de l'app.
 NE_SE_DIT_PLUS = re.compile(
-    r"\b(?:lots?|briefs?|r[ée]f[ée]rences?|revues?)\b|\bessai n°|\bnouvel essai\b|Lot simulé"
+    r"\b(?:lots?|briefs?|r[ée]f[ée]rences?|g[ée]n[ée]rations?|revues?)\b|\bessai n°|\bnouvel essai\b|Lot simulé"
     r"|\b(?:proposer_liste|planche_style|fabriquer_code|references_images|references_variantes|generer_ia|finir_ia"
     r"|avis_ia|preparer_pack)\b",
     re.IGNORECASE,
