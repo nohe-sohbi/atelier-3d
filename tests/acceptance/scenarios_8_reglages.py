@@ -550,3 +550,99 @@ def test_relancer_les_travaux_en_echec_previent_de_ce_qui_peut_suivre(atelier):
         f"les relances automatiques réglées à 0, la carte de Blender ne devrait plus prévenir d'un nouvel objet "
         f"commandé : elle dit {relancer.get('ensuite')!r}",
     )
+
+
+# --- une valeur refusée se dit à côté de son champ, avec la règle ---------------------------------------------
+
+# Une palette de 5 couleurs (un style en compte 8 au moins), et une de 8.
+CINQ_COULEURS = {"brun": "#6B4A2B", "ocre": "#C9A15A", "gris": "#7D7D7D", "vert": "#4F6B3A", "rouge": "#8C2F2B"}
+HUIT_COULEURS = {**CINQ_COULEURS, "bleu": "#3C5A7D", "creme": "#E8DCC0", "noir": "#222222"}
+NOUVEAU_STYLE = "Médiéval rustique"
+STYLE_LIVRE = "Rome antique stylisée"
+# Ce que l'app dit sous le champ refusé : la règle, en mots de l'écran.
+PALETTE_COURTE = "La palette compte 8 couleurs au moins (5 aujourd'hui)"
+CREDITS_HORS_REGLE = "Un nombre entre 0 et 1 000 000"
+NOM_PRIS = "Ce nom est déjà pris"
+# Ce qu'un refus ne dit plus jamais.
+VALEURS_INVALIDES = "Valeurs invalides"
+
+
+def _tous_les_textes(valeur) -> list[str]:
+    """Tous les textes d'une réponse de l'API, à tout niveau."""
+    if isinstance(valeur, str):
+        return [valeur]
+    if isinstance(valeur, dict):
+        return [t for v in valeur.values() for t in _tous_les_textes(v)]
+    if isinstance(valeur, list):
+        return [t for v in valeur for t in _tous_les_textes(v)]
+    return []
+
+
+def _sans_insecables(texte: str) -> str:
+    """Les espaces insécables (fines ou non, comme dans « 1 000 000 ») ramenées à des espaces."""
+    return texte.replace("\u00a0", " ").replace("\u202f", " ")
+
+
+def _pas_a_cote_du_champ(r, champ: str, regle: str, geste: str) -> list[str]:
+    """Ce qui manque au refus d'une valeur : être un refus (400, 409 ou 422), dire la règle sous son champ (« champs » :
+    {chemin du champ dans la requête : la phrase}), dire en une phrase ce qui ne va pas (« erreur »), jamais « Valeurs
+    invalides »."""
+    corps = r.corps if isinstance(r.corps, dict) else {}
+    champs = corps.get("champs") if isinstance(corps.get("champs"), dict) else {}
+    erreur = str(corps.get("erreur") or "")
+    defauts = []
+    if r.code not in (400, 409, 422) or _sans_insecables(str(champs.get(champ) or "")) != regle:
+        defauts.append(
+            f"pour {geste}, la valeur devrait être refusée (400, 409 ou 422) avec « {regle} » sous son champ (champs "
+            f"« {champ} ») : {r.code}, champs {corps.get('champs')!r}"
+        )
+    invalides = [t for t in _tous_les_textes(corps) if VALEURS_INVALIDES.casefold() in t.casefold()]
+    if not erreur.strip() or invalides:
+        defauts.append(
+            f"pour {geste}, le refus devrait dire en une phrase ce qui ne va pas, jamais « {VALEURS_INVALIDES} » : "
+            f"erreur {erreur!r}"
+        )
+    return defauts
+
+
+@phrase(
+    "R-11",
+    "Une valeur refusée se dit à côté de son champ, avec la règle : un nouveau style de 5 couleurs est refusé avec « La "
+    "palette compte 8 couleurs au moins (5 aujourd'hui) » sous la palette ; dans Réglages, des crédits mensuels de "
+    "Meshy à -1, avec « Un nombre entre 0 et 1 000 000 » sous leur champ ; un nouveau style au nom déjà pris, avec "
+    "« Ce nom est déjà pris » sous son nom ; jamais « Valeurs invalides ».",
+    statut="validated",
+)
+def test_une_valeur_refusee_se_dit_a_cote_de_son_champ(atelier):
+    defauts = []
+    # « Nouveau style » reprend les budgets et les tailles d'un style de référence : le style livré. Seule la valeur
+    # en cause est refusée.
+    livre = next((s for s in atelier.lire("/styles")["styles"] if s.get("nom") == STYLE_LIVRE), None)
+    attendu(livre is not None, f"Styles devrait montrer le style livré « {STYLE_LIVRE} »")
+
+    # Styles · « Nouveau style », une palette de 5 couleurs.
+    corps = {"nom": NOUVEAU_STYLE, "palette": CINQ_COULEURS, "budgets_depuis": livre["id"]}
+    r = atelier.appeler("POST", "/styles", json=corps)
+    defauts += _pas_a_cote_du_champ(r, "palette", PALETTE_COURTE, "un nouveau style de 5 couleurs")
+    styles = [s.get("nom") for s in atelier.lire("/styles")["styles"]]
+    attendu(NOUVEAU_STYLE not in styles, f"refusé, le style « {NOUVEAU_STYLE} » ne devrait pas exister : {styles}")
+
+    # Réglages · Meshy · « Crédits mensuels » : -1, enregistré.
+    reglages = atelier.lire("/reglages")
+    avant = reglages["services"]["meshy"]["credits_mensuels"]
+    reglages["services"]["meshy"]["credits_mensuels"] = -1
+    r = atelier.appeler("PUT", "/reglages", json=reglages)
+    defauts += _pas_a_cote_du_champ(
+        r, "services.meshy.credits_mensuels", CREDITS_HORS_REGLE, "des crédits mensuels de Meshy à -1"
+    )
+    apres = atelier.lire("/reglages")["services"]["meshy"]["credits_mensuels"]
+    attendu(apres == avant, f"refusés, les crédits mensuels de Meshy devraient rester {avant} : {apres}")
+
+    # Styles · « Nouveau style » au nom du style livré, avec une palette de 8 couleurs.
+    corps = {"nom": STYLE_LIVRE, "palette": HUIT_COULEURS, "budgets_depuis": livre["id"]}
+    r = atelier.appeler("POST", "/styles", json=corps)
+    defauts += _pas_a_cote_du_champ(r, "nom", NOM_PRIS, f"un nouveau style nommé « {STYLE_LIVRE} », un nom déjà pris")
+    homonymes = [s for s in atelier.lire("/styles")["styles"] if s.get("nom") == STYLE_LIVRE]
+    attendu(len(homonymes) == 1, f"refusé, aucun second style « {STYLE_LIVRE} » ne devrait exister : {homonymes}")
+
+    attendu(not defauts, "une valeur refusée devrait se dire à côté de son champ, avec la règle : " + " ; ".join(defauts))
