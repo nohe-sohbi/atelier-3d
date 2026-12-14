@@ -533,3 +533,173 @@ def test_un_objet_en_deux_pieces_passe_par_ia_ne_parle_plus_de_ses_pieces(atelie
         f"passé par IA, « {objet['nom']} » ne devrait plus rien dire de ses pièces : sa ligne en porte {len(pieces)} "
         f"({[p.get('nom') for p in pieces]}) et dit {dits}",
     )
+
+
+# --- le prix de « Choisir les looks » et de « Lancer la fabrication 3D », dit avant le clic ---------------------
+
+CHOISIR_LES_LOOKS, LANCER = "Choisir les looks", "Lancer la fabrication 3D"
+# « Aller plus loin » : un bouton primaire porte « → » au bout ; son prix se lit avant la flèche.
+FLECHE = "→"
+LOOKS_DEJA_DEMANDES = "Looks déjà demandés · Les voir"
+DEJA_LANCE = "Déjà lancé"
+CHOISIS_D_ABORD = "choisis d'abord un look"  # le refus d'un lancement sans aucune image choisie (L-03)
+
+
+def _libelles(reponse) -> list[str]:
+    """Les textes d'une réponse de l'API (_textes), comme l'écran les affiche : les espaces insécables lues comme des
+    espaces, sans la flèche qu'un bouton « aller plus loin » porte au bout (« Choisir les looks · 24 crédits → »)."""
+    libelles = []
+    for t in _textes(reponse):
+        t = " ".join(t.replace("\u00a0", " ").replace("\u202f", " ").split())
+        libelles.append(t.removesuffix(FLECHE).rstrip())
+    return libelles
+
+
+def _ne_propose_pas(reponse, libelle: str, ecran: str) -> list[str]:
+    """Ce qui manque quand un écran ne propose pas ce libellé (rien s'il le propose) : ce qu'il propose à la place."""
+    libelles = _libelles(reponse)
+    if libelle in libelles:
+        return []
+    debut = libelle.split(" · ")[0]
+    proches = sorted({t for t in libelles if t.startswith(debut)})
+    ailleurs = f"l'app donne {proches}" if proches else f"l'app ne donne aucun libellé « {debut} … »"
+    return [f"{ecran} devrait proposer « {libelle} » : {ailleurs}"]
+
+
+def _seuls(atelier, lot_id: int, voie: str, nombre: int) -> list[dict]:
+    """Ne laisse cochés que les `nombre` premiers objets de la voie demandée ; renvoie ceux-là."""
+    coches = [o for o in atelier.objets(lot_id)["objets"] if not o["retire"]]
+    gardes = [o for o in coches if o["voie"] == voie][:nombre]
+    attendu(
+        len(gardes) == nombre,
+        f"la liste proposée devrait avoir {nombre} objet(s) en voie {voie!r} : {[(o['nom'], o['voie']) for o in coches]}",
+    )
+    for o in coches:
+        if o not in gardes:
+            atelier.modifier_objet(lot_id, o["id"], retenu=False)
+    return gardes
+
+
+def _choisir_au_look(atelier, lot_id: int, objets: list[dict]) -> None:
+    """Au Look, la première proposition de chaque objet choisie."""
+    vus = {o["id"]: o for o in atelier.look(lot_id)["objets"]}
+    for o in objets:
+        propositions = (vus.get(o["id"]) or {}).get("propositions") or []
+        attendu(propositions, f"« {o['nom']} » devrait avoir des propositions au Look")
+        r = atelier.choisir_look(lot_id, o["id"], propositions[0]["id"])
+        attendu(r.code == 200, f"choisir un look pour « {o['nom']} » devrait être accepté : {r!r}")
+
+
+def _valider(atelier, lot_id: int) -> None:
+    """« Choisir les looks » : la liste validée, les looks demandés ; le travail de fond les prépare."""
+    r = atelier.valider_objets(lot_id)
+    attendu(r.code == 200, f"la liste du projet {lot_id} devrait se valider : {r!r}")
+
+
+@phrase(
+    "O-08",
+    "L'étape Objets d'un projet de 2 objets faits par IA propose « Choisir les looks · 24 crédits » ; le Look, une "
+    "image choisie pour chacun, « Lancer la fabrication 3D · 60 crédits » ; pour un projet fait tout par script, "
+    "« Choisir les looks · gratuit » puis « Lancer la fabrication 3D · gratuit ». Les libellés viennent de l'API, "
+    "comme « Refaire · 30 crédits » à la Fabrication.",
+    statut="validated",
+)
+def test_choisir_les_looks_et_lancer_disent_leur_prix_avant_le_clic(atelier):
+    defauts = []
+    # Un projet de 2 objets faits par IA : 4 images à 3 crédits pour chacun, puis un objet 3D à 30 crédits chacun.
+    lot_id = atelier.creer_projet(BESOIN)["id"]
+    ia = _seuls(atelier, lot_id, "ia", 2)
+    defauts += _ne_propose_pas(
+        atelier.objets(lot_id),
+        f"{CHOISIR_LES_LOOKS} · 24 crédits",
+        "l'étape Objets d'un projet de 2 objets faits par IA",
+    )
+    _valider(atelier, lot_id)
+    _choisir_au_look(atelier, lot_id, ia)
+    defauts += _ne_propose_pas(
+        atelier.look(lot_id), f"{LANCER} · 60 crédits", "le Look de ce projet (une image choisie pour chacun)"
+    )
+
+    # Un projet fait tout par script : ses versions sont dessinées par Blender, et il se fabrique sans crédit.
+    lot_id = atelier.creer_projet(BESOIN)["id"]
+    code = _seuls(atelier, lot_id, "code", 1)
+    defauts += _ne_propose_pas(
+        atelier.objets(lot_id), f"{CHOISIR_LES_LOOKS} · gratuit", "l'étape Objets d'un projet fait tout par script"
+    )
+    _valider(atelier, lot_id)
+    _choisir_au_look(atelier, lot_id, code)
+    defauts += _ne_propose_pas(
+        atelier.look(lot_id), f"{LANCER} · gratuit", "le Look de ce projet (une version choisie)"
+    )
+    attendu(not defauts, "un bouton qui dépense devrait dire son prix avant le clic : " + " ; ".join(defauts))
+
+
+def _solde(atelier) -> int | None:
+    """Les crédits Meshy restants, tels que Réglages les montre (le solde de Meshy simulé)."""
+    return ((atelier.lire("/reglages").get("etat") or {}).get("meshy_solde") or {}).get("restants")
+
+
+def _depense(atelier, lot_id: int) -> tuple:
+    """Ce que le projet a dépensé : les crédits de la tuile de la Fabrication, le solde de Meshy dans Réglages, les
+    objets 3D commandés à Meshy, et les fabrications de chaque objet que la Validation raconte."""
+    fabrications = {
+        o["nom"]: [h.get("numero") for h in o.get("histoire") or [] if isinstance(h, dict)]
+        for o in atelier.validation(lot_id)["objets"]
+    }
+    return (
+        atelier.fabrication(lot_id)["tuiles"]["credits_utilises"],
+        _solde(atelier),
+        len(atelier.appels("meshy", "image_vers_3d")),
+        fabrications,
+    )
+
+
+@phrase(
+    "O-09",
+    "Revenu à l'étape Objets une fois les looks demandés, l'app propose « Looks déjà demandés · Les voir » à la place "
+    "de « Choisir les looks » ; une fois tout lancé, un « Lancer la fabrication 3D » d'un écran resté ouvert répond "
+    "« Déjà lancé » (et non « choisis d'abord un look… »), sans rien commander.",
+    statut="validated",
+)
+def test_revenir_en_arriere_puis_recliquer_ne_repaie_rien(atelier):
+    lot_id = atelier.creer_projet(BESOIN)["id"]
+    ia = _seuls(atelier, lot_id, "ia", 1)
+    defauts = []
+
+    # « Choisir les looks » : les 4 images de l'objet arrivent au Look. Puis l'étape Objets, rouverte.
+    _valider(atelier, lot_id)
+    libelles = _libelles(atelier.objets(lot_id))
+    if LOOKS_DEJA_DEMANDES not in libelles:
+        defauts.append(
+            f"revenue à l'étape Objets, les looks demandés, l'app devrait proposer « {LOOKS_DEJA_DEMANDES} » : elle ne "
+            "le propose pas"
+        )
+    if encore := sorted({t for t in libelles if t.startswith(CHOISIR_LES_LOOKS)}):
+        defauts.append(
+            f"revenue à l'étape Objets, les looks demandés, l'app ne devrait plus proposer « {CHOISIR_LES_LOOKS} » : "
+            f"{encore}"
+        )
+
+    # Un second onglet ouvre le Look : l'image choisie, il affiche « Lancer la fabrication 3D · 30 crédits ». Le premier
+    # lance, et le travail de fond fabrique.
+    _choisir_au_look(atelier, lot_id, ia)
+    r = atelier.lancer_fabrication(lot_id)
+    attendu(r.code == 202, f"la fabrication du projet {lot_id} devrait se lancer : {r!r}")
+    avant = _depense(atelier, lot_id)
+
+    # Le second onglet, pas relu, clique : il envoie le prix qu'il affiche.
+    r = atelier.appeler("POST", f"/lots/{lot_id}/lancer", json={"prix": 30})
+    dit = _libelles(r.corps)
+    if r.code >= 500 or not any(DEJA_LANCE in t for t in dit) or any(CHOISIS_D_ABORD in t for t in dit):
+        defauts.append(
+            f"une fois tout lancé, « {LANCER} » d'un écran resté ouvert devrait répondre « {DEJA_LANCE} », et non "
+            f"« {CHOISIS_D_ABORD}… » : l'app répond {r.code} {r.corps!r}"
+        )
+    atelier.travailler()
+    apres = _depense(atelier, lot_id)
+    if apres != avant:
+        defauts.append(
+            "recliqué une fois tout lancé, « Lancer la fabrication 3D » ne devrait rien commander : crédits du projet, "
+            f"solde de Meshy, objets 3D commandés et fabrications de chaque objet avant {avant}, après {apres}"
+        )
+    attendu(not defauts, "revenir en arrière ne devrait rien faire payer de plus : " + " ; ".join(defauts))

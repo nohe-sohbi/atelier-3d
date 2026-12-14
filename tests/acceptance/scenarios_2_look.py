@@ -278,3 +278,197 @@ def test_les_versions_d_une_amphore_sont_legendees_en_mots_simples(atelier):
         f"les légendes des versions de « {objet['nom']} » devraient garder leurs accents (« Col étroit ») : aucune "
         f"n'en porte, {legendes}",
     )
+
+
+# --- un geste qui dépense, envoyé deux fois en même temps, ne se paie qu'une fois -----------------------------
+
+# Ce que l'app répond quand le prix qu'un bouton affichait n'est plus celui du geste.
+PRIX_CHANGE = "Le prix a changé"
+CREDITS_3D = 30  # un objet 3D commandé à Meshy
+
+
+def _au_look(atelier, nombre: int) -> tuple[int, list[dict]]:
+    """Un projet dont seuls les `nombre` premiers objets faits par IA restent cochés ; sa liste validée, leurs 4
+    premières images sont arrivées au Look, aucune choisie."""
+    lot_id = atelier.creer_projet(BESOIN)["id"]
+    ia = _ne_garder_que(atelier, lot_id, "ia")
+    attendu(
+        len(ia) >= nombre,
+        f"la liste proposée devrait avoir {nombre} objet(s) faits par IA, elle en a {len(ia)}",
+    )
+    for o in ia[nombre:]:
+        atelier.modifier_objet(lot_id, o["id"], retenu=False)
+    r = atelier.valider_objets(lot_id)
+    attendu(r.code == 200, f"la liste du projet {lot_id} devrait se valider : {r!r}")
+    return lot_id, ia[:nombre]
+
+
+def _au_look_vu(atelier, lot_id: int, objet: dict) -> dict:
+    """L'objet tel que le Look le montre ; KO s'il n'y est pas."""
+    vue = next((o for o in atelier.look(lot_id)["objets"] if o["id"] == objet["id"]), None)
+    attendu(vue is not None, f"« {objet['nom']} » devrait être au Look")
+    return vue
+
+
+def _choisir_la_premiere(atelier, lot_id: int, objet: dict) -> None:
+    """La première image proposée à l'objet, choisie au Look."""
+    propositions = _au_look_vu(atelier, lot_id, objet)["propositions"]
+    attendu(propositions, f"« {objet['nom']} » devrait avoir des images proposées au Look")
+    r = atelier.choisir_look(lot_id, objet["id"], propositions[0]["id"])
+    attendu(r.code == 200, f"choisir une image pour « {objet['nom']} » devrait être accepté : {r!r}")
+
+
+def _solde(atelier) -> int | None:
+    """Les crédits Meshy restants, tels que Réglages les montre (le solde de Meshy simulé)."""
+    return ((atelier.lire("/reglages").get("etat") or {}).get("meshy_solde") or {}).get("restants")
+
+
+def _commandes_3d(atelier) -> int:
+    """Le nombre d'objets 3D commandés à Meshy depuis le début du scénario."""
+    return len(atelier.appels("meshy", "image_vers_3d"))
+
+
+def _en_erreur(reponses: list) -> list:
+    """Les envois tombés en erreur : toute réponse qui n'est pas un succès (2xx), refus compris."""
+    return [r for r in reponses if not 200 <= r.code < 300]
+
+
+def _fabrications(atelier, lot_id: int, objet: dict) -> list:
+    """Les numéros des fabrications de l'objet, telles que la Validation les raconte (son histoire)."""
+    o = next((x for x in atelier.validation(lot_id)["objets"] if x["id"] == objet["id"]), None) or {}
+    return [h.get("numero") for h in o.get("histoire") or [] if isinstance(h, dict)]
+
+
+@phrase(
+    "L-07",
+    "Deux « 4 autres · 12 crédits » envoyés en même temps pour le même objet fait par IA (deux onglets) ne commandent "
+    "qu'une série : 12 crédits débités, et le Look montre 4 nouvelles images, pas 8 ; les deux envois répondent sans "
+    "erreur.",
+    statut="validated",
+)
+def test_quatre_autres_envoye_deux_fois_ne_commande_qu_une_serie(atelier):
+    lot_id, (objet,) = _au_look(atelier, 1)
+    premieres = {p["id"] for p in _au_look_vu(atelier, lot_id, objet)["propositions"]}
+    attendu(
+        len(premieres) == 4,
+        f"« {objet['nom']} » devrait avoir ses 4 premières images au Look : {len(premieres)}",
+    )
+    avant, solde_avant = _credits(atelier, lot_id), _solde(atelier)
+    images_avant = len(atelier.demandes_meshy("image"))
+
+    # « 4 autres · 12 crédits », cliqué au même instant dans deux onglets ouverts sur le Look.
+    reponses = atelier.en_meme_temps("POST", f"/lots/{lot_id}/objets/{objet['id']}/propositions", json={})
+    atelier.travailler()
+
+    defauts = []
+    if erreurs := _en_erreur(reponses):
+        defauts.append(f"les deux envois devraient répondre sans erreur : {erreurs}")
+    images = len(atelier.demandes_meshy("image")) - images_avant
+    apres, solde_apres = _credits(atelier, lot_id), _solde(atelier)
+    if images != 4 or apres - avant != 12 or solde_avant - solde_apres != 12:
+        defauts.append(
+            f"une seule série devrait partir, 4 images pour 12 crédits : Meshy a reçu {images} demande(s) d'image ; le "
+            f"projet compte {avant} crédits avant, {apres} après ; Meshy en a {solde_avant} restants avant, "
+            f"{solde_apres} après"
+        )
+    montrees = _au_look_vu(atelier, lot_id, objet)["propositions"]
+    nouvelles = [p for p in montrees if p["id"] not in premieres]
+    if len(montrees) != 4 or len(nouvelles) != 4:
+        defauts.append(
+            f"le Look devrait montrer les 4 nouvelles images, pas 8 : il en montre {len(montrees)}, dont "
+            f"{len(nouvelles)} nouvelle(s)"
+        )
+    attendu(
+        not defauts,
+        f"« 4 autres · 12 crédits » envoyé deux fois en même temps pour « {objet['nom']} » : " + " ; ".join(defauts),
+    )
+
+
+@phrase(
+    "L-08",
+    "« Lancer la fabrication 3D », envoyé deux fois en même temps, fabrique chaque objet une seule fois : 30 crédits "
+    "par objet fait par IA, une seule fabrication par objet à la Validation ; aucun des deux envois ne tombe en erreur.",
+    statut="validated",
+)
+def test_lancer_envoye_deux_fois_fabrique_chaque_objet_une_fois(atelier):
+    lot_id, objets = _au_look(atelier, 2)
+    for o in objets:
+        _choisir_la_premiere(atelier, lot_id, o)
+    avant, solde_avant, commandes_avant = _credits(atelier, lot_id), _solde(atelier), _commandes_3d(atelier)
+    prix = CREDITS_3D * len(objets)
+
+    # « Lancer la fabrication 3D · 60 crédits », cliqué au même instant dans deux onglets ouverts sur le Look : chacun
+    # envoie le prix qu'il affiche.
+    reponses = atelier.en_meme_temps("POST", f"/lots/{lot_id}/lancer", json={"prix": prix})
+    atelier.travailler()
+
+    defauts = []
+    if erreurs := _en_erreur(reponses):
+        defauts.append(f"aucun des deux envois ne devrait tomber en erreur : {erreurs}")
+    commandes = _commandes_3d(atelier) - commandes_avant
+    apres, solde_apres = _credits(atelier, lot_id), _solde(atelier)
+    if commandes != len(objets) or apres - avant != prix or solde_avant - solde_apres != prix:
+        defauts.append(
+            f"chaque objet devrait être commandé une fois, {prix} crédits pour {len(objets)} objets : Meshy a reçu "
+            f"{commandes} demande(s) d'objet 3D ; le projet compte {avant} crédits avant, {apres} après ; Meshy en a "
+            f"{solde_avant} restants avant, {solde_apres} après"
+        )
+    for o in objets:
+        numeros = _fabrications(atelier, lot_id, o)
+        if numeros != [1]:
+            defauts.append(
+                f"« {o['nom']} » devrait avoir une seule fabrication à la Validation, la n° 1 : "
+                + (", ".join(f"n° {n}" for n in numeros) or "aucune")
+            )
+    attendu(
+        not defauts,
+        "« Lancer la fabrication 3D » envoyé deux fois en même temps : " + " ; ".join(defauts),
+    )
+
+
+@phrase(
+    "L-09",
+    "« Lancer la fabrication 3D » envoyé avec un prix qui n'est plus le bon (le projet a changé entre-temps) est "
+    "refusé : « Le prix a changé », et rien n'est commandé. Sans prix dans l'envoi, le lancement reste accepté (le "
+    "banc et les anciens écrans lancent sans corps).",
+    statut="validated",
+)
+def test_lancer_avec_un_prix_qui_n_est_plus_le_bon_est_refuse(atelier):
+    lot_id, (choisi, ensuite) = _au_look(atelier, 2)
+    # Un premier onglet : l'image de « choisi » est choisie, « ensuite » n'en a pas et serait mis de côté au lancement.
+    # Son bouton dit le prix d'un seul objet commandé : « Lancer la fabrication 3D · 30 crédits ».
+    _choisir_la_premiere(atelier, lot_id, choisi)
+    lu = CREDITS_3D
+    # Un second onglet choisit l'image de « ensuite » : lancer commanderait maintenant les deux objets, 60 crédits.
+    _choisir_la_premiere(atelier, lot_id, ensuite)
+    avant, solde_avant, commandes_avant = _credits(atelier, lot_id), _solde(atelier), _commandes_3d(atelier)
+
+    # Le premier onglet, pas relu, clique : il envoie le prix qu'il affiche.
+    r = atelier.appeler("POST", f"/lots/{lot_id}/lancer", json={"prix": lu})
+    refus = str(r.corps.get("erreur") or "") if isinstance(r.corps, dict) else ""
+    attendu(
+        r.code == 409 and PRIX_CHANGE in refus,
+        f"« Lancer la fabrication 3D » envoyé avec le prix que l'onglet affichait, {lu} crédits, alors qu'il en "
+        f"coûterait maintenant {2 * CREDITS_3D}, devrait être refusé (409) avec « {PRIX_CHANGE} » : l'app répond "
+        f"{r.code} {r.corps!r}"[:900],
+    )
+    atelier.travailler()
+    commandes = _commandes_3d(atelier) - commandes_avant
+    apres, solde_apres = _credits(atelier, lot_id), _solde(atelier)
+    partis = [o["nom"] for o in atelier.look(lot_id)["objets"] if o["etape"] != "references"]
+    attendu(
+        commandes == 0 and apres == avant and solde_apres == solde_avant and not partis,
+        f"refusé, le lancement ne devrait rien commander : Meshy a reçu {commandes} demande(s) d'objet 3D ; le projet "
+        f"compte {avant} crédits avant, {apres} après ; Meshy en a {solde_avant} restants avant, {solde_apres} après ; "
+        f"objets partis du Look : {partis}",
+    )
+
+    # Le banc, comme un écran d'avant, lance sans corps : aucun prix à vérifier.
+    r = atelier.appeler("POST", f"/lots/{lot_id}/lancer")
+    attendu(r.code == 202, f"« Lancer la fabrication 3D » envoyé sans prix devrait être accepté (202) : {r!r}")
+    atelier.travailler()
+    commandes = _commandes_3d(atelier) - commandes_avant
+    attendu(
+        commandes == 2,
+        f"lancé sans prix, le projet devrait commander ses 2 objets à Meshy : {commandes} demande(s) d'objet 3D",
+    )

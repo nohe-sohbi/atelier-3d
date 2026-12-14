@@ -3,6 +3,7 @@ ceux qui attendent un geste, pas ceux où l'app travaille seule, et la pastille 
 Un projet dont tous les objets sont retirés reste à la Fabrication, où ils se remettent."""
 
 import re
+import uuid
 from urllib.parse import urlsplit
 
 from tests.acceptance.acceptance_banc import attendu, phrase
@@ -826,4 +827,75 @@ def test_un_projet_commence_avant_la_refonte_reprend_ou_il_en_etait(atelier):
         not defauts,
         "rouvert après la mise à jour, un projet commencé avant la refonte devrait se nommer et se notifier avec les "
         "mots d'aujourd'hui : " + " ; ".join(defauts),
+    )
+
+
+# --- « Dupliquer le projet » : un double clic, une copie -------------------------------------------------------
+
+TAVERNE = "Taverne"
+# La clé d'un clic : tirée par l'écran au clic, envoyée avec le geste dans l'en-tête « Idempotency-Key », le nom courant
+# de cet en-tête ; les deux envois d'un même clic portent la même clé, un nouveau clic en tire une autre.
+CLE_DU_CLIC = "Idempotency-Key"
+
+
+def _clic() -> dict[str, str]:
+    """Les en-têtes d'un clic : sa clé, tirée au clic."""
+    return {CLE_DU_CLIC: str(uuid.uuid4())}
+
+
+def _tavernes(atelier) -> list[tuple[int, str]]:
+    """Les projets que Projets montre sous le nom « Taverne », copies comprises, par ordre d'arrivée."""
+    return sorted(
+        (x["id"], x["nom"]) for x in atelier.projets("tous")["lots"] if str(x.get("nom")).startswith(TAVERNE)
+    )
+
+
+def _rendu(reponses: list) -> list:
+    """Ce que chaque envoi a rendu, en bref : son code, et le projet de sa réponse (son id et son nom)."""
+    return [
+        (r.code, r.corps.get("id"), r.corps.get("nom")) if isinstance(r.corps, dict) else (r.code, r.corps)
+        for r in reponses
+    ]
+
+
+@phrase(
+    "P-08",
+    "Un double clic sur « Dupliquer le projet » (deux envois du même clic) crée une seule copie, « Taverne (copie) », "
+    "que les deux envois rendent ; un nouveau clic ensuite crée « Taverne (copie 2) ». Le même clic se reconnaît à une "
+    "clé tirée par l'écran au clic et envoyée avec le geste : le banc envoie la même clé deux fois.",
+    statut="validated",
+)
+def test_un_double_clic_sur_dupliquer_le_projet_ne_cree_qu_une_copie(atelier):
+    lot_id = atelier.creer_projet(BESOIN)["id"]
+    r = atelier.appeler("PATCH", f"/lots/{lot_id}", json={"nom": TAVERNE})
+    attendu(r.code == 200, f"le projet {lot_id} devrait s'appeler « {TAVERNE} » : {r!r}")
+
+    # Un double clic : le même clic part deux fois, au même instant, avec la même clé.
+    clic = _clic()
+    reponses = atelier.en_meme_temps("POST", f"/lots/{lot_id}/dupliquer", headers=clic)
+    copies = [(i, nom) for i, nom in _tavernes(atelier) if i != lot_id]
+    attendu(
+        [nom for _, nom in copies] == [f"{TAVERNE} (copie)"],
+        f"un double clic sur « Dupliquer le projet » (la même clé, {CLE_DU_CLIC}, dans les deux envois) devrait créer "
+        f"une seule copie, « {TAVERNE} (copie) » : Projets montre {_tavernes(atelier)} ; les envois ont rendu "
+        f"{_rendu(reponses)}",
+    )
+    rendues = [r.corps.get("id") if isinstance(r.corps, dict) else None for r in reponses]
+    attendu(
+        all(200 <= r.code < 300 for r in reponses) and rendues == [copies[0][0]] * 2,
+        f"les deux envois du même clic devraient rendre la copie {copies[0][0]} « {TAVERNE} (copie) » : ils ont rendu "
+        f"{_rendu(reponses)}",
+    )
+
+    # Un nouveau clic : une autre clé.
+    r = atelier.appeler("POST", f"/lots/{lot_id}/dupliquer", headers=_clic())
+    nom = r.corps.get("nom") if isinstance(r.corps, dict) else None
+    attendu(
+        r.code in (200, 201) and nom == f"{TAVERNE} (copie 2)",
+        f"un nouveau clic sur « Dupliquer le projet » devrait créer « {TAVERNE} (copie 2) » : {r!r}",
+    )
+    noms = [n for _, n in _tavernes(atelier)]
+    attendu(
+        noms == [TAVERNE, f"{TAVERNE} (copie)", f"{TAVERNE} (copie 2)"],
+        f"Projets devrait montrer « {TAVERNE} », « {TAVERNE} (copie) » et « {TAVERNE} (copie 2) » : {noms}",
     )

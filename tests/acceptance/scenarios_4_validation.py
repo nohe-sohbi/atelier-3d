@@ -4,6 +4,7 @@ peut repartir par IA, au prix affiché ; son histoire garde ses fabrications."""
 
 import hashlib
 import re
+from datetime import datetime, timedelta
 from urllib.parse import parse_qs, urlsplit
 
 from tests.acceptance.acceptance_banc import attendu, phrase
@@ -740,4 +741,76 @@ def test_un_objet_par_script_jete_se_refait_par_ia(atelier):
         and all(h.get("devenue") for h in histoire),
         f"l'histoire de « {objet['nom']} » devrait garder sa fabrication n° 1, faite par script, avant la n° 2, "
         f"faite par Meshy, chacune avec ce qu'elle est devenue : elle dit {_raconte(histoire)}",
+    )
+
+
+# --- un objet déjà décidé ailleurs -------------------------------------------------------------------------------
+
+# Ce que l'app dit d'un objet déjà gardé : l'heure de la décision, à l'horloge de la machine, sans zéro devant, puis
+# les minutes sur deux chiffres (« Déjà gardé à 10 h 12 »).
+DEJA_GARDE = re.compile(r"Déjà gardé à (\d|1\d|2[0-3]) h ([0-5]\d)")
+
+
+def _heures(debut: datetime, fin: datetime) -> set[tuple[int, int]]:
+    """Les heures d'horloge (heure, minute) entre deux instants."""
+    instant, vues = debut.replace(second=0, microsecond=0), set()
+    while instant <= fin:
+        vues.add((instant.hour, instant.minute))
+        instant += timedelta(minutes=1)
+    return vues
+
+
+def _deja_garde(valeur) -> set[tuple[int, int]]:
+    """Les heures que disent les « Déjà gardé à 10 h 12 » d'une réponse, à tout niveau."""
+    if isinstance(valeur, str):
+        texte = valeur.replace("\u00a0", " ").replace("\u202f", " ")
+        return {(int(m.group(1)), int(m.group(2))) for m in DEJA_GARDE.finditer(texte)}
+    if isinstance(valeur, dict):
+        return {h for v in valeur.values() for h in _deja_garde(v)}
+    if isinstance(valeur, list):
+        return {h for v in valeur for h in _deja_garde(v)}
+    return set()
+
+
+@phrase(
+    "V-12",
+    "« Garder » sur un objet déjà gardé dans un autre onglet répond sans erreur « Déjà gardé à <heure> » (l'heure de la "
+    "première décision, « 10 h 12 »), avec l'objet relu ; « Jeter » sur ce même objet est refusé (409) avec « Déjà "
+    "gardé à <heure> ».",
+    statut="validated",
+)
+def test_un_objet_deja_garde_dans_un_autre_onglet(atelier):
+    lot_id, objets = atelier.projet_a_valider(BESOIN, 1)
+    objet = objets[0]
+    # Un premier onglet garde l'objet : sa décision date de cette minute-là.
+    debut = datetime.now()
+    _decider(atelier, lot_id, objet, "garder")
+    fin = datetime.now()
+    heures = _heures(debut, fin)
+    a_l_heure = " ou ".join(f"« Déjà gardé à {h} h {m:02d} »" for h, m in sorted(heures))
+    defauts = []
+
+    # Un second onglet, resté sur l'objet à valider, clique « ✓ Garder », puis « Jeter ».
+    r = atelier.decider(lot_id, objet["id"], "garder")
+    relu = r.corps if isinstance(r.corps, dict) else {}
+    dit = _deja_garde(r.corps)
+    if not (r.code == 200 and dit and dit <= heures and relu.get("id") == objet["id"] and relu.get("etat") == "garde"):
+        objet_relu = (
+            f"l'objet {relu.get('id')} « {relu.get('etat')} »" if relu.get("id") is not None else "aucun objet relu"
+        )
+        heure_dite = " ou ".join(f"{h} h {m:02d}" for h, m in sorted(dit)) or "aucune heure"
+        defauts.append(
+            f"« Garder » devrait répondre sans erreur (200) {a_l_heure}, avec l'objet relu, gardé : l'app répond "
+            f"{r.code}, {heure_dite}, {objet_relu}" + (f", « {_refus(r)} »" if _refus(r) else "")
+        )
+    r = atelier.decider(lot_id, objet["id"], "jeter")
+    dit = _deja_garde(_refus(r))
+    if not (r.code == 409 and dit and dit <= heures):
+        defauts.append(f"« Jeter » devrait être refusé (409) avec {a_l_heure} : l'app répond {r.code} « {_refus(r)} »")
+    etat = _etat(atelier, lot_id, objet)
+    if etat != "garde":
+        defauts.append(f"l'objet devrait rester gardé à la Validation : il est « {etat} »")
+    attendu(
+        not defauts,
+        f"« {objet['nom']} », déjà gardé dans un autre onglet : " + " ; ".join(defauts),
     )

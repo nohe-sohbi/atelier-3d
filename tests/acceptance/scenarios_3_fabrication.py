@@ -1980,3 +1980,55 @@ def test_remettre_un_objet_retire_quand_l_essai_est_accepte_se_confirme(atelier)
         f"confirmé, le projet {lot_id} devrait revenir à la Fabrication (« {A_LA_FABRICATION} ») et « {retire['nom']} » "
         f"être de nouveau « {EN_ECHEC} » : le projet est à « {etape} », sa carte dit « {ligne['statut']} »",
     )
+
+
+# --- « Refaire · 30 crédits » envoyé deux fois en même temps ne se paie qu'une fois ----------------------------
+
+# Ce que l'écran dit d'une erreur que l'app n'a pas rattrapée (une réponse 500).
+ERREUR_INATTENDUE = "L'app a rencontré une erreur inattendue"
+
+
+@phrase(
+    "F-28",
+    "Sur un objet en échec, deux « Refaire · 30 crédits » envoyés en même temps ne commandent qu'un objet : 30 crédits, "
+    "une seule fabrication n° 2 ; aucun des deux envois ne répond « L'app a rencontré une erreur inattendue ».",
+    statut="validated",
+)
+def test_refaire_30_credits_envoye_deux_fois_ne_commande_qu_un_objet(atelier):
+    # Le fichier reçu de Meshy est tronqué pour de bon : l'objet finit en échec, et le refaire commande un autre objet.
+    atelier.programmer("blender", "importer", tronque=True)
+    lot_id, objets = atelier.projet_a_valider(BESOIN, 1)
+    objet = objets[0]
+    ligne = _carte(atelier, lot_id, objet)
+    refaire = _bouton(ligne, REFAIRE_30)
+    attendu(
+        ligne["statut"] == EN_ECHEC and refaire is not None and refaire.get("post"),
+        f"« {objet['nom']} » devrait être « {EN_ECHEC} » avec « {REFAIRE_30} » : sa carte dit {_dit(ligne)}, boutons "
+        f"{_boutons(ligne)}",
+    )
+    avant, solde_avant, deja = _credits(atelier, lot_id), _solde(atelier), _commandes(atelier)
+
+    # « Refaire · 30 crédits », cliqué au même instant dans deux onglets : chacun poste le bouton tel qu'il l'a reçu.
+    reponses = atelier.en_meme_temps(
+        "POST", str(refaire["post"]).removeprefix("/api"), json=refaire.get("corps") or None
+    )
+    atelier.travailler()
+
+    defauts = []
+    # Un refus clair (« déjà en cours de fabrication ») reste possible pour l'un des deux ; une erreur inattendue, non.
+    if inattendues := [r for r in reponses if r.code >= 500]:
+        defauts.append(f"aucun des deux envois ne devrait répondre « {ERREUR_INATTENDUE} » : {inattendues}")
+    commandes, apres, solde_apres = _commandes(atelier), _credits(atelier, lot_id), _solde(atelier)
+    histoire = _histoire(atelier, lot_id, objet)
+    numeros = [h.get("numero") for h in histoire]
+    if not (commandes == deja + 1 and apres - avant == 30 and solde_avant - solde_apres == 30 and numeros == [1, 2]):
+        defauts.append(
+            f"un seul objet devrait être commandé, 30 crédits, une seule fabrication n° 2 : Meshy a reçu "
+            f"{commandes - deja} demande(s) d'objet 3D ; le projet compte {avant} crédits avant, {apres} après ; Meshy "
+            f"en a {solde_avant} restants avant, {solde_apres} après ; son histoire dit {_raconte(histoire)} (les "
+            f"envois : {reponses})"
+        )
+    attendu(
+        not defauts,
+        f"« {REFAIRE_30} » envoyé deux fois en même temps sur « {objet['nom']} » : " + " ; ".join(defauts),
+    )

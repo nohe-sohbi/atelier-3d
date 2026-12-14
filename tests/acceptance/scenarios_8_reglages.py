@@ -660,3 +660,86 @@ def test_une_valeur_refusee_se_dit_a_cote_de_son_champ(atelier):
     attendu(len(homonymes) == 1, f"refusé, aucun second style « {STYLE_A_SOI} » ne devrait exister : {homonymes}")
 
     attendu(not defauts, "une valeur refusée devrait se dire à côté de son champ, avec la règle : " + " ; ".join(defauts))
+
+
+# --- la planche d'un style ne se paie qu'une fois ; une fausse image d'inspiration est refusée -----------------
+
+PLANCHE_EN_COURS = "Planche en cours · 3 images sur 6"
+IMAGES_PLANCHE = 6  # la planche d'un nouveau style : une image par objet à dessiner, 3 crédits l'image
+PAS_UNE_IMAGE = "Ce fichier n'est pas une image"
+# Le champ des images d'inspiration d'un style, tel que l'écran l'envoie (« Nouveau style »).
+CHAMP_DES_IMAGES = "fichiers"
+# Un fichier texte, renommé comme une image.
+TEXTE_RENOMME = ("vue-du-port.png", b"Ceci n'est pas une image : un texte renomme en .png.\n" * 10, "image/png")
+
+
+def _nouveau_style(atelier) -> int:
+    """Styles · « Nouveau style » : « Médiéval rustique », 8 couleurs, les budgets du style livré. Sans planche ni
+    image d'inspiration."""
+    livre = next((s for s in atelier.lire("/styles")["styles"] if s.get("nom") == STYLE_LIVRE), None)
+    attendu(livre is not None, f"Styles devrait montrer le style livré « {STYLE_LIVRE} »")
+    corps = {"nom": NOUVEAU_STYLE, "palette": HUIT_COULEURS, "budgets_depuis": livre["id"]}
+    r = atelier.appeler("POST", "/styles", json=corps)
+    attendu(r.code == 201, f"le style « {NOUVEAU_STYLE} » devrait se créer : {r!r}")
+    return r.corps["id"]
+
+
+@phrase(
+    "R-12",
+    "« Dessiner la planche » demandé deux fois pendant que la planche d'un style se dessine ne commande rien de plus "
+    "(18 crédits pour 6 images, pas 36), et la fiche du style, relue, dit « Planche en cours » avec les images reçues "
+    "sur 6 (« Planche en cours · 3 images sur 6 »).",
+    statut="validated",
+)
+def test_la_planche_d_un_style_ne_se_paie_qu_une_fois(atelier):
+    style_id = _nouveau_style(atelier)
+    solde_avant, images_avant = _solde(atelier), len(atelier.demandes_meshy("image"))
+
+    # « Dessiner la planche » ; Meshy dessine lentement : il rend 3 images, les 3 autres restent en cours chez lui.
+    atelier.retenir_images(3)
+    r = atelier.appeler("POST", f"/styles/{style_id}/planche")
+    attendu(r.code == 202, f"« Dessiner la planche » du style « {NOUVEAU_STYLE} » devrait partir (202) : {r!r}")
+    atelier.pendant_le_dessin()
+    # Pendant le dessin, la fenêtre fermée, la fiche du style se rouvre ; « Dessiner la planche » est cliqué encore.
+    fiche = atelier.lire(f"/styles/{style_id}")
+    encore = atelier.appeler("POST", f"/styles/{style_id}/planche")
+    atelier.rendre_images()
+    atelier.travailler()
+
+    defauts = []
+    images = len(atelier.demandes_meshy("image")) - images_avant
+    debit = solde_avant - _solde(atelier)
+    planche = atelier.lire(f"/styles/{style_id}").get("planche") or []
+    if images != IMAGES_PLANCHE or debit != 3 * IMAGES_PLANCHE or len(planche) != IMAGES_PLANCHE:
+        defauts.append(
+            f"redemandée pendant le dessin, la planche ne devrait rien commander de plus, {IMAGES_PLANCHE} images pour "
+            f"{3 * IMAGES_PLANCHE} crédits : Meshy a reçu {images} demande(s) d'image et débité {debit} crédits, la "
+            f"planche a {len(planche)} image(s) (le second clic : {encore!r})"
+        )
+    textes = [_sans_insecables(t) for t in _tous_les_textes(fiche)]
+    if PLANCHE_EN_COURS not in textes:
+        dit = [t for t in textes if "planche" in t.casefold() or "cours" in t.casefold()]
+        defauts.append(
+            f"relue pendant le dessin, 3 images reçues de Meshy sur 6, la fiche du style devrait dire « "
+            f"{PLANCHE_EN_COURS} » : "
+            + (f"elle dit {dit}" if dit else "elle ne dit rien d'une planche en cours")
+        )
+    attendu(not defauts, f"la planche du style « {NOUVEAU_STYLE} » : " + " ; ".join(defauts))
+
+
+@phrase(
+    "R-13",
+    "Un texte renommé « vue-du-port.png », déposé comme image d'inspiration d'un style, est refusé avec « Ce fichier "
+    "n'est pas une image » sous le champ des images ; le style n'a toujours aucune inspiration.",
+    statut="validated",
+)
+def test_une_fausse_image_d_inspiration_est_refusee(atelier):
+    style_id = _nouveau_style(atelier)
+    r = atelier.appeler("POST", f"/styles/{style_id}/inspirations", files={CHAMP_DES_IMAGES: TEXTE_RENOMME})
+    defauts = _pas_a_cote_du_champ(
+        r, CHAMP_DES_IMAGES, PAS_UNE_IMAGE, f"un texte renommé « {TEXTE_RENOMME[0]} » déposé comme image d'inspiration"
+    )
+    inspirations = atelier.lire(f"/styles/{style_id}").get("inspirations")
+    if inspirations:
+        defauts.append(f"refusé, le fichier ne devrait pas devenir une inspiration du style : il en a {inspirations}")
+    attendu(not defauts, f"une fausse image d'inspiration pour « {NOUVEAU_STYLE} » : " + " ; ".join(defauts))
