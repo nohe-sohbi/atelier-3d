@@ -152,8 +152,8 @@ describe("En-tête", () => {
 
   it.each([
     ["/lots/nouveau", "Créer"],
-    ["/lots", "Projets"],
-    ["/lots/12/brief", "Projets"],
+    ["/projets", "Projets"],
+    ["/projets/12/objets", "Projets"],
     ["/bibliotheque", "Bibliothèque"],
     ["/styles", "Styles"],
   ])("%s : seul « %s » est l'entrée en cours", async (chemin, libelle) => {

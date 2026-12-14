@@ -51,10 +51,16 @@ describe("Références", () => {
       ...BASE,
       [`GET /api/lots/${LID}/references`]: REFERENCES_EN_PREPARATION,
     });
-    rendreApp(`/lots/${LID}/references`);
+    rendreApp(`/projets/${LID}/look`);
     expect(
       await screen.findByRole("heading", { name: "Choisis un look par objet" }),
     ).toBeInTheDocument();
+    // Le style du projet se nomme par son nom et sa version, pas par son code.
+    const style = within(
+      screen.getByRole("complementary", { name: "Style du projet" }),
+    );
+    expect(style.getByText("Rome antique stylisée · v1")).toBeInTheDocument();
+    expect(style.queryByText(/rome-stylise/)).not.toBeInTheDocument();
     for (const o of REFERENCES_EN_PREPARATION.objets) {
       const carte = within(screen.getByRole("region", { name: o.nom }));
       expect(carte.getByText(/En attente/)).toBeInTheDocument();
@@ -93,7 +99,7 @@ describe("Références", () => {
       [`GET /api/lots/${LID}/generation`]: GENERATION,
     });
     const utilisateur = userEvent.setup();
-    rendreApp(`/lots/${LID}/references`);
+    rendreApp(`/projets/${LID}/look`);
     const carte = within(
       await screen.findByRole("region", { name: PREMIER!.nom }),
     );
@@ -150,7 +156,7 @@ describe("Références", () => {
       },
     });
     const utilisateur = userEvent.setup();
-    rendreApp(`/lots/${LID}/references`);
+    rendreApp(`/projets/${LID}/look`);
     const carte = within(
       await screen.findByRole("region", { name: PREMIER!.nom }),
     );
@@ -204,7 +210,7 @@ describe("Références", () => {
       },
     });
     const utilisateur = userEvent.setup();
-    rendreApp(`/lots/${LID}/references`);
+    rendreApp(`/projets/${LID}/look`);
     const carte = within(
       await screen.findByRole("region", { name: DEUXIEME!.nom }),
     );
@@ -259,7 +265,7 @@ describe("Références", () => {
       "POST /api/taches/77/relancer": {},
     });
     const utilisateur = userEvent.setup();
-    rendreApp(`/lots/${LID}/references`);
+    rendreApp(`/projets/${LID}/look`);
     const alerte = await screen.findByRole("alert");
     expect(alerte).toHaveTextContent(
       "Préparation en échec : crédits Meshy insuffisants",

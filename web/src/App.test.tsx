@@ -107,12 +107,12 @@ describe("Navigation", () => {
     },
   );
 
-  it("/lots/:id/references : l'en-tête du projet, puis l'écran Look", async () => {
+  it("/projets/:id/look : l'en-tête du projet, puis l'écran Look", async () => {
     mockApi({
       ...API,
       [`GET /api/lots/${LOT_ENTETE_PROPOSE.id}/references`]: REFERENCES,
     });
-    rendreApp(`/lots/${LOT_ENTETE_PROPOSE.id}/references`);
+    rendreApp(`/projets/${LOT_ENTETE_PROPOSE.id}/look`);
     expect(
       await screen.findByRole("heading", {
         level: 1,
@@ -124,13 +124,13 @@ describe("Navigation", () => {
     ).toBeInTheDocument();
   });
 
-  it("/lots/:id/revue : l'en-tête du projet, puis la Validation de ses objets", async () => {
+  it("/projets/:id/validation : l'en-tête du projet, puis la Validation de ses objets", async () => {
     mockApi({
       ...API,
       [`GET /api/lots/${LOT_ENTETE_VALIDATION.id}`]: LOT_ENTETE_VALIDATION,
       [`GET /api/lots/${LOT_ENTETE_VALIDATION.id}/validation`]: VALIDATION,
     });
-    rendreApp(`/lots/${LOT_ENTETE_VALIDATION.id}/revue`);
+    rendreApp(`/projets/${LOT_ENTETE_VALIDATION.id}/validation`);
     expect(
       await screen.findByRole("heading", {
         level: 1,

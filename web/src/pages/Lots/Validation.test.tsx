@@ -146,7 +146,7 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 async function ouvrir() {
-  rendreApp(`/lots/${LID}/revue`);
+  rendreApp(`/projets/${LID}/validation`);
   return screen.findByRole("heading", { level: 2, name: NET.nom });
 }
 
@@ -317,7 +317,7 @@ describe("Validation", () => {
     expect(screen.getByText(/1 objet gardé, 1 jeté/)).toBeInTheDocument();
     expect(
       screen.getByRole("link", { name: /Essayer les objets ensemble/ }),
-    ).toHaveAttribute("href", `/lots/${LID}/essai`);
+    ).toHaveAttribute("href", `/projets/${LID}/essai`);
     expect(
       screen.getByRole("button", {
         name: `Revenir sur la décision : ${NET.nom}`,
@@ -333,7 +333,7 @@ describe("Validation", () => {
     });
     appliquer(NET.id, "garde");
     appliquer(A_REGARDER.id, "jete");
-    rendreApp(`/lots/${LID}/revue?objet=${A_REGARDER.id}`);
+    rendreApp(`/projets/${LID}/validation?objet=${A_REGARDER.id}`);
 
     expect(
       await screen.findByRole("heading", { level: 2, name: A_REGARDER.nom }),
@@ -363,7 +363,7 @@ describe("Validation", () => {
     appliquer(NET.id, "garde");
     appliquer(A_REGARDER.id, "garde");
     appliquer(jete.id, "jete");
-    rendreApp(`/lots/${LID}/revue?gardes=1`);
+    rendreApp(`/projets/${LID}/validation?gardes=1`);
 
     const file = within(
       await screen.findByRole("list", { name: "Objets gardés" }),
@@ -413,7 +413,7 @@ describe("Validation", () => {
     servir();
     appliquer(NET.id, "jete");
     appliquer(A_REGARDER.id, "jete");
-    rendreApp(`/lots/${LID}/revue?gardes=1`);
+    rendreApp(`/projets/${LID}/validation?gardes=1`);
     expect(
       await screen.findByRole("heading", {
         name: VALIDATION_AUCUN_GARDE.fin!.titre,
@@ -460,7 +460,7 @@ describe("Validation", () => {
       within(screen.getByRole("status")).getByRole("link", {
         name: "Ouvrir le Look",
       }),
-    ).toHaveAttribute("href", `/lots/${LID}/references`);
+    ).toHaveAttribute("href", `/projets/${LID}/look`);
   });
 
   it("refaire ramène au Look sans rien dépenser ; un refus du serveur s'affiche tel quel", async () => {
@@ -544,13 +544,13 @@ describe("Validation", () => {
         fin: null,
       },
     });
-    rendreApp(`/lots/${LID}/revue`);
+    rendreApp(`/projets/${LID}/validation`);
     expect(
       await screen.findByText("Rien à valider pour l'instant"),
     ).toBeInTheDocument();
     expect(
       screen.getByRole("link", { name: "← Voir la fabrication" }),
-    ).toHaveAttribute("href", `/lots/${LID}/generation`);
+    ).toHaveAttribute("href", `/projets/${LID}/fabrication`);
   });
   it("un objet en échec n'est ni à valider ni en fabrication : sa vignette le dit, le compte aussi", async () => {
     const id = VALIDATION_ECHEC.lot_id;
@@ -560,7 +560,7 @@ describe("Validation", () => {
       [`GET /api/lots/${id}`]: LOT_ENTETE_ECHEC,
       [`GET /api/lots/${id}/validation`]: VALIDATION_ECHEC,
     });
-    rendreApp(`/lots/${id}/revue`);
+    rendreApp(`/projets/${id}/validation`);
     const o = VALIDATION_ECHEC.objets.find((x) => x.etat === "en_echec")!;
     const vignette = await screen.findByRole("button", {
       name: `${o.nom} : En échec`,
@@ -613,7 +613,7 @@ describe("Validation", () => {
       VALIDATION_JEU,
     );
     const u = userEvent.setup();
-    rendreApp(`/lots/${LID}/revue`);
+    rendreApp(`/projets/${LID}/validation`);
     await screen.findByRole("heading", { name: "Tout est validé" });
     const revenir = () =>
       screen.getByRole("button", {
@@ -650,7 +650,7 @@ describe("Validation", () => {
     const jete = VALIDATION_JEU.objets.find((o) => o.etat === "jete")!;
     expect(jete.decision_texte).toBe("Jeté · Proportions");
     servir({}, VALIDATION_JEU);
-    rendreApp(`/lots/${LID}/revue`);
+    rendreApp(`/projets/${LID}/validation`);
     const bilan = within(
       (await screen.findByText(jete.nom)).closest("li") as HTMLElement,
     );
@@ -681,7 +681,7 @@ describe("Validation", () => {
                   post: adresse,
                   corps: { voie: "ia" },
                   confirmation: question,
-                  puis: `/lots/${LID}/references`,
+                  puis: `/projets/${LID}/look`,
                 },
               ],
               histoire: [
@@ -704,7 +704,7 @@ describe("Validation", () => {
       vue,
     );
     const u = userEvent.setup();
-    rendreApp(`/lots/${LID}/revue?objet=${jete.id}`);
+    rendreApp(`/projets/${LID}/validation?objet=${jete.id}`);
     await screen.findByRole("heading", { level: 2, name: jete.nom });
     // Son histoire : chaque fabrication, sa façon, ce qu'elle est devenue.
     const histoire = within(
@@ -754,7 +754,7 @@ describe("Validation", () => {
                   post: adresse,
                   corps: { voie: "ia", prix: 42 },
                   confirmation: question,
-                  puis: `/lots/${LID}/references`,
+                  puis: `/projets/${LID}/look`,
                 },
               ],
             }
@@ -769,7 +769,7 @@ describe("Validation", () => {
       vue,
     );
     const u = userEvent.setup();
-    rendreApp(`/lots/${LID}/revue`);
+    rendreApp(`/projets/${LID}/validation`);
     await screen.findByRole("heading", { name: "Tout est validé" });
     // Sur la ligne de l'objet jeté, après « Revenir dessus » : le bouton, avec son prix. L'objet gardé n'en a pas.
     const ligne = (nom: string) =>
@@ -822,7 +822,7 @@ describe("Validation", () => {
         ),
       };
       servir({}, vue);
-      rendreApp(`/lots/${LID}/revue?objet=${NET.id}`);
+      rendreApp(`/projets/${LID}/validation?objet=${NET.id}`);
       await screen.findByRole("heading", { level: 2, name: NET.nom });
       const cout = screen.getByText("Coût").nextElementSibling;
       expect(cout).toHaveTextContent(attendu);
@@ -850,7 +850,7 @@ describe("Validation", () => {
                   post: adresse,
                   corps: { voie: "ia" },
                   confirmation: "Question",
-                  puis: `/lots/${LID}/references`,
+                  puis: `/projets/${LID}/look`,
                 },
               ],
             }
@@ -859,7 +859,7 @@ describe("Validation", () => {
     };
     servir({ [`POST ${adresse}`]: () => reponseErreur(409, refus) }, vue);
     const u = userEvent.setup();
-    rendreApp(`/lots/${LID}/revue?objet=${jete.id}`);
+    rendreApp(`/projets/${LID}/validation?objet=${jete.id}`);
     await screen.findByRole("heading", { level: 2, name: jete.nom });
     await u.click(screen.getByRole("button", { name: texte }));
     await u.click(
@@ -888,7 +888,7 @@ describe("Validation", () => {
       },
     });
     const u = userEvent.setup();
-    rendreApp(`/lots/${LID}/revue?objet=${garde.id}`);
+    rendreApp(`/projets/${LID}/validation?objet=${garde.id}`);
     await screen.findByRole("heading", { level: 2, name: garde.nom });
     await u.click(screen.getByRole("tab", { name: "Avis de l'IA" }));
     await u.click(
@@ -939,7 +939,7 @@ describe("Validation", () => {
       VALIDATION_AVIS_ECHEC,
     );
     const u = userEvent.setup();
-    rendreApp(`/lots/${LID}/revue?objet=${enEchec.id}`);
+    rendreApp(`/projets/${LID}/validation?objet=${enEchec.id}`);
     await screen.findByRole("heading", { level: 2, name: enEchec.nom });
     await u.click(screen.getByRole("tab", { name: "Avis de l'IA" }));
     expect(screen.getByRole("alert")).toHaveTextContent(
@@ -961,7 +961,7 @@ describe("Validation", () => {
       VALIDATION_AUCUN_GARDE,
     );
     const u = userEvent.setup();
-    rendreApp(`/lots/${LID}/revue`);
+    rendreApp(`/projets/${LID}/validation`);
     expect(
       await screen.findByRole("heading", { name: "Aucun objet gardé" }),
     ).toBeInTheDocument();

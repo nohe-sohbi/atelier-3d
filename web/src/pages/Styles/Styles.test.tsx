@@ -59,11 +59,18 @@ describe("Styles", () => {
     // Le premier style s'ouvre juste après le chargement de la liste.
     await waitFor(() => expect(carte).toHaveAttribute("aria-pressed", "true"));
     expect(within(carte).getByText("Actif")).toBeInTheDocument();
-    expect(within(carte).getByText("rome-stylise-v0")).toBeInTheDocument();
+    // Le style se nomme par son nom et sa version, comptée à partir de 1 ; son code ne s'affiche pas.
+    expect(
+      within(carte).getByText("Rome antique stylisée · v1"),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/rome-stylise-v0/)).not.toBeInTheDocument();
     expect(within(carte).getByText("Aucun asset")).toBeInTheDocument();
 
     expect(
-      await screen.findByRole("heading", { level: 2, name: STYLE_DETAIL.nom }),
+      await screen.findByRole("heading", {
+        level: 2,
+        name: "Rome antique stylisée · v1",
+      }),
     ).toBeInTheDocument();
     expect(screen.getByText("Petit objet")).toBeInTheDocument();
     expect(screen.getByText(/2[\s\u202f\u00a0]000 tris/)).toBeInTheDocument();
@@ -71,9 +78,10 @@ describe("Styles", () => {
     expect(
       screen.getByText("Aucune image validée pour ce style"),
     ).toBeInTheDocument();
-    expect(screen.getByText("v0")).toBeInTheDocument();
+    expect(screen.getByText("v1")).toBeInTheDocument();
+    expect(screen.queryByText("v0")).not.toBeInTheDocument();
     expect(
-      screen.getByRole("button", { name: "Dupliquer en v1" }),
+      screen.getByRole("button", { name: "Dupliquer en v2" }),
     ).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Modifier" })).toBeEnabled();
     // Palette : une nuance par couleur du style, jamais inventée
@@ -520,10 +528,15 @@ describe("Styles", () => {
     mockApi(BASE);
     rendreApp("/styles?style=inconnu-v0");
     expect(
-      await screen.findByText(/Aucun style ne porte le code « inconnu-v0 »/),
+      await screen.findByText(/Ce style n'existe pas \(ou plus\)/),
     ).toBeInTheDocument();
+    // L'adresse tapée ne s'affiche pas : un code de style n'est jamais montré.
+    expect(screen.queryByText(/inconnu-v0/)).not.toBeInTheDocument();
     expect(
-      await screen.findByRole("heading", { level: 2, name: STYLE_DETAIL.nom }),
+      await screen.findByRole("heading", {
+        level: 2,
+        name: STYLE_DETAIL.libelle,
+      }),
     ).toBeInTheDocument();
   });
 
@@ -610,13 +623,14 @@ describe("Styles", () => {
     expect(bouton).toHaveFocus();
   });
 
-  it("Dupliquer en v1 appelle /versions puis ouvre la nouvelle version", async () => {
+  it("Dupliquer en v2 appelle /versions puis ouvre la nouvelle version", async () => {
     const v1: StyleDetail = {
       ...STYLE_DETAIL,
       id: 9,
       code: "rome-stylise-v1",
       version: 1,
-      note_version: "Version 1",
+      libelle: "Rome antique stylisée · v2",
+      note_version: "Version 2",
     };
     const { appels } = mockApi({
       ...BASE,
@@ -624,16 +638,25 @@ describe("Styles", () => {
       "GET /api/styles": {
         styles: [
           ...STYLES.styles,
-          { ...STYLES.styles[0]!, id: 9, code: "rome-stylise-v1", version: 1 },
+          {
+            ...STYLES.styles[0]!,
+            id: 9,
+            code: "rome-stylise-v1",
+            version: 1,
+            libelle: "Rome antique stylisée · v2",
+          },
         ],
       },
       "GET /api/styles/9": v1,
     });
     const utilisateur = userEvent.setup();
     rendreApp("/styles");
-    await screen.findByRole("heading", { level: 2, name: STYLE_DETAIL.nom });
+    await screen.findByRole("heading", {
+      level: 2,
+      name: STYLE_DETAIL.libelle,
+    });
     await utilisateur.click(
-      screen.getByRole("button", { name: "Dupliquer en v1" }),
+      screen.getByRole("button", { name: "Dupliquer en v2" }),
     );
     await waitFor(() =>
       expect(
@@ -643,11 +666,11 @@ describe("Styles", () => {
       ).toBe(true),
     );
     expect(
-      await screen.findByText(/Version rome-stylise-v1 créée/),
+      await screen.findByText(/Rome antique stylisée · v2 créée/),
     ).toBeInTheDocument();
     await waitFor(() =>
       expect(
-        screen.getByRole("button", { name: /rome-stylise-v1/ }),
+        screen.getByRole("button", { name: /Rome antique stylisée · v2/ }),
       ).toHaveAttribute("aria-pressed", "true"),
     );
   });

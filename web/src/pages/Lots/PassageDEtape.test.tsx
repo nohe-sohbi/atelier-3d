@@ -101,7 +101,7 @@ describe("Passer d'une étape à l'autre", () => {
       [`GET /api/lots/${id}`]: LOT_ENTETE_PROPOSE,
       [`GET /api/lots/${id}/objets`]: OBJETS,
     });
-    rendreApp(`/lots/${id}/brief`);
+    rendreApp(`/projets/${id}/objets`);
     avancer(await screen.findByRole("button", { name: "Choisir les looks →" }));
     expect(ecartsDesRoles()).toEqual([]);
   });
@@ -113,7 +113,7 @@ describe("Passer d'une étape à l'autre", () => {
       [`GET /api/lots/${id}`]: LOT_ENTETE_REFERENCES,
       [`GET /api/lots/${id}/references`]: REFERENCES,
     });
-    rendreApp(`/lots/${id}/references`);
+    rendreApp(`/projets/${id}/look`);
     avancer(
       await screen.findByRole("button", { name: "Lancer la fabrication 3D →" }),
     );
@@ -129,7 +129,7 @@ describe("Passer d'une étape à l'autre", () => {
       [`GET /api/lots/${id}`]: { ...LOT_ENTETE_PROPOSE, id },
       [`GET /api/lots/${id}/generation`]: () => g,
     });
-    const { unmount } = rendreApp(`/lots/${id}/generation`);
+    const { unmount } = rendreApp(`/projets/${id}/fabrication`);
     const grise = await screen.findByRole("button", {
       name: "Valider les objets · 0 prêt →",
     });
@@ -149,7 +149,7 @@ describe("Passer d'une étape à l'autre", () => {
     unmount();
 
     g = { ...GENERATION, tuiles: { ...GENERATION.tuiles, prets_revue: 1 } };
-    rendreApp(`/lots/${id}/generation`);
+    rendreApp(`/projets/${id}/fabrication`);
     avancer(
       await screen.findByRole("link", {
         name: "Valider les objets · 1 prêt →",
@@ -166,7 +166,7 @@ describe("Passer d'une étape à l'autre", () => {
       [`GET /api/lots/${id}`]: LOT_ENTETE_VALIDATION,
       [`GET /api/lots/${id}/validation`]: () => v,
     });
-    const premier = rendreApp(`/lots/${id}/revue`);
+    const premier = rendreApp(`/projets/${id}/validation`);
     expect(
       await screen.findByRole("button", { name: "Suivant" }),
     ).not.toHaveClass("bouton--primaire");
@@ -175,7 +175,7 @@ describe("Passer d'une étape à l'autre", () => {
     premier.unmount();
 
     v = VALIDATION_TERMINEE;
-    const fin = rendreApp(`/lots/${id}/revue`);
+    const fin = rendreApp(`/projets/${id}/validation`);
     avancer(
       await screen.findByRole("link", {
         name: "Essayer les objets ensemble →",
@@ -185,7 +185,7 @@ describe("Passer d'une étape à l'autre", () => {
     fin.unmount();
 
     v = { ...VALIDATION, objets: [], fin: null };
-    rendreApp(`/lots/${id}/revue`);
+    rendreApp(`/projets/${id}/validation`);
     revenir(await screen.findByRole("link", { name: "← Voir la fabrication" }));
     expect(ecartsDesRoles()).toEqual([]);
   });
@@ -198,7 +198,7 @@ describe("Passer d'une étape à l'autre", () => {
       [`GET /api/lots/${id}`]: LOT_ENTETE_ESSAI,
       [`GET /api/lots/${id}/essai`]: () => e,
     });
-    const essai = rendreApp(`/lots/${id}/essai`);
+    const essai = rendreApp(`/projets/${id}/essai`);
     avancer(
       await screen.findByRole("button", { name: "Récupérer pour mon jeu →" }),
     );
@@ -207,7 +207,7 @@ describe("Passer d'une étape à l'autre", () => {
     essai.unmount();
 
     e = ESSAI_ACCEPTE;
-    const accepte = rendreApp(`/lots/${id}/essai`);
+    const accepte = rendreApp(`/projets/${id}/essai`);
     // Le texte vient du serveur, flèche comprise : il n'en reçoit pas une seconde.
     avancer(await screen.findByRole("link", { name: "Aller au Jeu →" }));
     expect(ecartsDesRoles()).toEqual([]);
@@ -221,7 +221,7 @@ describe("Passer d'une étape à l'autre", () => {
       peut_accepter: false,
       refus: "Aucun objet gardé : rien à essayer ni à récupérer",
     };
-    const vide = rendreApp(`/lots/${id}/essai`);
+    const vide = rendreApp(`/projets/${id}/essai`);
     revenir(
       await screen.findByRole("link", { name: "← Revenir à la validation" }),
     );
@@ -233,10 +233,13 @@ describe("Passer d'une étape à l'autre", () => {
       ...e,
       pas_pret: {
         texte: "1 objet à valider",
-        lien: { texte: "Aller à la Validation", vers: `/lots/${id}/revue` },
+        lien: {
+          texte: "Aller à la Validation",
+          vers: `/projets/${id}/validation`,
+        },
       },
     };
-    rendreApp(`/lots/${id}/essai`);
+    rendreApp(`/projets/${id}/essai`);
     revenir(
       await screen.findByRole("link", { name: "← Aller à la Validation" }),
     );
@@ -250,7 +253,7 @@ describe("Passer d'une étape à l'autre", () => {
       [`GET /api/lots/${id}`]: LOT_ENTETE_JEU,
       [`GET /api/lots/${id}/jeu`]: { ...JEU, objets: 0 },
     });
-    rendreApp(`/lots/${id}/jeu`);
+    rendreApp(`/projets/${id}/jeu`);
     revenir(
       await screen.findByRole("link", { name: "← Revenir à la validation" }),
     );

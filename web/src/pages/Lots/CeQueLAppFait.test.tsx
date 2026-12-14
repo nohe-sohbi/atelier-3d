@@ -44,7 +44,7 @@ describe("Objets · en attendant Claude", () => {
         etat: "en_attente",
       },
     });
-    rendreApp(`/lots/${lid}/brief`);
+    rendreApp(`/projets/${lid}/objets`);
     expect(await screen.findByText("Claude écrit ta liste…")).toHaveAttribute(
       "role",
       "status",
@@ -78,7 +78,7 @@ describe("Projets · en attendant Claude", () => {
     expect(ligne.nb_objets).toBe(0);
     expect(ligne.detail).toBe("Claude écrit ta liste…");
     mockApi({ ...BASE, "GET /api/lots": LOTS_EN_ATTENTE });
-    rendreApp("/lots");
+    rendreApp("/projets");
     const nom = await screen.findByRole("link", { name: ligne.nom });
     const rangee = within(nom.closest("tr") as HTMLElement);
     expect(rangee.getByText("Claude écrit ta liste…")).toBeInTheDocument();
@@ -125,7 +125,7 @@ describe("Fabrication · où en est chaque objet, et depuis quand", () => {
       [`GET /api/lots/${lid}`]: { ...LOT_ENTETE_PROPOSE, id: lid },
       [`GET /api/lots/${lid}/generation`]: g,
     });
-    rendreApp(`/lots/${lid}/generation`);
+    rendreApp(`/projets/${lid}/fabrication`);
     const objets = within(
       await screen.findByRole("list", { name: "Objets du projet" }),
     );
@@ -151,7 +151,7 @@ describe("La barre d'étapes d'un projet, sur une étape passée", () => {
       [`GET /api/lots/${lid}/references`]: REFERENCES,
     });
     const utilisateur = userEvent.setup();
-    rendreApp(`/lots/${lid}/brief`);
+    rendreApp(`/projets/${lid}/objets`);
     const etapes = within(
       await screen.findByRole("list", { name: "Étapes du projet" }),
     );
@@ -188,7 +188,7 @@ describe("La barre d'étapes d'un projet, sur une étape passée", () => {
       [`GET /api/lots/${lid}`]: LOT_ENTETE_TERMINE,
       [`GET /api/lots/${lid}/objets`]: OBJETS,
     });
-    rendreApp(`/lots/${lid}/brief`);
+    rendreApp(`/projets/${lid}/objets`);
     await screen.findByRole("list", { name: "Étapes du projet" });
     expect(
       screen.queryByRole("link", { name: "Aller à l'étape en cours" }),

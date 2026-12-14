@@ -40,7 +40,7 @@ function servir(
 }
 
 async function ouvrir() {
-  rendreApp(`/lots/${LID}/jeu`);
+  rendreApp(`/projets/${LID}/jeu`);
   return screen.findByRole("heading", {
     level: 2,
     name: "Pour quel logiciel ?",
@@ -100,7 +100,7 @@ describe("Jeu", () => {
       (v) => v.action?.libelle === "Revoir cet objet",
     )!;
     expect(revoir.action!.lien).toBe(
-      `/lots/${LID}/revue?objet=${revoir.objet}`,
+      `/projets/${LID}/validation?objet=${revoir.objet}`,
     );
 
     // Le téléchargement : le .zip du serveur, son nom, son nombre de fichiers et son poids.
@@ -239,12 +239,12 @@ describe("Jeu", () => {
 
   it("sans objet gardé : pas de pack, retour à la validation", async () => {
     servir([{ ...JEU, objets: 0 }]);
-    rendreApp(`/lots/${LID}/jeu`);
+    rendreApp(`/projets/${LID}/jeu`);
     expect(
       await screen.findByText("Aucun objet gardé : pas de pack à récupérer"),
     ).toBeInTheDocument();
     expect(
       screen.getByRole("link", { name: "← Revenir à la validation" }),
-    ).toHaveAttribute("href", `/lots/${LID}/revue`);
+    ).toHaveAttribute("href", `/projets/${LID}/validation`);
   });
 });

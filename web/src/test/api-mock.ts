@@ -83,6 +83,21 @@ export function reponseErreur(
   });
 }
 
+/** Un refus de l'API qui vient de champs (api/services/refus.py) : {erreur, champs, detail}. La phrase d'ensemble est
+ *  celle du champ quand il est seul. */
+export function reponseRefus(
+  statut: number,
+  champs: Record<string, string>,
+  erreur = Object.values(champs).length === 1
+    ? Object.values(champs)[0]!
+    : `${Object.values(champs).length} valeurs ne suivent pas leur règle : chacune la dit sous son champ`,
+) {
+  return new Response(JSON.stringify({ erreur, champs, detail: null }), {
+    status: statut,
+    headers: { "Content-Type": "application/json" },
+  });
+}
+
 /* Les données simulées viennent de web/src/test/contrat.json, généré depuis la vraie API par
    `python -m tests.api.contrat_web --ecrire`. Rien n'est écrit à la main ici : si l'API change de forme,
    le fichier change et les tests le voient. */

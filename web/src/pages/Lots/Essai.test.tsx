@@ -73,7 +73,7 @@ beforeEach(() => {
 describe("Essai", () => {
   it("montre les objets gardés dans la scène, le verdict de l'app et ses raisons", async () => {
     servir();
-    rendreApp(`/lots/${LID}/essai`);
+    rendreApp(`/projets/${LID}/essai`);
     expect(
       await screen.findByRole("heading", { name: "Tes objets ensemble" }),
     ).toBeInTheDocument();
@@ -102,7 +102,7 @@ describe("Essai", () => {
     const [premier] = ESSAI.objets;
     const ailleurs = { ...premier!, position: { x: 1.2, y: -0.3, z: 0 } };
     servir({ ...ESSAI, objets: [ailleurs] });
-    rendreApp(`/lots/${LID}/essai`);
+    rendreApp(`/projets/${LID}/essai`);
     const s = await scene();
     await waitFor(() =>
       expect(s.charger).toHaveBeenCalledWith([
@@ -117,7 +117,7 @@ describe("Essai", () => {
   it("au clavier, la scène prend le focus et tourne avec les flèches gauche et droite", async () => {
     servir();
     const u = userEvent.setup();
-    rendreApp(`/lots/${LID}/essai`);
+    rendreApp(`/projets/${LID}/essai`);
     const s = await scene();
     const vue = screen.getByRole("img", {
       name: "Tes objets ensemble dans une scène : glisse pour tourner ; flèches gauche et droite pour tourner au clavier",
@@ -173,7 +173,7 @@ describe("Essai", () => {
     };
     servir({ ...ESSAI, objets: [premier!, caisse, lanterne], verdict });
     const u = userEvent.setup();
-    rendreApp(`/lots/${LID}/essai`);
+    rendreApp(`/projets/${LID}/essai`);
     const repli = await screen.findByText("La scène en texte");
     await u.click(repli);
     const liste = within(
@@ -196,7 +196,7 @@ describe("Essai", () => {
 
   it("« La scène en texte » d'un essai sans défaut : « rien à signaler »", async () => {
     servir();
-    rendreApp(`/lots/${LID}/essai`);
+    rendreApp(`/projets/${LID}/essai`);
     const repli = await screen.findByText("La scène en texte");
     const [premier] = ESSAI.objets;
     expect(repli.closest("details")).toHaveTextContent(
@@ -206,7 +206,7 @@ describe("Essai", () => {
 
   it("change de vue et de lumière, et les questions y mènent", async () => {
     servir();
-    rendreApp(`/lots/${LID}/essai`);
+    rendreApp(`/projets/${LID}/essai`);
     const s = await scene();
     await waitFor(() => expect(s.charger).toHaveBeenCalled());
     await userEvent.click(screen.getByRole("button", { name: "Soir" }));
@@ -228,7 +228,7 @@ describe("Essai", () => {
 
   it("un « Non » montre la suggestion et le chemin vers la validation ; deux « Oui » font le bilan", async () => {
     servir();
-    rendreApp(`/lots/${LID}/essai`);
+    rendreApp(`/projets/${LID}/essai`);
     const tailles = within(
       await screen.findByRole("group", {
         name: "Les tailles se tiennent bien entre elles ?",
@@ -242,7 +242,7 @@ describe("Essai", () => {
     ).toBeInTheDocument();
     expect(
       screen.getByRole("link", { name: "Revoir un objet" }),
-    ).toHaveAttribute("href", `/lots/${LID}/revue`);
+    ).toHaveAttribute("href", `/projets/${LID}/validation`);
     await userEvent.click(tailles.getByRole("button", { name: "Oui" }));
     const ambiance = within(
       screen.getByRole("group", { name: "L'ambiance te plaît ?" }),
@@ -257,32 +257,32 @@ describe("Essai", () => {
 
   it("un « Non » à l'ambiance : « Changer les looks » ouvre la Validation sur les objets gardés seulement", async () => {
     servir();
-    rendreApp(`/lots/${LID}/essai`);
+    rendreApp(`/projets/${LID}/essai`);
     const ambiance = within(
       await screen.findByRole("group", { name: "L'ambiance te plaît ?" }),
     );
     await userEvent.click(ambiance.getByRole("button", { name: "Non" }));
     expect(
       screen.getByRole("link", { name: "Changer les looks" }),
-    ).toHaveAttribute("href", `/lots/${LID}/revue?gardes=1`);
+    ).toHaveAttribute("href", `/projets/${LID}/validation?gardes=1`);
   });
 
   it("toucher un objet le désigne, avec « Revoir cet objet » qui ouvre la Validation sur lui", async () => {
     servir();
-    rendreApp(`/lots/${LID}/essai`);
+    rendreApp(`/projets/${LID}/essai`);
     const s = await scene();
     const o = ESSAI.objets[0]!;
     act(() => s.surSelection!({ id: o.id, nom: o.nom }));
     expect(await screen.findByText(`Sélection : ${o.nom}`)).toBeInTheDocument();
     expect(
       screen.getByRole("link", { name: "Revoir cet objet" }),
-    ).toHaveAttribute("href", `/lots/${LID}/revue?objet=${o.id}`);
+    ).toHaveAttribute("href", `/projets/${LID}/validation?objet=${o.id}`);
   });
 
   it("un objet repris se revoit dans la Validation du projet qui l'a fait ; sans Validation, pas de lien", async () => {
     const o = ESSAI.objets[0]!;
     const marque = "Déjà dans ta bibliothèque";
-    const repris = { ...o, marque, revoir: "/lots/3/revue?objet=30" };
+    const repris = { ...o, marque, revoir: "/projets/3/validation?objet=30" };
     const importe = {
       ...o,
       id: o.id + 1,
@@ -291,12 +291,12 @@ describe("Essai", () => {
       revoir: null,
     };
     servir({ ...ESSAI, objets: [repris, importe] });
-    rendreApp(`/lots/${LID}/essai`);
+    rendreApp(`/projets/${LID}/essai`);
     const s = await scene();
     act(() => s.surSelection!({ id: repris.id, nom: repris.nom }));
     expect(
       await screen.findByRole("link", { name: "Revoir cet objet" }),
-    ).toHaveAttribute("href", "/lots/3/revue?objet=30");
+    ).toHaveAttribute("href", "/projets/3/validation?objet=30");
     act(() => s.surSelection!({ id: importe.id, nom: importe.nom }));
     expect(await screen.findByText("Sélection : Tonneau")).toBeInTheDocument();
     expect(
@@ -309,7 +309,7 @@ describe("Essai", () => {
       [`POST /api/lots/${LID}/essai/accepter`]: ESSAI_ACCEPTE,
       [`GET /api/lots/${LID}/jeu`]: JEU_PREPARATION,
     });
-    rendreApp(`/lots/${LID}/essai`);
+    rendreApp(`/projets/${LID}/essai`);
     await userEvent.click(
       await screen.findByRole("button", { name: "Récupérer pour mon jeu →" }),
     );
@@ -331,7 +331,7 @@ describe("Essai", () => {
   it("un objet repris de la bibliothèque est dans la scène, marqué « Déjà dans ta bibliothèque »", async () => {
     const repris = { ...ESSAI.objets[0]!, marque: "Déjà dans ta bibliothèque" };
     servir({ ...ESSAI, objets: [repris] });
-    rendreApp(`/lots/${LID}/essai`);
+    rendreApp(`/projets/${LID}/essai`);
     const liste = await screen.findByRole("list", { name: "Objets repris" });
     expect(liste).toHaveTextContent(`${repris.nom} Déjà dans ta bibliothèque`);
     const s = await scene();
@@ -347,7 +347,7 @@ describe("Essai", () => {
 
   it("un objet fabriqué dans le projet ne porte pas de marque", async () => {
     servir();
-    rendreApp(`/lots/${LID}/essai`);
+    rendreApp(`/projets/${LID}/essai`);
     expect(
       await screen.findByRole("heading", { name: "Tes objets ensemble" }),
     ).toBeInTheDocument();
@@ -365,7 +365,7 @@ describe("Essai", () => {
           "Décide d'abord chaque objet à la Validation (1 reste à décider).",
         ),
     });
-    rendreApp(`/lots/${LID}/essai`);
+    rendreApp(`/projets/${LID}/essai`);
     await userEvent.click(
       await screen.findByRole("button", { name: "Récupérer pour mon jeu →" }),
     );
@@ -376,7 +376,7 @@ describe("Essai", () => {
 
   it("tant qu'un objet reste à valider : le compte de la Validation en un seul message, avec « Aller à la Validation »", async () => {
     servir(ESSAI_PAS_PRET);
-    rendreApp(`/lots/${LID}/essai`);
+    rendreApp(`/projets/${LID}/essai`);
     expect(
       await screen.findByRole("button", { name: "Récupérer pour mon jeu →" }),
     ).toBeDisabled();
@@ -390,20 +390,20 @@ describe("Essai", () => {
     );
     expect(
       within(message).getByRole("link", { name: "Aller à la Validation" }),
-    ).toHaveAttribute("href", `/lots/${LID}/revue`);
+    ).toHaveAttribute("href", `/projets/${LID}/validation`);
     // Un seul message : pas d'autre refus à côté.
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
   it("de retour à l'Essai d'un projet dont l'essai est accepté : sa date, et « Aller au Jeu → »", async () => {
     servir(ESSAI_ACCEPTE);
-    rendreApp(`/lots/${LID}/essai`);
+    rendreApp(`/projets/${LID}/essai`);
     const acceptation = ESSAI_ACCEPTE.acceptation!;
     expect(acceptation.texte).toMatch(/^Essai accepté le \d+ \S+$/);
     expect(await screen.findByText(acceptation.texte)).toBeInTheDocument();
     expect(
       screen.getByRole("link", { name: "Aller au Jeu →" }),
-    ).toHaveAttribute("href", `/lots/${LID}/jeu`);
+    ).toHaveAttribute("href", `/projets/${LID}/jeu`);
     expect(
       screen.queryByRole("button", { name: "Récupérer pour mon jeu →" }),
     ).not.toBeInTheDocument();
@@ -417,7 +417,7 @@ describe("Essai", () => {
       peut_accepter: false,
       refus: "Aucun objet gardé : rien à essayer ni à récupérer",
     });
-    rendreApp(`/lots/${LID}/essai`);
+    rendreApp(`/projets/${LID}/essai`);
     expect(
       await screen.findByText(
         "Aucun objet gardé : rien à essayer ni à récupérer",
@@ -430,14 +430,14 @@ describe("Essai", () => {
     ).toBeInTheDocument();
     expect(
       screen.getByRole("link", { name: "← Revenir à la validation" }),
-    ).toHaveAttribute("href", `/lots/${LID}/revue`);
+    ).toHaveAttribute("href", `/projets/${LID}/validation`);
     expect(mocks.instances).toHaveLength(0);
   });
 
   it("sans WebGL, le verdict et « Récupérer pour mon jeu » restent là", async () => {
     mocks.echec = true;
     servir();
-    rendreApp(`/lots/${LID}/essai`);
+    rendreApp(`/projets/${LID}/essai`);
     expect(
       await screen.findByText("La 3D ne peut pas s'afficher sur cet appareil."),
     ).toBeInTheDocument();
@@ -450,7 +450,7 @@ describe("Essai", () => {
   it("un fichier 3D illisible : l'objet manque à la scène, et l'écran le dit", async () => {
     mocks.manquants = [ESSAI.objets[0]!.id];
     servir();
-    rendreApp(`/lots/${LID}/essai`);
+    rendreApp(`/projets/${LID}/essai`);
     expect(
       await screen.findByText(
         `Absent de la scène : ${ESSAI.objets[0]!.nom} (fichier 3D illisible).`,
@@ -461,7 +461,7 @@ describe("Essai", () => {
   it("un fichier 3D disparu : l'objet manque à la scène, et l'écran le dit", async () => {
     const [premier, ...autres] = ESSAI.objets;
     servir({ ...ESSAI, objets: [{ ...premier!, modele: null }, ...autres] });
-    rendreApp(`/lots/${LID}/essai`);
+    rendreApp(`/projets/${LID}/essai`);
     expect(
       await screen.findByText(
         `Absent de la scène : ${premier!.nom} (fichier 3D illisible).`,
