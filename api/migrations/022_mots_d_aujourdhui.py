@@ -6,9 +6,10 @@
    lui-même, ce nom suivi de « (copie) » (une copie, à l'app d'avant), un nom vide, ou un nom de la forme exacte du
    simulé, « Lot simulé » et 4 caractères hexadécimaux, suivi ou non de « (copie) », que personne ne tape : celui
    d'une première liste, qu'un projet gardait après « Reproposer la liste », l'app d'avant ne nommant qu'un projet
-   sans nom. Un nom choisi au crayon reste tel quel, même quand il reprend le nom proposé. Les notifications et le journal d'un projet le nomment comme il se
-   nomme aujourd'hui, une fois : un texte qui porte déjà ce nom ne change pas. Le .zip qu'un pack d'avant tirait du
-   nom proposé (« lot-simule-9cb4.zip ») prend le nom que le pack portera une fois refait (`pack.nom_de_dossier`).
+   sans nom. Un nom choisi au crayon reste tel quel, même quand il reprend le nom proposé. Les notifications et le
+   journal d'un projet le nomment comme il se nomme aujourd'hui, une fois : un texte qui porte déjà ce nom ne change
+   pas. Le .zip qu'un pack d'avant tirait du nom proposé (« lot-simule-9cb4.zip ») prend le nom que le pack portera
+   une fois refait (`noms_de_fichiers.nom_de_dossier`).
 2. Le texte d'une tâche en échec, et celui de ses tentatives au journal, se dit comme aujourd'hui (`taches.en_clair`) :
    ni nom d'erreur ni texte brut, qui reste dans `taches.erreur`, replié sous « Détails » sur la carte d'un objet.
 3. Le journal d'un travail, notifications comprises, se dit comme aujourd'hui (`taches.titre_au_journal`) : le travail,
@@ -23,7 +24,8 @@ from __future__ import annotations
 import re
 import sqlite3
 
-from api.services import evenements, lots, pack, taches
+# Rien de plus que ce dont elle a besoin : une base s'ouvre même là où le code de la fabrication ne s'importe pas.
+from api.services import evenements, lots, noms_de_fichiers, taches
 
 # Le nom d'une copie à l'app d'avant : « <nom> (copie) », une fois par copie.
 COPIES = r"(?: \(copie\))*"
@@ -108,10 +110,10 @@ def _noms_donnes_d_office(conn: sqlite3.Connection) -> None:
             if propose in nom:
                 gardes.setdefault(propose, []).append(nom)
         aujourd_hui = lots.nom_ou_numero({"id": p["id"], "nom": nom, "besoin": p["besoin"]})
-        dossiers = "|".join(re.escape(pack.nom_de_dossier(n)) for n in d_office)
+        dossiers = "|".join(re.escape(noms_de_fichiers.nom_de_dossier(n)) for n in d_office)
         zips[p["id"]] = (
             re.compile(rf"(?<= · )(?:{dossiers})(?:-copie)*\.zip(?= · |$)"),
-            f"{pack.nom_de_dossier(aujourd_hui)}.zip",
+            f"{noms_de_fichiers.nom_de_dossier(aujourd_hui)}.zip",
         )
 
     for e in conn.execute(

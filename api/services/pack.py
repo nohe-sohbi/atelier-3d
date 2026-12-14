@@ -28,7 +28,6 @@ import os
 import re
 import shutil
 import sqlite3
-import unicodedata
 import zipfile
 from datetime import datetime
 from pathlib import Path
@@ -37,6 +36,7 @@ from typing import Any
 from api import chemins, db
 from api.services import adresses, evenements, styles, taches, validation
 from api.services import lots as lots_svc
+from api.services.noms_de_fichiers import nom_de_dossier
 from api.services.taches import TacheDefinitive
 
 TYPE_TACHE = "preparer_pack"
@@ -122,12 +122,6 @@ def _logiciel(code: str) -> str:
 
 def _nom_projet(lot: dict) -> str:
     return lots_svc.nom_ou_numero(lot)
-
-
-def nom_de_dossier(nom: str) -> str:
-    """« Port de pêche » → « port-de-peche » : minuscules, sans accents, mots reliés par des tirets ; « pack » sinon."""
-    ascii_ = unicodedata.normalize("NFKD", nom or "").encode("ascii", "ignore").decode("ascii")
-    return re.sub(r"[^a-z0-9]+", "-", ascii_.lower()).strip("-") or "pack"
 
 
 def _nombre(n: int) -> str:

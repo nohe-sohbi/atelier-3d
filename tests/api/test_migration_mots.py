@@ -7,6 +7,10 @@ changer de plus.
 
 from __future__ import annotations
 
+import subprocess
+import sys
+from pathlib import Path
+
 from api import db
 from api.services import lots as lots_svc
 from api.services import pack, taches
@@ -717,3 +721,31 @@ def test_la_migration_ne_change_que_des_donnees(conn):
     assert (
         conn.execute("SELECT type, name, sql FROM sqlite_master ORDER BY name").fetchall() == schema
     )
+
+
+def test_une_base_s_ouvre_sans_le_code_de_la_fabrication(tmp_path):
+    """La migration 22 n'importe que ce dont elle a besoin : là où le code de la fabrication (`pipeline`, souvent dans
+    Blender) ne s'importe pas, une base neuve s'ouvre et reçoit toutes ses migrations."""
+    base = tmp_path / "atelier.db"
+    code = (
+        "import sys\n"
+        "sys.modules['pipeline'] = None  # « import pipeline » échoue, comme sans le code de la fabrication\n"
+        "from pathlib import Path\n"
+        "from api import db\n"
+        f"db.initialiser(Path({str(base)!r}))\n"
+    )
+    racine = Path(__file__).resolve().parents[2]
+    r = subprocess.run(
+        [sys.executable, "-c", code],
+        check=False,
+        cwd=racine,
+        capture_output=True,
+        text=True,
+        timeout=120,
+    )
+    assert r.returncode == 0, r.stderr
+    conn = db.connexion(base)
+    try:
+        assert MIGRATION in db.versions_appliquees(conn)
+    finally:
+        conn.close()

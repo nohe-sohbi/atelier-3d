@@ -94,6 +94,8 @@ api/            API FastAPI. Point d'entrée : api/main.py (app = create_app()).
                 fabrication, son prix au plus et le plafond), essai.py (écran Essai : la scène, ses
                 chevauchements, l'essai accepté), pack.py (écran Jeu : le
                 pack selon le logiciel, sa vérification finale, son .zip, et « Terminé » à son téléchargement),
+                noms_de_fichiers.py (le nom de dossier et de .zip qu'un nom de projet donne, `nom_de_dossier`,
+                sans dépendance : la migration 22 s'en sert, et une base s'ouvre sans `pipeline`),
                 adresses.py (les adresses des pages que le serveur écrit, /projets/{id}/{mot de l'étape} : une
                 seule table des mots des étapes), refus.py (le format des refus et la traduction des règles des
                 modèles en phrases), accords.py (accorder un message avec le genre du nom d'un objet, que Claude
