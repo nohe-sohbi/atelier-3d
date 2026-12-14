@@ -24,7 +24,10 @@ def test_notifications(client, conn):
         "lien",
         "lu",
     }
-    assert j["notifications"][1]["lien"] == "/projets/1/validation" and j["notifications"][1]["lu"] is False
+    assert (
+        j["notifications"][1]["lien"] == "/projets/1/validation"
+        and j["notifications"][1]["lu"] is False
+    )
 
     assert client.post(f"/api/notifications/{n1}/lu").json() == {"ok": True, "id": n1}
     assert client.get("/api/notifications").json()["non_lues"] == 1

@@ -43,7 +43,7 @@ SCHEMA: dict[str, Any] = {
     "properties": {
         "nom_lot": {
             "type": "string",
-            "description": "Nom court du lot, 2 à 5 mots, 120 caractères au plus, dans la langue du besoin.",
+            "description": "Nom court du projet, 2 à 5 mots, 120 caractères au plus, dans la langue du besoin.",
         },
         "objets": {
             "type": "array",
