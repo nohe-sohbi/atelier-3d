@@ -287,8 +287,8 @@ def test_refaire_apres_une_panne_de_finition_reprend_l_objet_recu(atelier):
     valide = next(o for o in atelier.validation(lot_id)["objets"] if o["id"] == objet["id"])
     source = valide["source"] or ""
     attendu(
-        "fabrication n° 2" in source,
-        f"la Validation devrait présenter « {objet['nom']} » en « fabrication n° 2 », elle dit "
+        "Fabrication n° 2" in source,
+        f"la Validation devrait présenter « {objet['nom']} » en « Fabrication n° 2 », elle dit "
         f"« {source} »",
     )
 

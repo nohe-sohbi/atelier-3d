@@ -591,16 +591,16 @@ def test_l_avis_de_l_ia_simule_lit_les_5_vues_et_ne_coute_rien(atelier):
 
 
 # Ce que la Validation dit d'un objet fait par IA quand Meshy est simulé : d'où il vient, en toutes lettres.
-FAITE_PAR_MESHY_SIMULE = "Faite par Meshy (simulé) d'après ton look · fabrication n° 1"
+FAITE_PAR_MESHY_SIMULE = "Fabrication n° 1 · par Meshy (simulé), d'après ton look"
 
 
 @phrase(
     "V-10",
-    "En simulé, la Validation dit d'un objet fait par IA « Faite par Meshy (simulé) d'après ton look · fabrication "
-    "n° 1 ».",
+    "En simulé, la Validation dit d'un objet fait par IA « Fabrication n° 1 · par Meshy (simulé), d'après ton "
+    "look ».",
     statut="validated",
 )
-def test_en_simule_la_validation_dit_faite_par_meshy_simule(atelier):
+def test_en_simule_la_validation_dit_fabrication_par_meshy_simule(atelier):
     mode = atelier.lire("/reglages")["services"]["meshy"]["mode"]
     attendu(mode == "simule", f"Meshy devrait être en mode simulé (le réglage du banc) : mode {mode!r}")
     lot_id, objets = atelier.projet_a_valider(BESOIN, 1)
