@@ -559,6 +559,8 @@ CINQ_COULEURS = {"brun": "#6B4A2B", "ocre": "#C9A15A", "gris": "#7D7D7D", "vert"
 HUIT_COULEURS = {**CINQ_COULEURS, "bleu": "#3C5A7D", "creme": "#E8DCC0", "noir": "#222222"}
 NOUVEAU_STYLE = "Médiéval rustique"
 STYLE_LIVRE = "Rome antique stylisée"
+# Un style à soi, créé pendant le scénario : ensuite, son nom est pris, comme celui du style livré.
+STYLE_A_SOI = "Côte bretonne"
 # Ce que l'app dit sous le champ refusé : la règle, en mots de l'écran.
 PALETTE_COURTE = "La palette compte 8 couleurs au moins (5 aujourd'hui)"
 CREDITS_HORS_REGLE = "Un nombre entre 0 et 1 000 000"
@@ -644,5 +646,17 @@ def test_une_valeur_refusee_se_dit_a_cote_de_son_champ(atelier):
     defauts += _pas_a_cote_du_champ(r, "nom", NOM_PRIS, f"un nouveau style nommé « {STYLE_LIVRE} », un nom déjà pris")
     homonymes = [s for s in atelier.lire("/styles")["styles"] if s.get("nom") == STYLE_LIVRE]
     attendu(len(homonymes) == 1, f"refusé, aucun second style « {STYLE_LIVRE} » ne devrait exister : {homonymes}")
+
+    # Styles · « Nouveau style », un style à soi : un nom neuf, 8 couleurs, sans code ; il est créé. Puis « Nouveau
+    # style » au même nom, sans code non plus.
+    corps = {"nom": STYLE_A_SOI, "palette": HUIT_COULEURS, "budgets_depuis": livre["id"]}
+    r = atelier.appeler("POST", "/styles", json=corps)
+    attendu(r.code == 201, f"un nouveau style « {STYLE_A_SOI} », un nom neuf, devrait être créé : {r!r}")
+    r = atelier.appeler("POST", "/styles", json=corps)
+    defauts += _pas_a_cote_du_champ(
+        r, "nom", NOM_PRIS, f"un second style nommé « {STYLE_A_SOI} », le nom d'un style à soi déjà créé"
+    )
+    homonymes = [s for s in atelier.lire("/styles")["styles"] if s.get("nom") == STYLE_A_SOI]
+    attendu(len(homonymes) == 1, f"refusé, aucun second style « {STYLE_A_SOI} » ne devrait exister : {homonymes}")
 
     attendu(not defauts, "une valeur refusée devrait se dire à côté de son champ, avec la règle : " + " ; ".join(defauts))

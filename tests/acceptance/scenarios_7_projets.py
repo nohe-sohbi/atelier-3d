@@ -6,6 +6,7 @@ import re
 from urllib.parse import urlsplit
 
 from tests.acceptance.acceptance_banc import attendu, phrase
+from tests.acceptance.scenarios_9_mots import ERREURS
 
 THEME = "Projets"
 
@@ -439,12 +440,24 @@ def test_renommer_un_projet_120_caracteres_au_plus_jamais_vide(atelier):
 NOM_D_AVANT = "Lot simulé 9cb4"
 PROPOSE_D_AVANT = "Lot simulé 51a0"  # proposé au projet que tu as renommé ensuite au crayon
 RENOMME = "Port de pêche"
+# Deux noms choisis au crayon qui reprennent le nom proposé d'alors, en tête et au milieu (le nom proposé, puis le nom
+# choisi) : ils restent tels quels, et « Lot simulé » y est un mot de l'utilisateur.
+REPRIS_EN_TETE = ("Lot simulé 77aa", "Lot simulé 77aa — version finale")
+REPRIS_AU_MILIEU = ("Lot simulé 2222", "Mon Lot simulé 2222 à moi")
 QUAND = "2026-12-10T09:12:00Z"
+# D'autres notifications de l'app d'avant, telles qu'elle les écrivait : une tâche impossible, avec le texte de son
+# erreur (un projet sans style) ; un pack prêt, avec le nom de son .zip, tiré du nom du projet ; des looks prêts pour
+# un objet.
+SANS_STYLE = ("Tâche proposer_liste impossible", "le lot n'a pas de style : choisis-en un dans le Brief")
+PACK_PRET = (f"Pack prêt · {NOM_D_AVANT}", "Je ne sais pas encore · lot-simule-9cb4.zip · 16 Ko")
+LOGICIEL = "Je ne sais pas encore"  # le logiciel du pack, comme le Jeu le nomme
+UN_LOOK = "1 objet : choisis une référence pour chacun"
 # La migration qui fait passer une base d'avant aux mots d'aujourd'hui : retirée de la liste des migrations qu'a
 # reçues la base, l'app la joue à sa réouverture, sur les lignes d'avant.
 MIGRATION_DES_MOTS = 22
 # Ce qu'une notification ne dit plus : les mots retirés de PRODUIT.md (en mot entier, sans tenir compte de la casse)
-# et « essai » pour une fabrication, le nom simulé d'avant, les noms des travaux de l'app.
+# et « essai » pour une fabrication, le nom simulé d'avant, les noms des travaux de l'app ; et les noms d'erreur, ceux
+# que M-01 cherche (ERREURS).
 NE_SE_DIT_PLUS = re.compile(
     r"\b(?:lots?|briefs?|r[ée]f[ée]rences?|g[ée]n[ée]rations?|revues?)\b|\bessai n°|\bnouvel essai\b|Lot simulé"
     r"|\b(?:proposer_liste|planche_style|fabriquer_code|references_images|references_variantes|generer_ia|finir_ia"
@@ -485,15 +498,70 @@ def _debut_de(nom, demande: str) -> bool:
     return len(debut.split()) >= 2 and demande.startswith(debut)
 
 
+def _ne_se_dit_plus(texte, nom_choisi: str | None = None) -> list[str]:
+    """Ce qu'un texte de notification dit encore et qui ne se dit plus (NE_SE_DIT_PLUS, ERREURS), espaces insécables
+    ramenées à des espaces. Un nom choisi au crayon est un mot de l'utilisateur : ce qu'il contient ne compte pas, là
+    seulement."""
+    texte = str(texte or "").replace("\u00a0", " ").replace("\u202f", " ")
+    if nom_choisi:
+        texte = texte.replace(nom_choisi, " ")
+    return [m.group(0) for rx in (NE_SE_DIT_PLUS, ERREURS) for m in rx.finditer(texte)]
+
+
+def _nomme(titre) -> str:
+    """Le projet que nomme le titre d'une notification : ce qui suit son dernier « · » (« Looks prêts · Port de
+    pêche »)."""
+    return str(titre or "").rpartition(" · ")[2]
+
+
+def _au_look_par_script(atelier) -> int:
+    """Un projet dont seul l'objet fait par script reste coché ; sa liste validée, il attend au Look."""
+    lot_id = atelier.creer_projet(BESOIN)["id"]
+    coches = [o for o in atelier.objets(lot_id)["objets"] if not o["retire"]]
+    garde = next((o for o in coches if o["voie"] == "code"), None)
+    attendu(
+        garde is not None,
+        f"la liste proposée devrait avoir un objet fait par script : {[(o['nom'], o['voie']) for o in coches]}",
+    )
+    for o in coches:
+        if o["id"] != garde["id"]:
+            atelier.modifier_objet(lot_id, o["id"], retenu=False)
+    r = atelier.valider_objets(lot_id)
+    attendu(r.code == 200, f"la liste du projet {lot_id} devrait se valider : {r!r}")
+    return lot_id
+
+
 @phrase(
     "P-07",
     "Un projet commencé avant la refonte reprend où il en était : ses objets, ses décisions et ses crédits sont les "
     "mêmes, sa ligne de Projets dit ce qui l'attend, le nom que le simulé lui avait donné (« … simulé 9cb4 ») laisse "
-    "la place au début de sa demande (un nom choisi au crayon reste), et ses notifications se lisent sans mot retiré "
-    "ni nom de travail, avec des liens /projets/….",
+    "la place au début de sa demande (un nom choisi au crayon reste tel quel, même s'il reprend le nom donné par le "
+    "simulé), et ses notifications se lisent sans mot retiré, nom de travail ni nom d'erreur, avec des liens "
+    "/projets/….",
     statut="validated",
 )
 def test_un_projet_commence_avant_la_refonte_reprend_ou_il_en_etait(atelier):
+    # Deux projets joués d'abord, chacun avec un objet fait par script : ses looks prêts, il est renommé au crayon d'un
+    # nom qui reprend celui du simulé (en tête, au milieu), puis son objet est fabriqué et attend à la Validation.
+    # (Joués avant les deux autres, leurs tâches sont les plus anciennes : la liste des tâches, qui montre les 20
+    # dernières, garde celles du projet qui attend au Look.)
+    repris: dict[int, tuple[str, str]] = {}
+    for propose, choisi in (REPRIS_EN_TETE, REPRIS_AU_MILIEU):
+        lot_id = _au_look_par_script(atelier)
+        atelier.appeler("PATCH", f"/lots/{lot_id}", 200, json={"nom": choisi})
+        for o in atelier.look(lot_id)["objets"]:
+            attendu(o["propositions"], f"« {o['nom']} » n'a aucune version proposée au Look")
+            atelier.choisir_look(lot_id, o["id"], o["propositions"][0]["id"])
+        atelier.appeler("POST", f"/lots/{lot_id}/lancer", 202)
+        repris[lot_id] = (propose, choisi)
+    atelier.travailler()
+    prets = {lot_id: atelier.validation(lot_id)["objets"] for lot_id in repris}
+    etats = {lot_id: [(o["nom"], o["etat"]) for o in objets] for lot_id, objets in prets.items()}
+    attendu(
+        all([etat for _, etat in objets] == ["a_valider"] for objets in etats.values()),
+        f"l'objet de chaque projet renommé devrait attendre à la Validation : {etats}",
+    )
+
     # Deux projets joués par l'app : l'un attend au Look, ses 2 objets sans look choisi ; l'autre à la Validation, un
     # objet gardé, un jeté, un qui attend, et renommé au crayon.
     au_look = _au_look(atelier, 2)
@@ -508,27 +576,51 @@ def test_un_projet_commence_avant_la_refonte_reprend_ou_il_en_etait(atelier):
     looks = (f"Looks prêts · {NOM_D_AVANT}", "2 objets : choisis une référence pour chacun")
     echec = ("Tâche generer_ia en échec après 3 relances", "MeshyEnRetard: Meshy ne finit pas (délai dépassé)")
     a_voir = (f"1 objet à valider · {RENOMME}", attend["nom"])
-    atelier.ecrire_en_base(
+    d_avant = [
         ("UPDATE lots SET nom = ?, nom_propose = ? WHERE id = ?", (NOM_D_AVANT, NOM_D_AVANT, au_look)),
         ("UPDATE lots SET nom_propose = ? WHERE id = ?", (PROPOSE_D_AVANT, a_valider)),
         ("DELETE FROM evenements WHERE notification = 1 AND lot_id IN (?, ?)", (au_look, a_valider)),
         _notification_d_avant("references_pretes", "succes", *looks, f"/lots/{au_look}/references", au_look, False),
         _notification_d_avant("tache_echec_final", "erreur", *echec, f"/lots/{a_valider}/generation", a_valider, True),
         _notification_d_avant("revue_prete", "succes", *a_voir, f"/lots/{a_valider}/revue", a_valider, False),
-    )
+        # Le projet nommé par le simulé : sa liste impossible tant qu'il n'avait pas de style, puis un pack prêt.
+        _notification_d_avant("tache_echec_final", "erreur", *SANS_STYLE, f"/lots/{au_look}/generation", au_look, True),
+        _notification_d_avant("pack_pret", "succes", *PACK_PRET, f"/lots/{au_look}/jeu", au_look, True),
+    ]
+    # Chaque notification d'avant : son titre d'alors, son lien d'aujourd'hui, le projet que son titre nomme (None :
+    # aucun).
+    attendues = [
+        (looks[0], f"/projets/{au_look}/look", au_look),
+        (echec[0], f"/projets/{a_valider}/fabrication", None),
+        (a_voir[0], f"/projets/{a_valider}/validation", a_valider),
+        (SANS_STYLE[0], f"/projets/{au_look}/fabrication", None),
+        (PACK_PRET[0], f"/projets/{au_look}/jeu", au_look),
+    ]
+    # Les projets renommés : leurs looks prêts sous le nom proposé, avant le crayon ; leur objet à valider sous le nom
+    # choisi, après.
+    for lot_id, (propose, choisi) in repris.items():
+        avant_le_crayon = (f"Looks prêts · {propose}", UN_LOOK)
+        apres_le_crayon = (f"1 objet à valider · {choisi}", prets[lot_id][0]["nom"])
+        d_avant += [
+            ("UPDATE lots SET nom_propose = ? WHERE id = ?", (propose, lot_id)),
+            ("DELETE FROM evenements WHERE notification = 1 AND lot_id = ?", (lot_id,)),
+            _notification_d_avant(
+                "references_pretes", "succes", *avant_le_crayon, f"/lots/{lot_id}/references", lot_id, True
+            ),
+            _notification_d_avant("revue_prete", "succes", *apres_le_crayon, f"/lots/{lot_id}/revue", lot_id, False),
+        ]
+        attendues += [
+            (avant_le_crayon[0], f"/projets/{lot_id}/look", lot_id),
+            (apres_le_crayon[0], f"/projets/{lot_id}/validation", lot_id),
+        ]
+    atelier.ecrire_en_base(*d_avant)
     avant = _ou_il_en_est(atelier, au_look, a_valider)
     par_titre = {n["titre"]: n for n in atelier.lire("/notifications")["notifications"]}
-    anciennes = [
-        (par_titre.get(titre), nouveau_lien)
-        for titre, nouveau_lien in (
-            (looks[0], f"/projets/{au_look}/look"),
-            (echec[0], f"/projets/{a_valider}/fabrication"),
-            (a_voir[0], f"/projets/{a_valider}/validation"),
-        )
-    ]
+    anciennes = [(par_titre.get(titre), nouveau_lien, nomme) for titre, nouveau_lien, nomme in attendues]
     attendu(
-        all(n is not None for n, _ in anciennes),
-        f"la cloche devrait montrer les 3 notifications de l'app d'avant : elle montre {list(par_titre)}",
+        all(n is not None for n, _, _ in anciennes),
+        f"la cloche devrait montrer les {len(attendues)} notifications de l'app d'avant : elle montre "
+        f"{list(par_titre)}",
     )
 
     # L'app reçoit la mise à jour : la migration des mots n'est pas encore passée sur cette base ; elle passe à la
@@ -579,30 +671,47 @@ def test_un_projet_commence_avant_la_refonte_reprend_ou_il_en_etait(atelier):
         for ecran, nom in noms.items()
         if not _debut_de(nom, BESOIN) or "Lot simulé" in str(nom)
     ]
-    renomme = {"l'en-tête": atelier.projet(a_valider).get("nom"), "Projets": _ligne(atelier, a_valider).get("nom")}
-    defauts += [
-        f"{ecran} nomme le projet {a_valider} {nom!r}, pas « {RENOMME} », le nom choisi au crayon"
-        for ecran, nom in renomme.items()
-        if nom != RENOMME
-    ]
-    # Les notifications d'avant sont gardées, lues ou non comme avant, et se lisent avec les mots d'aujourd'hui.
+    # Un nom choisi au crayon reste mot pour mot, même quand il reprend le nom proposé par le simulé.
+    au_crayon = {a_valider: RENOMME, **{lot_id: choisi for lot_id, (_, choisi) in repris.items()}}
+    for lot_id, choisi in au_crayon.items():
+        renomme = {"l'en-tête": atelier.projet(lot_id).get("nom"), "Projets": _ligne(atelier, lot_id).get("nom")}
+        defauts += [
+            f"{ecran} nomme le projet {lot_id} {nom!r}, pas « {choisi} », le nom choisi au crayon"
+            for ecran, nom in renomme.items()
+            if nom != choisi
+        ]
+    # Les notifications d'avant sont gardées, lues ou non comme avant, et se lisent avec les mots d'aujourd'hui, sans
+    # nom d'erreur ; celle qui nomme un projet le nomme comme il se nomme aujourd'hui (son en-tête, son nom choisi au
+    # crayon) : une fois, mot pour mot. Dans un nom choisi au crayon, « Lot simulé » est un mot de l'utilisateur.
+    nom_du_projet = {au_look: noms["l'en-tête"], **au_crayon}
     lues = {n["id"]: n for n in atelier.lire("/notifications")["notifications"]}
-    for ancienne, nouveau_lien in anciennes:
+    for ancienne, nouveau_lien, nomme in anciennes:
         n = lues.get(ancienne["id"])
         if n is None:
             defauts.append(f"la notification « {ancienne['titre']} » n'est plus dans la cloche")
             continue
         if (n["lu"], n["date"]) != (ancienne["lu"], ancienne["date"]):
             defauts.append(f"« {n['titre']} » n'est plus lue ou datée comme avant : {n!r}")
-        dits = [m.group(0) for t in (n["titre"], n["texte"]) for m in NE_SE_DIT_PLUS.finditer(str(t))]
+        nom_choisi = repris.get(nomme, ("", ""))[1]
+        dits = [d for t in (n["titre"], n["texte"]) for d in _ne_se_dit_plus(t, nom_choisi)]
         if dits:
             defauts.append(f"« {n['titre']} » · « {n['texte']} » dit encore {dits}")
+        if not str(n.get("texte") or "").strip():
+            defauts.append(f"« {n['titre']} » ne dit plus rien : son texte est vide")
         if urlsplit(str(n.get("lien") or "")).path != nouveau_lien:
             defauts.append(f"« {n['titre']} » mène à {n.get('lien')!r}, pas à {nouveau_lien}")
-    # Elle dit toujours ce qui s'est passé : les looks prêts, pour 2 objets.
-    des_looks = lues.get(anciennes[0][0]["id"]) or {}
+        if nomme is not None and _nomme(n["titre"]) != nom_du_projet[nomme]:
+            defauts.append(
+                f"« {n['titre']} » devrait nommer le projet {nomme} « {nom_du_projet[nomme]} », une fois, mot pour mot"
+            )
+    # Elles disent toujours ce qui s'est passé : les looks prêts, pour 2 objets ; le pack prêt, pour quel logiciel.
+    gardees = {ancienne["titre"]: lues.get(ancienne["id"]) or {} for ancienne, _, _ in anciennes}
+    des_looks, du_pack = gardees[looks[0]], gardees[PACK_PRET[0]]
     if not (str(des_looks.get("titre")).startswith("Looks prêts") and str(des_looks.get("texte")).startswith("2 objets")):
         defauts.append(f"la notification des looks devrait encore dire « Looks prêts » et « 2 objets » : {des_looks!r}")
+    texte_du_pack = str(du_pack.get("texte")).casefold()
+    if not (str(du_pack.get("titre")).startswith("Pack prêt") and LOGICIEL.casefold() in texte_du_pack):
+        defauts.append(f"la notification du pack devrait encore dire « Pack prêt » et « {LOGICIEL} » : {du_pack!r}")
     attendu(
         not defauts,
         "rouvert après la mise à jour, un projet commencé avant la refonte devrait se nommer et se notifier avec les "
