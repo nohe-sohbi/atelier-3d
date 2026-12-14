@@ -1048,6 +1048,17 @@
   .validation__boutons .validation__declencheur {
     display: none;
   }
+  /* Un panneau ouvert vient à l'écran par son bas, où est ce qui confirme : au-dessus des onglets (62 px), de la barre
+     « Décider » (61 px) et d'un peu d'air. La page garde sous la fiche la place de la barre, comme sous une barre
+     d'étape : le bas de la fiche peut toujours monter jusque-là. */
+  .validation__sous {
+    scroll-margin-bottom: calc(
+      62px + 61px + 16px + env(safe-area-inset-bottom)
+    );
+  }
+  .page-lot:has(.validation__barre) {
+    padding-bottom: 100px;
+  }
   .validation__toast {
     bottom: calc(150px + env(safe-area-inset-bottom));
   }

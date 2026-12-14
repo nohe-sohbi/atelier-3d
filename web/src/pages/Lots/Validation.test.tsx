@@ -258,9 +258,38 @@ describe("Validation", () => {
     // « Jeter » de la barre ouvre le panneau de la fiche, qui reste là, avec ses motifs.
     await u.click(barre.getByRole("button", { name: "Jeter" }));
     const jeter = within(fiche.getByRole("group", { name: "Jeter" }));
-    expect(jeter.getByRole("button", { name: "Jeter l'objet" })).not.toHaveClass(
-      "validation__declencheur",
-    );
+    expect(
+      jeter.getByRole("button", { name: "Jeter l'objet" }),
+    ).not.toHaveClass("validation__declencheur");
+  });
+
+  it("ouvert depuis la barre « Décider », un panneau vient lui-même à l'écran par son bas, où est ce qui confirme, et le focus y entre", async () => {
+    servir();
+    const u = userEvent.setup();
+    await ouvrir();
+    const defiler = vi.mocked(Element.prototype.scrollIntoView);
+    const barre = within(screen.getByRole("group", { name: "Décider" }));
+    for (const [decision, confirmation] of [
+      ["Jeter", "Jeter l'objet"],
+      ["Refaire", "Revenir au Look"],
+      ["Corriger", "Redessiner les looks"],
+    ] as const) {
+      defiler.mockClear();
+      await u.click(barre.getByRole("button", { name: decision }));
+      const sous = within(panneau(NET.nom)).getByRole("group", {
+        name: decision,
+      });
+      expect(
+        within(sous).getByRole("button", { name: confirmation }),
+      ).toBeInTheDocument();
+      await waitFor(() => expect(sous).toHaveFocus());
+      // Le panneau, pas toute la fiche (plus haute que l'écran d'un téléphone) : aligné par son bas, sa marge de
+      // défilement le garde au-dessus de la barre et des onglets.
+      expect(defiler.mock.contexts).toEqual([sous]);
+      expect(defiler).toHaveBeenCalledWith(
+        expect.objectContaining({ block: "end" }),
+      );
+    }
   });
 
   it("les liens d'aide pilotent la 3D : tourner tout seul, personnage à côté de l'objet", async () => {

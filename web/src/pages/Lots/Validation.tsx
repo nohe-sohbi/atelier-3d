@@ -581,6 +581,8 @@ function FicheObjet({
   /** Le refus d'un changement de façon (« Refaire par IA »), dit là où le bouton a été cliqué. */
   const [refus, setRefus] = useState<string | null>(null);
   const panneauRef = useRef<HTMLDivElement>(null);
+  /** Le panneau de décision ouvert (« Corriger », « Refaire » ou « Jeter ») : un seul à la fois. */
+  const sousRef = useRef<HTMLDivElement>(null);
   const sceneRef = useRef<HTMLDivElement>(null);
   const remarquesRef = useRef<HTMLTextAreaElement>(null);
 
@@ -600,16 +602,18 @@ function FicheObjet({
 
   const versScene = () =>
     sceneRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+  // Un panneau s'ouvre en bas de la fiche, souvent depuis la barre « Décider » du téléphone : la page amène le panneau
+  // lui-même à l'écran, par son bas, où est ce qui confirme (sa marge de défilement le garde au-dessus de la barre et
+  // des onglets, Validation.css), et le focus y entre.
+  const montrerLePanneau = () => {
+    const sous = sousRef.current;
+    if (!sous) return;
+    sous.scrollIntoView?.({ behavior: "smooth", block: "end" });
+    sous.focus({ preventScroll: true });
+  };
   const ouvrir = (p: Panneau) => {
     setPanneau(p);
-    setTimeout(
-      () =>
-        panneauRef.current?.scrollIntoView({
-          behavior: "smooth",
-          block: "center",
-        }),
-      0,
-    );
+    if (p) setTimeout(montrerLePanneau, 0);
   };
   const repondre = (q: Question, r: Reponse) =>
     setReponses((x) => ({ ...x, [q]: r }));
@@ -674,21 +678,17 @@ function FicheObjet({
                 onPointage={setPointage}
                 onPastilleAjoutee={() => {
                   setNotes((n) => [...n, ""]);
-                  setPanneau("corriger");
-                  setTimeout(
-                    () =>
-                      panneauRef.current?.scrollIntoView({
-                        behavior: "smooth",
-                        block: "center",
-                      }),
-                    0,
-                  );
+                  ouvrir("corriger");
                 }}
                 onPastilleTouchee={() => ouvrir("corriger")}
                 onSansPointer={() => {
                   setPointage(false);
                   ouvrir("corriger");
-                  setTimeout(() => remarquesRef.current?.focus(), 0);
+                  // Le panneau est déjà amené à l'écran : le focus passe à tes remarques, sans autre défilement.
+                  setTimeout(
+                    () => remarquesRef.current?.focus({ preventScroll: true }),
+                    0,
+                  );
                 }}
               />
             </Suspense>
@@ -1065,6 +1065,8 @@ function FicheObjet({
 
               {panneau === "corriger" ? (
                 <div
+                  ref={sousRef}
+                  tabIndex={-1}
                   className="validation__sous"
                   role="group"
                   aria-label="Corriger"
@@ -1150,6 +1152,8 @@ function FicheObjet({
 
               {panneau === "refaire" ? (
                 <div
+                  ref={sousRef}
+                  tabIndex={-1}
                   className="validation__sous"
                   role="group"
                   aria-label="Refaire"
@@ -1180,6 +1184,8 @@ function FicheObjet({
               </button>
               {panneau === "jeter" ? (
                 <div
+                  ref={sousRef}
+                  tabIndex={-1}
                   className="validation__sous"
                   role="group"
                   aria-label="Jeter"
