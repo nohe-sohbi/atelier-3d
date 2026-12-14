@@ -84,7 +84,7 @@ LIBELLES = {
     "tolerances": "Tolérances",
     "dimensions_m": "Tailles de référence",
     "materiaux": "Matériaux",
-    "texel_density_px_per_m": "Densité de texels",
+    "texel_density_px_per_m": "Finesse des textures",
 }
 
 

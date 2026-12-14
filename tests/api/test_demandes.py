@@ -82,9 +82,7 @@ def test_markdown_depuis_le_style_et_l_objet(client, conn, atelier):
         "Intention : Râtelier vertical en bois" in md
         and "Paramètres attendus : emplacements, hauteur, usure." in md
     )
-    assert (
-        "Demandé par le projet « Camp de légionnaires »." in md and "generators/CONTRAT.md" in md
-    )
+    assert "Demandé par le projet « Camp de légionnaires »." in md and "generators/CONTRAT.md" in md
     # Aucune promesse d'une « étape du plan » : ce que l'app ne fait pas encore se dit tel quel.
     assert d["tests"] == {
         "disponibles": False,
