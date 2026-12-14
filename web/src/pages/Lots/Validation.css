@@ -420,15 +420,12 @@
 .validation__onglets {
   margin-top: 14px;
 }
+/* Les onglets passent à la ligne quand la place manque : jamais un onglet coupé ou caché hors de la vue. */
 .validation__tablist {
   display: flex;
+  flex-wrap: wrap;
   gap: 4px;
-  overflow-x: auto;
   border-bottom: 1px solid var(--bordure);
-  scrollbar-width: none;
-}
-.validation__tablist::-webkit-scrollbar {
-  display: none;
 }
 .validation__tablist button {
   min-height: var(--cible);
@@ -1090,9 +1087,9 @@
   .scene3d__menu--lumiere {
     right: 58px;
   }
+  /* Les 5 vues passent à la ligne plutôt que de défiler de côté sans indice. */
   .validation__vues {
-    grid-template-columns: repeat(5, minmax(64px, 1fr));
-    overflow-x: auto;
+    grid-template-columns: repeat(auto-fit, minmax(88px, 1fr));
   }
   .validation__decision {
     padding: 16px;
