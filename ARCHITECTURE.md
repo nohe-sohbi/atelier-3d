@@ -51,7 +51,8 @@ La base se décrit par ses migrations (`api/migrations`) ; ce qui y sert aux rè
   second onglet) ; « Revenir dessus » l'efface.
 - `gestes` (025) : la clé tirée au clic par l'écran pour un geste qui ne laisse pas d'état à relire (« Dupliquer le
   projet », en-tête Idempotency-Key) et ce qu'il a rendu, gardés 10 minutes (`gestes.GARDEE_MIN`) : le même clic envoyé
-  deux fois rend la même chose.
+  deux fois rend la même chose. Une clé de plus de 200 caractères (`gestes.CLE_MAX`) est refusée sous son en-tête,
+  jamais coupée.
 
 ## Les contournements
 

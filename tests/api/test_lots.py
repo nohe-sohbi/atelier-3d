@@ -693,6 +693,26 @@ def test_la_copie_d_un_projet_garde_un_nom_de_120_caracteres_au_plus(client):
     assert client.get("/api/lots").json()["lots"][0]["nom"] == copie["nom"]
 
 
+def test_une_cle_de_clic_trop_longue_est_refusee_jamais_coupee(client):
+    """Une clé de clic de plus de 200 caractères est refusée sous son en-tête, jamais coupée : deux clics dont les
+    clés partagent leurs 200 premiers caractères ne passent plus pour le même clic. Rien n'est copié.
+    """
+    lot = _creer(client, nom="Taverne", besoin="Des tonneaux.")
+    debut = "k" * 200
+    for fin in ("1", "2"):
+        r = client.post(
+            f"/api/lots/{lot['id']}/dupliquer", headers={"Idempotency-Key": debut + fin}
+        )
+        assert r.status_code == 422
+        assert r.json()["champs"] == {"Idempotency-Key": "200 caractères au plus"}
+        assert r.json()["erreur"] == "La clé du clic compte 200 caractères au plus"
+    assert [x["nom"] for x in client.get("/api/lots").json()["lots"]] == ["Taverne"]
+    # Une clé de 200 caractères tout juste vaut pour un clic : envoyé deux fois, une copie.
+    a = client.post(f"/api/lots/{lot['id']}/dupliquer", headers={"Idempotency-Key": debut})
+    b = client.post(f"/api/lots/{lot['id']}/dupliquer", headers={"Idempotency-Key": debut})
+    assert (a.status_code, b.status_code) == (201, 201) and a.json()["id"] == b.json()["id"]
+
+
 def test_une_copie_par_clic_et_les_noms_des_copies_suivent_les_copies(client, conn):
     lot = _creer(client, nom="Taverne", besoin="Des tonneaux.")
     lid = lot["id"]
