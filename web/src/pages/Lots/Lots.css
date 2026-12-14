@@ -1215,3 +1215,8 @@ textarea.brief__saisie {
   flex: 1 1 100%;
   margin: 0;
 }
+/* Le refus d'une action de ligne de Projets, sous ses boutons. */
+.lots__action > .lots__refus {
+  margin: 6px 0 0;
+  text-align: right;
+}

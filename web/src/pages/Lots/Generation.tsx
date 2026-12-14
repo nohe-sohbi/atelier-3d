@@ -4,6 +4,7 @@ import { adresseProjet } from "../../adresses";
 import { api, messageErreur } from "../../api/client";
 import type { ActionApi, Generation as GenerationApi } from "../../api/types";
 import { Aide } from "../../components/Aide";
+import { allerA } from "../../components/champs";
 import { Chargement, Erreur } from "../../components/Etats";
 import { EtatDuWorker, ListeTaches } from "../../components/Taches";
 import { BoutonAction } from "./BoutonAction";
@@ -20,7 +21,8 @@ interface Props {
 }
 
 /** Où un geste a été refusé : le refus se dit là où le bouton a été cliqué. */
-type Endroit = "annonce" | "objets";
+/** Où le refus d'un geste se dit : sous l'annonce des échecs, ou sur la carte de l'objet (son identifiant). */
+type Endroit = "annonce" | number;
 
 /** Projet · 3 Fabrication : ce qui se fabrique, ce qui tourne, ce que ça coûte ; et, d'abord, les objets en échec,
  *  avec ce qui ne va pas, quoi faire, et le prix de chaque reprise. */
@@ -37,6 +39,18 @@ export function Generation({ lotId, onChangement }: Props) {
   const montre = useRef<number | null>(null);
 
   const avancement = useRef<string | null>(null);
+
+  // Un geste refusé : la page descend jusqu'au refus, dit là où le bouton a été cliqué.
+  useEffect(() => {
+    if (alerte)
+      allerA(
+        document.getElementById(
+          alerte.ou === "annonce"
+            ? "refus-annonce"
+            : `refus-objet-${alerte.ou}`,
+        ),
+      );
+  }, [alerte]);
 
   const charger = useCallback(async () => {
     try {
@@ -127,7 +141,7 @@ export function Generation({ lotId, onChangement }: Props) {
         </div>
       ) : null}
       {alerte?.ou === "annonce" ? (
-        <div role="alert" className="brief__alerte">
+        <div id="refus-annonce" role="alert" className="brief__alerte">
           {alerte.texte}
         </div>
       ) : null}
@@ -214,11 +228,6 @@ export function Generation({ lotId, onChangement }: Props) {
                 ? ` Réutilisés depuis ta bibliothèque, rien à fabriquer : ${g.reutilises.join(", ")}.`
                 : ""}
             </p>
-            {alerte?.ou === "objets" ? (
-              <div role="alert" className="brief__alerte">
-                {alerte.texte}
-              </div>
-            ) : null}
             {g.objets.length === 0 ? (
               <p className="secondaire">
                 Aucun objet à fabriquer dans ce projet : valide la liste
@@ -296,11 +305,20 @@ export function Generation({ lotId, onChangement }: Props) {
                         <div className="generation__actions">
                           {boutons(
                             o.actions,
-                            "objets",
+                            o.id,
                             "bouton bouton--petit",
                             o.nom,
                           )}
                         </div>
+                        {alerte?.ou === o.id ? (
+                          <p
+                            id={`refus-objet-${o.id}`}
+                            role="alert"
+                            className="refus-du-geste"
+                          >
+                            {alerte.texte}
+                          </p>
+                        ) : null}
                         {o.ensuite ? (
                           <p className="generation__ensuite">{o.ensuite}</p>
                         ) : null}
@@ -337,11 +355,20 @@ export function Generation({ lotId, onChangement }: Props) {
                           ) : null}
                           {boutons(
                             o.actions,
-                            "objets",
+                            o.id,
                             "bouton bouton--petit",
                             o.nom,
                           )}
                         </div>
+                        {alerte?.ou === o.id ? (
+                          <p
+                            id={`refus-objet-${o.id}`}
+                            role="alert"
+                            className="refus-du-geste"
+                          >
+                            {alerte.texte}
+                          </p>
+                        ) : null}
                         {/* L'avertissement suit le bouton : un objet revenu au Look garde « Refaire » sur sa carte. */}
                         {o.ensuite ? (
                           <p className="generation__ensuite">{o.ensuite}</p>

@@ -3,6 +3,7 @@ import { Link, useSearchParams } from "react-router-dom";
 import { adresseProjet } from "../../adresses";
 import { api, messageErreur } from "../../api/client";
 import type { GroupeLots, Lots as LotsApi } from "../../api/types";
+import { allerA } from "../../components/champs";
 import { Chargement, Erreur, EtatVide } from "../../components/Etats";
 import { BoutonAction } from "./BoutonAction";
 import { estUnFichier, ilYA, nomDuLot, pluriel } from "./commun";
@@ -27,8 +28,15 @@ export function Lots() {
   const groupe = groupeDepuis(params.get("groupe"));
   const [donnees, setDonnees] = useState<LotsApi | null>(null);
   const [erreur, setErreur] = useState<string | null>(null);
-  // Le refus d'une action de ligne (« Archiver ce projet » pendant qu'un travail tourne) : dit tel quel.
-  const [alerte, setAlerte] = useState<string | null>(null);
+  // Le refus d'une action de ligne (« Archiver ce projet » pendant qu'un travail tourne) : dit tel quel, sous les
+  // boutons de sa ligne, et la page y descend.
+  const [alerte, setAlerte] = useState<{ id: number; texte: string } | null>(
+    null,
+  );
+
+  useEffect(() => {
+    if (alerte) allerA(document.getElementById(`refus-projet-${alerte.id}`));
+  }, [alerte]);
 
   const charger = useCallback(async () => {
     try {
@@ -95,11 +103,6 @@ export function Lots() {
       </div>
 
       {erreur ? <Erreur message={erreur} onReessayer={charger} /> : null}
-      {alerte ? (
-        <p role="alert" className="entete-lot__message">
-          {alerte}
-        </p>
-      ) : null}
       {!donnees && !erreur ? <Chargement /> : null}
       {donnees && donnees.lots.length === 0 ? (
         <EtatVide
@@ -193,9 +196,18 @@ export function Lots() {
                           setAlerte(null);
                           charger();
                         }}
-                        onErreur={setAlerte}
+                        onErreur={(texte) => setAlerte({ id: l.id, texte })}
                       />
                     ))}
+                    {alerte?.id === l.id ? (
+                      <p
+                        id={`refus-projet-${l.id}`}
+                        role="alert"
+                        className="refus-du-geste lots__refus"
+                      >
+                        {alerte.texte}
+                      </p>
+                    ) : null}
                   </td>
                 </tr>
               ))}

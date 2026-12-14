@@ -918,7 +918,12 @@ describe("Génération · un objet en échec", () => {
         name: `Refaire · gratuit : ${ECHOUE.nom}`,
       }),
     );
-    expect(await screen.findByRole("alert")).toHaveTextContent(refus);
+    const dit = await screen.findByRole("alert");
+    expect(dit).toHaveTextContent(refus);
+    // Le refus se dit sur la carte de l'objet, là où le bouton a été cliqué.
+    expect(dit.closest("li")).toBe(
+      document.getElementById(`objet-${ECHOUE.id}`),
+    );
     expect(
       appels.find((x) => x.chemin === `/api/lots/${EID}/fabriquer`)?.corps,
     ).toEqual({ objet_id: ECHOUE.id, prix: 0 });

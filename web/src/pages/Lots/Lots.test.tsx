@@ -244,8 +244,13 @@ describe("Lots", () => {
         name: `Archiver ce projet : ${lot.nom}`,
       }),
     );
-    expect(await screen.findByRole("alert")).toHaveTextContent(
-      "un travail du projet est encore en cours",
+    const refus = await screen.findByRole("alert");
+    expect(refus).toHaveTextContent("un travail du projet est encore en cours");
+    // Le refus se dit sur la ligne du projet, sous ses boutons, pas au-dessus du tableau.
+    expect(refus.closest("tr")).toBe(
+      screen
+        .getByRole("button", { name: `Archiver ce projet : ${lot.nom}` })
+        .closest("tr"),
     );
   });
 
