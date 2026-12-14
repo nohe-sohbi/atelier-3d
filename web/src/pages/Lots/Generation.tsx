@@ -219,10 +219,10 @@ export function Generation({ lotId, onChangement }: Props) {
               Les travaux du projet
             </h2>
             <p className="generation__texte">
-              Blender travaille sur {g.limites_files.blender ?? "?"} objet(s) à
-              la fois, Meshy sur {g.limites_files.meshy ?? "?"}. Les travaux
-              sont gardés : si l'ordinateur s'éteint, ils reprennent au
-              redémarrage.
+              Blender travaille sur{" "}
+              {pluriel(g.limites_files.blender ?? 1, "objet", "objets")} à la
+              fois, Meshy sur {g.limites_files.meshy ?? 1}. Les travaux sont
+              gardés : si l'ordinateur s'éteint, ils reprennent au redémarrage.
               {g.reutilises.length > 0
                 ? ` Réutilisés depuis ta bibliothèque, rien à fabriquer : ${g.reutilises.join(", ")}.`
                 : ""}

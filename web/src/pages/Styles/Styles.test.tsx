@@ -569,14 +569,14 @@ describe("Styles", () => {
       "vide",
     );
     expect(
-      within(fenetre).getByLabelText("Densité de texels (px/m)"),
+      within(fenetre).getByLabelText("Finesse des textures (px/m)"),
     ).toHaveValue(""); // rien d'inventé
     for (const [libelle, valeur] of [
       ["Petit objet (triangles)", "4000"],
       ["Objet moyen (triangles)", "12000"],
       ["Grand objet (triangles)", "30000"],
       ["Module d'architecture (triangles)", "16000"],
-      ["Densité de texels (px/m)", "1024"],
+      ["Finesse des textures (px/m)", "1024"],
     ] as const) {
       await utilisateur.type(within(fenetre).getByLabelText(libelle), valeur);
     }

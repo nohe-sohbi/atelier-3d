@@ -388,14 +388,14 @@ export function Styles() {
                       ))}
                       <li className="styles__kv">
                         <span className="styles__kv-cle">
-                          Densité de texels
+                          Finesse des textures
                         </span>
                         <span className="styles__kv-val">
                           {formatNombre.format(detail.texel_density)} px/m
                         </span>
                       </li>
                       <li className="styles__kv">
-                        <span className="styles__kv-cle">Unité</span>
+                        <span className="styles__kv-cle">Unité de mesure</span>
                         <span className="styles__kv-val">{detail.unite}</span>
                       </li>
                     </ul>

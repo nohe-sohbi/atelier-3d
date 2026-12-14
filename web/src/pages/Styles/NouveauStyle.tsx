@@ -399,8 +399,8 @@ export function NouveauStyle({
                   }}
                 />
                 <span className="fenetre-style__aide">
-                  Rempli depuis le nom ; il apparaît dans le meta.json de chaque
-                  asset.
+                  Rempli depuis le nom ; il nomme le dossier du style et suit
+                  chaque objet fabriqué dans ce style.
                 </span>
               </div>
             </div>
@@ -573,8 +573,9 @@ export function NouveauStyle({
               </select>
               {!manuel ? (
                 <span className="fenetre-style__aide">
-                  Budgets, tolérances, dimensions par type et gabarits de
-                  consignes du style choisi. Modifiables ensuite dans Styles.
+                  Budgets, tolérances, dimensions par type et modèles de
+                  consignes d'images du style choisi. Modifiables ensuite dans
+                  Styles.
                 </span>
               ) : null}
             </div>
@@ -599,7 +600,7 @@ export function NouveauStyle({
                   </div>
                 ))}
                 <div className="fenetre-style__champ">
-                  <label htmlFor="ns-texel">Densité de texels (px/m)</label>
+                  <label htmlFor="ns-texel">Finesse des textures (px/m)</label>
                   <ChampNombre
                     id="ns-texel"
                     className="champ"

@@ -146,7 +146,7 @@ export function ModifierStyle({ ouverte, style, onFermer, onModifie }: Props) {
             />
           </div>
           <div className="fenetre-style__champ">
-            <label htmlFor="ms-texel">Densité de texels (px/m)</label>
+            <label htmlFor="ms-texel">Finesse des textures (px/m)</label>
             <ChampNombre
               id="ms-texel"
               className="champ"

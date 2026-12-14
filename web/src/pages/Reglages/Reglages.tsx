@@ -134,7 +134,7 @@ function optionsTaches(valeurs: number[], courante: number) {
   const liste = valeurs.includes(courante) ? valeurs : [courante, ...valeurs];
   return liste.map((v) => (
     <option key={v} value={v}>
-      {v > 1 ? `${v} tâches à la fois` : "1 tâche à la fois"}
+      {v > 1 ? `${v} à la fois` : "1 à la fois"}
     </option>
   ));
 }
