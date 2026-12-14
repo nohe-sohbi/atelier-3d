@@ -14,9 +14,9 @@ import "./Taches.css";
 const ETATS: Record<EtatTache, { libelle: string; ton: string }> = {
   en_attente: { libelle: "En attente", ton: "idle" },
   en_cours: { libelle: "En cours", ton: "accent" },
-  terminee: { libelle: "Terminée", ton: "good" },
-  echouee: { libelle: "Échouée", ton: "warn" },
-  annulee: { libelle: "Annulée", ton: "idle" },
+  terminee: { libelle: "Terminé", ton: "good" },
+  echouee: { libelle: "Échoué", ton: "warn" },
+  annulee: { libelle: "Annulé", ton: "idle" },
 };
 
 function heure(iso: string | null): string {

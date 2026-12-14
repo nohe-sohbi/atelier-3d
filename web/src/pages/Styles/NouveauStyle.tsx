@@ -789,9 +789,9 @@ export function NouveauStyle({
 const ETATS_TACHE: Record<Tache["etat"], string> = {
   en_attente: "En attente",
   en_cours: "En cours",
-  terminee: "Terminée",
-  echouee: "Échouée",
-  annulee: "Annulée",
+  terminee: "Terminé",
+  echouee: "Échoué",
+  annulee: "Annulé",
 };
 
 function copie(c: Couleur): Ligne {

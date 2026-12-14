@@ -37,7 +37,7 @@ test.describe("Étape 4 · File de tâches et Génération", () => {
     await expect(
       page.getByText("Proposition de la liste par Claude"),
     ).toBeVisible();
-    await expect(page.getByText("Terminée")).toBeVisible();
+    await expect(page.getByText("Terminé", { exact: true })).toBeVisible();
     await page
       .getByRole("button", {
         name: "Journal : Proposition de la liste par Claude",
@@ -47,9 +47,7 @@ test.describe("Étape 4 · File de tâches et Génération", () => {
       name: `Journal du travail ${tache_id}`,
     });
     await expect(
-      journal.getByText(
-        /Proposition de la liste par Claude : terminé/,
-      ),
+      journal.getByText(/Proposition de la liste par Claude : terminé/),
     ).toBeVisible();
 
     await page.goto("/reglages");

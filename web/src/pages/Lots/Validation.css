@@ -919,6 +919,7 @@
   display: flex;
   align-items: center;
   gap: 16px;
+  width: max-content;
   max-width: calc(100vw - 24px);
   padding: 12px 14px 12px 18px;
   transform: translateX(-50%);

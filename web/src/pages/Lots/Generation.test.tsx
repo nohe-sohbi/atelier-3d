@@ -159,9 +159,11 @@ describe("Génération", () => {
     expect(
       screen.getByRole("heading", { name: "Les objets du projet" }),
     ).toBeInTheDocument();
-    expect(screen.getAllByRole("heading", { name: /travaux/i })).toHaveLength(1);
+    expect(screen.getAllByRole("heading", { name: /travaux/i })).toHaveLength(
+      1,
+    );
     expect(screen.getByText(PROPOSITION.libelle)).toBeInTheDocument();
-    expect(screen.getByText("Terminée")).toBeInTheDocument();
+    expect(screen.getByText("Terminé")).toBeInTheDocument();
     expect(
       screen.queryByRole("button", { name: "Relancer" }),
     ).not.toBeInTheDocument();
