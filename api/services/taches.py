@@ -14,6 +14,7 @@ Utilisée par l'API (routes) et par le worker (worker/queue.py la réexporte).
 from __future__ import annotations
 
 import json
+import re
 import sqlite3
 from datetime import UTC, datetime, timedelta
 
@@ -22,6 +23,102 @@ from api import db
 from api.services import adresses, evenements
 
 FILES = ("gpu", "meshy", "blender", "api")
+# Le nom de chaque travail, tel que l'écran le dit (la liste des tâches, son journal, la notification d'un échec) :
+# jamais le nom que le code lui donne (« generer_ia »).
+LIBELLES = {
+    "proposer_liste": "Proposition de la liste par Claude",
+    "planche_style": "Planche de style (images Meshy)",
+    "fabriquer_code": "Fabrication par script (Blender)",
+    "references_images": "Images du look (Meshy)",
+    "references_variantes": "Versions du look (Blender)",
+    "generer_ia": "Objet 3D par IA (Meshy)",
+    "finir_ia": "Finition d'un objet fait par IA (Blender)",
+    "avis_ia": "Avis de l'IA (Claude)",
+    "preparer_pack": "Préparation du pack",
+    "echec": "Tâche de test (échoue exprès)",
+    "attendre": "Tâche de test (attend)",
+}
+TRAVAIL_INCONNU = "Travail de l'app"
+# La raison d'une tâche remise en attente quand le travail de fond s'arrête.
+ARRET_DU_TRAVAIL_DE_FOND = "arrêt du travail de fond"
+EN_ATTENTE_DE_SON_TOUR = "Elle attend son tour."
+REPART_DU_DEBUT = "Elle était en cours quand l'app s'est arrêtée ; elle repart du début."
+
+
+def libelle(type_: str) -> str:
+    """Le nom d'un travail en mots de l'écran."""
+    return LIBELLES.get(type_, TRAVAIL_INCONNU)
+
+
+def _nommee(t: dict) -> str:
+    """« Tâche « Images du look (Meshy) » » : le début des titres du journal d'une tâche."""
+    return f"Tâche « {libelle(t['type'])} »"
+
+
+# Ce qu'une tentative échouée dit, en français, d'après le nom de l'erreur que la file garde (« DelaiDepasse: … ») :
+# jamais ce nom. Le texte brut reste en base (`taches.erreur`), et sur la carte d'un objet en échec, replié sous
+# « Détails ».
+_DEBUT = re.compile(r"^\s*([A-Za-z_][\w.]*)\s*:\s*(.*)$", re.DOTALL)
+# « RuntimeError », « httpx.ConnectError », « DelaiDepasse », « MeshyEnRetard » : le nom d'une erreur, pas un mot.
+_NOM_D_ERREUR = re.compile(
+    r"(?:\w+\.)*(?:[A-Z]\w*(?:Error|Exception)|[A-Z][a-z0-9]+(?:[A-Z][a-z0-9]*)+)"
+)
+_ERREUR_DANS_LE_TEXTE = re.compile(
+    r"\b[A-Z][A-Za-z0-9]*(?:Error|Exception)\b|\b(?:DelaiDepasse|MeshyEnRetard|EchecBlender|ErreurRapportee"
+    r"|ErreurPassagere|TacheDefinitive|FichierIncomplet|CommandeIntrouvable|CommandeInconnue|RefusMeshy"
+    r"|CreditsInsuffisants|ReponseIllisible|BlenderIntrouvable|ReadTimeout|ConnectTimeout)\b"
+)
+_EN_CLAIR = {
+    "MeshyEnRetard": "Meshy n'a pas encore livré l'objet",
+    "FichierIncomplet": "le fichier reçu de Meshy n'est pas entier",
+    "CommandeIntrouvable": "Meshy ne retrouve pas la commande",
+    "CommandeInconnue": "Meshy ne retrouve pas la commande",
+    "RefusMeshy": "Meshy refuse la demande",
+    "CreditsInsuffisants": "Meshy refuse : crédits insuffisants",
+    "ReponseIllisible": "la réponse de Claude est illisible",
+    "BlenderIntrouvable": "Blender est introuvable",
+    "EchecBlender": "Blender s'est arrêté sur une erreur",
+    "ErreurRapportee": "Blender s'est arrêté sur une erreur",
+    "ConnectError": "le service ne répond pas",
+    "ConnectTimeout": "le service ne répond pas",
+    "ReadTimeout": "le service a mis trop de temps à répondre",
+    "TimeoutException": "le service a mis trop de temps à répondre",
+}
+ERREUR_INATTENDUE = "une erreur inattendue s'est produite"
+
+
+def _outil(texte: str) -> str:
+    for outil in ("Blender", "Meshy", "Claude"):
+        if outil.lower() in texte.lower():
+            return outil
+    return "Le travail"
+
+
+def en_clair(erreur: str | None) -> str | None:
+    """L'erreur d'une tâche dite en français, sans nom d'erreur interne : « Blender a mis trop de temps ». Un message
+    que l'app a écrit elle-même (« Meshy refuse : crédits insuffisants ») passe tel quel."""
+    if not erreur:
+        return erreur
+    texte = str(erreur).strip()
+    m = _DEBUT.match(texte)
+    if m and _NOM_D_ERREUR.fullmatch(m.group(1)):
+        nom, message = m.group(1).rsplit(".", 1)[-1], m.group(2).strip()
+    else:
+        nom, message = "", texte
+    if "délai dépassé" in texte or nom in ("DelaiDepasse", "TimeoutError"):
+        return f"{_outil(texte)} a mis trop de temps"
+    if nom in _EN_CLAIR:
+        return _EN_CLAIR[nom]
+    if nom and ("blender" in message.lower() or message.startswith("Error")):
+        return "Blender s'est arrêté sur une erreur"
+    if nom and nom not in ("RuntimeError", "TacheDefinitive", "ErreurPassagere"):
+        # Une erreur de Python ou d'une bibliothèque (« KeyError: 'nom' ») : son message ne parle à personne.
+        return ERREUR_INATTENDUE
+    if _ERREUR_DANS_LE_TEXTE.search(message):
+        return ERREUR_INATTENDUE
+    return message or ERREUR_INATTENDUE
+
+
 ETATS = ("en_attente", "en_cours", "terminee", "echouee", "annulee")
 ETATS_FINAUX = ("terminee", "echouee", "annulee")
 BACKOFF_BASE_S = 5.0
@@ -168,8 +265,8 @@ def inserer_tache(
     evenements.ecrire(
         conn,
         "tache_creee",
-        f"Tâche {type} créée",
-        f"File {file}.",
+        f"{_nommee({'type': type})} créée",
+        EN_ATTENTE_DE_SON_TOUR,
         niveau="debug",
         lot_id=lot_id,
         objet_id=objet_id,
@@ -216,7 +313,7 @@ def prendre_tache(conn: sqlite3.Connection, file: str, verrou: str, limite: int)
         evenements.ecrire(
             conn,
             "tache_debutee",
-            f"Tâche {t['type']} démarrée",
+            f"{_nommee(t)} démarrée",
             f"Tentative {t['tentatives']} sur {t['max_tentatives']}.",
             niveau="debug",
             lot_id=t["lot_id"],
@@ -249,10 +346,11 @@ def progression(conn: sqlite3.Connection, tache_id: int, pct: float, texte: str 
             "UPDATE taches SET resultat_json = ?, verrou_le = ? WHERE id = ?",
             (json.dumps(resultat, ensure_ascii=False), db.maintenant(), tache_id),
         )
+        # Le journal d'une tâche dit déjà de quel travail il s'agit : l'avancement se lit tel quel.
         evenements.ecrire(
             conn,
             "tache_progression",
-            f"{t['type']} : {texte or ''}".strip(" :"),
+            (texte or "").strip(" :") or libelle(t["type"]),
             f"{resultat['progression']['pct']:.0f} %",
             niveau="debug",
             lot_id=t["lot_id"],
@@ -303,7 +401,7 @@ def terminer_tache(conn: sqlite3.Connection, tache_id: int, resultat: dict | Non
         evenements.ecrire(
             conn,
             "tache_terminee",
-            f"Tâche {t['type']} terminée",
+            f"{_nommee(t)} terminée",
             niveau="succes",
             lot_id=t["lot_id"],
             objet_id=t["objet_id"],
@@ -343,8 +441,9 @@ def echouer_tache(
             evenements.ecrire(
                 conn,
                 "tache_relancee",
-                f"Tâche {t['type']} relancée",
-                f"Tentative {t['tentatives']} échouée : {erreur}. Nouvelle tentative dans {delai:.0f} s.",
+                f"{_nommee(t)} relancée",
+                f"Tentative {t['tentatives']} échouée : {en_clair(erreur)}. "
+                f"Nouvelle tentative dans {delai:.0f} s.",
                 niveau="alerte",
                 lot_id=t["lot_id"],
                 objet_id=t["objet_id"],
@@ -360,8 +459,8 @@ def echouer_tache(
         evenements.ecrire(
             conn,
             evenements.TACHE_ECHEC_FINAL,
-            f"Tâche {t['type']} en échec après {relances} relance{'s' if relances > 1 else ''}",
-            erreur,
+            f"{_nommee(t)} en échec après {relances} relance{'s' if relances > 1 else ''}",
+            en_clair(erreur),
             niveau="erreur",
             lien=adresses.projet(t["lot_id"], "generation") if t["lot_id"] else None,
             lot_id=t["lot_id"],
@@ -390,8 +489,8 @@ def echouer_definitivement(
         evenements.ecrire(
             conn,
             evenements.TACHE_ECHEC_FINAL,
-            f"Tâche {t['type']} impossible",
-            erreur,
+            f"{_nommee(t)} impossible",
+            en_clair(erreur),
             niveau="erreur",
             lien=adresses.projet(t["lot_id"], "generation") if t["lot_id"] else None,
             lot_id=t["lot_id"],
@@ -415,7 +514,7 @@ def annuler_tache(conn: sqlite3.Connection, tache_id: int) -> dict:
         evenements.ecrire(
             conn,
             "tache_annulee",
-            f"Tâche {t['type']} annulée",
+            f"{_nommee(t)} annulée",
             niveau="info",
             lot_id=t["lot_id"],
             objet_id=t["objet_id"],
@@ -502,7 +601,7 @@ def relancer_tache(conn: sqlite3.Connection, tache_id: int) -> dict:
         evenements.ecrire(
             conn,
             "tache_relancee",
-            f"Tâche {t['type']} relancée à la main",
+            f"{_nommee(t)} relancée à la main",
             niveau="info",
             lot_id=t["lot_id"],
             objet_id=t["objet_id"],
@@ -538,8 +637,8 @@ def reprendre_apres_coupure(
             evenements.ecrire(
                 conn,
                 "tache_reprise",
-                f"Tâche {t['type']} reprise après coupure",
-                f"Elle était en cours (verrou {t['verrou'] or '?'}) ; elle repart du début.",
+                f"{_nommee(t)} reprise après coupure",
+                REPART_DU_DEBUT,
                 niveau="alerte",
                 lot_id=t["lot_id"],
                 objet_id=t["objet_id"],
@@ -550,7 +649,7 @@ def reprendre_apres_coupure(
 
 
 def remettre_en_attente(
-    conn: sqlite3.Connection, tache_id: int, raison: str = "arrêt du worker"
+    conn: sqlite3.Connection, tache_id: int, raison: str = ARRET_DU_TRAVAIL_DE_FOND
 ) -> None:
     """Arrêt propre : une tâche en cours non finie repart en attente sans compter la tentative."""
     with db.transaction(conn):
@@ -565,7 +664,7 @@ def remettre_en_attente(
         evenements.ecrire(
             conn,
             "tache_remise_en_attente",
-            f"Tâche {t['type']} remise en attente",
+            f"{_nommee(t)} remise en attente",
             raison,
             niveau="info",
             lot_id=t["lot_id"],

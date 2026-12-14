@@ -307,7 +307,7 @@ def test_blender_introuvable_l_objet_est_en_echec_partout(client, conn, cfg):
         (evenements.TACHE_ECHEC_FINAL,),
     )
     assert (journal["titre"], journal["notification"]) == (
-        "Tâche finir_ia impossible",
+        "Tâche « Finition d'un objet fait par IA (Blender) » impossible",
         0,
     )
 
@@ -335,12 +335,19 @@ def test_le_nom_du_projet_est_dans_la_notification(client, conn, cfg):
     assert [n["titre"] for n in _notifications(client, evenements.OBJET_ECHEC)] == [
         f"{nom} (Port de pêche) a échoué"
     ]
-    # Un projet sans nom se dit par son numéro, comme dans ses autres notifications.
+    # Un projet sans nom se dit par le début de sa demande, comme dans son en-tête et dans Projets ; sans
+    # demande non plus, par son numéro.
     conn.execute("UPDATE lots SET nom = '' WHERE id = ?", (lid,))
     essai = db.une(conn, "SELECT * FROM essais WHERE objet_id = ?", (oid,))
     echecs.annoncer(conn, essai, echecs.lire(essai))
+    debut = client.get(f"/api/lots/{lid}").json()["nom"]
+    assert debut and _notifications(client, evenements.OBJET_ECHEC)[0]["titre"] == (
+        f"{nom} ({debut}) a échoué"
+    )
+    conn.execute("UPDATE lots SET besoin = '' WHERE id = ?", (lid,))
+    echecs.annoncer(conn, essai, echecs.lire(essai))
     assert _notifications(client, evenements.OBJET_ECHEC)[0]["titre"] == (
-        f"{nom} (projet {lid}) a échoué"
+        f"{nom} (Projet n° {lid}) a échoué"
     )
 
 
@@ -1148,7 +1155,7 @@ def test_choisir_une_autre_image_ne_se_propose_qu_a_la_fabrication(client, conn,
     assert carte["peut_rechoisir"] is False
     r = client.post(autre["post"])
     assert r.status_code == 409
-    assert r.json()["erreur"] == ("seul un objet en échec de fabrication revient aux Références")
+    assert r.json()["erreur"] == ("seul un objet en échec de fabrication revient au Look")
 
 
 def test_l_aide_dit_ce_que_l_app_fait_d_un_echec(client, conn, cfg):

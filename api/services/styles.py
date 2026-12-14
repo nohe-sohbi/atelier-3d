@@ -582,9 +582,9 @@ def creer(conn: sqlite3.Connection, donnees: dict) -> dict:
     brut = {k: v for k, v in brut.items() if v is not None}
     if brut.get("dimensions_m") is None:
         raise style_yaml.StyleInvalide(
-            "dimensions_m manquant : choisis un style de référence ou saisis les budgets et dimensions",
+            "dimensions manquantes : pars d'un style existant ou saisis les budgets et dimensions",
             "dimensions_m",
-            "Saisis les tailles de référence, ou reprends celles d'un style",
+            "Saisis les tailles des objets, ou reprends celles d'un style",
         )
     style_yaml.valider(brut)
     _verifier_nom_libre(conn, nom, int(brut["version"]))
@@ -618,7 +618,7 @@ def modifier(conn: sqlite3.Connection, style_id: int, champs: dict) -> dict:
     r = _ligne(conn, style_id)
     if _usage(conn, style_id)["lots"]:
         raise StyleUtilise(
-            "un lot utilise cette version du style : duplique-la en nouvelle version pour la modifier"
+            "un projet utilise cette version du style : duplique-la en nouvelle version pour la modifier"
         )
     ancien = charger_style(r["code"]).brut
     brut = copy.deepcopy(ancien)

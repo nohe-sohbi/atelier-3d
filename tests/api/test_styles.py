@@ -145,7 +145,7 @@ def test_creer_refuse_palette_trop_courte_et_code_pris(client):
     assert r.status_code == 409
     r = client.post("/api/styles", json={"nom": "Sans référence", "palette": PALETTE})
     assert r.status_code == 422 and r.json()["champs"] == {
-        "dimensions_m": "Saisis les tailles de référence, ou reprends celles d'un style"
+        "dimensions_m": "Saisis les tailles des objets, ou reprends celles d'un style"
     }
 
 
@@ -411,7 +411,7 @@ def test_planche_credits_insuffisants_echec_sans_relance(client, conn, cfg, atel
         conn.execute("SELECT titre FROM evenements WHERE type = 'tache_echec_final'").fetchone()[
             "titre"
         ]
-        == "Tâche planche_style impossible"
+        == "Tâche « Planche de style (images Meshy) » impossible"
     )
 
 

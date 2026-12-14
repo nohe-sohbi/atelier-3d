@@ -77,6 +77,11 @@ AUTRE_FACON = {
 }
 
 
+# Ce qui empêche de changer le look d'un objet, en mots de l'écran.
+DEJA_LANCE = "déjà lancé : son look ne change plus"
+PAR_SES_VERSIONS = "un objet fait par script se règle par ses versions, pas par une image"
+
+
 class ReferenceImpossible(RuntimeError):
     """L'action ne peut pas se faire maintenant (objet déjà lancé, déjà en préparation, sans référence…)."""
 
@@ -94,7 +99,7 @@ def genre_de(o: dict) -> str | None:
 def _objet(conn: sqlite3.Connection, lot_id: int, objet_id: int) -> dict:
     o = next((x for x in lots_svc.objets_du_lot(conn, lot_id) if x["id"] == objet_id), None)
     if o is None:
-        raise lots_svc.LotIntrouvable(f"objet {objet_id} introuvable dans le lot {lot_id}")
+        raise lots_svc.LotIntrouvable(f"objet {objet_id} introuvable dans le projet {lot_id}")
     return o
 
 
@@ -109,7 +114,7 @@ def _style_du_lot(conn: sqlite3.Connection, lot: dict):
         else None
     )
     if r is None:
-        raise ReferenceImpossible("le lot n'a pas de style : choisis-en un dans le Brief")
+        raise ReferenceImpossible("le projet n'a pas de style : choisis-en un à l'étape Objets")
     return r, styles_svc.charger_style(r["code"])
 
 
@@ -173,34 +178,42 @@ def modifier_consigne(
 # --- variantes d'un générateur -----------------------------------------------------------------------------
 
 
-def _nombre(v: float) -> str:
-    return f"{v:.2f}".rstrip("0").rstrip(".").replace(".", ",")
+# La légende d'une version : ce qui la distingue, avec les mots que son script donne à chaque réglage (`mots` du
+# MANIFESTE) ; jamais un nom de réglage ni un nombre.
+TELLE_QUELLE = "Telle quelle"
+AUTRE_VERSION = "Autre version"
 
 
-def _libelle_param(nom: str) -> str:
-    return nom.removesuffix("_m").replace("_", " ").capitalize()
-
-
-def legende(m: dict, params: dict) -> str:
-    """Ce qui distingue le plus ces réglages de ceux par défaut du générateur, en deux éléments au plus : les choix
-    d'abord, puis les nombres qui s'écartent le plus de leur défaut (rapporté à leur plage).
+def legende(m: dict | None, params: dict) -> str:
+    """Ce qui distingue le plus ces réglages de ceux par défaut du script, en deux mots au plus, avec ses mots à lui
+    (« Pied plat · Col étroit ») : les choix d'abord, puis les nombres qui s'écartent le plus de leur défaut (rapporté
+    à leur plage). « Telle quelle » pour les réglages par défaut ; « Autre version » quand le script n'a pas de mots
+    pour ce qui change. Se calcule à la lecture, depuis les réglages gardés : les versions d'avant suivent.
     """
-    diffs: list[tuple[float, str]] = []
+    if not m:
+        return AUTRE_VERSION
+    diffs: list[tuple[float, str | None]] = []
     for nom, schema in m["parametres"].items():
         if nom not in params or params[nom] == schema.get("defaut") or schema.get("style_dim"):
             continue
         v = params[nom]
+        mots = schema.get("mots") or {}
         if schema["type"] == "choix":
-            diffs.append((2.0, f"{_libelle_param(nom)} {str(v).replace('_', ' ')}"))
+            diffs.append((2.0, mots.get(str(v))))
         elif schema["type"] == "bool":
-            diffs.append((2.0, f"{'Avec' if v else 'Sans'} {_libelle_param(nom).lower()}"))
+            diffs.append((2.0, mots.get("oui" if v else "non")))
         else:
+            try:
+                ecart = float(v) - float(schema["defaut"])
+            except (TypeError, ValueError):
+                continue
             plage = float(schema.get("max", 1) or 1) - float(schema.get("min", 0) or 0)
-            ecart = abs(float(v) - float(schema["defaut"])) / (plage or 1.0)
-            unite = " m" if nom.endswith("_m") else ""
-            diffs.append((ecart, f"{_libelle_param(nom)} {_nombre(float(v))}{unite}"))
+            diffs.append((abs(ecart) / (plage or 1.0), mots.get("plus" if ecart > 0 else "moins")))
+    if not diffs:
+        return TELLE_QUELLE
     diffs.sort(key=lambda d: -d[0])
-    return " · ".join(t for _, t in diffs[:2]) or "Réglages par défaut"
+    dits = list(dict.fromkeys(t for _, t in diffs if t))[:2]
+    return " · ".join(dits) or AUTRE_VERSION
 
 
 def _tirage(m: dict, rng: random.Random) -> dict:
@@ -298,14 +311,10 @@ def preparer(
     o = _objet(conn, lot_id, objet_id)
     genre = genre_de(o)
     if genre is None:
-        raise ReferenceImpossible(
-            "cet objet n'a pas de référence à choisir (import, réutilisé ou retiré)"
-        )
+        raise ReferenceImpossible("cet objet n'a pas de look à choisir (réutilisé ou retiré)")
     if o["etape"] != "references":
         raise ReferenceImpossible(
-            "valide d'abord le brief"
-            if o["etape"] == "brief"
-            else "déjà lancé : sa référence ne change plus"
+            fabrication.VALIDE_LA_LISTE if o["etape"] == "brief" else DEJA_LANCE
         )
     if _tache_active(conn, objet_id):
         raise ReferenceImpossible("des propositions sont déjà en préparation pour cet objet")
@@ -316,11 +325,9 @@ def preparer(
     }
     if genre == "variantes":
         if modele_id is not None:
-            raise ReferenceImpossible(
-                "un objet fait par code se règle par ses variantes, pas par une image"
-            )
+            raise ReferenceImpossible(PAR_SES_VERSIONS)
         if not o["generateur"]:
-            raise ReferenceImpossible("aucun générateur pour cet objet")
+            raise ReferenceImpossible("aucun script ne sait construire cet objet")
         return taches.creer_tache(
             conn,
             TYPE_VARIANTES,
@@ -495,7 +502,7 @@ def executer_images(
             tache_id=tache_id,
             progression=progression,
             arret=arret,
-            quoi="images de référence",
+            quoi="images du look",
             attente_s=attente_s,
             max_lectures=max_lectures,
         )
@@ -586,9 +593,7 @@ def executer_variantes(
     manifestes, _ = generateurs_registre.manifestes()
     m = manifestes.get(o["generateur"] or "")
     if m is None:
-        raise TacheDefinitive(
-            f"générateur « {o['generateur'] or '?'} » introuvable dans generators/"
-        )
+        raise TacheDefinitive(fabrication.script_introuvable(o["generateur"]))
     fichier = generateurs_registre.dossier() / f"{m['nom']}.py"
     dossier = dossier_references(lot["id"], o["id"])
     travail = dossier / f".tmp-{tache_id if tache_id is not None else 'direct'}"
@@ -605,7 +610,7 @@ def executer_variantes(
             if progression:
                 progression(
                     10 + 80 * curseur / len(candidates),
-                    f"Blender : {len(essai)} variantes à rendre",
+                    f"Blender : {lots_svc._pluriel(len(essai), 'version', 'versions')} à dessiner",
                 )
             entree = [
                 {"params": p, "seed": 0, "sortie": str(travail / f"v{curseur + i}.png")}
@@ -621,7 +626,7 @@ def executer_variantes(
                     raise RuntimeError(
                         str(e)
                     ) from e  # une machine occupée : une relance peut passer
-                raise TacheDefinitive(f"variantes impossibles : {e}") from e
+                raise TacheDefinitive(f"versions impossibles à dessiner : {e}") from e
             for (p, texte), v, e in zip(essai, r["variantes"], entree, strict=True):
                 if not v.get("ok"):
                     erreurs.append(str(v.get("erreur")))
@@ -634,7 +639,7 @@ def executer_variantes(
                 gardees.append((p, texte, Path(e["sortie"])))
         if not gardees:
             raise TacheDefinitive(
-                "aucune variante ne se construit : " + (erreurs[0] if erreurs else "motif inconnu")
+                "aucune version ne se construit : " + (erreurs[0] if erreurs else "motif inconnu")
             )
         lignes = []
         for rang, (p, texte, chemin) in enumerate(gardees[:PAR_SERIE]):
@@ -654,7 +659,7 @@ def executer_variantes(
         shutil.rmtree(travail, ignore_errors=True)
     ids = _ranger(conn, lot, o, tache_id, serie, lignes)
     if progression:
-        progression(100, "variantes rendues")
+        progression(100, "versions dessinées")
     return {
         "propositions": ids,
         "variantes": len(lignes),
@@ -695,8 +700,8 @@ def _signaler_si_pret(conn: sqlite3.Connection, lot: dict, tache_finie: int | No
     evenements.ecrire(
         conn,
         evenements.REFERENCES_PRETES,
-        f"Looks prêts · {lot['nom'] or 'projet ' + str(lot['id'])}",
-        f"{n} objet{'s' if n > 1 else ''} : choisis une référence pour chacun",
+        f"Looks prêts · {lots_svc.nom_ou_numero(lot)}",
+        f"{n} objets : choisis un look pour chacun" if n > 1 else "1 objet : choisis son look",
         niveau="succes",
         lien=adresses.projet(lot["id"], "references"),
         lot_id=lot["id"],
@@ -710,7 +715,7 @@ def _signaler_si_pret(conn: sqlite3.Connection, lot: dict, tache_finie: int | No
 def choisir(conn: sqlite3.Connection, lot_id: int, objet_id: int, proposition_id: int) -> dict:
     o = _objet(conn, lot_id, objet_id)
     if o["etape"] != "references":
-        raise ReferenceImpossible("déjà lancé : sa référence ne change plus")
+        raise ReferenceImpossible(DEJA_LANCE)
     p = db.une(
         conn,
         "SELECT genre FROM propositions WHERE id = ? AND objet_id = ?",
@@ -739,11 +744,9 @@ def ajouter_image(
 
     o = _objet(conn, lot_id, objet_id)
     if genre_de(o) != "images":
-        raise ReferenceImpossible(
-            "un objet fait par code se règle par ses variantes, pas par une image"
-        )
+        raise ReferenceImpossible(PAR_SES_VERSIONS)
     if o["etape"] != "references":
-        raise ReferenceImpossible("déjà lancé : sa référence ne change plus")
+        raise ReferenceImpossible(DEJA_LANCE)
     extension = Path(nom_fichier or "").suffix.lower()
     if extension not in EXTENSIONS:
         raise ValueError("image attendue (.png, .jpg, .webp)")
@@ -825,7 +828,7 @@ def rouvrir(conn: sqlite3.Connection, lot_id: int, objet_id: int) -> dict:
     if o["retire"]:
         raise ReferenceImpossible("objet retiré du projet : remets-le d'abord dans le projet")
     if o["voie"] not in ("code", "ia") or o["etape"] not in fabrication.ETAPES:
-        raise ReferenceImpossible("seul un objet en échec de fabrication revient aux Références")
+        raise ReferenceImpossible("seul un objet en échec de fabrication revient au Look")
     essai = db.une(
         conn,
         "SELECT etat FROM essais WHERE objet_id = ? ORDER BY numero DESC LIMIT 1",
@@ -865,7 +868,7 @@ def lancer(conn: sqlite3.Connection, cfg: dict, lot_id: int) -> dict:
     ]
     a_lancer = [o for o in objets if genre_de(o) is None or o["reference_id"] is not None]
     if not a_lancer:
-        raise ReferenceImpossible("choisis d'abord une référence pour au moins un objet")
+        raise ReferenceImpossible("choisis d'abord un look pour au moins un objet")
     mis_de_cote = [o for o in objets if o not in a_lancer]
     from api.services import fabrication_ia
 
@@ -925,13 +928,31 @@ def lancer(conn: sqlite3.Connection, cfg: dict, lot_id: int) -> dict:
 # --- vue de l'écran ----------------------------------------------------------------------------------------
 
 
-def _proposition_vue(p: dict, choix_id: int | None) -> dict:
+def _manifeste_de(o: dict) -> dict | None:
+    """Le MANIFESTE du script de l'objet, pour légender ses versions ; None s'il n'est plus là."""
+    if not o.get("generateur"):
+        return None
+    try:
+        return getattr(generateurs_registre.charger(o["generateur"]), "MANIFESTE", None)
+    except Exception:  # noqa: BLE001 - un script disparu ou bancal : la légende le dit sans lui
+        return None
+
+
+def _legende_de(p: dict, m: dict | None) -> str:
+    """Une version se légende depuis ses réglages gardés, avec les mots de son script ; une image garde la sienne."""
+    if p["genre"] != "variante":
+        return p["legende"]
+    params = json.loads(p.get("params_json") or "{}")
+    return legende(m, params if isinstance(params, dict) else {})
+
+
+def _proposition_vue(p: dict, choix_id: int | None, m: dict | None = None) -> dict:
     return {
         "id": p["id"],
         "genre": p["genre"],
         "serie": p["serie"],
         "rang": p["rang"],
-        "legende": p["legende"],
+        "legende": _legende_de(p, m),
         "url": f"/api/fichiers/references/{p['id']}",
         "simule": bool(p["simule"]),
         "choisie": p["id"] == choix_id,
@@ -949,7 +970,8 @@ def _erreur_recente(conn: sqlite3.Connection, objet_id: int) -> dict | None:
         return None
     return {
         "tache_id": t["id"],
-        "message": t["erreur"] or ("annulée" if t["etat"] == "annulee" else "échec"),
+        "message": taches.en_clair(t["erreur"])
+        or ("annulée" if t["etat"] == "annulee" else "échec"),
         "peut_relancer": True,
     }
 
@@ -981,6 +1003,7 @@ def objet_vue(conn: sqlite3.Connection, lot_id: int, objet_id: int, style=None) 
         else None
     )
     piece = _piece_ia(o)
+    manifeste = _manifeste_de(o) if any(p["genre"] == "variante" for p in visibles) else None
     return {
         "id": o["id"],
         "nom": o["nom"],
@@ -992,7 +1015,7 @@ def objet_vue(conn: sqlite3.Connection, lot_id: int, objet_id: int, style=None) 
         "consigne_modifiee": bool(o["consigne"]) if genre == "images" else False,
         "peut_changer": o["etape"] == "references" and genre is not None,
         "choix_id": o["reference_id"],
-        "propositions": [_proposition_vue(p, o["reference_id"]) for p in visibles],
+        "propositions": [_proposition_vue(p, o["reference_id"], manifeste) for p in visibles],
         "series": derniere,
         "preparation": (
             {

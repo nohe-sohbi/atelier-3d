@@ -85,7 +85,7 @@ def _suivre(conn: sqlite3.Connection, lot_id: int, un_de_plus: bool, revient: bo
         conn.execute("DELETE FROM evenements WHERE id = ?", (autre["id"],))
     if not attendent:
         return
-    projet = (lots_svc.nom_affiche(lot) if lot else "") or f"projet {lot_id}"
+    projet = lots_svc.nom_ou_numero(lot) if lot else f"Projet n° {lot_id}"
     nouveau, texte = titre(len(attendent), projet), _texte(attendent)
     if ancienne:
         conn.execute(

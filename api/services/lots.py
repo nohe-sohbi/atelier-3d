@@ -35,7 +35,11 @@ from api.adapters.meshy.base import (
     IMAGES_REFERENCE_PAR_OBJET,
 )
 from api.services import adresses, evenements, refus, styles
-from api.services.routage import VOIES_PAS_CONSTRUITES, VOIES_SANS_FABRICATION
+from api.services.routage import (
+    RAISONS_A_LA_MAIN,
+    VOIES_PAS_CONSTRUITES,
+    VOIES_SANS_FABRICATION,
+)
 
 RANG = {
     "brief": 1,
@@ -92,7 +96,7 @@ class RetraitImpossible(RuntimeError):
 def _ligne(conn: sqlite3.Connection, lot_id: int) -> dict:
     r = db.une(conn, "SELECT * FROM lots WHERE id = ?", (lot_id,))
     if r is None:
-        raise LotIntrouvable(f"lot {lot_id} introuvable")
+        raise LotIntrouvable(f"projet {lot_id} introuvable")
     return r
 
 
@@ -461,6 +465,11 @@ def nom_affiche(lot: dict) -> str:
     return (lot["nom"] or "").strip() or nom_provisoire(lot.get("besoin"))
 
 
+def nom_ou_numero(lot: dict) -> str:
+    """Le nom du projet tel qu'il s'affiche, ou « Projet n° 3 » pour un projet sans nom ni demande."""
+    return nom_affiche(lot) or f"Projet n° {lot['id']}"
+
+
 def ligne_etat(lot: dict, objets: list[dict], etape_courante: str) -> str:
     """La ligne sous le titre de l'en-tête, selon l'onglet ouvert (jamais de chiffre inventé)."""
     c = _compter(objets)
@@ -740,7 +749,7 @@ def archiver(conn: sqlite3.Connection, lot_id: int) -> dict:
             evenements.ecrire(
                 conn,
                 "lot_archive",
-                f"Projet {lot['nom'] or lot_id} archivé",
+                f"Projet archivé : {nom_ou_numero(lot)}",
                 niveau="info",
                 lot_id=lot_id,
             )
@@ -763,7 +772,7 @@ def desarchiver(conn: sqlite3.Connection, lot_id: int) -> dict:
             evenements.ecrire(
                 conn,
                 "lot_desarchive",
-                f"Projet {lot['nom'] or lot_id} désarchivé",
+                f"Projet désarchivé : {nom_ou_numero(lot)}",
                 niveau="info",
                 lot_id=lot_id,
             )
@@ -810,7 +819,7 @@ def creer(
         evenements.ecrire(
             conn,
             "lot_cree",
-            f"Lot {nom.strip() or lot_id} créé",
+            f"Projet créé : {nom.strip() or nom_provisoire(besoin) or f'Projet n° {lot_id}'}",
             niveau="info",
             lot_id=lot_id,
         )
@@ -918,7 +927,7 @@ def dupliquer(conn: sqlite3.Connection, lot_id: int) -> dict:
         evenements.ecrire(
             conn,
             "lot_duplique",
-            f"Lot {lot['nom'] or lot_id} dupliqué",
+            f"Projet dupliqué : {nom_ou_numero(lot)}",
             niveau="info",
             lot_id=nouveau,
         )
@@ -1006,7 +1015,7 @@ def _retenir(
     """Ce que `retenir_objet` écrit, dans la transaction de l'appelant quand il en a ouvert une."""
     o = db.une(conn, "SELECT * FROM objets WHERE id = ? AND lot_id = ?", (objet_id, lot_id))
     if o is None:
-        raise LotIntrouvable(f"objet {objet_id} introuvable dans le lot {lot_id}")
+        raise LotIntrouvable(f"objet {objet_id} introuvable dans le projet {lot_id}")
     if retenu is not None:
         conn.execute("UPDATE objets SET retire = ? WHERE id = ?", (0 if retenu else 1, objet_id))
         if bool(o["retire"]) == retenu:
@@ -1014,7 +1023,7 @@ def _retenir(
             oublier_essai(conn, lot_id)
     if voie is not None:
         if voie not in ("ia", "code", "a_creer"):
-            raise ValueError("voie choisie à la main : ia, code ou a_creer")
+            raise ValueError("façon inconnue : par IA, par script ou à créer")
         # Import local : les façons lisent le routage et les scripts, pas l'inverse.
         from api.services import facons
 
@@ -1028,7 +1037,7 @@ def _retenir(
             )
         conn.execute(
             "UPDATE objets SET voie = ?, voie_forcee = 1, raison_voie = ?, generateur = ? WHERE id = ?",
-            (voie, "Voie choisie à la main", generateur, objet_id),
+            (voie, RAISONS_A_LA_MAIN[voie], generateur, objet_id),
         )
     _touch(conn, lot_id)
     synchroniser_etat(conn, lot_id)
@@ -1161,9 +1170,9 @@ def valider_brief(conn: sqlite3.Connection, lot_id: int) -> dict:
     a_creer = [o["nom"] for o in retenus if o["voie"] == "a_creer"]
     if a_creer:
         raise BriefIncomplet(
-            "générateur à écrire avant de lancer : "
+            "aucun script ne sait encore construire : "
             + ", ".join(a_creer)
-            + " (prépare la demande pour Claude Code, ou passe l'objet en voie IA)"
+            + " (fais-le écrire par Claude Code, ou passe l'objet par IA)"
         )
     # Une liste d'avant : l'app ne sait pas fabriquer un objet « mixte » ou « cc0 », et n'en change pas la façon seule.
     a_choisir = [o["nom"] for o in retenus if o["voie"] in VOIES_PAS_CONSTRUITES]
@@ -1193,7 +1202,7 @@ def valider_brief(conn: sqlite3.Connection, lot_id: int) -> dict:
         evenements.ecrire(
             conn,
             "brief_valide",
-            f"Brief validé : {lot['nom'] or lot_id}",
+            f"Liste validée : {nom_ou_numero(lot)}",
             f"{len(retenus)} objets retenus.",
             niveau="info",
             lot_id=lot_id,

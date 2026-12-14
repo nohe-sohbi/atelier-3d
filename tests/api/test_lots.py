@@ -298,7 +298,12 @@ def test_dupliquer_copie_le_brief_et_les_choix_sans_taches(client, conn):
         and objets[2]["voie_forcee"] is True
         and objets[2]["raison_voie"] == "Voie choisie à la main"
     )
-    assert objets[0]["generateur"] == "scutum" and objets[2]["pieces"][0]["nom"] == "Pied"
+    # Ses pièces sont copiées ; fait par IA, il ne s'en dit plus rien sur sa ligne.
+    pieces = conn.execute(
+        "SELECT nom FROM pieces WHERE objet_id = ?", (objets[2]["id"],)
+    ).fetchall()
+    assert objets[0]["generateur"] == "scutum" and [p["nom"] for p in pieces] == ["Pied"]
+    assert objets[2]["pieces"] == []
     assert (
         conn.execute(
             "SELECT COUNT(*) AS n FROM taches WHERE lot_id = ?", (copie["id"],)

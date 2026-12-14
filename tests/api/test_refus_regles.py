@@ -58,7 +58,7 @@ def test_nouveau_style_chaque_regle_sous_son_champ(client):
     r = client.post("/api/styles", json={**corps, "code": "Pas un code"})
     assert list(_refus(r, 422)) == ["code"]
 
-    # Saisis à la main : chaque nombre sous son champ ; sans tailles de référence, le champ des tailles le dit.
+    # Saisis à la main : chaque nombre sous son champ ; sans tailles d'objets, le champ des tailles le dit.
     a_la_main = {"nom": "À la main", "palette": PALETTE}
     budgets = {"petit_prop": 0, "prop_moyen": 6000, "grand_prop": 12000, "module_archi": 9000}
     r = client.post("/api/styles", json={**a_la_main, "budgets": budgets})
@@ -67,7 +67,7 @@ def test_nouveau_style_chaque_regle_sous_son_champ(client):
     assert _refus(r, 422) == {"texel_density": "Un nombre au-dessus de 0"}
     r = client.post("/api/styles", json=a_la_main)
     assert _refus(r, 422) == {
-        "dimensions_m": "Saisis les tailles de référence, ou reprends celles d'un style"
+        "dimensions_m": "Saisis les tailles des objets, ou reprends celles d'un style"
     }
     # Rien n'a été créé.
     assert [s["nom"] for s in client.get("/api/styles").json()["styles"]] == [pilote["nom"]]

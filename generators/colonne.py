@@ -31,6 +31,7 @@ MANIFESTE = {
             "max": 8.0,
             "style_dim": "z",
             "aide": "Hauteur totale, plinthe et chapiteau compris (par défaut : style)",
+            "mots": {"plus": "Plus haute", "moins": "Plus basse"},
         },
         "diametre_m": {
             "type": "float",
@@ -39,12 +40,14 @@ MANIFESTE = {
             "max": 1.2,
             "style_dim": "x",
             "aide": "Côté de la plinthe et de l'abaque = largeur hors tout",
+            "mots": {"plus": "Plus épaisse", "moins": "Plus fine"},
         },
         "chapiteau": {
             "type": "choix",
             "defaut": "toscan",
             "choix": ["toscan", "aucun"],
             "aide": "Toscan : échine et abaque ; aucun : fût à pleine hauteur (chapiteau IA)",
+            "mots": {"toscan": "Chapiteau toscan", "aucun": "Sans chapiteau"},
         },
         "cannelures": {
             "type": "int",
@@ -52,6 +55,7 @@ MANIFESTE = {
             "min": 0,
             "max": 24,
             "aide": "Nombre de cannelures du fût (0 = lisse ; arrondi au pair)",
+            "mots": {"plus": "Cannelée", "moins": "Moins cannelée"},
         },
         "profondeur_cannelure_m": {
             "type": "float",
@@ -59,6 +63,7 @@ MANIFESTE = {
             "min": 0.004,
             "max": 0.03,
             "aide": "Profondeur des cannelures",
+            "mots": {"plus": "Cannelures profondes", "moins": "Cannelures légères"},
         },
         "entasis_m": {
             "type": "float",
@@ -66,12 +71,14 @@ MANIFESTE = {
             "min": 0.0,
             "max": 0.06,
             "aide": "Renflement du fût à mi-hauteur",
+            "mots": {"plus": "Fût renflé", "moins": "Fût droit"},
         },
         "materiau": {
             "type": "choix",
             "defaut": "marbre",
             "choix": ["marbre", "pierre"],
             "aide": "Matériau du style appliqué à toute la colonne",
+            "mots": {"marbre": "En marbre", "pierre": "En pierre"},
         },
         "segments": {
             "type": "int",
@@ -79,6 +86,7 @@ MANIFESTE = {
             "min": 16,
             "max": 96,
             "aide": "Sommets par anneau du fût lisse (arrondi au multiple de 8)",
+            "mots": {"plus": "Fût plus rond", "moins": "Fût plus anguleux"},
         },
     },
     "variantes": {

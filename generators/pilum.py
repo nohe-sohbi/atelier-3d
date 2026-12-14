@@ -29,6 +29,7 @@ MANIFESTE = {
             "max": 2.4,
             "style_dim": "z",
             "aide": "Longueur totale (par défaut : style)",
+            "mots": {"plus": "Plus long", "moins": "Plus court"},
         },
         "largeur_m": {
             "type": "float",
@@ -37,6 +38,7 @@ MANIFESTE = {
             "max": 0.09,
             "style_dim": "x",
             "aide": "Largeur du lest = largeur hors tout (par défaut : style)",
+            "mots": {"plus": "Lest large", "moins": "Lest étroit"},
         },
         "diametre_hampe_m": {
             "type": "float",
@@ -44,6 +46,7 @@ MANIFESTE = {
             "min": 0.02,
             "max": 0.04,
             "aide": "Diamètre de la hampe en bois",
+            "mots": {"plus": "Hampe épaisse", "moins": "Hampe fine"},
         },
         "longueur_fer_m": {
             "type": "float",
@@ -51,12 +54,14 @@ MANIFESTE = {
             "min": 0.4,
             "max": 0.9,
             "aide": "Longueur de la tige de fer, pointe comprise",
+            "mots": {"plus": "Fer long", "moins": "Fer court"},
         },
         "lest": {
             "type": "choix",
             "defaut": "pyramide",
             "choix": ["pyramide", "boule"],
             "aide": "Forme du lest en bronze entre hampe et fer",
+            "mots": {"pyramide": "Lest en pyramide", "boule": "Lest en boule"},
         },
         "segments": {
             "type": "int",
@@ -64,6 +69,7 @@ MANIFESTE = {
             "min": 16,
             "max": 40,
             "aide": "Sommets par section (arrondi au multiple de 8)",
+            "mots": {"plus": "Plus arrondi", "moins": "Plus anguleux"},
         },
     },
     "variantes": {

@@ -28,6 +28,7 @@ MANIFESTE = {
             "max": 1.2,
             "style_dim": "x",
             "aide": "Largeur hors tout (par défaut : style)",
+            "mots": {"plus": "Plus large", "moins": "Moins large"},
         },
         "profondeur_m": {
             "type": "float",
@@ -36,6 +37,7 @@ MANIFESTE = {
             "max": 1.0,
             "style_dim": "y",
             "aide": "Profondeur hors tout (par défaut : style)",
+            "mots": {"plus": "Plus profonde", "moins": "Moins profonde"},
         },
         "hauteur_m": {
             "type": "float",
@@ -44,6 +46,7 @@ MANIFESTE = {
             "max": 1.0,
             "style_dim": "z",
             "aide": "Hauteur hors tout (par défaut : style)",
+            "mots": {"plus": "Plus haute", "moins": "Plus basse"},
         },
         "planches": {
             "type": "int",
@@ -51,6 +54,7 @@ MANIFESTE = {
             "min": 2,
             "max": 8,
             "aide": "Nombre de planches par panneau",
+            "mots": {"plus": "Plus de planches", "moins": "Moins de planches"},
         },
         "cadre_m": {
             "type": "float",
@@ -58,6 +62,7 @@ MANIFESTE = {
             "min": 0.02,
             "max": 0.08,
             "aide": "Largeur du cadre autour de chaque panneau",
+            "mots": {"plus": "Cadre épais", "moins": "Cadre fin"},
         },
         "creux_m": {
             "type": "float",
@@ -65,12 +70,14 @@ MANIFESTE = {
             "min": 0.006,
             "max": 0.025,
             "aide": "Retrait des panneaux sous le cadre",
+            "mots": {"plus": "Panneaux creusés", "moins": "Panneaux à fleur"},
         },
         "cadre": {
             "type": "choix",
             "defaut": "bois",
             "choix": ["bois", "fer"],
             "aide": "Matériau du cadre (les planches restent en bois)",
+            "mots": {"bois": "Cadre en bois", "fer": "Cadre en fer"},
         },
     },
     "variantes": {

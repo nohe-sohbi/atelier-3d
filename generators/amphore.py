@@ -30,6 +30,7 @@ MANIFESTE = {
             "max": 1.4,
             "style_dim": "z",
             "aide": "Hauteur totale (par défaut : style)",
+            "mots": {"plus": "Plus élancée", "moins": "Plus trapue"},
         },
         "diametre_m": {
             "type": "float",
@@ -38,6 +39,7 @@ MANIFESTE = {
             "max": 0.6,
             "style_dim": "x",
             "aide": "Diamètre de la panse = largeur hors tout (par défaut : style)",
+            "mots": {"plus": "Plus ventrue", "moins": "Plus mince"},
         },
         "col_ratio": {
             "type": "float",
@@ -45,6 +47,7 @@ MANIFESTE = {
             "min": 0.2,
             "max": 0.5,
             "aide": "Diamètre du col rapporté au diamètre de la panse",
+            "mots": {"plus": "Col large", "moins": "Col étroit"},
         },
         "epaule": {
             "type": "float",
@@ -52,18 +55,21 @@ MANIFESTE = {
             "min": 0.45,
             "max": 0.8,
             "aide": "Hauteur relative de la panse la plus large (0 = bas, 1 = haut)",
+            "mots": {"plus": "Épaule haute", "moins": "Épaule basse"},
         },
         "pied": {
             "type": "choix",
             "defaut": "pointe",
             "choix": ["pointe", "plat"],
             "aide": "Pied pointu (amphore de transport) ou base plate",
+            "mots": {"pointe": "Pied pointu", "plat": "Pied plat"},
         },
         "anses": {
             "type": "choix",
             "defaut": "deux",
             "choix": ["deux", "aucune"],
             "aide": "Anses en tore partiel entre col et épaule",
+            "mots": {"deux": "Deux anses", "aucune": "Sans anses"},
         },
         "segments": {
             "type": "int",
@@ -71,6 +77,7 @@ MANIFESTE = {
             "min": 16,
             "max": 64,
             "aide": "Sommets par anneau (pair)",
+            "mots": {"plus": "Plus ronde", "moins": "Plus anguleuse"},
         },
     },
     "variantes": {

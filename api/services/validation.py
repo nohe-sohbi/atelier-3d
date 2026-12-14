@@ -472,7 +472,7 @@ def jetes_avec_motif(
 
 
 def _nom_collection(lot: dict) -> str:
-    return (lot["nom"] or "").strip() or f"Projet {lot['id']}"
+    return lots_svc.nom_ou_numero(lot)
 
 
 def _objet(conn: sqlite3.Connection, lot_id: int, objet_id: int) -> dict:
@@ -606,7 +606,7 @@ def decider(
         if decision == "corriger":
             if o["voie"] != "ia":
                 raise DecisionImpossible(
-                    "Corriger : un objet fait par script se règle par ses variantes, utilise « Refaire »"
+                    "Corriger : un objet fait par script se règle par ses versions, utilise « Refaire »"
                 )
             remarques = " ".join(
                 " ".join(

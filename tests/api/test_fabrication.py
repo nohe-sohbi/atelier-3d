@@ -88,17 +88,17 @@ def _lot_avec_scutum(client, cfg, garder_seulement_le_scutum=False):
 def test_refus_clairs(client, conn, cfg, avec_scutum):
     lot = client.post("/api/lots", json={"theme": "T", "besoin": BESOIN}).json()
     r = client.post(f"/api/lots/{lot['id']}/lancer")
-    assert r.status_code == 409 and "choisis d'abord une référence" in r.json()["erreur"]
+    assert r.status_code == 409 and "choisis d'abord un look" in r.json()["erreur"]
     lid, scutum = _lot_avec_scutum(client, cfg)
     r = client.post(f"/api/lots/{lid}/fabriquer", json={"objet_id": scutum})
-    assert r.status_code == 409 and "choisis d'abord sa référence" in r.json()["erreur"]
+    assert r.status_code == 409 and "choisis d'abord son look" in r.json()["erreur"]
     ia = next(
         o
         for o in client.get(f"/api/lots/{lid}/objets").json()["objets"]
         if o["voie"] == "ia" and not o["retire"]
     )
     r = client.post(f"/api/lots/{lid}/fabriquer", json={"objet_id": ia["id"]})
-    assert r.status_code == 409 and "choisis d'abord sa référence" in r.json()["erreur"]
+    assert r.status_code == 409 and "choisis d'abord son look" in r.json()["erreur"]
     assert client.post(f"/api/lots/{lid}/fabriquer", json={"objet_id": 999}).status_code == 404
     # La fabrication se lance depuis les Références : l'onglet Génération s'ouvre au lancement.
     etapes = {e["cle"]: e for e in client.get(f"/api/lots/{lid}").json()["etapes"]}

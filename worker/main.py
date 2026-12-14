@@ -188,7 +188,7 @@ class Worker:
             restantes = [tid for tid, (_, f) in self._en_cours.items() if not f.done()]
         if restantes and self._conn is not None:
             for tid in restantes:
-                taches.remettre_en_attente(self._conn, tid, "arrêt du worker avant la fin")
+                taches.remettre_en_attente(self._conn, tid, "arrêt du travail de fond avant la fin")
             log.warning("arrêt : %d tâche(s) remise(s) en attente %s", len(restantes), restantes)
         self._executeur.shutdown(wait=False, cancel_futures=True)
         if self._conn is not None:

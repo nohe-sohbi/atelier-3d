@@ -11,6 +11,12 @@ router = APIRouter(prefix="/taches", tags=["taches"])
 Etat = Literal["en_attente", "en_cours", "terminee", "echouee", "annulee"]
 
 
+def _vue(t: dict) -> dict:
+    """Une tâche telle que l'écran la lit : son erreur en français, sans nom d'erreur interne (le texte brut reste en
+    base)."""
+    return {**t, "erreur": taches.en_clair(t["erreur"])}
+
+
 @router.get("")
 def lister(
     conn: Db,
@@ -19,13 +25,18 @@ def lister(
     file: str | None = None,
     limit: int = Query(200, ge=1, le=1000),
 ) -> dict:
-    return {"taches": taches.lister_taches(conn, etat=etat, lot_id=lot_id, file=file, limit=limit)}
+    return {
+        "taches": [
+            _vue(t)
+            for t in taches.lister_taches(conn, etat=etat, lot_id=lot_id, file=file, limit=limit)
+        ]
+    }
 
 
 @router.get("/{tache_id}")
 def lire(tache_id: int, conn: Db) -> dict:
     try:
-        return taches.lire_tache(conn, tache_id)
+        return _vue(taches.lire_tache(conn, tache_id))
     except taches.TacheIntrouvable as e:
         raise HTTPException(404, str(e)) from e
 

@@ -120,7 +120,7 @@ def _logiciel(code: str) -> str:
 
 
 def _nom_projet(lot: dict) -> str:
-    return (lot["nom"] or "").strip() or f"Projet {lot['id']}"
+    return lots_svc.nom_ou_numero(lot)
 
 
 def nom_de_dossier(nom: str) -> str:
@@ -483,7 +483,7 @@ def executer(
     _avancer(conn, pack_id, 0, len(gardes), progression)
     for g in gardes:
         if arret is not None and arret():
-            raise InterruptedError("préparation du pack arrêtée (arrêt du worker)")
+            raise InterruptedError("préparation du pack arrêtée (arrêt du travail de fond)")
         o, id_asset = g["objet"], _identifiant(g)
         fichier = f"{id_asset}{EXTENSIONS[logiciel]}"
         try:
@@ -590,7 +590,7 @@ def _finir(
             }
         )
 
-    dossier = nom_de_dossier(lot["nom"])
+    dossier = nom_de_dossier(_nom_projet(lot))
     nom_zip = f"{dossier}.zip"
     partiel = racine / f"{logiciel}.zip.partiel"
     with zipfile.ZipFile(partiel, "w", compression=zipfile.ZIP_DEFLATED) as z:

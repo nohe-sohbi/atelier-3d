@@ -216,10 +216,9 @@ def test_generation_avant_la_fabrication(client, conn, cfg):
     # L'écran ne promet plus une fabrication que l'app ne sait pas faire (objets mixtes, import).
     assert "fabrication" not in g and "étape 7" not in json.dumps(g, ensure_ascii=False)
     assert all(
-        not o["peut_fabriquer"] and "choisis d'abord sa référence" in o["motif"]
-        for o in g["objets"]
+        not o["peut_fabriquer"] and "choisis d'abord son look" in o["motif"] for o in g["objets"]
     )
-    assert g["objets"] and all(o["statut"].startswith("Attend sa référence") for o in g["objets"])
+    assert g["objets"] and all(o["statut"] == "Attend son look" for o in g["objets"])
     # Rien n'a commencé : chaque objet fait par IA montre son parcours, tout à faire.
     assert all(
         [(p["libelle"], p["etat"]) for p in o["etapes"]]
@@ -283,7 +282,8 @@ def test_generation_suit_les_etapes_les_relances_et_les_credits(client, conn, cf
         t["credits_simules"],
     ) == (1, 1, 2, 60, True)
     echec = next(x for x in g["taches"] if x["id"] == tid)
-    assert echec["peut_relancer"] is True and echec["erreur"] == "RuntimeError: panne"
+    # L'erreur se dit sans son nom (« RuntimeError ») : le texte brut reste en base.
+    assert echec["peut_relancer"] is True and echec["erreur"] == "panne"
 
 
 def test_taches_recentes_pour_reglages(client, conn, cfg):

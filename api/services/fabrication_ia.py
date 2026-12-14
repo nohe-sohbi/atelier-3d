@@ -127,13 +127,13 @@ def motif_refus(conn: sqlite3.Connection, o: dict, sauf_essai: int | None = None
     if o["retire"]:
         return "objet retiré du projet : remets-le d'abord dans le projet"
     if o["etape"] == "brief":
-        return "valide d'abord le brief"
+        return fabrication.VALIDE_LA_LISTE
     if o["etape"] not in ("references", *ETAPES_RELANCABLES):
-        return "déjà fabriqué : il attend la revue"
+        return fabrication.DEJA_FABRIQUE
     if _tache_active(conn, o["id"], sauf_essai):
         return "déjà en cours de fabrication"
     if _reference(conn, o) is None:
-        return "choisis d'abord sa référence (écran Références)"
+        return fabrication.CHOISIS_SON_LOOK
     return None
 
 
@@ -151,7 +151,7 @@ def lancer(
     lot = lots_svc._ligne(conn, lot_id)
     o = next((x for x in lots_svc.objets_du_lot(conn, lot_id) if x["id"] == objet_id), None)
     if o is None:
-        raise lots_svc.LotIntrouvable(f"objet {objet_id} introuvable dans le lot {lot_id}")
+        raise lots_svc.LotIntrouvable(f"objet {objet_id} introuvable dans le projet {lot_id}")
     motif = motif_refus(conn, o, sauf_essai=relance_de)
     if motif:
         raise fabrication.FabricationImpossible(motif)
@@ -428,7 +428,7 @@ def _generer(
         raise fabrication._echec(
             conn,
             essai,
-            "image de référence introuvable : choisis-en une autre aux Références",
+            "l'image du look est introuvable : choisis-en une autre au Look",
             tache_id=tache_id,
         )
     simule = getattr(meshy, "mode", "") == "simule"
@@ -485,7 +485,7 @@ def _generer(
     etat: dict = {}
     for _ in range(max_lectures):
         if arret is not None and arret():
-            raise InterruptedError(f"arrêt du worker pendant l'attente de {service}")
+            raise InterruptedError(f"arrêt du travail de fond pendant l'attente de {service}")
         try:
             etat = meshy.etat_tache(meshy_id)
         except CommandeInconnue as e:
@@ -564,7 +564,7 @@ def _generer(
             cfg=cfg,
         )
         noter(finition_tache=suite)
-    avancer(100, "objet 3D reçu, finition en file")
+    avancer(100, "objet 3D reçu, la finition suit")
     return {
         "essai": essai["id"],
         "meshy": meshy_id,

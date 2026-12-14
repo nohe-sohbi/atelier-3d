@@ -198,7 +198,7 @@ def proposer(conn: sqlite3.Connection, cfg: dict, lot_id: int) -> int:
         or db.une(conn, "SELECT 1 FROM styles WHERE id = ?", (lot["style_id"],)) is None
     ):
         raise lots_svc.BriefIncomplet(
-            "choisis un style : il fixe la palette, les matériaux et les budgets du lot"
+            "choisis un style : il fixe la palette, les matériaux et les budgets du projet"
         )
     en_cours = lot["proposition_tache_id"] and db.une(
         conn,
@@ -330,7 +330,9 @@ def router_objet(
             "voie": voie_forcee["voie"],
             "generateur": voie_forcee.get("generateur"),
             "regle_id": None,
-            "raison": voie_forcee.get("raison_voie") or "Voie choisie à la main",
+            "raison": routage.RAISONS_A_LA_MAIN.get(voie_forcee["voie"])
+            or voie_forcee.get("raison_voie")
+            or "",
             "reutilise_asset_id": None,
             "pieces": objet.get("pieces") or [],
             "forcee": True,
@@ -431,8 +433,9 @@ def appliquer(
         evenements.ecrire(
             conn,
             "liste_proposee",
-            f"Liste proposée{' (simulée)' if simule else ''} : {lot['nom'] or nom_propose or lot_id}",
-            f"{len(ids)} objets classés et routés.",
+            f"Liste proposée{' (simulée)' if simule else ''} : "
+            f"{lots_svc.nom_ou_numero({**lot, 'nom': lot['nom'] or nom_propose})}",
+            f"{lots_svc._pluriel(len(ids), 'objet proposé', 'objets proposés')}.",
             niveau="succes",
             lien=adresses.projet(lot_id, "brief"),
             lot_id=lot_id,
@@ -454,7 +457,7 @@ def executer_proposition(
     lot_id = int(params["lot_id"])
     lot = lots_svc._ligne(conn, lot_id)
     if lot["style_id"] is None:
-        raise TacheDefinitive("le lot n'a pas de style : choisis-en un dans le Brief")
+        raise TacheDefinitive("le projet n'a pas de style : choisis-en un à l'étape Objets")
     style = styles_svc.charger_style(
         db.une(conn, "SELECT code FROM styles WHERE id = ?", (lot["style_id"],))["code"]
     )

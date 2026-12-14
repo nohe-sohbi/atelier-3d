@@ -24,6 +24,8 @@ from api.services import generation as generation_svc
 from api.services import lots as lots_svc
 
 router = APIRouter(prefix="/lots", tags=["lots"])
+# Les façons où un objet se dit par ses pièces : à créer (laquelle manque d'un script), « mixte » (une liste d'avant).
+VOIES_EN_PIECES = ("a_creer", "mixte")
 Groupe = Literal["tous", "en_cours", "termines", "brouillons", "archives", "a_toi"]
 Etape = Literal["brief", "references", "generation", "revue", "essai", "jeu"]
 
@@ -164,6 +166,10 @@ def _objets(conn, cfg: dict, lot_id: int) -> dict:
     for o in objets:
         # La façon de fabriquer l'objet, avec son prix : « Par IA · 42 crédits », « Par script · gratuit ».
         o["voie_texte"] = facons.texte(o["voie"], cfg)
+        # Ses pièces ne comptent que tant qu'il est à créer (ou « mixte », d'une liste d'avant) : fait par IA ou par
+        # script, il se fabrique d'un seul tenant, et sa ligne n'en parle plus. Elles restent en base.
+        if o["voie"] not in VOIES_EN_PIECES:
+            o["pieces"] = []
         # Un objet « mixte » ou « cc0 » d'une liste d'avant : les façons qu'il peut prendre, sur sa ligne.
         o["facons"] = facons.choix(o, cfg)
         # Recocher un objet retiré d'un projet dont l'essai est accepté : la question à poser d'abord.
@@ -183,7 +189,7 @@ def _objets(conn, cfg: dict, lot_id: int) -> dict:
             tache = {
                 "id": t["id"],
                 "etat": t["etat"],
-                "erreur": t["erreur"],
+                "erreur": taches.en_clair(t["erreur"]),
                 # « Claude écrit ta liste… » tant qu'il n'a pas répondu : l'écran le dit tel quel.
                 "texte": brief.texte_attente(t["etat"]),
             }

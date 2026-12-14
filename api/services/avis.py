@@ -39,7 +39,7 @@ BOUTON = "Demander l'avis de l'IA"
 RELANCE = "Réessayer"
 CONSEILS = {True: "Mieux vaut le garder", False: "Mieux vaut ne pas le garder"}
 DEJA_LA = "L'avis de l'IA est déjà là pour cette fabrication"
-COUPE = "l'appel à Claude a été coupé (arrêt du worker ou coupure)"
+COUPE = "l'appel à Claude a été coupé (l'app s'est arrêtée pendant l'appel)"
 PIXELS_PAR_CASE = 28  # une image coûte ceil(largeur / 28) × ceil(hauteur / 28) jetons
 JETONS_IMAGE_ILLISIBLE = (
     4784  # la plus grosse image qu'un modèle lit : le compte au plus d'une vue illisible

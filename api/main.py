@@ -114,7 +114,8 @@ def create_app() -> FastAPI:
         # Le détail reste dans le journal : un message d'exception peut contenir un chemin ou un extrait de fichier.
         return JSONResponse(
             {
-                "erreur": f"Erreur interne ({type(exc).__name__}) : voir le journal de l'API",
+                # Ni nom d'erreur ni mot de développeur : le nom et le détail restent dans le journal.
+                "erreur": "L'app a rencontré une erreur inattendue : réessaie dans un instant",
                 "detail": None,
             },
             status_code=500,
