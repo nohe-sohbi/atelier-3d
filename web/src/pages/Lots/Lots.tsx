@@ -151,15 +151,11 @@ export function Lots() {
                       {nomDuLot(l.nom)}
                     </Link>
                     <div className="lots__theme">
-                      {/* Sans liste (Claude l'écrit, ou rien n'est demandé), la ligne ne compte pas « 0 objet ». */}
-                      {[
-                        l.theme,
-                        l.nb_objets > 0
-                          ? pluriel(l.nb_objets, "objet", "objets")
-                          : "",
-                      ]
-                        .filter(Boolean)
-                        .join(" · ")}
+                      {/* Sans liste (Claude l'écrit, ou rien n'est demandé), la ligne ne compte pas « 0 objet ». Le
+                          thème d'un projet d'avant reste en base : il ne s'affiche plus. */}
+                      {l.nb_objets > 0
+                        ? pluriel(l.nb_objets, "objet", "objets")
+                        : ""}
                     </div>
                   </td>
                   <td className="lots__style">

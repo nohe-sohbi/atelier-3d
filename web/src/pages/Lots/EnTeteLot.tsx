@@ -234,9 +234,6 @@ export function EnTeteLot({
             </button>
           </>
         )}
-        {lot.theme ? (
-          <span className="entete-lot__puce">{lot.theme}</span>
-        ) : null}
         {lot.style ? (
           <Link
             to={`/styles?style=${encodeURIComponent(lot.style.code)}`}
@@ -344,9 +341,8 @@ function AppliquerStyle({
         {estimation ? (
           <>
             <p>
-              Une nouvelle version du style ne touche aucun projet : ici, tu
-              choisis de la reprendre. Les objets code sont refaits
-              gratuitement, les objets IA se régénèrent.
+              Une nouvelle version du style ne touche aucun projet. Voici ce
+              qu'il faudrait refaire pour que ce projet la reprenne.
             </p>
             {estimation.objets_code.length + estimation.objets_ia.length ===
             0 ? (
@@ -359,10 +355,10 @@ function AppliquerStyle({
                 <li>
                   {pluriel(
                     estimation.objets_code.length,
-                    "objet code refait",
-                    "objets code refaits",
+                    "objet fait par script",
+                    "objets faits par script",
                   )}{" "}
-                  gratuitement
+                  à refaire, sans crédit
                   {estimation.objets_code.length
                     ? ` : ${estimation.objets_code.join(", ")}`
                     : ""}
@@ -370,10 +366,11 @@ function AppliquerStyle({
                 <li>
                   {pluriel(
                     estimation.objets_ia.length,
-                    "objet IA à régénérer",
-                    "objets IA à régénérer",
+                    "objet fait par IA",
+                    "objets faits par IA",
                   )}{" "}
-                  · ≈ {pluriel(estimation.credits, "crédit", "crédits")} Meshy
+                  à refaire · ≈{" "}
+                  {pluriel(estimation.credits, "crédit", "crédits")} Meshy
                   {estimation.objets_ia.length
                     ? ` : ${estimation.objets_ia.join(", ")}`
                     : ""}

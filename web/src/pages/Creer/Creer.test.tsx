@@ -70,7 +70,10 @@ describe("Créer", () => {
     );
 
     expect(
-      await screen.findByRole("heading", { level: 2, name: "Ta demande" }),
+      await screen.findByRole("heading", {
+        level: 2,
+        name: "Ta demande et ton style",
+      }),
     ).toBeInTheDocument();
     const creation = appels.find(
       (a) => a.methode === "POST" && a.chemin === "/api/lots",
@@ -327,7 +330,10 @@ describe("Créer", () => {
     // « Réessayer » : la même demande repart, telle quelle.
     await utilisateur.click(screen.getByRole("button", { name: "Réessayer" }));
     expect(
-      await screen.findByRole("heading", { level: 2, name: "Ta demande" }),
+      await screen.findByRole("heading", {
+        level: 2,
+        name: "Ta demande et ton style",
+      }),
     ).toBeInTheDocument();
     const creations = appels.filter(
       (a) => a.methode === "POST" && a.chemin === "/api/lots",
@@ -362,7 +368,10 @@ describe("Créer", () => {
     await screen.findByText("une proposition est déjà en cours");
     await utilisateur.click(screen.getByRole("button", { name: "Réessayer" }));
     expect(
-      await screen.findByRole("heading", { level: 2, name: "Ta demande" }),
+      await screen.findByRole("heading", {
+        level: 2,
+        name: "Ta demande et ton style",
+      }),
     ).toBeInTheDocument();
     const posts = appels
       .filter((a) => a.methode === "POST")

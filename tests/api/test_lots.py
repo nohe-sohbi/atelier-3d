@@ -418,7 +418,8 @@ def test_appliquer_une_nouvelle_version_du_style_estimation_seulement(client, co
         "objets_ia": ["Amphore", "Brasero"],
         "credits": 60,
         "lancement_possible": False,
-        "raison": "Refaire les objets arrive avec la fabrication (étapes 5 et 7 du plan)",
+        # Elle chiffre, sans promettre une « étape du plan ».
+        "raison": "L'app ne sait pas encore appliquer une nouvelle version du style à un projet",
     }
     assert client.get(f"/api/lots/{lid}/appliquer-style?style_id=999").status_code == 422
     assert client.get(f"/api/lots/{lid}/appliquer-style").status_code == 422

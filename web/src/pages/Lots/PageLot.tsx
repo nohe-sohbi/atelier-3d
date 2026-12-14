@@ -20,7 +20,7 @@ const AIDES: Partial<Record<CleEtapeLot, { titre: string; texte: string }>> = {
   brief: {
     titre: "Ici, tu choisis ce qui sera fabriqué.",
     texte:
-      "L'app propose une liste d'objets d'après ta demande. Décoche ce dont tu n'as pas besoin : tu pourras en ajouter plus tard.",
+      "L'app propose une liste d'objets d'après ta demande. Décoche ce dont tu n'as pas besoin.",
   },
   references: {
     titre: "Ici, tu choisis à quoi ressemble chaque objet.",

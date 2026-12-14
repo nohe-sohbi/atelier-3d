@@ -1235,5 +1235,6 @@ def estimation_appliquer_style(conn: sqlite3.Connection, lot_id: int, style_id: 
         "objets_ia": ia,
         "credits": len(ia) * CREDITS_3D,
         "lancement_possible": False,
-        "raison": "Refaire les objets arrive avec la fabrication (étapes 5 et 7 du plan)",
+        # Ce que la fenêtre ne fait pas, dit tel quel : elle chiffre, elle n'applique rien.
+        "raison": "L'app ne sait pas encore appliquer une nouvelle version du style à un projet",
     }

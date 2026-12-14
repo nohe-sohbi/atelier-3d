@@ -1015,7 +1015,7 @@ describe("Réglages · File de tâches et dépenses", () => {
     rendreApp("/reglages");
     expect(
       await screen.findByText(
-        "0,0312 $ · 2 briefs, 0 avis · 3 appels simulés, gratuits",
+        "0,0312 $ · 2 listes, 0 avis · 3 appels simulés, gratuits",
       ),
     ).toBeInTheDocument();
     for (const t of TACHES_RECENTES.taches.filter((x) => x.contexte)) {

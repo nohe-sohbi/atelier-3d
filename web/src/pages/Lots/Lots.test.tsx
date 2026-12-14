@@ -449,13 +449,15 @@ describe("En-tête de projet", () => {
     expect(
       await within(fenetre).findByText(
         new RegExp(
-          `${ESTIMATION_APPLIQUER.objets_ia.length} objets? IA à régénérer`,
+          `${ESTIMATION_APPLIQUER.objets_ia.length} objets? faits? par IA à refaire`,
         ),
       ),
     ).toBeInTheDocument();
     expect(within(fenetre).getByRole("status")).toHaveTextContent(
       ESTIMATION_APPLIQUER.raison,
     );
+    // La fenêtre ne promet que ce qu'elle fait : elle chiffre, sans « étape du plan » ni objet « régénéré ».
+    expect(fenetre).not.toHaveTextContent(/du plan|régénér|objets? code/);
   });
 });
 
@@ -717,7 +719,7 @@ describe("Brief", () => {
     });
     const utilisateur = userEvent.setup();
     rendreApp(`/projets/${LID}/objets`);
-    const besoin = await screen.findByLabelText("Ce que tu veux");
+    const besoin = await screen.findByLabelText("Ta demande");
     await utilisateur.clear(besoin);
     await utilisateur.type(besoin, "Des tonneaux et des caisses.");
     await utilisateur.click(
@@ -742,6 +744,32 @@ describe("Brief", () => {
   });
 });
 
+describe("Objets · la demande et le style de Créer", () => {
+  it("reprend la demande et le style, sans champ « Thème » ; la liste validée, ils ne changent plus", async () => {
+    mockApi(BRIEF);
+    const { unmount } = rendreApp(`/projets/${LID}/objets`);
+    const besoin = await screen.findByLabelText("Ta demande");
+    expect(besoin).toHaveValue(LOT_ENTETE_PROPOSE.besoin);
+    expect(besoin).not.toHaveAttribute("readonly");
+    expect(screen.getByLabelText("Style")).toBeEnabled();
+    expect(screen.queryByLabelText("Thème")).not.toBeInTheDocument();
+    unmount();
+
+    mockApi({
+      ...BRIEF,
+      [`GET /api/lots/${LID}`]: { ...LOT_ENTETE_PROPOSE, etape_courante: 2 },
+    });
+    rendreApp(`/projets/${LID}/objets`);
+    expect(await screen.findByLabelText("Ta demande")).toHaveAttribute(
+      "readonly",
+    );
+    expect(screen.getByLabelText("Style")).toBeDisabled();
+    expect(
+      screen.getByText(/sa demande et son style ne changent plus/),
+    ).toBeInTheDocument();
+  });
+});
+
 describe("Demande pour Claude Code", () => {
   it("chemin, Markdown, Copier, Écrire dans le dépôt, Échap", async () => {
     const { appels } = mockApi({
@@ -763,7 +791,7 @@ describe("Demande pour Claude Code", () => {
     );
     expect(await fenetre.findByText(DEMANDE.chemin_md)).toBeInTheDocument();
     expect(fenetre.getByText("Pas encore écrite")).toBeInTheDocument();
-    expect(fenetre.getByText(/# Générateur à écrire/)).toBeInTheDocument();
+    expect(fenetre.getByText(/# Script à écrire/)).toBeInTheDocument();
 
     await utilisateur.click(
       fenetre.getByRole("button", { name: "Copier le texte" }),
@@ -792,7 +820,7 @@ describe("Demande pour Claude Code", () => {
     expect(ouvreur).toHaveFocus();
   });
 
-  it("Passer en voie IA à la place : PATCH {voie: ia}, puis le Brief relit la liste", async () => {
+  it("Le faire par IA à la place : PATCH {voie: ia}, puis l'étape Objets relit la liste", async () => {
     let objets = OBJETS;
     const { appels } = mockApi({
       ...BRIEF,
@@ -813,7 +841,7 @@ describe("Demande pour Claude Code", () => {
     );
     await utilisateur.click(
       await screen.findByRole("button", {
-        name: "Passer en voie IA à la place",
+        name: "Le faire par IA à la place",
       }),
     );
     await waitFor(() =>

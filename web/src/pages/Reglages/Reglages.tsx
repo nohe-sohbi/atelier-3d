@@ -16,7 +16,7 @@ import type {
   ResultatTest,
   ServiceEnLigne,
 } from "../../api/types";
-import { ChampNombre, ChampTexte } from "../../components/Champ";
+import { ChampNombre } from "../../components/Champ";
 import {
   INDIQUE_UN_NOMBRE,
   allerA,

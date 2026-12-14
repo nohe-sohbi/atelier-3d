@@ -16,7 +16,7 @@ import type {
   StyleResume,
   Styles,
 } from "../../api/types";
-import { ChampTexte, ZoneDeTexte } from "../../components/Champ";
+import { ZoneDeTexte } from "../../components/Champ";
 import { allerA, allerAuPremierChampEnErreur } from "../../components/champs";
 import { Chargement, Erreur, EtatVide } from "../../components/Etats";
 import { Fenetre } from "../../components/Fenetre";
@@ -34,17 +34,17 @@ interface Props {
   onChangement: () => void;
 }
 
-/** Projet · 1 Objets : thème, style, demande ; Claude propose la liste, le routage choisit les voies, tu coches. */
+/** Projet · 1 Objets : la demande et le style repris de Créer ; Claude propose la liste, l'app choisit comment
+ *  fabriquer chaque objet, tu coches. */
 export function Brief({ lotId, onChangement }: Props) {
   const naviguer = useNavigate();
   const [lot, setLot] = useState<EnTeteLot | null>(null);
   const [styles, setStyles] = useState<StyleResume[]>([]);
   const [objets, setObjets] = useState<ObjetsLot | null>(null);
-  const [theme, setTheme] = useState("");
   const [besoin, setBesoin] = useState("");
   const [erreur, setErreur] = useState<string | null>(null);
   const [alerte, setAlerte] = useState<string | null>(null);
-  // Un refus se dit là où l'on a agi : sous le champ en cause (« theme », « besoin »), près de « Proposer la liste »,
+  // Un refus se dit là où l'on a agi : sous le champ en cause (« besoin »), près de « Proposer la liste »,
   // de « Choisir les looks → », ou sous la ligne de l'objet ; la page y descend.
   const [champs, setChamps] = useState<ChampsRefuses>({});
   const [refusDemande, setRefusDemande] = useState<string | null>(null);
@@ -61,8 +61,8 @@ export function Brief({ lotId, onChangement }: Props) {
   /** L'objet qu'on coche ou décoche dans un projet dont l'essai est accepté : sa question est à l'écran. */
   const [aConfirmer, setAConfirmer] = useState<ObjetLot | null>(null);
   const attente = useRef<AbortController | null>(null);
-  // Le thème et le besoin déjà envoyés, et l'enregistrement en cours : la proposition l'attend et ne renvoie rien en double.
-  const envoye = useRef({ theme: "", besoin: "" });
+  // La demande déjà envoyée, et l'enregistrement en cours : la proposition l'attend et ne renvoie rien en double.
+  const envoye = useRef({ besoin: "" });
   const sauvegarde = useRef<Promise<unknown>>(Promise.resolve());
 
   const changer = useCallback(() => {
@@ -109,9 +109,8 @@ export function Brief({ lotId, onChangement }: Props) {
         api<ObjetsLot>(`/lots/${lotId}/objets`),
       ]);
       setLot(l);
-      setTheme(l.theme);
       setBesoin(l.besoin);
-      envoye.current = { theme: l.theme, besoin: l.besoin };
+      envoye.current = { besoin: l.besoin };
       setStyles(s.styles);
       setObjets(o);
       setErreur(null);
@@ -134,11 +133,7 @@ export function Brief({ lotId, onChangement }: Props) {
     return () => attente.current?.abort();
   }, [charger]);
 
-  const enregistrer = (champs: {
-    theme?: string;
-    besoin?: string;
-    style_id?: number;
-  }) => {
+  const enregistrer = (champs: { besoin?: string; style_id?: number }) => {
     envoye.current = {
       ...envoye.current,
       ...Object.fromEntries(
@@ -172,7 +167,6 @@ export function Brief({ lotId, onChangement }: Props) {
   };
 
   const enregistrerChamp = async (aEnvoyer: {
-    theme?: string;
     besoin?: string;
     style_id?: number;
   }) => {
@@ -195,8 +189,7 @@ export function Brief({ lotId, onChangement }: Props) {
     setOccupe(true);
     try {
       // Ce qui est tapé et pas encore enregistré part avant la demande ; un enregistrement en cours est attendu.
-      if (theme !== envoye.current.theme || besoin !== envoye.current.besoin)
-        enregistrer({ theme, besoin });
+      if (besoin !== envoye.current.besoin) enregistrer({ besoin });
       await sauvegarde.current;
       const { tache_id } = await api<{ tache_id: number }>(
         `/lots/${lotId}/proposition`,
@@ -304,6 +297,8 @@ export function Brief({ lotId, onChangement }: Props) {
   if (!lot || !objets) return <Chargement />;
 
   const resume = objets.resume;
+  // La liste validée, le projet est lancé : sa demande et son style ne changent plus (ses looks en dépendent).
+  const lance = lot.etape_courante > 1;
   const aDesObjets = objets.objets.length > 0;
   // Tant que Claude n'a pas répondu, l'API donne ce que l'étape dit (« Claude écrit ta liste… »), et rien d'autre
   // ne parle d'une liste qui n'existe pas encore.
@@ -318,27 +313,13 @@ export function Brief({ lotId, onChangement }: Props) {
       >
         <div>
           <h2 id="brief-titre" className="brief__titre">
-            Ta demande
+            Ta demande et ton style
           </h2>
           <p className="brief__texte">
-            Un thème, un style, une phrase. Claude propose la liste d'objets à
-            fabriquer.
+            {lance
+              ? "La liste est validée : sa demande et son style ne changent plus."
+              : "Repris de Créer : change-les si besoin, puis Claude propose la liste d'objets à fabriquer."}
           </p>
-        </div>
-        <div className="brief__champ">
-          <label htmlFor="brief-theme">Thème</label>
-          <ChampTexte
-            id="brief-theme"
-            className="champ brief__saisie"
-            large
-            max={80}
-            valeur={theme}
-            erreur={champs.theme}
-            onChange={setTheme}
-            onBlur={() =>
-              theme !== envoye.current.theme && enregistrerChamp({ theme })
-            }
-          />
         </div>
         <div className="brief__champ">
           <label htmlFor="brief-style">Style</label>
@@ -346,6 +327,7 @@ export function Brief({ lotId, onChangement }: Props) {
             id="brief-style"
             className="champ brief__saisie"
             value={lot.style ? String(lot.style.id) : ""}
+            disabled={lance}
             onChange={(e) =>
               e.target.value &&
               enregistrerChamp({ style_id: Number(e.target.value) })
@@ -365,7 +347,7 @@ export function Brief({ lotId, onChangement }: Props) {
           </p>
         </div>
         <div className="brief__champ">
-          <label htmlFor="brief-besoin">Ce que tu veux</label>
+          <label htmlFor="brief-besoin">Ta demande</label>
           <ZoneDeTexte
             id="brief-besoin"
             rows={4}
@@ -373,6 +355,7 @@ export function Brief({ lotId, onChangement }: Props) {
             large
             max={4000}
             valeur={besoin}
+            readOnly={lance}
             erreur={champs.besoin}
             onChange={setBesoin}
             onBlur={() =>
@@ -426,16 +409,16 @@ export function Brief({ lotId, onChangement }: Props) {
             </span>
           </div>
           <p className="brief__texte">
-            Claude classe chaque objet, puis les règles de routage choisissent
-            sa voie : ta bibliothèque d'abord, puis le code pour le géométrique,
-            l'IA pour l'ornemental. Un objet géométrique sans générateur est
-            marqué « À créer ».
+            Claude décrit chaque objet, puis l'app choisit comment le fabriquer
+            : repris de ta bibliothèque s'il y est déjà, par script quand un
+            script sait le construire, sinon par IA. Un objet qu'aucun script ne
+            sait construire est « À créer ».
           </p>
           {objets.simule ? (
             <p className="brief__simule">
               <span className="pastille pastille--neutre">simulé</span> Liste
-              simulée : l'API Claude est en mode simulé (Réglages). Ces objets
-              servent à essayer l'écran.
+              simulée : Claude est en mode simulé (Réglages). Ces objets servent
+              à essayer l'écran.
             </p>
           ) : null}
           {alerte ? (
@@ -546,7 +529,7 @@ export function Brief({ lotId, onChangement }: Props) {
           ) : (
             <EtatVide
               titre="Aucune liste pour l'instant"
-              texte="Écris ce que tu veux, puis « Proposer la liste » : Claude propose les objets, les règles de routage choisissent leur voie."
+              texte="Écris ta demande, puis « Proposer la liste » : Claude propose les objets, l'app choisit comment fabriquer chacun."
             />
           )}
 
