@@ -297,8 +297,9 @@ export function Brief({ lotId, onChangement }: Props) {
   if (!lot || !objets) return <Chargement />;
 
   const resume = objets.resume;
-  // La liste validée, le projet est lancé : sa demande et son style ne changent plus (ses looks en dépendent).
-  const lance = lot.etape_courante > 1;
+  // La liste validée, le projet est lancé : sa demande, son style et sa liste ne changent plus (ses looks en
+  // dépendent). L'API le dit, d'après ses objets : l'étape du projet ne le dit pas toujours.
+  const lance = lot.liste_validee;
   const aDesObjets = objets.objets.length > 0;
   // Tant que Claude n'a pas répondu, l'API donne ce que l'étape dit (« Claude écrit ta liste… »), et rien d'autre
   // ne parle d'une liste qui n'existe pas encore.
@@ -363,26 +364,28 @@ export function Brief({ lotId, onChangement }: Props) {
             }
           />
         </div>
-        <button
-          type="button"
-          className="bouton"
-          onClick={proposer}
-          disabled={occupe}
-        >
-          <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
-            <path
-              d="M13 3 V6.5 H9.5 M12.6 6.2 A5 5 0 1 0 13 9.5"
-              style={{
-                fill: "none",
-                stroke: "currentColor",
-                strokeWidth: 1.6,
-                strokeLinecap: "round",
-                strokeLinejoin: "round",
-              }}
-            />
-          </svg>
-          {aDesObjets ? "Reproposer la liste" : "Proposer la liste"}
-        </button>
+        {lance ? null : (
+          <button
+            type="button"
+            className="bouton"
+            onClick={proposer}
+            disabled={occupe}
+          >
+            <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+              <path
+                d="M13 3 V6.5 H9.5 M12.6 6.2 A5 5 0 1 0 13 9.5"
+                style={{
+                  fill: "none",
+                  stroke: "currentColor",
+                  strokeWidth: 1.6,
+                  strokeLinecap: "round",
+                  strokeLinejoin: "round",
+                }}
+              />
+            </svg>
+            {aDesObjets ? "Reproposer la liste" : "Proposer la liste"}
+          </button>
+        )}
         {refusDemande ? (
           <p ref={refRefus} role="alert" className="refus-du-geste">
             {refusDemande}

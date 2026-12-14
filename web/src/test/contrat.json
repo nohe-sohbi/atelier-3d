@@ -1670,6 +1670,7 @@
     "credits_prevus": 0,
     "proposition_tache_id": null,
     "nom_propose": "",
+    "liste_validee": false,
     "etape_courante": 1,
     "etapes": [
       {
@@ -1774,6 +1775,7 @@
     "credits_prevus": 0,
     "proposition_tache_id": null,
     "nom_propose": "",
+    "liste_validee": false,
     "etape_courante": 1,
     "etapes": [
       {
@@ -1878,6 +1880,7 @@
     "credits_prevus": 0,
     "proposition_tache_id": null,
     "nom_propose": "",
+    "liste_validee": false,
     "etape_courante": 1,
     "etapes": [
       {
@@ -2022,6 +2025,7 @@
     "credits_prevus": 0,
     "proposition_tache_id": 3,
     "nom_propose": "",
+    "liste_validee": false,
     "etape_courante": 1,
     "etapes": [
       {
@@ -2609,6 +2613,7 @@
     "credits_prevus": 0,
     "proposition_tache_id": 3,
     "nom_propose": "Un besoin de test : des contenants, du mobilier et un peu de décor",
+    "liste_validee": false,
     "etape_courante": 1,
     "etapes": [
       {
@@ -3352,6 +3357,7 @@
     "credits_prevus": 126,
     "proposition_tache_id": 3,
     "nom_propose": "Un besoin de test : des contenants, du mobilier et un peu de décor",
+    "liste_validee": true,
     "etape_courante": 2,
     "etapes": [
       {
@@ -4418,6 +4424,7 @@
     "credits_prevus": 126,
     "proposition_tache_id": 3,
     "nom_propose": "Un besoin de test : des contenants, du mobilier et un peu de décor",
+    "liste_validee": true,
     "etape_courante": 2,
     "etapes": [
       {
@@ -5420,6 +5427,7 @@
     "credits_prevus": 0,
     "proposition_tache_id": null,
     "nom_propose": "Un besoin de test : des contenants, du mobilier et un peu de décor",
+    "liste_validee": false,
     "etape_courante": 1,
     "etapes": [
       {
@@ -5530,6 +5538,7 @@
     "credits_prevus": 126,
     "proposition_tache_id": 3,
     "nom_propose": "Un besoin de test : des contenants, du mobilier et un peu de décor",
+    "liste_validee": true,
     "etape_courante": 3,
     "etapes": [
       {
@@ -6434,6 +6443,7 @@
     "credits_prevus": 0,
     "proposition_tache_id": null,
     "nom_propose": "",
+    "liste_validee": true,
     "etape_courante": 5,
     "etapes": [
       {
@@ -6595,6 +6605,7 @@
     "credits_prevus": 0,
     "proposition_tache_id": null,
     "nom_propose": "",
+    "liste_validee": true,
     "etape_courante": 5,
     "etapes": [
       {
@@ -6950,6 +6961,7 @@
     "credits_prevus": 0,
     "proposition_tache_id": null,
     "nom_propose": "",
+    "liste_validee": true,
     "etape_courante": 6,
     "etapes": [
       {
@@ -7406,6 +7418,7 @@
     "credits_prevus": 0,
     "proposition_tache_id": null,
     "nom_propose": "",
+    "liste_validee": true,
     "etape_courante": 7,
     "etapes": [
       {
@@ -10463,6 +10476,7 @@
     "credits_prevus": 126,
     "proposition_tache_id": 3,
     "nom_propose": "Un besoin de test : des contenants, du mobilier et un peu de décor",
+    "liste_validee": true,
     "etape_courante": 3,
     "etapes": [
       {

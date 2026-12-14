@@ -514,6 +514,8 @@ export interface EnTeteLot extends SituationLot {
   credits_prevus: number;
   proposition_tache_id: number | null;
   nom_propose: string | null;
+  /** La liste validée, sa demande, son style et sa liste ne changent plus. */
+  liste_validee: boolean;
   etape_courante: number;
   etapes: EtapeLot[];
   ligne_etat: string;

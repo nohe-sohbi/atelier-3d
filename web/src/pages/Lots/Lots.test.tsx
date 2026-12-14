@@ -745,7 +745,7 @@ describe("Brief", () => {
 });
 
 describe("Objets · la demande et le style de Créer", () => {
-  it("reprend la demande et le style, sans champ « Thème » ; la liste validée, ils ne changent plus", async () => {
+  it("reprend la demande et le style, sans champ « Thème » ; la liste validée, ni eux ni la liste ne changent plus", async () => {
     mockApi(BRIEF);
     const { unmount } = rendreApp(`/projets/${LID}/objets`);
     const besoin = await screen.findByLabelText("Ta demande");
@@ -753,11 +753,19 @@ describe("Objets · la demande et le style de Créer", () => {
     expect(besoin).not.toHaveAttribute("readonly");
     expect(screen.getByLabelText("Style")).toBeEnabled();
     expect(screen.queryByLabelText("Thème")).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Reproposer la liste" }),
+    ).toBeEnabled();
     unmount();
 
+    // L'API dit la liste validée, d'après ses objets : l'étape Objets ne la repropose plus.
     mockApi({
       ...BRIEF,
-      [`GET /api/lots/${LID}`]: { ...LOT_ENTETE_PROPOSE, etape_courante: 2 },
+      [`GET /api/lots/${LID}`]: {
+        ...LOT_ENTETE_PROPOSE,
+        liste_validee: true,
+        etape_courante: 2,
+      },
     });
     rendreApp(`/projets/${LID}/objets`);
     expect(await screen.findByLabelText("Ta demande")).toHaveAttribute(
@@ -767,6 +775,9 @@ describe("Objets · la demande et le style de Créer", () => {
     expect(
       screen.getByText(/sa demande et son style ne changent plus/),
     ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: /proposer la liste/i }),
+    ).not.toBeInTheDocument();
   });
 });
 

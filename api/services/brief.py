@@ -195,8 +195,11 @@ def texte_attente(etat_tache: str) -> str | None:
 
 
 def proposer(conn: sqlite3.Connection, cfg: dict, lot_id: int) -> int:
-    """Crée la tâche `proposer_liste` (file api) et la rattache au lot ; renvoie son id."""
+    """Crée la tâche `proposer_liste` (file api) et la rattache au lot ; renvoie son id. La liste validée, refusé : elle
+    ne se repropose plus."""
     lot = lots_svc._ligne(conn, lot_id)
+    if lots_svc.liste_validee(lots_svc.objets_du_lot(conn, lot_id)):
+        raise lots_svc.BriefIncomplet(lots_svc.NE_SE_REPROPOSE_PLUS)
     if not (lot["besoin"] or "").strip():
         raise lots_svc.BriefIncomplet(
             "écris ce que tu veux (une phrase suffit) avant de demander une liste"
@@ -467,6 +470,9 @@ def executer_proposition(
     cfg = cfg if cfg is not None else cfgmod.charger()
     lot_id = int(params["lot_id"])
     lot = lots_svc._ligne(conn, lot_id)
+    # Demandée avant que la liste soit validée, elle ne la remplace plus après : rien n'est demandé à Claude.
+    if lots_svc.liste_validee(lots_svc.objets_du_lot(conn, lot_id)):
+        raise TacheDefinitive(lots_svc.NE_SE_REPROPOSE_PLUS)
     if lot["style_id"] is None:
         raise TacheDefinitive("le projet n'a pas de style : choisis-en un à l'étape Objets")
     style = styles_svc.charger_style(

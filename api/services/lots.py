@@ -679,6 +679,8 @@ def en_tete(conn: sqlite3.Connection, lot_id: int, etape_courante: str = "brief"
         "credits_prevus": lot["credits_prevus"],
         "proposition_tache_id": lot["proposition_tache_id"],
         "nom_propose": lot["nom_propose"],
+        # La liste validée, l'étape Objets ne change plus la demande ni le style, et ne repropose plus la liste.
+        "liste_validee": liste_validee(objets),
         "etape_courante": sit["etape"],
         "etapes": etapes,
         "ligne_etat": ligne_etat(lot, objets, etape_courante),
@@ -841,12 +843,21 @@ FIGES_APRES_LA_LISTE = {
     "style_id": "La liste est validée : le style ne change plus",
 }
 FIGES_ENSEMBLE = "La liste est validée : sa demande et son style ne changent plus"
+# Sa liste non plus : « Reproposer la liste » est refusé.
+NE_SE_REPROPOSE_PLUS = "La liste est validée : elle ne se repropose plus"
+
+
+def liste_validee(objets: list[dict]) -> bool:
+    """La liste d'un projet est validée dès qu'un de ses objets a quitté l'étape Objets, même retiré ou repris depuis :
+    sa demande, son style et sa liste proposée ne changent plus. L'étape du projet ne le dit pas : elle ne compte que
+    ses objets à fabriquer."""
+    return any(o["etape"] != "brief" for o in objets)
 
 
 def _figes(conn: sqlite3.Connection, lot: dict, champs: dict) -> dict[str, str]:
     """Les champs que la requête changerait alors que la liste du projet est validée, avec leur phrase ; {} avant la
     validation. Une valeur renvoyée telle quelle ne change rien : elle passe."""
-    if etape_du_lot(objets_du_lot(conn, lot["id"]), lot) <= 1:
+    if not liste_validee(objets_du_lot(conn, lot["id"])):
         return {}
     actuels = {"besoin": (lot["besoin"] or "").strip(), "style_id": lot["style_id"]}
     return {

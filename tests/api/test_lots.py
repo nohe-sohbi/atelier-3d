@@ -1,8 +1,11 @@
 """Lots (B1) : création, liste par groupe, étape calculée, en-tête, duplication, validation du brief."""
 
+import pytest
+
 from api import db
+from api.adapters.claude.simule import ClaudeSimule
+from api.services import brief, taches
 from api.services import lots as lots_svc
-from api.services import taches
 from tests.api.test_styles import PALETTE
 
 
@@ -159,6 +162,69 @@ def test_la_demande_et_le_style_ne_changent_plus_une_fois_la_liste_validee(clien
         f"/api/lots/{lid}", json={"nom": "Camp romain", "besoin": " Des armes. ", "style_id": style}
     )
     assert r.status_code == 200 and r.json()["nom"] == "Camp romain"
+
+
+REPROPOSER = "La liste est validée : elle ne se repropose plus"
+
+
+def _propositions(conn, lot_id: int) -> int:
+    return conn.execute(
+        "SELECT COUNT(*) AS n FROM taches WHERE lot_id = ? AND type = 'proposer_liste'", (lot_id,)
+    ).fetchone()["n"]
+
+
+def test_la_liste_validee_ne_se_repropose_plus(client, conn):
+    lid = _creer(client, nom="Camp", besoin="Des armes.")["id"]
+    for nom in ("Amphore", "Tente"):
+        _objet(conn, lid, nom, voie="ia")
+    assert client.get(f"/api/lots/{lid}").json()["liste_validee"] is False
+    assert client.post(f"/api/lots/{lid}/valider-brief").status_code == 200
+    assert client.get(f"/api/lots/{lid}").json()["liste_validee"] is True
+    objets = client.get(f"/api/lots/{lid}/objets").json()["objets"]
+
+    # « Reproposer la liste » : refusé, en une phrase ; rien n'est demandé à Claude, la liste ne bouge pas.
+    r = client.post(f"/api/lots/{lid}/proposition")
+    assert r.status_code == 409 and r.json() == {"erreur": REPROPOSER, "detail": None}
+    assert _propositions(conn, lid) == 0
+    assert client.get(f"/api/lots/{lid}/objets").json()["objets"] == objets
+    # Après la tentative, la demande reste figée.
+    r = client.patch(f"/api/lots/{lid}", json={"besoin": "Des tentes."})
+    assert r.status_code == 409 and list(r.json()["champs"]) == ["besoin"]
+
+    # Ses objets décochés depuis, l'étape du projet revient aux Objets : la liste, elle, reste validée.
+    for o in objets:
+        r = client.patch(f"/api/lots/{lid}/objets/{o['id']}", json={"retenu": False})
+        assert r.status_code == 200, r.text
+    tete = client.get(f"/api/lots/{lid}").json()
+    assert tete["etape_courante"] == 1 and tete["liste_validee"] is True
+    assert client.post(f"/api/lots/{lid}/proposition").status_code == 409
+    assert client.patch(f"/api/lots/{lid}", json={"besoin": "Des tentes."}).status_code == 409
+    assert (
+        client.get(f"/api/lots/{lid}").json()["besoin"] == "Des armes."
+        and _propositions(conn, lid) == 0
+    )
+
+
+class _ClaudeQuiCompte(ClaudeSimule):
+    def __init__(self, cfg):
+        super().__init__(cfg)
+        self.appels = 0
+
+    def completer_json(self, *a, **k):
+        self.appels += 1
+        return super().completer_json(*a, **k)
+
+
+def test_une_liste_demandee_avant_la_validation_ne_la_remplace_pas_apres(client, conn, cfg):
+    lid = _creer(client, nom="Camp", besoin="Des armes.")["id"]
+    _objet(conn, lid, "Amphore", voie="ia")
+    assert client.post(f"/api/lots/{lid}/valider-brief").status_code == 200
+    objets = client.get(f"/api/lots/{lid}/objets").json()["objets"]
+    claude = _ClaudeQuiCompte(cfg)
+    with pytest.raises(taches.TacheDefinitive, match=REPROPOSER):
+        brief.executer_proposition(conn, claude, {"lot_id": lid}, cfg=cfg)
+    assert claude.appels == 0
+    assert client.get(f"/api/lots/{lid}/objets").json()["objets"] == objets
 
 
 def test_etape_calculee_depuis_l_objet_le_moins_avance(client, conn):
