@@ -12,7 +12,14 @@ Chargé par le lanceur (acceptance_lanceur.py) comme greffon pytest, à la place
 - Les services payants (Meshy, API Claude, ComfyUI, itch.io) restent en mode simulé : c'est le réglage par défaut de
   l'app, et celui de l'objectif en cours. Leurs adaptateurs réels ne sont pas joués ici.
 - Meshy simulé est observé sans être changé : pour un objet 3D, l'image envoyée et l'objet livré sont notés avec
-  l'empreinte de leur contenu, dans le journal des doublures.
+  l'empreinte de leur contenu, dans le journal des doublures. Un scénario peut le faire dessiner lentement
+  (retenir_images) : il rend les premières images commandées et garde les suivantes « en cours de dessin », le temps
+  de regarder l'app et d'y cliquer pendant le dessin (pendant_le_dessin), puis les rend (rendre_images). Ses réponses
+  ne changent pas autrement, ni ce qu'il débite.
+- Deux envois au même instant (en_meme_temps) : le même geste parti deux fois ensemble, comme un double clic ou deux
+  onglets, que l'API sert en parallèle comme le serveur de l'app. Pendant ces envois, la base est lente comme sur un
+  disque occupé (chaque instruction SQL attend un peu avant de partir) : les envois se croisent dans l'app, quel que
+  soit l'instant où chacun y arrive. Ce que l'app lit et écrit ne change pas, seulement le temps qu'elle y met.
 - Claude simulé aussi : pour une réponse JSON (la demande de liste), ses messages système et utilisateur ; pour un
   avis sur des images, les images reçues, avec leur nom et l'empreinte de leur contenu.
 - Les programmes que l'app lance (Blender, glTF-Validator) sont doublés au bout du PATH : acceptance_doublures.py.
@@ -33,8 +40,11 @@ import os
 import re
 import shutil
 import socket
+import sqlite3
 import stat
 import sys
+import threading
+import time
 from pathlib import Path
 from typing import Any
 
@@ -46,6 +56,9 @@ DOUBLURES = Path(__file__).with_name("acceptance_doublures.py")
 STATUTS = ("observed", "validated", "rejected")
 TOURS_MAX = 60
 ATTENTE_TOUR_S = 120
+# Pendant deux envois au même instant (en_meme_temps), chaque instruction SQL de l'app attend ce temps avant de partir,
+# comme sur un disque occupé.
+DISQUE_LENT_S = 0.005
 # Un script écrit pendant un scénario (Atelier.ecrire_script) : celui d'un script du dépôt, chargé depuis son fichier,
 # sous un autre nom et pour un autre type d'objet.
 SCRIPT_DU_BANC = '''"""Script écrit par le banc d'essai pendant un scénario, comme Claude Code en écrit un pour un objet « à créer » :
@@ -172,15 +185,54 @@ class Reponse:
     def __repr__(self) -> str:
         return f"{self.methode} {self.chemin} → {self.code} {self.corps!r}"[:600]
 
+    @classmethod
+    def erreur_inattendue(cls, methode: str, chemin: str, e: Exception) -> Reponse:
+        """Une erreur que l'app n'a pas rattrapée : elle répond 500 (« L'app a rencontré une erreur inattendue »), et
+        le client de test relance l'erreur au lieu de rendre cette réponse. Le corps garde le nom et le texte de
+        l'erreur, pour le message d'échec."""
+        r = cls.__new__(cls)
+        r.methode, r.chemin, r.code = methode, chemin, 500
+        r.corps = f"{type(e).__name__}: {e}"
+        return r
+
+
+class _Retenue:
+    """Ce que Meshy simulé retient (Atelier.retenir_images) : des images commandées après la retenue, il rend les
+    `rendues` premières ; les suivantes restent « en cours de dessin » chez lui jusqu'à ce qu'il les rende. Partagée
+    par le banc et l'adaptateur simulé, que l'API et le travail de fond appellent depuis leurs fils."""
+
+    def __init__(self) -> None:
+        self.verrou = threading.Lock()
+        self.rendues: int | None = None  # None : Meshy rend chaque image, comme d'habitude
+        self.commandees: list[str] = []  # les images commandées depuis la retenue, dans l'ordre
+        self.pretes: set[str] = set()  # celles qu'il rend, que l'app a lues prêtes
+        # Une image retenue : ses lectures par l'app après les images rendues.
+        self.relues: dict[str, int] = {}
+        self.atteinte = threading.Event()  # l'app a reçu les images rendues, et attend les autres
+
+    def reprendre(self, rendues: int | None) -> None:
+        with self.verrou:
+            self.rendues = rendues
+            self.commandees, self.pretes, self.relues = [], set(), {}
+            self.atteinte.clear()
+
 
 class Atelier:
     """L'app d'un scénario, et les gestes de l'utilisateur dans ses écrans."""
 
-    def __init__(self, dossier: Path, client) -> None:
+    def __init__(
+        self,
+        dossier: Path,
+        client,
+        retenue: _Retenue | None = None,
+        disque_lent: threading.Event | None = None,
+    ) -> None:
         self.dossier = dossier
         self.client = client
         self.doublures = dossier / "doublures"
         self._worker = None
+        self._retenue = retenue or _Retenue()
+        self._disque_lent = disque_lent or threading.Event()
 
     # --- appels à l'API, comme l'interface -----------------------------------------------------------
     def appeler(
@@ -197,6 +249,48 @@ class Atelier:
 
     def lire(self, chemin: str) -> Any:
         return self.appeler("GET", chemin, 200).corps
+
+    def en_meme_temps(self, methode: str, chemin: str, fois: int = 2, **kwargs) -> list[Reponse]:
+        """Le même envoi parti `fois` fois au même instant, comme un double clic qui part deux fois, ou deux onglets
+        qui cliquent ensemble : un fil par envoi, lâchés ensemble par une barrière ; l'API les sert en parallèle, une
+        route par fil, comme le serveur de l'app. Pendant les envois, l'interpréteur passe d'un fil à l'autre aussi
+        souvent qu'il le peut, et la base est lente comme sur un disque occupé (DISQUE_LENT_S avant chaque instruction
+        SQL) : les envois se croisent dans l'app, quel que soit l'instant où chacun y arrive. Renvoie les réponses dans
+        l'ordre des fils ; une erreur que l'app n'a pas rattrapée y est une réponse 500 (Reponse.erreur_inattendue).
+        """
+        barriere = threading.Barrier(fois)
+        reponses: list[Reponse | None] = [None] * fois
+
+        def envoyer(i: int) -> None:
+            try:
+                barriere.wait(ATTENTE_TOUR_S)
+            except threading.BrokenBarrierError:
+                return
+            try:
+                r = self.client.request(methode, "/api" + chemin, **kwargs)
+                reponses[i] = Reponse(methode, chemin, r)
+            except Exception as e:  # noqa: BLE001 - le client de test relance l'erreur que l'app n'a pas rattrapée
+                reponses[i] = Reponse.erreur_inattendue(methode, chemin, e)
+
+        fils = [threading.Thread(target=envoyer, args=(i,), daemon=True) for i in range(fois)]
+        intervalle = sys.getswitchinterval()
+        sys.setswitchinterval(1e-6)
+        self._disque_lent.set()
+        try:
+            for f in fils:
+                f.start()
+            for f in fils:
+                f.join(ATTENTE_TOUR_S)
+        finally:
+            self._disque_lent.clear()
+            sys.setswitchinterval(intervalle)
+        muets = [i + 1 for i, r in enumerate(reponses) if r is None]
+        if muets:
+            ko(
+                f"{methode} {chemin}, envoyé {fois} fois en même temps : l'envoi n° "
+                f"{', '.join(map(str, muets))} n'a pas eu de réponse en {ATTENTE_TOUR_S} s"
+            )
+        return [r for r in reponses if r is not None]
 
     # --- le worker -----------------------------------------------------------------------------------
     def worker(self):
@@ -358,6 +452,41 @@ class Atelier:
         Noté par le banc au moment où l'adaptateur simulé reçoit la demande : c'est ce que le vrai Claude recevrait."""
         return self.appels("claude", commande)
 
+    # --- Meshy qui dessine lentement -----------------------------------------------------------------
+    def retenir_images(self, rendues: int) -> None:
+        """Meshy simulé dessine lentement : des images commandées à partir de maintenant, il rend les `rendues`
+        premières, comme d'habitude ; les suivantes restent « en cours de dessin » chez lui, leur progression arrêtée
+        à mi-chemin, jusqu'à rendre_images(). Il les débite à la commande, comme toujours."""
+        self._retenue.reprendre(rendues)
+
+    def pendant_le_dessin(self) -> None:
+        """Le travail de fond prend ses tâches et les laisse tourner, sans que le scénario attende leur fin ; rend la
+        main quand l'app a reçu de Meshy simulé les images qu'il rend (retenir_images) et qu'elle attend les autres :
+        le scénario regarde l'app, et y clique, pendant le dessin. rendre_images() puis un_tour() ou travailler() mènent
+        ensuite le travail au bout. KO si l'app n'en arrive pas là."""
+        r = self._retenue
+        if r.rendues is None:
+            ko("banc d'essai : pendant_le_dessin() suit retenir_images(), qui dit quoi rendre")
+        w = self.worker()
+        w.tour()
+        fin = time.monotonic() + ATTENTE_TOUR_S
+        while not r.atteinte.wait(0.05):
+            depasse = time.monotonic() > fin
+            # Ce qu'il a pris est fini : un tour de plus prend la suite ; s'il n'y a plus rien à prendre, l'app
+            # n'attend aucune image.
+            if depasse or (w.attendre_fin(0.01) and not w.tour()):
+                with r.verrou:
+                    commandees, pretes = len(r.commandees), len(r.pretes)
+                etat = f"tourne encore au bout de {ATTENTE_TOUR_S} s" if depasse else "a fini"
+                ko(
+                    f"l'app n'attend pas d'image que Meshy simulé retient : elle lui a commandé {commandees} image(s), "
+                    f"et a reçu {pretes} des {r.rendues} qu'il rend ; le travail de fond {etat}"
+                )
+
+    def rendre_images(self) -> None:
+        """Meshy simulé rend les images qu'il retenait, et toutes les suivantes, comme d'habitude."""
+        self._retenue.reprendre(None)
+
     # --- Créer -------------------------------------------------------------------------------------
     def creer_projet(
         self, besoin: str, theme: str = "", nom: str = "", style_id: int | None = None
@@ -461,15 +590,44 @@ class Atelier:
         return lot_id, self.validation(lot_id)["objets"]
 
 
-def _espionner_meshy(monkeypatch) -> None:
+def _espionner_meshy(monkeypatch, retenue: _Retenue) -> None:
     """Note, sans rien changer à ses réponses, ce que Meshy simulé reçoit et livre pour un objet 3D : l'image
     envoyée et l'objet téléchargé, avec l'empreinte de leur contenu (journal des doublures, outil « meshy »).
-    L'app et le worker tournent dans ce processus : l'adaptateur simulé qu'ils créent est celui-ci.
+    Quand un scénario le fait dessiner lentement (`retenue`), il dit « en cours de dessin » des images qu'il retient,
+    et rien d'autre ne change. L'app et le worker tournent dans ce processus : l'adaptateur simulé qu'ils créent est
+    celui-ci.
     """
     from api.adapters.meshy.simule import MeshySimule
     from tests.acceptance.acceptance_doublures import empreinte, noter
 
     vrai_image_vers_3d, vrai_telecharger = MeshySimule.image_vers_3d, MeshySimule.telecharger
+    vrai_image_vers_image, vrai_etat_tache = MeshySimule.image_vers_image, MeshySimule.etat_tache
+
+    def image_vers_image(self, *args, **kwargs):
+        task_id = vrai_image_vers_image(self, *args, **kwargs)
+        with retenue.verrou:
+            if retenue.rendues is not None:
+                retenue.commandees.append(task_id)
+        return task_id
+
+    def etat_tache(self, task_id):
+        vue = vrai_etat_tache(self, task_id)
+        with retenue.verrou:
+            if retenue.rendues is None or task_id not in retenue.commandees:
+                return vue
+            if retenue.commandees.index(task_id) < retenue.rendues:
+                if vue.get("status") == "SUCCEEDED":
+                    retenue.pretes.add(task_id)
+                return vue
+            # Une image retenue : toujours en cours de dessin, sans lien vers une image. Relue une deuxième fois après
+            # que l'app a reçu les images rendues, elle dit que l'app a traité ce qu'elle a reçu et attend la suite.
+            if len(retenue.pretes) >= retenue.rendues:
+                retenue.relues[task_id] = retenue.relues.get(task_id, 0) + 1
+                if retenue.relues[task_id] >= 2:
+                    retenue.atteinte.set()
+        en_cours = {k: v for k, v in vue.items() if k != "image_urls"}
+        mi_chemin = min(int(vue.get("progress") or 0), 50)
+        return {**en_cours, "status": "IN_PROGRESS", "progress": mi_chemin}
 
     def image_vers_3d(self, image, options=None):
         task_id = vrai_image_vers_3d(self, image, options)
@@ -500,6 +658,8 @@ def _espionner_meshy(monkeypatch) -> None:
 
     monkeypatch.setattr(MeshySimule, "image_vers_3d", image_vers_3d)
     monkeypatch.setattr(MeshySimule, "telecharger", telecharger)
+    monkeypatch.setattr(MeshySimule, "image_vers_image", image_vers_image)
+    monkeypatch.setattr(MeshySimule, "etat_tache", etat_tache)
 
 
 def _espionner_claude(monkeypatch) -> None:
@@ -543,6 +703,26 @@ def _espionner_claude(monkeypatch) -> None:
     monkeypatch.setattr(ClaudeSimule, "avis_rendus", avis_rendus)
 
 
+def _ralentir_la_base(monkeypatch, lent: threading.Event) -> None:
+    """Tant que `lent` est posé (deux envois au même instant, en_meme_temps), chaque instruction SQL de l'app attend
+    DISQUE_LENT_S avant de partir, comme sur un disque occupé ; le reste du temps, la base va à sa vitesse. Ce que l'app
+    lit et écrit ne change pas : seul s'allonge le temps entre deux instructions, celui où un second envoi peut se
+    glisser. L'app ouvre ses connexions par sqlite3.connect (une par requête) : chacune reçoit ce ralenti, posé avant
+    chaque instruction par le rappel de suivi de SQLite."""
+    vrai_connect = sqlite3.connect
+
+    def ralentir(_instruction: str) -> None:
+        if lent.is_set():
+            time.sleep(DISQUE_LENT_S)
+
+    def connect(*args, **kwargs):
+        conn = vrai_connect(*args, **kwargs)
+        conn.set_trace_callback(ralentir)
+        return conn
+
+    monkeypatch.setattr(sqlite3, "connect", connect)
+
+
 def _commande(bin_: Path, nom: str) -> None:
     """Une commande `nom` en tête du PATH qui lance la doublure avec le Python du banc."""
     chemin = bin_ / nom
@@ -576,15 +756,17 @@ def atelier(tmp_path, monkeypatch):
     monkeypatch.setenv("ATELIER_STYLES", str(tmp_path / "style"))
     monkeypatch.setenv("ATELIER_GENERATEURS", str(tmp_path / "generators"))
     monkeypatch.chdir(tmp_path)
-    _espionner_meshy(monkeypatch)
+    retenue, disque_lent = _Retenue(), threading.Event()
+    _espionner_meshy(monkeypatch, retenue)
     _espionner_claude(monkeypatch)
+    _ralentir_la_base(monkeypatch, disque_lent)
 
     from fastapi.testclient import TestClient
 
     from api.main import create_app
 
     with TestClient(create_app()) as client:
-        app = Atelier(tmp_path, client)
+        app = Atelier(tmp_path, client, retenue, disque_lent)
         try:
             yield app
         finally:
