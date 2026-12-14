@@ -3,6 +3,7 @@
 from api import db
 from api.services import lots as lots_svc
 from api.services import taches
+from tests.api.test_styles import PALETTE
 
 
 def _creer(client, **corps):
@@ -117,6 +118,47 @@ def test_modifier_le_lot(client):
         client.get("/api/recherche?q=légion").json()["resultats"][0]["lien"]
         == f"/projets/{lot['id']}"
     )
+
+
+def test_la_demande_et_le_style_ne_changent_plus_une_fois_la_liste_validee(client, conn):
+    style = conn.execute("SELECT id FROM styles ORDER BY id LIMIT 1").fetchone()["id"]
+    r = client.post(
+        "/api/styles", json={"nom": "Médiéval", "palette": PALETTE, "budgets_depuis": style}
+    )
+    assert r.status_code == 201, r.text
+    autre = r.json()["id"]
+    # Avant la validation, comme avant : la demande et le style changent.
+    avant = _creer(client, nom="Forge", besoin="Une enclume.")["id"]
+    r = client.patch(
+        f"/api/lots/{avant}", json={"besoin": "Une enclume et un soufflet.", "style_id": autre}
+    )
+    assert r.status_code == 200 and r.json()["besoin"] == "Une enclume et un soufflet."
+    assert r.json()["style"]["id"] == autre
+
+    lid = _creer(client, nom="Camp", besoin="Des armes.")["id"]
+    _objet(conn, lid, "Amphore", voie="ia")
+    assert client.post(f"/api/lots/{lid}/valider-brief").status_code == 200
+
+    demande = "La liste est validée : la demande ne change plus"
+    r = client.patch(f"/api/lots/{lid}", json={"besoin": "Des tentes."})
+    assert r.status_code == 409
+    assert r.json() == {"erreur": demande, "champs": {"besoin": demande}, "detail": None}
+    r = client.patch(f"/api/lots/{lid}", json={"style_id": autre})
+    assert r.status_code == 409
+    assert r.json()["champs"] == {"style_id": "La liste est validée : le style ne change plus"}
+    r = client.patch(
+        f"/api/lots/{lid}", json={"nom": "Camp romain", "besoin": "Des tentes.", "style_id": autre}
+    )
+    assert r.status_code == 409 and set(r.json()["champs"]) == {"besoin", "style_id"}
+    assert r.json()["erreur"] == "La liste est validée : sa demande et son style ne changent plus"
+    tete = client.get(f"/api/lots/{lid}").json()
+    assert (tete["nom"], tete["besoin"], tete["style"]["id"]) == ("Camp", "Des armes.", style)
+
+    # Le nom change toujours ; la demande et le style renvoyés tels quels ne changent rien : ils passent.
+    r = client.patch(
+        f"/api/lots/{lid}", json={"nom": "Camp romain", "besoin": " Des armes. ", "style_id": style}
+    )
+    assert r.status_code == 200 and r.json()["nom"] == "Camp romain"
 
 
 def test_etape_calculee_depuis_l_objet_le_moins_avance(client, conn):

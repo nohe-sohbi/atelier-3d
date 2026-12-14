@@ -835,15 +835,38 @@ def creer(
 
 
 CHAMPS_MODIFIABLES = ("nom", "theme", "besoin", "style_id")
+# Une fois la liste validée, la demande et le style d'un projet ne changent plus : ses looks et ses objets en viennent.
+FIGES_APRES_LA_LISTE = {
+    "besoin": "La liste est validée : la demande ne change plus",
+    "style_id": "La liste est validée : le style ne change plus",
+}
+FIGES_ENSEMBLE = "La liste est validée : sa demande et son style ne changent plus"
+
+
+def _figes(conn: sqlite3.Connection, lot: dict, champs: dict) -> dict[str, str]:
+    """Les champs que la requête changerait alors que la liste du projet est validée, avec leur phrase ; {} avant la
+    validation. Une valeur renvoyée telle quelle ne change rien : elle passe."""
+    if etape_du_lot(objets_du_lot(conn, lot["id"]), lot) <= 1:
+        return {}
+    actuels = {"besoin": (lot["besoin"] or "").strip(), "style_id": lot["style_id"]}
+    return {
+        k: phrase
+        for k, phrase in FIGES_APRES_LA_LISTE.items()
+        if champs.get(k) is not None
+        and (champs[k].strip() if isinstance(champs[k], str) else champs[k]) != actuels[k]
+    }
 
 
 def modifier(conn: sqlite3.Connection, lot_id: int, champs: dict) -> dict:
     """Le crayon de l'en-tête (le nom), l'étape Objets (la demande, le thème, le style). Un nom vide ou fait d'espaces
-    est refusé (« Donne un nom au projet ») : rien ne change ; sa longueur, le modèle de la route la vérifie.
+    est refusé (« Donne un nom au projet ») : rien ne change ; sa longueur, le modèle de la route la vérifie. La
+    liste validée, la demande et le style sont refusés (409, `FIGES_APRES_LA_LISTE`) : rien ne change non plus.
     """
-    _ligne(conn, lot_id)
+    lot = _ligne(conn, lot_id)
     if "nom" in champs and champs["nom"] is not None and not str(champs["nom"]).strip():
         raise refus.Refus({"nom": NOM_VIDE})
+    if figes := _figes(conn, lot, champs):
+        raise refus.Refus(figes, FIGES_ENSEMBLE if len(figes) > 1 else None, code=409)
     style_id = champs.get("style_id")
     if (
         style_id is not None
