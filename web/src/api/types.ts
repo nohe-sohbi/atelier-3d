@@ -822,6 +822,10 @@ export interface References {
   sans_reference: string[];
   deja_lances: number;
   peut_lancer: boolean;
+  /** Le bouton de lancement, donné par l'API : « Lancer la fabrication 3D · 60 crédits » (son clic porte `corps.prix`,
+   *  refusé s'il a changé), ou « Fabrication lancée · La suivre » une fois tout lancé (`vers`) ; sous lui, ce que
+   *  Blender introuvable change (`note`). */
+  lancer: BoutonLancer;
   /** Crédits Meshy d'une série de 4 images. */
   credits_serie: number;
   meshy_simule: boolean;
@@ -841,8 +845,19 @@ export interface References {
   };
 }
 
+export interface BoutonLancer {
+  texte: string;
+  prix?: number | null;
+  corps?: { prix: number } | null;
+  vers?: string;
+  note: string | null;
+}
+
 /** POST /api/lots/{id}/lancer */
 export interface Lancement {
+  /** Tout était déjà lancé (un second onglet, un écran pas relu) : rien n'est commandé, `message` le dit. */
+  deja_lance: boolean;
+  message: string | null;
   taches: number[];
   lances: number;
   par_code: number;

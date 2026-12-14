@@ -33,6 +33,7 @@ from api.services import (
     echecs,
     evenements,
     fabrication,
+    facons,
     generateurs_registre,
     images_meshy,
     refus,
@@ -888,13 +889,19 @@ def rouvrir(conn: sqlite3.Connection, lot_id: int, objet_id: int) -> dict:
 # --- lancer la génération ----------------------------------------------------------------------------------
 
 
-def lancer(conn: sqlite3.Connection, cfg: dict, lot_id: int) -> dict:
-    """« Lancer la génération 3D » : chaque objet aux Références part avec sa référence choisie.
+LANCER = "Lancer la fabrication 3D"
+# Ce que « Lancer » répond, et ce que le Look propose à sa place, quand tout est déjà parti à la Fabrication.
+DEJA_LANCE_TOUT = "Déjà lancé"
+LANCEE = "Fabrication lancée · La suivre"
+CHOISIS_D_ABORD = "choisis d'abord un look pour au moins un objet"
+# Sous le bouton, quand Blender est introuvable : le lancement reste possible, Meshy fabrique déjà.
+SANS_BLENDER_IA = "Blender est introuvable : Meshy fabriquera ; la finition attendra Blender"
+SANS_BLENDER = "Blender est introuvable : la fabrication attendra Blender"
 
-    Code : fabrication par Blender avec la variante choisie. IA : l'image choisie part à Meshy, puis la même chaîne.
-    Un objet « mixte » ou « cc0 » (des données d'avant) passe à la Fabrication sans travail : il y est en échec, et sa
-    carte propose de le refaire par IA ou par script. Sans référence choisie : mis de côté.
-    """
+
+def au_look(conn: sqlite3.Connection, lot_id: int) -> tuple[list[dict], list[dict], list[dict]]:
+    """Ce que « Lancer la fabrication 3D » prendrait : les objets du Look à fabriquer, ceux qui partent (un look
+    choisi, ou rien à choisir) et ceux qui seraient mis de côté (sans look choisi)."""
     objets = [
         o
         for o in lots_svc.objets_du_lot(conn, lot_id)
@@ -903,61 +910,159 @@ def lancer(conn: sqlite3.Connection, cfg: dict, lot_id: int) -> dict:
         and o["voie"] not in VOIES_SANS_FABRICATION
     ]
     a_lancer = [o for o in objets if genre_de(o) is None or o["reference_id"] is not None]
-    if not a_lancer:
-        raise ReferenceImpossible("choisis d'abord un look pour au moins un objet")
-    mis_de_cote = [o for o in objets if o not in a_lancer]
+    return objets, a_lancer, [o for o in objets if o not in a_lancer]
+
+
+def prix_du_lancement(conn: sqlite3.Connection, a_lancer: list[dict], credits_3d: int) -> int:
+    """Ce que coûte le lancement, en crédits : un objet 3D au tarif de Meshy pour chaque objet fait par IA dont le
+    lancement en commandera un ; rien pour un objet qui reprend sans commander (l'objet déjà reçu, la commande déjà
+    passée : `fabrication_ia.reprend_sans_commander`), ni pour un objet fait par script."""
     from api.services import fabrication_ia
 
-    code = [o for o in a_lancer if o["voie"] == "code"]
-    ia = [o for o in a_lancer if o["voie"] == "ia"]
-    manifestes, _ = generateurs_registre.manifestes()
-    refus = [
-        f"{o['nom']} ({motif})"
-        for o in code
-        if (motif := fabrication.motif_refus(conn, o, manifestes))
+    return sum(
+        credits_3d
+        for o in a_lancer
+        if o["voie"] == "ia" and not fabrication_ia.reprend_sans_commander(conn, o)
+    )
+
+
+def _deja_lances(objets: list[dict]) -> list[str]:
+    """Les objets du projet partis du Look vers la Fabrication et au-delà (à fabriquer, retenus)."""
+    return [
+        o["nom"]
+        for o in objets
+        if not o["retire"]
+        and o["voie"] not in VOIES_SANS_FABRICATION
+        and o["etape"] not in ("brief", "references")
     ]
-    refus += [f"{o['nom']} ({motif})" for o in ia if (motif := fabrication_ia.motif_refus(conn, o))]
-    if refus:
-        raise ReferenceImpossible(
-            "rien n'est lancé, ces objets ne peuvent pas partir : " + " ; ".join(refus)
-        )
-    with db.transaction(conn):
-        for o in mis_de_cote:
-            conn.execute("UPDATE objets SET retire = 1 WHERE id = ?", (o["id"],))
-        for o in a_lancer:
-            if o["voie"] not in ("code", "ia"):
-                conn.execute("UPDATE objets SET etape = 'generation' WHERE id = ?", (o["id"],))
-                conn.execute(
-                    "UPDATE pieces SET etape = 'generation' WHERE objet_id = ?",
-                    (o["id"],),
+
+
+def lancer(conn: sqlite3.Connection, cfg: dict, lot_id: int, prix: int | None = None) -> dict:
+    """« Lancer la fabrication 3D » : chaque objet du Look part avec son look choisi.
+
+    Code : fabrication par Blender avec la variante choisie. IA : l'image choisie part à Meshy, puis la même chaîne.
+    Un objet « mixte » ou « cc0 » (des données d'avant) passe à la Fabrication sans travail : il y est en échec, et sa
+    carte propose de le refaire par IA ou par script. Sans look choisi : mis de côté.
+
+    Rien n'est payé deux fois : les objets se relisent, le prix du clic se vérifie (`prix`, celui que le bouton
+    affichait ; sans lui, rien n'est vérifié) et chaque fabrication se crée avec sa tâche, dans une seule
+    transaction. Un second envoi (deux onglets, un écran pas relu) qui ne trouve plus rien au Look répond « Déjà
+    lancé » (`deja_lance`), sans rien commander.
+    """
+    from api.services import fabrication_ia
+
+    lot = lots_svc._ligne(conn, lot_id)
+    # Les fichiers (le style, les scripts, l'objet déjà reçu à reprendre) se lisent avant de prendre la main.
+    _, style = _style_du_lot(conn, lot)
+    manifestes, _ = generateurs_registre.manifestes()
+    credits_3d = get_meshy(cfg).credits_3d
+    copies = {
+        o["id"]: fabrication_ia.copier_l_objet_recu(conn, o)
+        for o in au_look(conn, lot_id)[1]
+        if o["voie"] == "ia"
+    }
+    try:
+        with db.transaction(conn):
+            objets, a_lancer, mis_de_cote = au_look(conn, lot_id)
+            if not a_lancer:
+                lances = _deja_lances(lots_svc.objets_du_lot(conn, lot_id))
+                if lances and not objets:
+                    return {
+                        "deja_lance": True,
+                        "message": f"{DEJA_LANCE_TOUT} : {', '.join(lances)}",
+                        "taches": [],
+                        "lances": 0,
+                        "par_code": 0,
+                        "par_ia": 0,
+                        "en_attente": 0,
+                        "mis_de_cote": [],
+                    }
+                raise ReferenceImpossible(CHOISIS_D_ABORD)
+            code = [o for o in a_lancer if o["voie"] == "code"]
+            ia = [o for o in a_lancer if o["voie"] == "ia"]
+            refus = [
+                f"{o['nom']} ({motif})"
+                for o in code
+                if (motif := fabrication.motif_refus(conn, o, manifestes))
+            ]
+            refus += [
+                f"{o['nom']} ({motif})"
+                for o in ia
+                if (motif := fabrication_ia.motif_refus(conn, o))
+            ]
+            if refus:
+                raise ReferenceImpossible(
+                    "rien n'est lancé, ces objets ne peuvent pas partir : " + " ; ".join(refus)
                 )
-        if mis_de_cote:
-            evenements.ecrire(
-                conn,
-                "objets_mis_de_cote",
-                "Objets mis de côté au lancement",
-                ", ".join(o["nom"] for o in mis_de_cote),
-                niveau="info",
-                lot_id=lot_id,
+            facons.verifier_prix(
+                prix,
+                prix_du_lancement(conn, a_lancer, credits_3d),
+                relire="Relis le Look avant de relancer.",
             )
-    for o in objets:  # des propositions encore en file ne serviraient plus à rien
-        t = _tache_active(conn, o["id"])
-        if t and t["etat"] == "en_attente":
-            taches.annuler_tache(conn, t["id"])
-    taches_ids = []
-    for o in code:
-        taches_ids += fabrication.lancer(conn, cfg, lot_id, o["id"])
-    for o in ia:
-        taches_ids.append(fabrication_ia.lancer(conn, cfg, lot_id, o["id"]))
-    lots_svc.synchroniser_etat(conn, lot_id)
-    conn.commit()
+            for o in mis_de_cote:
+                conn.execute("UPDATE objets SET retire = 1 WHERE id = ?", (o["id"],))
+            for o in a_lancer:
+                if o["voie"] not in ("code", "ia"):
+                    conn.execute("UPDATE objets SET etape = 'generation' WHERE id = ?", (o["id"],))
+                    conn.execute(
+                        "UPDATE pieces SET etape = 'generation' WHERE objet_id = ?",
+                        (o["id"],),
+                    )
+            if mis_de_cote:
+                evenements.ecrire(
+                    conn,
+                    "objets_mis_de_cote",
+                    "Objets mis de côté au lancement",
+                    ", ".join(o["nom"] for o in mis_de_cote),
+                    niveau="info",
+                    lot_id=lot_id,
+                )
+            for o in objets:  # des propositions encore en file ne serviraient plus à rien
+                t = _tache_active(conn, o["id"])
+                if t and t["etat"] == "en_attente":
+                    taches.annuler_dans(conn, t["id"])
+            taches_ids = [fabrication.lancer_dans(conn, cfg, lot, o, manifestes) for o in code]
+            taches_ids += [
+                fabrication_ia.lancer_dans(conn, cfg, lot, o, style, copie=copies.get(o["id"]))
+                for o in ia
+            ]
+            lots_svc.synchroniser_etat(conn, lot_id)
+    finally:
+        for copie in copies.values():
+            fabrication_ia.oublier_la_copie(copie)
     return {
+        "deja_lance": False,
+        "message": None,
         "taches": taches_ids,
         "lances": len(a_lancer),
         "par_code": len(code),
         "par_ia": len(ia),
         "en_attente": len(a_lancer) - len(code) - len(ia),
         "mis_de_cote": [o["nom"] for o in mis_de_cote],
+    }
+
+
+def bouton_lancer(conn: sqlite3.Connection, cfg: dict, lot_id: int) -> dict:
+    """Le bouton de lancement du Look, tel que l'API le donne : son texte avec son prix (« Lancer la fabrication 3D ·
+    60 crédits », « · gratuit »), le prix que son clic porte (`corps.prix`, vérifié par `lancer`), et sous lui ce que
+    Blender introuvable change. Tout lancé, il devient « Fabrication lancée · La suivre », vers la Fabrication.
+    """
+    from api.services import bandeaux
+
+    objets, a_lancer, _ = au_look(conn, lot_id)
+    if not objets and _deja_lances(lots_svc.objets_du_lot(conn, lot_id)):
+        return {"texte": LANCEE, "vers": adresses.projet(lot_id, "generation"), "note": None}
+    if not a_lancer:
+        return {"texte": LANCER, "prix": None, "corps": None, "note": None}
+    prix = prix_du_lancement(conn, a_lancer, get_meshy(cfg).credits_3d)
+    note = None
+    if bandeaux.blender_introuvable(conn, cfg):
+        note = SANS_BLENDER_IA if any(o["voie"] == "ia" for o in a_lancer) else SANS_BLENDER
+    return {
+        "texte": f"{LANCER} · {lots_svc.prix_texte(prix)}",
+        "prix": prix,
+        "corps": {"prix": prix},
+        "note": note,
     }
 
 
@@ -1102,6 +1207,8 @@ def vue(conn: sqlite3.Connection, cfg: dict, lot_id: int) -> dict:
         "deja_lances": sum(1 for o in objets if not o["peut_changer"]),
         "peut_lancer": any(o["choix_id"] is not None for o in a_choisir)
         or any(not genre_de(o) and o["etape"] == "references" for o in tous),
+        # « Lancer la fabrication 3D · 60 crédits », ou « Fabrication lancée · La suivre » une fois tout lancé.
+        "lancer": bouton_lancer(conn, cfg, lot_id),
         "credits_serie": meshy.credits_image * PAR_SERIE,
         "meshy_simule": cfgmod.mode(cfg, "meshy") == "simule",
         # À côté du prix des images : en simulé, rien n'est payé, et le compteur baisse quand même.

@@ -515,26 +515,30 @@ def echouer_definitivement(
 
 def annuler_tache(conn: sqlite3.Connection, tache_id: int) -> dict:
     with db.transaction(conn):
-        t = lire_tache(conn, tache_id)
-        if t["etat"] in ETATS_FINAUX:
-            raise TransitionInterdite(
-                f"ce travail {ETATS_EN_MOTS[t['etat']]} : il ne s'annule plus"
-            )
-        conn.execute(
-            """UPDATE taches SET etat = 'annulee', fini_le = ?, verrou = NULL, verrou_le = NULL
-                        WHERE id = ?""",
-            (db.maintenant(), tache_id),
-        )
-        evenements.ecrire(
-            conn,
-            "tache_annulee",
-            titre_au_journal(t["type"], "annulé"),
-            niveau="info",
-            lot_id=t["lot_id"],
-            objet_id=t["objet_id"],
-            tache_id=tache_id,
-        )
+        annuler_dans(conn, tache_id)
     return lire_tache(conn, tache_id)
+
+
+def annuler_dans(conn: sqlite3.Connection, tache_id: int) -> None:
+    """Comme annuler_tache, dans une transaction que l'appelant a déjà ouverte (le lancement d'un projet annule les
+    propositions encore en file, dans la sienne)."""
+    t = lire_tache(conn, tache_id)
+    if t["etat"] in ETATS_FINAUX:
+        raise TransitionInterdite(f"ce travail {ETATS_EN_MOTS[t['etat']]} : il ne s'annule plus")
+    conn.execute(
+        """UPDATE taches SET etat = 'annulee', fini_le = ?, verrou = NULL, verrou_le = NULL
+                    WHERE id = ?""",
+        (db.maintenant(), tache_id),
+    )
+    evenements.ecrire(
+        conn,
+        "tache_annulee",
+        titre_au_journal(t["type"], "annulé"),
+        niveau="info",
+        lot_id=t["lot_id"],
+        objet_id=t["objet_id"],
+        tache_id=tache_id,
+    )
 
 
 def est_annulee(conn: sqlite3.Connection, tache_id: int) -> bool:

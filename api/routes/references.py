@@ -4,11 +4,11 @@ from __future__ import annotations
 
 from typing import Annotated
 
-from fastapi import APIRouter, File, HTTPException, UploadFile
+from fastapi import APIRouter, File, HTTPException, Response, UploadFile
 from pydantic import BaseModel, ConfigDict, Field
 
 from api.dependances import Config, Db
-from api.services import fabrication, references, refus
+from api.services import fabrication, facons, references, refus
 from api.services import lots as lots_svc
 
 router = APIRouter(prefix="/lots", tags=["references"])
@@ -24,6 +24,11 @@ class PropositionsIn(_Modele):
 
 class ChoixIn(_Modele):
     proposition_id: int
+
+
+class LancementIn(_Modele):
+    # Le prix que le bouton cliqué affichait, en crédits : le lancement est refusé si ce n'est plus le sien.
+    prix: int | None = Field(None, ge=0)
 
 
 class ConsigneIn(_Modele):
@@ -42,7 +47,11 @@ def _erreurs(fn, *args, **kwargs):
         return fn(*args, **kwargs)
     except lots_svc.LotIntrouvable as e:
         raise HTTPException(404, str(e)) from e
-    except (references.ReferenceImpossible, fabrication.FabricationImpossible) as e:
+    except (
+        references.ReferenceImpossible,
+        fabrication.FabricationImpossible,
+        facons.PrixChange,
+    ) as e:
         raise HTTPException(409, str(e)) from e
     except ValueError as e:
         raise HTTPException(422, str(e)) from e
@@ -92,6 +101,13 @@ def rouvrir(lot_id: int, objet_id: int, conn: Db) -> dict:
 
 
 @router.post("/{lot_id}/lancer", status_code=202)
-def lancer(lot_id: int, conn: Db, cfg: Config) -> dict:
-    """« Lancer la génération 3D » depuis les Références."""
-    return _erreurs(references.lancer, conn, cfg, lot_id)
+def lancer(
+    lot_id: int, conn: Db, cfg: Config, response: Response, corps: LancementIn | None = None
+) -> dict:
+    """« Lancer la fabrication 3D » depuis le Look : 202 avec les travaux lancés. Le prix du bouton part avec le clic
+    (`prix`) : 409 « Le prix a changé » s'il n'est plus celui du lancement ; sans prix, rien n'est vérifié. Tout déjà
+    lancé (un second envoi, un écran pas relu) : 200 « Déjà lancé », rien n'est commandé."""
+    lancement = _erreurs(references.lancer, conn, cfg, lot_id, corps.prix if corps else None)
+    if lancement["deja_lance"]:
+        response.status_code = 200
+    return lancement

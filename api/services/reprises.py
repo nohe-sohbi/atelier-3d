@@ -89,14 +89,17 @@ def ensuite(cfg: dict, objets: list[dict]) -> str | None:
 
 def relancer(conn: sqlite3.Connection, cfg: dict, outil: str) -> list[int]:
     """Refait chaque objet de `a_refaire`, comme « Refaire » ; renvoie les tâches créées. Un objet qui ne peut plus
-    repartir (il a changé entre-temps) est laissé à sa carte."""
+    repartir (il a changé entre-temps, ou un autre envoi du même geste l'a déjà refait) est laissé à sa carte ; un
+    objet dont la reprise coûterait maintenant des crédits aussi : chaque lancement relit l'objet et vérifie dans sa
+    transaction qu'il est gratuit (`prix=0`). Le geste envoyé deux fois ne refait chaque objet qu'une fois.
+    """
     taches: list[int] = []
     for o in a_refaire(conn, outil):
         try:
             if o["voie"] == "ia":
-                taches.append(fabrication_ia.lancer(conn, cfg, o["lot_id"], o["id"]))
+                taches.append(fabrication_ia.lancer(conn, cfg, o["lot_id"], o["id"], prix=0))
             else:
-                taches += fabrication.lancer(conn, cfg, o["lot_id"], o["id"])
-        except (fabrication.FabricationImpossible, lots_svc.LotIntrouvable):
+                taches += fabrication.lancer(conn, cfg, o["lot_id"], o["id"], prix=0)
+        except (fabrication.FabricationImpossible, facons.PrixChange, lots_svc.LotIntrouvable):
             continue
     return taches

@@ -13,6 +13,7 @@ import {
   OBJET_REFERENCE_CHOISIE,
   QUATRE_AUTRES,
   REFERENCES,
+  REFERENCES_CHOIX,
   REFERENCES_EN_PREPARATION,
   mockApi,
   reponseRefus,
@@ -144,6 +145,67 @@ describe("Références", () => {
         (a) => a.methode === "POST" && a.chemin === `/api/lots/${LID}/lancer`,
       ),
     ).toBe(true);
+  });
+
+  it("le lancement dit son prix et le porte ; Blender introuvable se dit dessous ; tout déjà lancé, « Déjà lancé » puis « Fabrication lancée · La suivre »", async () => {
+    // L'API donne le libellé avec son prix, et la phrase sous le bouton quand Blender est introuvable.
+    expect(REFERENCES_CHOIX.lancer.texte).toBe(
+      "Lancer la fabrication 3D · 60 crédits",
+    );
+    expect(REFERENCES_CHOIX.lancer.note).toBe(
+      "Blender est introuvable : Meshy fabriquera ; la finition attendra Blender",
+    );
+    let r = REFERENCES_CHOIX;
+    const toutLance: References = {
+      ...REFERENCES_CHOIX,
+      lancer: {
+        texte: "Fabrication lancée · La suivre",
+        vers: `/projets/${LID}/fabrication`,
+        note: null,
+      },
+    };
+    const { appels } = mockApi({
+      ...BASE,
+      [`GET /api/lots/${LID}/references`]: () => r,
+      // Un autre onglet a tout lancé entre-temps : rien n'est commandé, l'app le dit.
+      [`POST /api/lots/${LID}/lancer`]: () => {
+        r = toutLance;
+        return {
+          ...LANCEMENT,
+          deja_lance: true,
+          message: "Déjà lancé : Amphore, Caisse",
+          taches: [],
+        };
+      },
+    });
+    const utilisateur = userEvent.setup();
+    rendreApp(`/projets/${LID}/look`);
+    const bouton = await screen.findByRole("button", {
+      name: "Lancer la fabrication 3D · 60 crédits →",
+    });
+    expect(
+      screen.getByText(
+        "Blender est introuvable : Meshy fabriquera ; la finition attendra Blender",
+      ),
+    ).toBeInTheDocument();
+
+    await utilisateur.click(bouton);
+    // Le prix affiché part avec le clic.
+    await waitFor(() =>
+      expect(
+        appels.find(
+          (a) => a.methode === "POST" && a.chemin === `/api/lots/${LID}/lancer`,
+        )?.corps,
+      ).toEqual({ prix: 60 }),
+    );
+    expect(
+      await screen.findByText("Déjà lancé : Amphore, Caisse"),
+    ).toBeInTheDocument();
+    expect(
+      await screen.findByRole("link", {
+        name: "Fabrication lancée · La suivre →",
+      }),
+    ).toHaveAttribute("href", `/projets/${LID}/fabrication`);
   });
 
   it("réécrire la consigne : la phrase de l'app s'affiche, ta version part avec « Refaire 4 images »", async () => {

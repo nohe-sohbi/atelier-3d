@@ -472,15 +472,28 @@ export function References({ lotId, onChangement }: Props) {
   );
 
   const lancer = async () => {
+    if (!r) return;
     setAlerte(null);
     setOccupe(true);
     try {
-      await api<Lancement>(`/lots/${lotId}/lancer`, { method: "POST" });
+      // Le prix affiché part avec le clic : l'app refuse le lancement s'il a changé (« Le prix a changé »).
+      const lance = await api<Lancement>(`/lots/${lotId}/lancer`, {
+        method: "POST",
+        body: JSON.stringify(r.lancer.corps ?? {}),
+      });
       signalerChangement();
       onChangement();
+      if (lance.deja_lance) {
+        // Un autre onglet a déjà tout lancé : rien n'est commandé, l'écran le dit et se relit.
+        setAlerte(lance.message);
+        await charger();
+        setOccupe(false);
+        return;
+      }
       naviguer(adresseProjet(lotId, "generation"));
     } catch (e) {
       setAlerte(messageErreur(e));
+      await charger();
       setOccupe(false);
     }
   };
@@ -570,14 +583,23 @@ export function References({ lotId, onChangement }: Props) {
                 Sans look à choisir : {r.sans_reference.join(", ")}
               </span>
             ) : null}
-            <button
-              type="button"
-              className="bouton bouton--primaire"
-              onClick={lancer}
-              disabled={occupe || !r.peut_lancer}
-            >
-              Lancer la fabrication 3D →
-            </button>
+            {r.lancer.vers ? (
+              <Link to={r.lancer.vers} className="bouton bouton--primaire">
+                {r.lancer.texte} →
+              </Link>
+            ) : (
+              <button
+                type="button"
+                className="bouton bouton--primaire"
+                onClick={lancer}
+                disabled={occupe || !r.peut_lancer}
+              >
+                {r.lancer.texte} →
+              </button>
+            )}
+            {r.lancer.note ? (
+              <span className="references__manque">{r.lancer.note}</span>
+            ) : null}
           </div>
         </div>
       </div>

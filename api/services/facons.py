@@ -53,17 +53,18 @@ def _credits(n: int) -> str:
     return "gratuit" if not n else f"{n} crédit{'s' if n > 1 else ''}"
 
 
-def verifier_prix(affiche: int | None, prix: int) -> None:
+def verifier_prix(
+    affiche: int | None, prix: int, relire: str = "Relis la carte avant de recommencer."
+) -> None:
     """Le prix affiché engage le clic. `affiche` : le prix que portait le bouton cliqué, en crédits (`corps.prix` ;
     None quand le clic n'en porte pas : rien n'est vérifié) ; `prix` : ce que le geste coûterait maintenant, calculé
     par la règle qui écrit le bouton. S'ils diffèrent (une carte pas relue, un second onglet), le geste est refusé
-    (PrixChange) avant que rien ne parte."""
+    (PrixChange) avant que rien ne parte. `relire` : ce qu'il faut relire, sur l'écran du bouton."""
     if affiche is None or affiche == prix:
         return
     maintenant = f"coûterait maintenant {_credits(prix)}" if prix else "serait maintenant gratuit"
     raise PrixChange(
-        f"Le prix a changé : ce geste {maintenant}, pas « {_credits(affiche)} ». "
-        "Relis la carte avant de recommencer."
+        f"Le prix a changé : ce geste {maintenant}, pas « {_credits(affiche)} ». {relire}"
     )
 
 

@@ -3639,6 +3639,12 @@
     "sans_reference": [],
     "deja_lances": 0,
     "peut_lancer": false,
+    "lancer": {
+      "texte": "Lancer la fabrication 3D",
+      "prix": null,
+      "corps": null,
+      "note": null
+    },
     "credits_serie": 12,
     "meshy_simule": true,
     "credits_note": "Rien n'est payé : le compteur simulé baisse comme en réel",
@@ -3908,6 +3914,12 @@
     "sans_reference": [],
     "deja_lances": 0,
     "peut_lancer": false,
+    "lancer": {
+      "texte": "Lancer la fabrication 3D",
+      "prix": null,
+      "corps": null,
+      "note": null
+    },
     "credits_serie": 12,
     "meshy_simule": true,
     "credits_note": "Rien n'est payé : le compteur simulé baisse comme en réel",
@@ -4501,6 +4513,14 @@
     "sans_reference": [],
     "deja_lances": 0,
     "peut_lancer": true,
+    "lancer": {
+      "texte": "Lancer la fabrication 3D · 60 crédits",
+      "prix": 60,
+      "corps": {
+        "prix": 60
+      },
+      "note": "Blender est introuvable : Meshy fabriquera ; la finition attendra Blender"
+    },
     "credits_serie": 12,
     "meshy_simule": true,
     "credits_note": "Rien n'est payé : le compteur simulé baisse comme en réel",
@@ -4691,6 +4711,8 @@
     }
   },
   "POST /api/lots/{id}/lancer": {
+    "deja_lance": false,
+    "message": null,
     "taches": [
       8,
       9

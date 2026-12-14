@@ -31,6 +31,7 @@ from api.services import (
     adresses,
     echecs,
     evenements,
+    facons,
     generateurs_registre,
     taches,
 )
@@ -251,67 +252,75 @@ def params_choisis(conn: sqlite3.Connection, o: dict, m: dict) -> dict:
 
 
 def lancer(
-    conn: sqlite3.Connection, cfg: dict, lot_id: int, objet_id: int | None = None
+    conn: sqlite3.Connection, cfg: dict, lot_id: int, objet_id: int, prix: int | None = None
 ) -> list[int]:
-    """Un essai et sa tâche (file Blender) par objet code prêt ; renvoie les ids des tâches créées."""
+    """Un essai et sa tâche (file Blender) pour un objet fait par script ; renvoie [id de la tâche]. Ce qui empêche de
+    le fabriquer, le prix du clic (`prix` : un script ne coûte rien) et le numéro de la fabrication se relisent, et
+    la fabrication se crée avec sa tâche, dans une seule transaction (`lancer_dans`) : le même clic envoyé deux fois
+    ne fabrique qu'une fois."""
     lot = lots_svc._ligne(conn, lot_id)
     if lot["style_id"] is None:
         raise FabricationImpossible("le projet n'a pas de style")
-    objets = [
-        o for o in lots_svc.objets_du_lot(conn, lot_id) if objet_id is None or o["id"] == objet_id
-    ]
-    if objet_id is not None and not objets:
-        raise lots_svc.LotIntrouvable(f"objet {objet_id} introuvable dans le projet {lot_id}")
-    manifestes, _ = generateurs_registre.manifestes()
-    prets = [o for o in objets if motif_refus(conn, o, manifestes) is None]
-    if not prets:
-        raise FabricationImpossible(
-            motif_refus(conn, objets[0], manifestes)
-            if objet_id is not None
-            else "aucun objet fait par script n'est prêt à fabriquer dans ce projet"
-        )
-    ids = []
-    for o in prets:
-        m = manifestes[o["generateur"]]
-        numero = 1 + int(
-            db.une(
-                conn,
-                "SELECT COALESCE(MAX(numero), 0) AS n FROM essais WHERE objet_id = ?",
-                (o["id"],),
-            )["n"]
-        )
-        params = params_choisis(conn, o, m)
-        with db.transaction(conn):
-            essai_id = db.inserer(
-                conn,
-                "essais",
-                {
-                    "objet_id": o["id"],
-                    "numero": numero,
-                    "generateur": o["generateur"],
-                    "params_json": json.dumps(params, ensure_ascii=False),
-                    "etat": "en_attente",
-                    "dossier": f"{lot_id}/{o['id']}/essai-{numero}",
-                },
-            )
-            conn.execute("UPDATE objets SET etape = 'generation' WHERE id = ?", (o["id"],))
-            # Il repart : ses échecs d'avant ne sont plus des nouvelles.
-            echecs.marquer_lues(conn, o["id"])
-        ids.append(
-            taches.creer_tache(
-                conn,
-                TYPE_TACHE,
-                "blender",
-                {"essai_id": essai_id},
-                lot_id=lot_id,
-                objet_id=o["id"],
-                essai_id=essai_id,
-                cfg=cfg,
-            )
-        )
-    lots_svc.synchroniser_etat(conn, lot_id)
-    conn.commit()
-    return ids
+    manifestes, _ = (
+        generateurs_registre.manifestes()
+    )  # les scripts se lisent avant de prendre la main
+    with db.transaction(conn):
+        o = next((x for x in lots_svc.objets_du_lot(conn, lot_id) if x["id"] == objet_id), None)
+        if o is None:
+            raise lots_svc.LotIntrouvable(f"objet {objet_id} introuvable dans le projet {lot_id}")
+        tid = lancer_dans(conn, cfg, lot, o, manifestes, prix)
+        lots_svc.synchroniser_etat(conn, lot_id)
+    return [tid]
+
+
+def lancer_dans(
+    conn: sqlite3.Connection,
+    cfg: dict,
+    lot: dict,
+    o: dict,
+    manifestes: dict,
+    prix: int | None = None,
+) -> int:
+    """Comme `lancer`, dans une transaction que l'appelant a déjà ouverte et où il a relu l'objet `o` (le lancement de
+    tout un projet, depuis le Look)."""
+    motif = motif_refus(conn, o, manifestes)
+    if motif:
+        raise FabricationImpossible(motif)
+    facons.verifier_prix(prix, 0)
+    numero = 1 + int(
+        db.une(
+            conn,
+            "SELECT COALESCE(MAX(numero), 0) AS n FROM essais WHERE objet_id = ?",
+            (o["id"],),
+        )["n"]
+    )
+    essai_id = db.inserer(
+        conn,
+        "essais",
+        {
+            "objet_id": o["id"],
+            "numero": numero,
+            "generateur": o["generateur"],
+            "params_json": json.dumps(
+                params_choisis(conn, o, manifestes[o["generateur"]]), ensure_ascii=False
+            ),
+            "etat": "en_attente",
+            "dossier": f"{lot['id']}/{o['id']}/essai-{numero}",
+        },
+    )
+    conn.execute("UPDATE objets SET etape = 'generation' WHERE id = ?", (o["id"],))
+    # Il repart : ses échecs d'avant ne sont plus des nouvelles.
+    echecs.marquer_lues(conn, o["id"])
+    return taches.inserer_tache(
+        conn,
+        TYPE_TACHE,
+        "blender",
+        {"essai_id": essai_id},
+        lot_id=lot["id"],
+        objet_id=o["id"],
+        essai_id=essai_id,
+        cfg=cfg,
+    )
 
 
 # --- exécuter (worker) --------------------------------------------------------------------------------------

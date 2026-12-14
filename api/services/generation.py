@@ -237,21 +237,14 @@ def refaire(
     """« Refaire » depuis la carte d'un objet : une nouvelle fabrication, par Meshy ou par son script ; renvoie ses
     tâches. Le prix affiché engage le clic : `prix` est celui que portait le bouton cliqué, et s'il n'est plus celui
     du geste (une autre image choisie depuis, une carte pas relue), rien n'est lancé (`facons.PrixChange`). Sans
-    `prix`, rien n'est vérifié. Ce qui empêche de fabriquer l'objet (retiré, déjà en cours) se dit d'abord.
+    `prix`, rien n'est vérifié. Ce qui empêche de fabriquer l'objet (retiré, déjà en cours) se dit d'abord. Tout se
+    relit et se crée dans la transaction du lancement : deux clics ensemble ne commandent qu'un objet, le second
+    dit « déjà en cours de fabrication ».
     """
     o = next((x for x in lots_svc.objets_du_lot(conn, lot_id) if x["id"] == objet_id), None)
-    ia = o is not None and o["voie"] == "ia"
-    if o is not None and prix is not None:
-        motif = (
-            fabrication_ia.motif_refus(conn, o)
-            if ia
-            else fabrication.motif_refus(conn, o, generateurs_registre.manifestes()[0])
-        )
-        if motif is None:
-            facons.verifier_prix(prix, prix_refaire(conn, o, get_meshy(cfg).credits_3d))
-    if ia:
-        return [fabrication_ia.lancer(conn, cfg, lot_id, objet_id)]
-    return fabrication.lancer(conn, cfg, lot_id, objet_id)
+    if o is not None and o["voie"] == "ia":
+        return [fabrication_ia.lancer(conn, cfg, lot_id, objet_id, prix=prix)]
+    return fabrication.lancer(conn, cfg, lot_id, objet_id, prix=prix)
 
 
 def _actions(

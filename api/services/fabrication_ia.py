@@ -26,20 +26,23 @@ téléchargement coupé, fabrication arrêtée), il reprend cette commande. La m
 from __future__ import annotations
 
 import json
+import os
 import shutil
 import sqlite3
 import time
+import uuid
 from pathlib import Path
 from typing import Any
 
 from api import chemins, db
 from api import config as cfgmod
+from api.adapters import get_meshy
 from api.adapters.meshy.base import (
     CommandeInconnue,
     CreditsInsuffisants,
     RefusMeshy,
 )
-from api.services import adresses, couts, echecs, evenements, fabrication, taches
+from api.services import adresses, couts, echecs, evenements, fabrication, facons, taches
 from api.services import lots as lots_svc
 from api.services import references as references_svc
 from api.services import styles as styles_svc
@@ -143,24 +146,85 @@ def lancer(
     lot_id: int,
     objet_id: int,
     relance_de: int | None = None,
+    prix: int | None = None,
 ) -> int:
     """Un essai et sa tâche pour un objet IA ; renvoie l'id de la tâche. Une tâche Meshy qui commande un objet, sauf
     quand la dernière fabrication laisse de quoi repartir sans rien commander (`_a_reprendre`) : l'objet déjà reçu
     part à la finition, la commande déjà passée est attendue par une tâche Meshy qui ne commande rien.
+
+    Rien n'est payé deux fois : ce qui empêche de le fabriquer, le prix du clic (`prix`, celui que le bouton
+    affichait) et le numéro de la fabrication se relisent, et la fabrication se crée avec sa tâche, dans une seule
+    transaction (`lancer_dans`). Le même clic envoyé deux fois ne fabrique qu'une fois : le second dit « déjà en cours
+    de fabrication ».
     """
     lot = lots_svc._ligne(conn, lot_id)
+    style = style_du_lot(conn, lot)
     o = next((x for x in lots_svc.objets_du_lot(conn, lot_id) if x["id"] == objet_id), None)
     if o is None:
         raise lots_svc.LotIntrouvable(f"objet {objet_id} introuvable dans le projet {lot_id}")
+    copie = None if relance_de is not None else copier_l_objet_recu(conn, o)
+    try:
+        with db.transaction(conn):
+            o = next(x for x in lots_svc.objets_du_lot(conn, lot_id) if x["id"] == objet_id)
+            tid = lancer_dans(conn, cfg, lot, o, style, relance_de, copie, prix)
+            lots_svc.synchroniser_etat(conn, lot_id)
+    finally:
+        oublier_la_copie(copie)
+    return tid
+
+
+def style_du_lot(conn: sqlite3.Connection, lot: dict):
+    """Le style du projet, lu dans son fichier : avant de prendre la main sur la base."""
+    return styles_svc.charger_style(
+        db.une(conn, "SELECT code FROM styles WHERE id = ?", (lot["style_id"],))["code"]
+    )
+
+
+def copier_l_objet_recu(conn: sqlite3.Connection, o: dict) -> tuple[int, Path] | None:
+    """L'objet déjà reçu de Meshy que le lancement de `o` reprendra, recopié à part avant de prendre la main sur la
+    base (une copie de fichier ne fait pas attendre le travail de fond) : (fabrication reprise, copie) ; None quand
+    le lancement n'en reprend pas."""
+    repris = _a_reprendre(conn, o["id"], _reference(conn, o))
+    if repris is None or not repris["recu"]:
+        return None
+    ancien = fabrication.dossier_essai(repris["essai"]) / repris["source"]["glb"]
+    copie = (
+        ancien.parent.parent.parent
+        / f".repris-{repris['essai']['id']}-{uuid.uuid4().hex}{ancien.suffix}"
+    )
+    shutil.copy2(ancien, copie)
+    return repris["essai"]["id"], copie
+
+
+def oublier_la_copie(copie: tuple[int, Path] | None) -> None:
+    """La copie qu'aucun lancement n'a prise (refusé, ou déjà fait par un autre envoi) s'efface."""
+    if copie is not None:
+        copie[1].unlink(missing_ok=True)
+
+
+def lancer_dans(
+    conn: sqlite3.Connection,
+    cfg: dict,
+    lot: dict,
+    o: dict,
+    style,
+    relance_de: int | None = None,
+    copie: tuple[int, Path] | None = None,
+    prix: int | None = None,
+) -> int:
+    """Comme `lancer`, dans une transaction que l'appelant a déjà ouverte et où il a relu l'objet `o` (le lancement de
+    tout un projet, depuis le Look). `copie` : l'objet déjà reçu, recopié avant (`copier_l_objet_recu`) ; il est pris
+    s'il est encore celui que la fabrication reprend, sinon l'objet reçu est recopié ici."""
+    objet_id, lot_id = o["id"], lot["id"]
     motif = motif_refus(conn, o, sauf_essai=relance_de)
     if motif:
         raise fabrication.FabricationImpossible(motif)
     reference = _reference(conn, o)
     repris = None if relance_de is not None else _a_reprendre(conn, objet_id, reference)
     recu = repris is not None and repris["recu"]
-    style = styles_svc.charger_style(
-        db.une(conn, "SELECT code FROM styles WHERE id = ?", (lot["style_id"],))["code"]
-    )
+    if prix is not None:
+        # Le prix affiché engage le clic : rien quand il reprend sans commander, sinon un objet 3D au tarif de Meshy.
+        facons.verifier_prix(prix, 0 if repris is not None else get_meshy(cfg).credits_3d)
     numero = 1 + int(
         db.une(
             conn,
@@ -171,11 +235,15 @@ def lancer(
     source: dict[str, Any] = {"reference": reference, "relance_de": relance_de}
     dossier = f"{lot_id}/{objet_id}/essai-{numero}"
     if recu:
-        # L'objet déjà reçu, recopié dans le dossier du nouvel essai : la finition repart de lui, sans Meshy.
+        # L'objet déjà reçu, dans le dossier du nouvel essai : la finition repart de lui, sans Meshy.
         ancien = fabrication.dossier_essai(repris["essai"]) / repris["source"]["glb"]
         glb = Path("source") / ancien.name
-        (chemins.dossier_lots() / dossier / "source").mkdir(parents=True, exist_ok=True)
-        shutil.copy2(ancien, chemins.dossier_lots() / dossier / glb)
+        cible = chemins.dossier_lots() / dossier / glb
+        cible.parent.mkdir(parents=True, exist_ok=True)
+        if copie is not None and copie[0] == repris["essai"]["id"] and copie[1].is_file():
+            os.replace(copie[1], cible)
+        else:
+            shutil.copy2(ancien, cible)
         source.update(
             {
                 "repris_de": repris["essai"]["id"],
@@ -192,29 +260,28 @@ def lancer(
                 "meshy_id": repris["source"]["meshy_id"],
             }
         )
-    with db.transaction(conn):
-        essai_id = db.inserer(
-            conn,
-            "essais",
-            {
-                "objet_id": objet_id,
-                "numero": numero,
-                "generateur": "meshy",
-                "params_json": json.dumps(
-                    options_meshy(style, o["categorie"] or "prop_moyen"),
-                    ensure_ascii=False,
-                ),
-                "source_json": json.dumps(source, ensure_ascii=False),
-                "etat": "en_attente",
-                "dossier": dossier,
-                **({"cout_credits": 0} if recu else {}),
-            },
-        )
-        conn.execute("UPDATE objets SET etape = 'generation' WHERE id = ?", (objet_id,))
-        conn.execute("UPDATE pieces SET etape = 'generation' WHERE objet_id = ?", (objet_id,))
-        # Il repart : ses échecs d'avant ne sont plus des nouvelles.
-        echecs.marquer_lues(conn, objet_id)
-    tid = taches.creer_tache(
+    essai_id = db.inserer(
+        conn,
+        "essais",
+        {
+            "objet_id": objet_id,
+            "numero": numero,
+            "generateur": "meshy",
+            "params_json": json.dumps(
+                options_meshy(style, o["categorie"] or "prop_moyen"),
+                ensure_ascii=False,
+            ),
+            "source_json": json.dumps(source, ensure_ascii=False),
+            "etat": "en_attente",
+            "dossier": dossier,
+            **({"cout_credits": 0} if recu else {}),
+        },
+    )
+    conn.execute("UPDATE objets SET etape = 'generation' WHERE id = ?", (objet_id,))
+    conn.execute("UPDATE pieces SET etape = 'generation' WHERE objet_id = ?", (objet_id,))
+    # Il repart : ses échecs d'avant ne sont plus des nouvelles.
+    echecs.marquer_lues(conn, objet_id)
+    return taches.inserer_tache(
         conn,
         TYPE_FINITION if recu else TYPE_GENERATION,
         "blender" if recu else "meshy",
@@ -224,9 +291,6 @@ def lancer(
         essai_id=essai_id,
         cfg=cfg,
     )
-    lots_svc.synchroniser_etat(conn, lot_id)
-    conn.commit()
-    return tid
 
 
 def _a_reprendre(conn: sqlite3.Connection, objet_id: int, reference: dict | None) -> dict | None:

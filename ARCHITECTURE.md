@@ -83,7 +83,7 @@ api/            API FastAPI. Point d'entrée : api/main.py (app = create_app()).
                 chaque objet comme « Refaire », jamais en commandant), bandeaux.py (les bandeaux de l'accueil), a_valider.py (la notification d'un projet dont des objets
                 attendent à la Validation : une par projet, qui suit chaque objet prêt et chaque décision),
                 generation.py (écran Fabrication d'un projet, travaux récents de Réglages), references.py (écran
-                Look : propositions, consigne, image donnée, lancement), images_meshy.py (demander des
+                Look : propositions, consigne, image donnée, lancement avec son prix, « Déjà lancé »), images_meshy.py (demander des
                 images à Meshy sans jamais payer deux fois, ni recommander sans clic une image ratée), fabrication.py (voie code ; arrêter une fabrication en cours pour de bon ; aucun travail ne part
                 pour un objet retiré), facons.py (la façon de fabriquer un objet et son prix, les choix d'une
                 ligne de la liste, changer de façon après un échec ou un jet, l'histoire des fabrications d'un
