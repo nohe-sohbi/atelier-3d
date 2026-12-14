@@ -112,6 +112,13 @@ export function Validation({ lotId, onChangement }: Props) {
   const [donnees, setDonnees] = useState<ValidationVue | null>(null);
   const [erreur, setErreur] = useState<string | null>(null);
   const [courantId, setCourantId] = useState<number | null>(null);
+  // Les objets choisis dans la file (un clic, « Précédent », « Suivant ») : une décision qui finit après ne reprend
+  // pas l'écran à l'utilisateur.
+  const choix = useRef(0);
+  const choisir = (id: number) => {
+    choix.current += 1;
+    setCourantId(id);
+  };
   const [notification, setNotification] = useState<Notification | null>(null);
   const [occupe, setOccupe] = useState(false);
   const [alerte, setAlerte] = useState<string | null>(null);
@@ -189,6 +196,7 @@ export function Validation({ lotId, onChangement }: Props) {
     setOccupe(true);
     setAlerte(null);
     setChampsDecision({});
+    const choixAuDepart = choix.current;
     try {
       const decide = await api<ObjetValidation>(
         `/lots/${lotId}/objets/${objet.id}/decision`,
@@ -207,11 +215,13 @@ export function Validation({ lotId, onChangement }: Props) {
       const prochain =
         v.objets.find((o) => o.etat === "a_valider" && o.id !== objet.id) ??
         v.objets.find((o) => o.etat === "a_valider");
+      // Un objet choisi dans la file pendant que la décision partait reste à l'écran.
+      const libre = choix.current === choixAuDepart;
       if (decision === "annuler") {
-        setCourantId(objet.id);
+        if (libre) setCourantId(objet.id);
         setNotification(null);
       } else {
-        setCourantId(prochain?.id ?? objet.id);
+        if (libre) setCourantId(prochain?.id ?? objet.id);
         // Le message vient du serveur, accordé avec l'objet (« Amphore gardée dans « Port de pêche » ») ; sans lui,
         // une tournure sans accord. Le nom du projet se cite entre guillemets.
         if (decision === "garder")
@@ -332,9 +342,7 @@ export function Validation({ lotId, onChangement }: Props) {
 
   const aller = (sens: 1 | -1) => {
     const i = dansLaFile.findIndex((o) => o.id === courant.id);
-    setCourantId(
-      dansLaFile[(i + sens + dansLaFile.length) % dansLaFile.length]!.id,
-    );
+    choisir(dansLaFile[(i + sens + dansLaFile.length) % dansLaFile.length]!.id);
   };
 
   return (
@@ -352,7 +360,7 @@ export function Validation({ lotId, onChangement }: Props) {
                 className={`validation__vignette${o.id === courant.id ? " est-courante" : ""}${o.etat !== "a_valider" ? " est-decidee" : ""}`}
                 aria-label={`${o.nom}${o.etat === "a_valider" ? "" : ` : ${etatTexte(o)}`}`}
                 aria-current={o.id === courant.id ? "true" : undefined}
-                onClick={() => setCourantId(o.id)}
+                onClick={() => choisir(o.id)}
                 disabled={PAS_PRETS.has(o.etat)}
               >
                 {vignette(o) ? (

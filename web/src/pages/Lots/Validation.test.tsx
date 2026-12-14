@@ -364,6 +364,57 @@ describe("Validation", () => {
     ).toEqual(["garder", "annuler"]);
   });
 
+  it("un objet choisi dans la file pendant qu'une décision part reste à l'écran : la fin de la décision ne le reprend pas", async () => {
+    const { fetchMock } = servir({
+      [`POST /api/lots/${LID}/objets/${A_REGARDER.id}/decision`]: (
+        init: RequestInit | undefined,
+      ) =>
+        JSON.parse(String(init?.body)).decision === "annuler"
+          ? appliquer(A_REGARDER.id, "a_valider")
+          : appliquer(A_REGARDER.id, "jete", "Jeté · Proportions"),
+    });
+    // « Annuler » attend le serveur tant que le test ne le libère pas.
+    const repondre = fetchMock.getMockImplementation()!;
+    let liberer = () => {};
+    const retenue = new Promise<void>((r) => (liberer = r));
+    fetchMock.mockImplementation(async (entree, init) => {
+      if (String(init?.body).includes('"annuler"')) await retenue;
+      return repondre(entree, init);
+    });
+    const u = userEvent.setup();
+    await ouvrir();
+    await u.click(screen.getByRole("button", { name: A_REGARDER.nom }));
+    const fiche = within(panneau(A_REGARDER.nom));
+    await u.click(fiche.getByRole("button", { name: "Jeter cet objet" }));
+    await u.click(fiche.getByRole("button", { name: "Proportions" }));
+    await u.click(fiche.getByRole("button", { name: "Jeter l'objet" }));
+    // Jeté : l'écran passe à l'objet suivant, et l'annonce propose « Annuler ».
+    await screen.findByRole("heading", { level: 2, name: NET.nom });
+    await u.click(
+      within(screen.getByRole("status")).getByRole("button", {
+        name: "Annuler",
+      }),
+    );
+    // Pendant que l'annulation part, « ✓ Garder » attend ; l'utilisateur choisit un objet dans la file.
+    expect(
+      within(panneau(NET.nom)).getByRole("button", { name: "✓ Garder" }),
+    ).toBeDisabled();
+    await u.click(screen.getByRole("button", { name: NET.nom }));
+    liberer();
+    // L'annulation finie, son objet est de nouveau à valider, et l'écran reste sur celui que l'utilisateur a choisi.
+    expect(
+      await screen.findByRole("button", { name: A_REGARDER.nom }),
+    ).toBeInTheDocument();
+    await waitFor(() =>
+      expect(
+        within(panneau(NET.nom)).getByRole("button", { name: "✓ Garder" }),
+      ).toBeEnabled(),
+    );
+    expect(
+      screen.getByRole("heading", { level: 2, name: NET.nom }),
+    ).toBeInTheDocument();
+  });
+
   it("jeter envoie le motif choisi ; quand tout est décidé, l'écran de fin propose l'Essai", async () => {
     const u = userEvent.setup();
     const { appels } = servir({
