@@ -444,6 +444,13 @@ RENOMME = "Port de pêche"
 # choisi) : ils restent tels quels, et « Lot simulé » y est un mot de l'utilisateur.
 REPRIS_EN_TETE = ("Lot simulé 77aa", "Lot simulé 77aa — version finale")
 REPRIS_AU_MILIEU = ("Lot simulé 2222", "Mon Lot simulé 2222 à moi")
+# Un projet dont la demande change à l'étape Objets, puis « Reproposer la liste » : l'app d'avant ne nommait qu'un
+# projet sans nom ; il gardait le nom de sa première liste, et son nom proposé était celui de la seconde. Sa copie
+# prenait ce nom suivi de « (copie) », et le même nom proposé.
+DEMANDE_D_ABORD = "Des tonneaux et des caisses pour un entrepôt romain."
+PRECISEE = "Des tonneaux et des caisses pour un entrepôt romain, avec une lanterne pour la nuit."
+NOM_DE_LA_PREMIERE, PROPOSE_ENSUITE = "Lot simulé 8ea4", "Lot simulé 8b87"
+COPIE = " (copie)"
 QUAND = "2026-12-10T09:12:00Z"
 # D'autres notifications de l'app d'avant, telles qu'elle les écrivait : une tâche impossible, avec le texte de son
 # erreur (un projet sans style) ; un pack prêt, avec le nom de son .zip, tiré du nom du projet ; des looks prêts pour
@@ -514,9 +521,14 @@ def _nomme(titre) -> str:
     return str(titre or "").rpartition(" · ")[2]
 
 
-def _au_look_par_script(atelier) -> int:
-    """Un projet dont seul l'objet fait par script reste coché ; sa liste validée, il attend au Look."""
-    lot_id = atelier.creer_projet(BESOIN)["id"]
+def _au_look_par_script(atelier, besoin: str = BESOIN, precisee: str = "") -> int:
+    """Un projet dont seul l'objet fait par script reste coché ; sa liste validée, il attend au Look. Avec `precisee`,
+    sa demande devient celle-là à l'étape Objets, puis « Reproposer la liste » : il valide la nouvelle liste."""
+    lot_id = atelier.creer_projet(besoin)["id"]
+    if precisee:
+        atelier.appeler("PATCH", f"/lots/{lot_id}", 200, json={"besoin": precisee})
+        atelier.appeler("POST", f"/lots/{lot_id}/proposition", 202)
+        atelier.travailler()
     coches = [o for o in atelier.objets(lot_id)["objets"] if not o["retire"]]
     garde = next((o for o in coches if o["voie"] == "code"), None)
     attendu(
@@ -561,6 +573,13 @@ def test_un_projet_commence_avant_la_refonte_reprend_ou_il_en_etait(atelier):
         all([etat for _, etat in objets] == ["a_valider"] for objets in etats.values()),
         f"l'objet de chaque projet renommé devrait attendre à la Validation : {etats}",
     )
+    # Un projet dont la demande change à l'étape Objets, puis « Reproposer la liste » : sa liste validée, il attend au
+    # Look ; sa copie, sa liste validée, aussi. (Joués eux aussi avant les deux suivants : leurs tâches ne poussent pas
+    # celles du projet qui attend au Look hors de la liste des tâches.)
+    repropose = _au_look_par_script(atelier, DEMANDE_D_ABORD, PRECISEE)
+    copie = atelier.appeler("POST", f"/lots/{repropose}/dupliquer", 201).corps["id"]
+    r = atelier.valider_objets(copie)
+    attendu(r.code == 200, f"la liste de la copie {copie} du projet {repropose} devrait se valider : {r!r}")
 
     # Deux projets joués par l'app : l'un attend au Look, ses 2 objets sans look choisi ; l'autre à la Validation, un
     # objet gardé, un jeté, un qui attend, et renommé au crayon.
@@ -613,6 +632,20 @@ def test_un_projet_commence_avant_la_refonte_reprend_ou_il_en_etait(atelier):
             (avant_le_crayon[0], f"/projets/{lot_id}/look", lot_id),
             (apres_le_crayon[0], f"/projets/{lot_id}/validation", lot_id),
         ]
+    # Le projet reproposé et sa copie : le nom de la première liste (« (copie) » en plus pour la copie), le nom proposé
+    # de la seconde ; leurs looks prêts sous ce nom, non lus pour le projet, lus pour sa copie.
+    reproposes = {repropose: "", copie: COPIE}
+    for lot_id, fin in reproposes.items():
+        ancien = NOM_DE_LA_PREMIERE + fin
+        looks_prets = (f"Looks prêts · {ancien}", UN_LOOK)
+        d_avant += [
+            ("UPDATE lots SET nom = ?, nom_propose = ? WHERE id = ?", (ancien, PROPOSE_ENSUITE, lot_id)),
+            ("DELETE FROM evenements WHERE notification = 1 AND lot_id = ?", (lot_id,)),
+            _notification_d_avant(
+                "references_pretes", "succes", *looks_prets, f"/lots/{lot_id}/references", lot_id, bool(fin)
+            ),
+        ]
+        attendues.append((looks_prets[0], f"/projets/{lot_id}/look", lot_id))
     atelier.ecrire_en_base(*d_avant)
     avant = _ou_il_en_est(atelier, au_look, a_valider)
     par_titre = {n["titre"]: n for n in atelier.lire("/notifications")["notifications"]}
@@ -671,6 +704,32 @@ def test_un_projet_commence_avant_la_refonte_reprend_ou_il_en_etait(atelier):
         for ecran, nom in noms.items()
         if not _debut_de(nom, BESOIN) or "Lot simulé" in str(nom)
     ]
+    # Le nom de la première liste, que le projet reproposé et sa copie gardaient, ne se lit plus non plus : chacun se
+    # nomme par le début de sa demande d'aujourd'hui (la précisée) ; la copie peut garder son « (copie) ».
+    trouves = atelier.lire("/recherche?q=tonneaux")["resultats"]
+    aujourd_hui = {}
+    for lot_id, fin in reproposes.items():
+        vus = {
+            "l'en-tête": atelier.projet(lot_id).get("nom"),
+            "Projets": _ligne(atelier, lot_id).get("nom"),
+            "la recherche": next(
+                (
+                    x.get("titre")
+                    for x in trouves
+                    if x.get("id") == lot_id and x.get("type") not in ("asset", "collection", "etiquette")
+                ),
+                None,
+            ),
+        }
+        aujourd_hui[lot_id] = vus["l'en-tête"]
+        defauts += [
+            f"{ecran} ne montre pas le projet {lot_id}"
+            if nom is None
+            else f"{ecran} nomme le projet {lot_id} {nom!r}, pas par le début de sa demande (« {PRECISEE} »)"
+            + (f", suivi ou non de « {fin.strip()} »" if fin else "")
+            for ecran, nom in vus.items()
+            if not _debut_de(str(nom or "").removesuffix(fin), PRECISEE) or "Lot simulé" in str(nom)
+        ]
     # Un nom choisi au crayon reste mot pour mot, même quand il reprend le nom proposé par le simulé.
     au_crayon = {a_valider: RENOMME, **{lot_id: choisi for lot_id, (_, choisi) in repris.items()}}
     for lot_id, choisi in au_crayon.items():
@@ -683,7 +742,7 @@ def test_un_projet_commence_avant_la_refonte_reprend_ou_il_en_etait(atelier):
     # Les notifications d'avant sont gardées, lues ou non comme avant, et se lisent avec les mots d'aujourd'hui, sans
     # nom d'erreur ; celle qui nomme un projet le nomme comme il se nomme aujourd'hui (son en-tête, son nom choisi au
     # crayon) : une fois, mot pour mot. Dans un nom choisi au crayon, « Lot simulé » est un mot de l'utilisateur.
-    nom_du_projet = {au_look: noms["l'en-tête"], **au_crayon}
+    nom_du_projet = {au_look: noms["l'en-tête"], **aujourd_hui, **au_crayon}
     lues = {n["id"]: n for n in atelier.lire("/notifications")["notifications"]}
     for ancienne, nouveau_lien, nomme in anciennes:
         n = lues.get(ancienne["id"])
