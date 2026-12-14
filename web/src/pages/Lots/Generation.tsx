@@ -216,7 +216,7 @@ export function Generation({ lotId, onChangement }: Props) {
 
           <section aria-labelledby="file-lot-h" className="generation__carte">
             <h2 id="file-lot-h" className="generation__h">
-              Les travaux du projet
+              Les objets du projet
             </h2>
             <p className="generation__texte">
               Blender travaille sur{" "}

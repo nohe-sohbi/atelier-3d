@@ -151,10 +151,15 @@ describe("Génération", () => {
       screen.getByRole("button", { name: "Valider les objets · 0 prêt →" }),
     ).toBeDisabled();
 
-    // Un seul mot pour le travail de l'app : « Travaux du projet », jamais « tâche ».
+    // Un seul mot pour le travail de l'app : « Travaux du projet », jamais « tâche » ; le bloc des objets se nomme
+    // par ses objets, et ne se confond pas avec lui.
     expect(
       screen.getByRole("heading", { name: "Travaux du projet" }),
     ).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { name: "Les objets du projet" }),
+    ).toBeInTheDocument();
+    expect(screen.getAllByRole("heading", { name: /travaux/i })).toHaveLength(1);
     expect(screen.getByText(PROPOSITION.libelle)).toBeInTheDocument();
     expect(screen.getByText("Terminée")).toBeInTheDocument();
     expect(
