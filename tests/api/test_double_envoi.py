@@ -175,3 +175,43 @@ def test_choisir_les_looks_deux_fois_ne_demande_qu_une_serie_par_objet(
     )
     assert _images_commandees(cfg) == 4 * ia
 
+
+# --- « Garder », « Corriger » ------------------------------------------------------------------------------------
+
+
+def test_garder_deux_fois_ne_garde_qu_une_fois(client, conn, atelier, en_meme_temps):
+    lid, oid, _ = _projet(client, conn, atelier)
+
+    reponses = en_meme_temps(
+        client, "POST", f"/api/lots/{lid}/objets/{oid}/decision", json={"decision": "garder"}
+    )
+
+    # Les deux répondent sans erreur ; le second dit que l'objet est déjà gardé, et quand.
+    assert [code for code, _ in reponses] == [200, 200], reponses
+    assert sorted(bool(corps["deja"]) for _, corps in reponses) == [False, True]
+    assert all(corps["etat"] == "garde" for _, corps in reponses)
+    deja = next(corps["annonce"] for _, corps in reponses if corps["deja"])
+    assert deja.startswith("Déjà gardé à ")
+    gardes = "SELECT COUNT(*) AS n FROM evenements WHERE type = 'objet_garde' AND objet_id = ?"
+    assert _compte(conn, gardes, (oid,)) == 1
+
+
+def test_corriger_deux_fois_ne_commande_qu_une_serie(client, conn, cfg, atelier, en_meme_temps):
+    lid, oid, _ = _projet(client, conn, atelier)
+    images = _images_commandees(cfg)
+
+    reponses = en_meme_temps(
+        client,
+        "POST",
+        f"/api/lots/{lid}/objets/{oid}/decision",
+        json={"decision": "corriger", "texte": "Le col est trop large."},
+    )
+
+    _sans_erreur(reponses)
+    assert sorted(code for code, _ in reponses) == [200, 409], reponses
+    refus = next(corps["erreur"] for code, corps in reponses if code == 409)
+    assert refus == "Corriger : cet objet est déjà reparti au Look"
+    series = "SELECT COUNT(*) AS n FROM taches WHERE objet_id = ? AND type = 'references_images'"
+    assert _compte(conn, series, (oid,)) == 1
+    _worker_tourne(cfg)
+    assert _images_commandees(cfg) == images + 4

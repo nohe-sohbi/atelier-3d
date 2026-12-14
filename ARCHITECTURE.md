@@ -43,6 +43,13 @@ qui choisit selon config.local.yaml (modèle : `config.local.example.yaml`).
 | itch.io | La publication, par `butler` | Simulé ; la publication n'est pas dans l'objectif en cours |
 | Blender, glTF-Validator | Des outils locaux, pas des adaptateurs : un chemin de fichier ou un nom de commande dans Réglages | Les scénarios les remplacent par des doublures (`tests/acceptance/acceptance_doublures.py`) |
 
+## Les données
+
+La base se décrit par ses migrations (`api/migrations`) ; ce qui y sert aux règles d'argent et de décision :
+
+- `objets.decide_le` (073) : l'heure de la décision prise sur un objet, gardé ou jeté (« Déjà gardé à 10 h 12 » pour un
+  second onglet) ; « Revenir dessus » l'efface.
+
 ## Les contournements
 
 Un palliatif posé dans le code parce qu'il manque quelque chose en amont. Chacun a un marqueur
@@ -95,7 +102,8 @@ api/            API FastAPI. Point d'entrée : api/main.py (app = create_app()).
                 (écran Projets : étape de chaque projet, ce qui l'attend, « À toi de jouer », filtres, archivage,
                 retirer ou remettre un objet en échec ; la liste validée, `liste_validee`, d'après les objets et
                 jamais d'après l'étape, qui fige la demande, le style et la liste), validation.py (écran Validation : vérifications,
-                garder ou jeter avec son motif, revenir dessus), avis.py (l'avis de l'IA, une fois par
+                garder ou jeter avec son motif, revenir dessus ; une décision déjà prise ailleurs se dit avec son
+                heure), avis.py (l'avis de l'IA, une fois par
                 fabrication, son prix au plus et le plafond), essai.py (écran Essai : la scène, ses
                 chevauchements, l'essai accepté), pack.py (écran Jeu : le
                 pack selon le logiciel, sa vérification finale, son .zip, et « Terminé » à son téléchargement),

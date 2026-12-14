@@ -538,3 +538,65 @@ def test_la_source_dit_simule_quand_la_fabrication_l_etait_et_jamais_en_reel():
         assert validation._source(objet, essai) == "Fabrication n° 2 · par Meshy, d'après ton look"
     script = {"voie": "code", "generateur": "amphore"}
     assert validation._source(script, simule) == ("Fabrication n° 1 · par script (amphore)")
+
+
+def test_la_migration_073_garde_l_heure_des_decisions_deja_prises(tmp_path):
+    """Une base d'avant la 073 : un objet gardé prend l'heure de son dernier « gardé » du journal, un objet jeté celle
+    de son jet ; un objet à valider n'en a pas."""
+    conn = db.connexion(tmp_path / "avant.db")
+    try:
+        conn.execute(
+            "CREATE TABLE IF NOT EXISTS migrations ("
+            " version INTEGER PRIMARY KEY, nom TEXT NOT NULL, applique_le TEXT NOT NULL)"
+        )
+        for version, nom, fichier in db.lister_migrations():
+            if version >= 73:
+                break
+            with db.transaction(conn):
+                db._executer_script(conn, fichier.read_text(encoding="utf-8"))
+                db.executer_suite_en_python(conn, fichier)
+                conn.execute(
+                    "INSERT INTO migrations VALUES (?, ?, ?)", (version, nom, db.maintenant())
+                )
+        lid = db.inserer(
+            conn,
+            "lots",
+            {"nom": "Camp", "theme": "", "etat": "en_cours", "cree_le": "x", "maj_le": "x"},
+        )
+        ids = {}
+        for nom, etape, jete_le in (
+            ("Amphore", "garde", None),
+            ("Caisse", "rejete", "2026-12-09T08:05:00Z"),
+            ("Tonneau", "revue", None),
+        ):
+            ids[nom] = db.inserer(
+                conn,
+                "objets",
+                {"lot_id": lid, "nom": nom, "etape": etape, "voie": "ia", "jete_le": jete_le},
+            )
+        for date in ("2026-12-09T08:00:00Z", "2026-12-10T09:12:00Z"):
+            db.inserer(
+                conn,
+                "evenements",
+                {
+                    "date": date,
+                    "type": "objet_garde",
+                    "titre": "Amphore gardée",
+                    "objet_id": ids["Amphore"],
+                    "lot_id": lid,
+                },
+            )
+
+        assert 73 in db.appliquer_migrations(conn)
+
+        decide = {
+            r["nom"]: r["decide_le"]
+            for r in db.toutes(conn, "SELECT nom, decide_le FROM objets WHERE lot_id = ?", (lid,))
+        }
+        assert decide == {
+            "Amphore": "2026-12-10T09:12:00Z",
+            "Caisse": "2026-12-09T08:05:00Z",
+            "Tonneau": None,
+        }
+    finally:
+        conn.close()

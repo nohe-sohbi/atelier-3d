@@ -977,6 +977,8 @@ export interface ObjetValidation {
   /** Après une décision : ce que l'écran en dit, accordé avec l'objet (« Amphore gardée dans « Port de pêche » »,
    *  « « Amphore » : objet gardé » quand le genre de son nom est inconnu). */
   annonce?: string | null;
+  /** Déjà décidé ainsi dans un autre onglet : rien n'a changé, l'annonce dit quand (« Déjà gardé à 10 h 12 »). */
+  deja?: boolean;
 }
 export interface ValidationVue {
   lot_id: number;

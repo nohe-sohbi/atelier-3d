@@ -227,7 +227,12 @@ export function Validation({ lotId, onChangement }: Props) {
         v.objets.find((o) => o.etat === "a_valider");
       // Un objet choisi dans la file pendant que la décision partait reste à l'écran.
       const libre = choix.current === choixAuDepart;
-      if (decision === "annuler") {
+      if (decide.deja) {
+        // Déjà décidé ainsi dans un autre onglet : l'écran relu le montre, et l'annonce dit quand (« Déjà gardé à
+        // 10 h 12 ») ; rien n'a changé, il n'y a rien à annuler.
+        if (libre) setCourantId(prochain?.id ?? objet.id);
+        annoncer({ texte: decide.annonce ?? "" });
+      } else if (decision === "annuler") {
         if (libre) setCourantId(objet.id);
         setNotification(null);
       } else {
@@ -266,6 +271,15 @@ export function Validation({ lotId, onChangement }: Props) {
       setAlerte(
         Object.keys(sousLesChamps).length > 0 ? null : messageErreur(e),
       );
+      // Décidé ailleurs entre-temps (« Déjà gardé à 10 h 12 : reviens dessus pour le jeter ») : l'écran se relit.
+      if (Object.keys(sousLesChamps).length === 0) {
+        try {
+          setDonnees(await api<ValidationVue>(`/lots/${lotId}/validation`));
+          onChangement();
+        } catch {
+          // l'écran reste tel qu'il était ; le refus est dit
+        }
+      }
     } finally {
       setOccupe(false);
     }

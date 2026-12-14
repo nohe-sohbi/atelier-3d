@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -525,9 +526,47 @@ def _collection(conn: sqlite3.Connection, lot: dict) -> int:
     return int(existante["id"]) if existante else db.inserer(conn, "collections", {"nom": nom})
 
 
+def _a_l_heure(iso: str) -> str:
+    """« à 10 h 12 » : l'heure de la machine, sans zéro devant, les minutes sur deux chiffres ; une décision d'un autre
+    jour dit le jour : « le 9 déc. à 10 h 12 »."""
+    t = datetime.fromisoformat(iso).astimezone()
+    heure = f"à {t.hour} h {t.minute:02d}"
+    if t.date() == datetime.fromisoformat(db.maintenant()).astimezone().date():
+        return heure
+    return f"le {lots_svc._date_courte(iso)} {heure}"
+
+
+def deja_decide(o: dict) -> str | None:
+    """Ce qu'un second onglet entend d'un objet déjà décidé : « Déjà gardé à 10 h 12 », « Déjà jeté à 10 h 12 ·
+    Proportions » (l'heure de la décision, gardée avec l'objet : `decide_le`) ; None pour un objet qui n'est ni gardé
+    ni jeté."""
+    if o["etape"] not in ("garde", "rejete"):
+        return None
+    texte = "Déjà gardé" if o["etape"] == "garde" else "Déjà jeté"
+    if o.get("decide_le"):
+        texte += f" {_a_l_heure(o['decide_le'])}"
+    if o["etape"] == "rejete" and o.get("motif_jet") in MOTIFS_JET:
+        texte += f" · {MOTIFS_JET[o['motif_jet']]}"
+    return texte
+
+
+# Ce que répond « Revenir dessus » sur un objet qu'un autre onglet a déjà remis à valider.
+DEJA_A_VALIDER = "Déjà remis à valider"
+
+
 def _exiger(o: dict, *etapes: str, action: str) -> None:
-    if o["etape"] not in etapes:
-        raise DecisionImpossible(f"{action} : cet objet n'est pas à valider")
+    """La décision ne vaut que pour un objet à l'une de ces étapes ; sinon refusée (409) en disant où il en est :
+    déjà gardé ou jeté, et quand, ou déjà reparti au Look."""
+    if o["etape"] in etapes:
+        return
+    if deja := deja_decide(o):
+        verbe = {"Garder": "le garder", "Jeter": "le jeter"}.get(action)
+        raise DecisionImpossible(
+            f"{deja} : reviens dessus pour {verbe}" if verbe else f"{action} : {deja}"
+        )
+    if o["etape"] == "references":
+        raise DecisionImpossible(f"{action} : cet objet est déjà reparti au Look")
+    raise DecisionImpossible(f"{action} : cet objet n'est pas à valider")
 
 
 def _remarques_trop_longues(place: int, notes: list[str] | None, texte: str | None) -> refus.Refus:
@@ -570,153 +609,199 @@ def decider(
 ) -> dict:
     """Applique une décision et renvoie l'objet relu. DecisionImpossible (409) si elle ne convient pas à son état, ou,
     pour revenir sur un objet d'un projet dont l'essai est accepté, tant que ce n'est pas confirmé (`confirme`) :
-    l'essai sera à refaire, et rien ne change sans confirmation."""
+    l'essai sera à refaire, et rien ne change sans confirmation.
+
+    Un objet déjà décidé ailleurs (un autre onglet, un autre appareil) : l'état se relit et la décision s'écrit dans
+    une seule transaction. La même décision répond sans erreur, l'objet relu, avec ce qui a été décidé et quand
+    (« Déjà gardé à 10 h 12 », `deja`) et sans rien écrire de nouveau ; une décision contraire est refusée en le
+    disant (« Déjà gardé à 10 h 12 : reviens dessus pour le jeter »). « Corriger » envoyé deux fois ne commande
+    qu'une série."""
     if decision not in DECISIONS:
         raise ValueError(f"décision inconnue : {decision} (attendu : {', '.join(DECISIONS)})")
     lot = lots_svc._ligne(conn, lot_id)
-    o = _objet(conn, lot_id, objet_id)
+    _objet(conn, lot_id, objet_id)
+    style = None
+    if decision == "corriger":
+        _, style = references._style_du_lot(
+            conn, lot
+        )  # le fichier du style, avant de prendre la main
     maintenant = db.maintenant()
     annonce = None
+    deja = False
 
-    if decision == "garder":
-        _exiger(o, "revue", action="Garder")
-        asset = _asset(conn, objet_id)
-        with db.transaction(conn):
-            conn.execute("UPDATE objets SET etape = 'garde' WHERE id = ?", (objet_id,))
-            if asset:
-                conn.execute(
-                    "UPDATE assets SET statut = 'garde', maj_le = ? WHERE id = ?",
-                    (maintenant, asset["id"]),
-                )
-                conn.execute(
-                    "INSERT OR IGNORE INTO collections_assets(collection_id, asset_id) VALUES (?, ?)",
-                    (_collection(conn, lot), asset["id"]),
-                )
+    with db.transaction(conn):
+        o = _objet(conn, lot_id, objet_id)
+        meme_sens = {"garder": "garde", "jeter": "rejete", "annuler": "revue"}.get(decision)
+        if o["etape"] == meme_sens:
+            # Déjà décidé ainsi, ailleurs : rien ne s'écrit de nouveau, l'écran se relit.
+            deja = True
+            annonce = deja_decide(o) or DEJA_A_VALIDER
+        elif decision == "garder":
+            _garder(conn, lot, o, maintenant)
             # Le nom du projet se cite entre guillemets : « Amphore gardée dans « Port de pêche » ».
             annonce = accords.dit(
                 o["nom"], o["genre_nom"], "gardé", "gardée", f" dans « {_nom_collection(lot)} »"
             )
-            evenements.ecrire(
-                conn,
-                "objet_garde",
-                accords.dit(o["nom"], o["genre_nom"], "gardé", "gardée"),
-                f"dans {_nom_collection(lot)}",
-                niveau="info",
-                lot_id=lot_id,
-                objet_id=objet_id,
-            )
-
-    elif decision == "jeter":
-        _exiger(o, "revue", action="Jeter")
-        if motif is not None and motif not in MOTIFS_JET:
-            raise ValueError(f"motif inconnu : {motif} (attendu : {', '.join(MOTIFS_JET)})")
-        asset = _asset(conn, objet_id)
-        with db.transaction(conn):
-            conn.execute(
-                "UPDATE objets SET etape = 'rejete', motif_jet = ?, jete_le = ? WHERE id = ?",
-                (motif, maintenant, objet_id),
-            )
-            if asset:
-                conn.execute(
-                    "UPDATE assets SET statut = 'archive', maj_le = ? WHERE id = ?",
-                    (maintenant, asset["id"]),
-                )
-            # Le jet est gardé avec la fabrication jetée : l'histoire de l'objet le relit s'il est refait.
-            conn.execute(
-                "UPDATE essais SET jet_json = ? WHERE id = (SELECT id FROM essais WHERE objet_id = ? "
-                "AND etat = 'pret' ORDER BY numero DESC LIMIT 1)",
-                (json.dumps({"le": maintenant, "motif": motif}), objet_id),
-            )
-            annonce = accords.dit(o["nom"], o["genre_nom"], "jeté", "jetée")
-            evenements.ecrire(
-                conn,
-                "objet_jete",
-                annonce,
-                f"motif : {motif}" if motif else "",
-                niveau="info",
-                lot_id=lot_id,
-                objet_id=objet_id,
-            )
-
-    elif decision == "annuler":
-        _exiger(o, "garde", "rejete", action="Annuler")
-        if lot.get("essai_fait") and not confirme:
-            raise DecisionImpossible(CONFIRMER_RETOUR)
-        asset = _asset(conn, objet_id)
-        with db.transaction(conn):
-            # L'objet n'est plus décidé : synchroniser_etat (en fin de décision) fait refaire l'essai avant le Jeu. Le
-            # motif d'un objet jeté s'efface avec la décision.
-            conn.execute(
-                "UPDATE objets SET etape = 'revue', motif_jet = NULL, jete_le = NULL WHERE id = ?",
-                (objet_id,),
-            )
-            conn.execute(
-                "UPDATE essais SET jet_json = NULL WHERE id = (SELECT id FROM essais WHERE objet_id = ? "
-                "AND etat = 'pret' ORDER BY numero DESC LIMIT 1)",
-                (objet_id,),
-            )
-            if asset:
-                conn.execute(
-                    "UPDATE assets SET statut = 'revue', maj_le = ? WHERE id = ?",
-                    (maintenant, asset["id"]),
-                )
-                conn.execute(
-                    "DELETE FROM collections_assets WHERE asset_id = ? AND collection_id IN "
-                    "(SELECT id FROM collections WHERE nom = ?)",
-                    (asset["id"], _nom_collection(lot)),
-                )
-
-    else:  # refaire, corriger : l'objet revient au Look
-        _exiger(o, "revue", action="Refaire" if decision == "refaire" else "Corriger")
-        if decision == "corriger":
-            if o["voie"] != "ia":
-                raise DecisionImpossible(
-                    "Corriger : un objet fait par script se règle par ses versions, utilise « Refaire »"
-                )
-            remarques = " ".join(
-                " ".join(
-                    [
-                        *(
-                            f"{i}. {n.strip()}"
-                            for i, n in enumerate(notes or [], start=1)
-                            if n and n.strip()
-                        ),
-                        (texte or "").strip(),
-                    ]
-                ).split()
-            )
-            if not remarques:
-                raise ValueError(
-                    "Corriger : dis ce qui ne va pas (pointe un défaut ou écris une phrase)"
-                )
-            _, style = references._style_du_lot(conn, lot)
-            defaut = references.consigne_par_defaut(style, o)
-            consigne = f"{defaut}{CORRECTIONS}{remarques}"
-            if len(consigne) > references.MAX_CONSIGNE:
-                # La consigne de l'app passe d'abord ; la place qui reste va aux défauts pointés, puis à tes remarques.
-                raise _remarques_trop_longues(
-                    references.MAX_CONSIGNE - len(defaut) - len(CORRECTIONS), notes, texte
-                )
-            conn.execute("UPDATE objets SET consigne = ? WHERE id = ?", (consigne, objet_id))
-        with db.transaction(conn):
-            conn.execute("UPDATE objets SET etape = 'references' WHERE id = ?", (objet_id,))
-            conn.execute("UPDATE pieces SET etape = 'references' WHERE objet_id = ?", (objet_id,))
-            evenements.ecrire(
-                conn,
-                "objet_refait",
-                f"{o['nom']} : retour au Look",
-                "avec tes remarques" if decision == "corriger" else "",
-                niveau="info",
-                lot_id=lot_id,
-                objet_id=objet_id,
-            )
-        if decision == "corriger":
-            references.preparer(conn, cfg, lot_id, objet_id)
-
-    lots_svc.synchroniser_etat(conn, lot_id)
-    # Un objet décidé, ou reparti au Look, n'attend plus ; revenu d'une décision, il attend de nouveau : la
-    # notification du projet (« 2 objets à valider · … ») suit le compte.
-    a_valider.suivre(conn, lot_id)
-    conn.commit()
+        elif decision == "jeter":
+            annonce = _jeter(conn, o, motif, maintenant)
+        elif decision == "annuler":
+            _exiger(o, "garde", "rejete", action="Annuler")
+            if lot.get("essai_fait") and not confirme:
+                raise DecisionImpossible(CONFIRMER_RETOUR)
+            _annuler(conn, lot, o, maintenant)
+        else:  # refaire, corriger : l'objet revient au Look
+            _refaire(conn, cfg, lot, o, decision, style, notes, texte)
+        if not deja:
+            lots_svc.synchroniser_etat(conn, lot_id)
+            # Un objet décidé, ou reparti au Look, n'attend plus ; revenu d'une décision, il attend de nouveau : la
+            # notification du projet (« 2 objets à valider · … ») suit le compte.
+            a_valider.suivre(conn, lot_id)
     # Ce que l'écran dit de la décision, accordé avec l'objet : « Amphore gardée dans « Port de pêche » ».
-    return {**_objet_vue(conn, cfg, _objet(conn, lot_id, objet_id)), "annonce": annonce}
+    return {
+        **_objet_vue(conn, cfg, _objet(conn, lot_id, objet_id)),
+        "annonce": annonce,
+        "deja": deja,
+    }
+
+
+def _garder(conn: sqlite3.Connection, lot: dict, o: dict, maintenant: str) -> None:
+    _exiger(o, "revue", action="Garder")
+    asset = _asset(conn, o["id"])
+    conn.execute(
+        "UPDATE objets SET etape = 'garde', decide_le = ? WHERE id = ?", (maintenant, o["id"])
+    )
+    if asset:
+        conn.execute(
+            "UPDATE assets SET statut = 'garde', maj_le = ? WHERE id = ?",
+            (maintenant, asset["id"]),
+        )
+        conn.execute(
+            "INSERT OR IGNORE INTO collections_assets(collection_id, asset_id) VALUES (?, ?)",
+            (_collection(conn, lot), asset["id"]),
+        )
+    evenements.ecrire(
+        conn,
+        "objet_garde",
+        accords.dit(o["nom"], o["genre_nom"], "gardé", "gardée"),
+        f"dans {_nom_collection(lot)}",
+        niveau="info",
+        lot_id=lot["id"],
+        objet_id=o["id"],
+    )
+
+
+def _jeter(conn: sqlite3.Connection, o: dict, motif: str | None, maintenant: str) -> str:
+    _exiger(o, "revue", action="Jeter")
+    if motif is not None and motif not in MOTIFS_JET:
+        raise ValueError(f"motif inconnu : {motif} (attendu : {', '.join(MOTIFS_JET)})")
+    asset = _asset(conn, o["id"])
+    conn.execute(
+        "UPDATE objets SET etape = 'rejete', motif_jet = ?, jete_le = ?, decide_le = ? WHERE id = ?",
+        (motif, maintenant, maintenant, o["id"]),
+    )
+    if asset:
+        conn.execute(
+            "UPDATE assets SET statut = 'archive', maj_le = ? WHERE id = ?",
+            (maintenant, asset["id"]),
+        )
+    # Le jet est gardé avec la fabrication jetée : l'histoire de l'objet le relit s'il est refait.
+    conn.execute(
+        "UPDATE essais SET jet_json = ? WHERE id = (SELECT id FROM essais WHERE objet_id = ? "
+        "AND etat = 'pret' ORDER BY numero DESC LIMIT 1)",
+        (json.dumps({"le": maintenant, "motif": motif}), o["id"]),
+    )
+    annonce = accords.dit(o["nom"], o["genre_nom"], "jeté", "jetée")
+    evenements.ecrire(
+        conn,
+        "objet_jete",
+        annonce,
+        f"motif : {motif}" if motif else "",
+        niveau="info",
+        lot_id=o["lot_id"],
+        objet_id=o["id"],
+    )
+    return annonce
+
+
+def _annuler(conn: sqlite3.Connection, lot: dict, o: dict, maintenant: str) -> None:
+    asset = _asset(conn, o["id"])
+    # L'objet n'est plus décidé : synchroniser_etat (en fin de décision) fait refaire l'essai avant le Jeu. Le motif
+    # d'un objet jeté s'efface avec la décision, et son heure.
+    conn.execute(
+        "UPDATE objets SET etape = 'revue', motif_jet = NULL, jete_le = NULL, decide_le = NULL "
+        "WHERE id = ?",
+        (o["id"],),
+    )
+    conn.execute(
+        "UPDATE essais SET jet_json = NULL WHERE id = (SELECT id FROM essais WHERE objet_id = ? "
+        "AND etat = 'pret' ORDER BY numero DESC LIMIT 1)",
+        (o["id"],),
+    )
+    if asset:
+        conn.execute(
+            "UPDATE assets SET statut = 'revue', maj_le = ? WHERE id = ?",
+            (maintenant, asset["id"]),
+        )
+        conn.execute(
+            "DELETE FROM collections_assets WHERE asset_id = ? AND collection_id IN "
+            "(SELECT id FROM collections WHERE nom = ?)",
+            (asset["id"], _nom_collection(lot)),
+        )
+
+
+def _refaire(
+    conn: sqlite3.Connection,
+    cfg: dict,
+    lot: dict,
+    o: dict,
+    decision: str,
+    style,
+    notes: list[str] | None,
+    texte: str | None,
+) -> None:
+    """« Refaire » et « Corriger » : l'objet revient au Look ; « Corriger » y demande 4 nouvelles images d'après tes
+    remarques, dans la même transaction (envoyé deux fois, il ne commande qu'une série)."""
+    _exiger(o, "revue", action="Refaire" if decision == "refaire" else "Corriger")
+    if decision == "corriger":
+        if o["voie"] != "ia":
+            raise DecisionImpossible(
+                "Corriger : un objet fait par script se règle par ses versions, utilise « Refaire »"
+            )
+        remarques = " ".join(
+            " ".join(
+                [
+                    *(
+                        f"{i}. {n.strip()}"
+                        for i, n in enumerate(notes or [], start=1)
+                        if n and n.strip()
+                    ),
+                    (texte or "").strip(),
+                ]
+            ).split()
+        )
+        if not remarques:
+            raise ValueError(
+                "Corriger : dis ce qui ne va pas (pointe un défaut ou écris une phrase)"
+            )
+        defaut = references.consigne_par_defaut(style, o)
+        consigne = f"{defaut}{CORRECTIONS}{remarques}"
+        if len(consigne) > references.MAX_CONSIGNE:
+            # La consigne de l'app passe d'abord ; la place qui reste va aux défauts pointés, puis à tes remarques.
+            raise _remarques_trop_longues(
+                references.MAX_CONSIGNE - len(defaut) - len(CORRECTIONS), notes, texte
+            )
+        conn.execute("UPDATE objets SET consigne = ? WHERE id = ?", (consigne, o["id"]))
+    conn.execute("UPDATE objets SET etape = 'references' WHERE id = ?", (o["id"],))
+    conn.execute("UPDATE pieces SET etape = 'references' WHERE objet_id = ?", (o["id"],))
+    evenements.ecrire(
+        conn,
+        "objet_refait",
+        f"{o['nom']} : retour au Look",
+        "avec tes remarques" if decision == "corriger" else "",
+        niveau="info",
+        lot_id=lot["id"],
+        objet_id=o["id"],
+    )
+    if decision == "corriger":
+        relu = _objet(conn, lot["id"], o["id"])
+        references.preparer_dans(conn, cfg, lot["id"], relu, style)

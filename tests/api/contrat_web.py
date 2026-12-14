@@ -15,6 +15,7 @@ from __future__ import annotations
 import copy
 import json
 import os
+import re
 import shutil
 import sys
 import tempfile
@@ -468,8 +469,12 @@ def _validation(client, contrat: dict, racine: Path) -> None:
     contrat["POST /api/lots/{id}/objets/{oid}/decision#garder"] = client.post(
         f"/api/lots/{lid}/objets/{nette}/decision", json={"decision": "garder"}
     ).json()
-    contrat["POST /api/lots/{id}/objets/{oid}/decision#409"] = client.post(
+    # Déjà gardé dans un autre onglet : la même décision répond sans erreur, avec l'heure ; la contraire est refusée.
+    contrat["POST /api/lots/{id}/objets/{oid}/decision#deja"] = client.post(
         f"/api/lots/{lid}/objets/{nette}/decision", json={"decision": "garder"}
+    ).json()
+    contrat["POST /api/lots/{id}/objets/{oid}/decision#409"] = client.post(
+        f"/api/lots/{lid}/objets/{nette}/decision", json={"decision": "jeter"}
     ).json()
     # L'Essai tant qu'un objet reste à valider : l'objet gardé, et le compte de la Validation.
     contrat["GET /api/lots/{id}/essai#pas_pret"] = client.get(f"/api/lots/{lid}/essai").json()
@@ -678,13 +683,29 @@ def _figer_les_tests(valeur) -> None:
             _figer_les_tests(element)
 
 
+# L'heure d'une décision déjà prise (« Déjà gardé à 8 h 00 »), à l'horloge de la machine : figée comme TESTE_FIGE.
+_DECISION_DATEE = re.compile(r"(Déjà (?:gardé|jeté)) (?:le [^·:]+? )?à \d{1,2} h \d{2}")
+DECISION_FIGEE = r"\1 à 8 h 00"
+
+
+def _figer_les_decisions(valeur):
+    """« Déjà gardé à 10 h 12 » dépend du fuseau de la machine : figé."""
+    if isinstance(valeur, str):
+        return _DECISION_DATEE.sub(DECISION_FIGEE, valeur)
+    if isinstance(valeur, list):
+        return [_figer_les_decisions(v) for v in valeur]
+    if isinstance(valeur, dict):
+        return {k: _figer_les_decisions(v) for k, v in valeur.items()}
+    return valeur
+
+
 def normaliser(contrat: dict) -> dict:
     """Fige ce qui dépend du jour (texte de renouvellement de la jauge) et de la machine (durée d'une tâche, poids
     d'un .zip : sa compression dépend de la zlib de la machine ; l'heure locale d'un dernier test).
     """
     from api.services import pack
 
-    contrat = copy.deepcopy(contrat)
+    contrat = _figer_les_decisions(copy.deepcopy(contrat))
     _figer_les_tests(contrat)
     for cle, valeur in contrat.items():
         if isinstance(valeur, dict) and isinstance(valeur.get("pack"), dict):

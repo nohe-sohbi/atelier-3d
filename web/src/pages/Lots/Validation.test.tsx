@@ -364,6 +364,71 @@ describe("Validation", () => {
     ).toEqual(["garder", "annuler"]);
   });
 
+  it("garder un objet déjà gardé dans un autre onglet : « Déjà gardé à 10 h 12 », sans « Annuler » ; jeter, refusé, relit l'écran", async () => {
+    const { appels } = servir({
+      [`POST /api/lots/${LID}/objets/${NET.id}/decision`]: (
+        init: RequestInit | undefined,
+      ) => {
+        const d = JSON.parse(String(init?.body)).decision as string;
+        // Un autre onglet l'a gardé à 10 h 12 : la même décision répond sans erreur, la contraire est refusée.
+        appliquer(NET.id, "garde");
+        return d === "garder"
+          ? {
+              ...etat.objets.find((x) => x.id === NET.id)!,
+              annonce: "Déjà gardé à 10 h 12",
+              deja: true,
+            }
+          : reponseErreur(
+              409,
+              "Déjà gardé à 10 h 12 : reviens dessus pour le jeter",
+            );
+      },
+    });
+    const u = userEvent.setup();
+    await ouvrir();
+    await u.click(
+      within(panneau(NET.nom)).getByRole("button", { name: "✓ Garder" }),
+    );
+    const annonce = await screen.findByRole("status");
+    expect(annonce).toHaveTextContent("Déjà gardé à 10 h 12");
+    // Rien n'a changé : il n'y a rien à annuler.
+    expect(
+      within(annonce).queryByRole("button", { name: "Annuler" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: `${NET.nom} : Gardé` }),
+    ).toBeInTheDocument();
+    expect(posts(appels)).toHaveLength(1);
+  });
+
+  it("jeter un objet déjà gardé dans un autre onglet : le refus dit quand, et l'écran se relit", async () => {
+    servir({
+      [`POST /api/lots/${LID}/objets/${NET.id}/decision`]: () => {
+        // Gardé entre-temps dans un autre onglet : la décision contraire est refusée, avec l'heure.
+        appliquer(NET.id, "garde");
+        return reponseErreur(
+          409,
+          "Déjà gardé à 10 h 12 : reviens dessus pour le jeter",
+        );
+      },
+    });
+    const u = userEvent.setup();
+    await ouvrir();
+    await u.click(screen.getByRole("button", { name: "Jeter cet objet" }));
+    const jeter = within(screen.getByRole("group", { name: "Jeter" }));
+    await u.click(jeter.getByRole("button", { name: "Proportions" }));
+    await u.click(jeter.getByRole("button", { name: "Jeter l'objet" }));
+    expect(
+      await screen.findByText(
+        "Déjà gardé à 10 h 12 : reviens dessus pour le jeter",
+      ),
+    ).toBeInTheDocument();
+    // L'écran s'est relu : la file montre l'objet gardé.
+    expect(
+      await screen.findByRole("button", { name: `${NET.nom} : Gardé` }),
+    ).toBeInTheDocument();
+  });
+
   it("un objet choisi dans la file pendant qu'une décision part reste à l'écran : la fin de la décision ne le reprend pas", async () => {
     const { fetchMock } = servir({
       [`POST /api/lots/${LID}/objets/${A_REGARDER.id}/decision`]: (

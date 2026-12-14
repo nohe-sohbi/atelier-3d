@@ -2370,6 +2370,7 @@
         "consigne": null,
         "motif_jet": null,
         "jete_le": null,
+        "decide_le": null,
         "dimensions": {
           "largeur": 0.65,
           "profondeur": 0.2,
@@ -2416,6 +2417,7 @@
         "consigne": null,
         "motif_jet": null,
         "jete_le": null,
+        "decide_le": null,
         "dimensions": {
           "largeur": 0.99,
           "profondeur": 0.47,
@@ -2462,6 +2464,7 @@
         "consigne": null,
         "motif_jet": null,
         "jete_le": null,
+        "decide_le": null,
         "dimensions": {
           "largeur": 0.45,
           "profondeur": 0.33,
@@ -2504,6 +2507,7 @@
         "consigne": null,
         "motif_jet": null,
         "jete_le": null,
+        "decide_le": null,
         "dimensions": {
           "largeur": 0.53,
           "profondeur": 0.54,
@@ -2570,6 +2574,7 @@
         "consigne": null,
         "motif_jet": null,
         "jete_le": null,
+        "decide_le": null,
         "dimensions": {
           "largeur": 0.61,
           "profondeur": 0.38,
@@ -2905,6 +2910,7 @@
         "consigne": null,
         "motif_jet": null,
         "jete_le": null,
+        "decide_le": null,
         "dimensions": {
           "largeur": 0.65,
           "profondeur": 0.2,
@@ -2951,6 +2957,7 @@
         "consigne": null,
         "motif_jet": null,
         "jete_le": null,
+        "decide_le": null,
         "dimensions": {
           "largeur": 0.99,
           "profondeur": 0.47,
@@ -2997,6 +3004,7 @@
         "consigne": null,
         "motif_jet": null,
         "jete_le": null,
+        "decide_le": null,
         "dimensions": {
           "largeur": 0.45,
           "profondeur": 0.33,
@@ -3039,6 +3047,7 @@
         "consigne": null,
         "motif_jet": null,
         "jete_le": null,
+        "decide_le": null,
         "dimensions": {
           "largeur": 0.53,
           "profondeur": 0.54,
@@ -3105,6 +3114,7 @@
         "consigne": null,
         "motif_jet": null,
         "jete_le": null,
+        "decide_le": null,
         "dimensions": {
           "largeur": 0.61,
           "profondeur": 0.38,
@@ -3270,6 +3280,7 @@
         "consigne": null,
         "motif_jet": null,
         "jete_le": null,
+        "decide_le": null,
         "dimensions": {
           "largeur": 0.65,
           "profondeur": 0.2,
@@ -3316,6 +3327,7 @@
         "consigne": null,
         "motif_jet": null,
         "jete_le": null,
+        "decide_le": null,
         "dimensions": {
           "largeur": 0.99,
           "profondeur": 0.47,
@@ -3362,6 +3374,7 @@
         "consigne": null,
         "motif_jet": null,
         "jete_le": null,
+        "decide_le": null,
         "dimensions": {
           "largeur": 0.45,
           "profondeur": 0.33,
@@ -3404,6 +3417,7 @@
         "consigne": null,
         "motif_jet": null,
         "jete_le": null,
+        "decide_le": null,
         "dimensions": {
           "largeur": 0.53,
           "profondeur": 0.54,
@@ -3449,6 +3463,7 @@
         "consigne": null,
         "motif_jet": null,
         "jete_le": null,
+        "decide_le": null,
         "dimensions": {
           "largeur": 0.61,
           "profondeur": 0.38,
@@ -6238,10 +6253,135 @@
         "devenue": "gardée"
       }
     ],
-    "annonce": "« Amphore nette » : objet gardé dans « Projet validé »"
+    "annonce": "« Amphore nette » : objet gardé dans « Projet validé »",
+    "deja": false
+  },
+  "POST /api/lots/{id}/objets/{oid}/decision#deja": {
+    "id": 14,
+    "nom": "Amphore nette",
+    "voie": "ia",
+    "etat": "garde",
+    "decision_texte": "Gardé",
+    "motif": null,
+    "peut_annuler": true,
+    "peut_corriger": true,
+    "credits_correction": 12,
+    "modele": "/api/fichiers/essais/3/modele.glb",
+    "reference": null,
+    "vues": [
+      {
+        "nom": "face",
+        "url": "/api/fichiers/essais/3/face.png"
+      },
+      {
+        "nom": "dos",
+        "url": "/api/fichiers/essais/3/dos.png"
+      }
+    ],
+    "planche": "/api/fichiers/essais/3/planche.png",
+    "verifications": {
+      "compte": "10 réussies sur 10",
+      "reussies": 10,
+      "total": 10,
+      "lignes": [
+        {
+          "texte": "Forme fermée, sans trou",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "texte": "Aucune pièce détachée",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "texte": "Surfaces bien orientées",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "texte": "Assez léger pour un jeu",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "texte": "Symétrie respectée",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "texte": "Texture bien dépliée",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "texte": "Texture d'une netteté régulière",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "texte": "Taille : 0,35 × 0,35 × 0,90 m",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "texte": "Posé au sol",
+          "ok": true,
+          "detail": "à 0,3 cm près"
+        },
+        {
+          "texte": "Centré sur son point d'ancrage",
+          "ok": true,
+          "detail": "écart toléré : 1,1 cm"
+        }
+      ]
+    },
+    "verdict": {
+      "etat": "ok",
+      "compte": "10 réussies sur 10",
+      "raisons": []
+    },
+    "faits": {
+      "dimensions_m": [
+        0.35,
+        0.35,
+        0.9
+      ],
+      "tris": {
+        "lod0": 3816,
+        "lod1": 1908,
+        "lod2": 954
+      },
+      "credits": 42,
+      "credits_simules": false,
+      "nombre_essais": 1
+    },
+    "source": "Fabrication n° 1 · par Meshy, d'après ton look",
+    "avis": {
+      "etat": "a_demander",
+      "bouton": null,
+      "simule": true,
+      "va": [],
+      "cloche": [],
+      "conseil": null,
+      "phrase": null,
+      "prix": null,
+      "erreur": "il manque des vues de l'objet : profil, trois_quarts, dessus"
+    },
+    "essai_id": 3,
+    "actions": [],
+    "histoire": [
+      {
+        "numero": 1,
+        "facon": "par Meshy",
+        "devenue": "gardée"
+      }
+    ],
+    "annonce": "Déjà gardé à 8 h 00",
+    "deja": true
   },
   "POST /api/lots/{id}/objets/{oid}/decision#409": {
-    "erreur": "Garder : cet objet n'est pas à valider",
+    "erreur": "Déjà gardé à 8 h 00 : reviens dessus pour le jeter",
     "detail": null
   },
   "GET /api/lots/{id}/essai#pas_pret": {
@@ -6403,7 +6543,8 @@
         "devenue": "jetée · Proportions"
       }
     ],
-    "annonce": "« Amphore à regarder » : objet jeté"
+    "annonce": "« Amphore à regarder » : objet jeté",
+    "deja": false
   },
   "GET /api/lots/{id}/validation#termine": {
     "lot_id": 7,
@@ -10291,6 +10432,7 @@
     "consigne": null,
     "motif_jet": null,
     "jete_le": null,
+    "decide_le": null,
     "dimensions": {
       "largeur": 0.99,
       "profondeur": 0.47,
@@ -11315,6 +11457,7 @@
     "consigne": null,
     "motif_jet": null,
     "jete_le": null,
+    "decide_le": null,
     "dimensions": {
       "largeur": 0.99,
       "profondeur": 0.47,
