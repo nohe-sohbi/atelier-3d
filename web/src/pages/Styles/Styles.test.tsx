@@ -256,6 +256,132 @@ describe("Styles", () => {
     expect(appels.some((a) => a.chemin.endsWith("/inspirations"))).toBe(false);
   });
 
+  it("Nouveau style : « Dessiner la première planche » attend que la palette ait lu et vérifié les images choisies", async () => {
+    let liberer: () => void = () => {};
+    const lue = new Promise<void>((r) => {
+      liberer = r;
+    });
+    const { fetchMock } = mockApi({
+      ...BASE,
+      "POST /api/styles/palette": PALETTE_DES_IMAGES,
+    });
+    const repondre = fetchMock.getMockImplementation()!;
+    fetchMock.mockImplementation(async (entree, init) => {
+      if (String(entree).endsWith("/styles/palette")) await lue;
+      return repondre(entree, init);
+    });
+    const utilisateur = userEvent.setup();
+    rendreApp("/styles");
+    await screen.findByRole("button", { name: /Rome antique stylisée/ });
+    await utilisateur.click(
+      screen.getByRole("button", { name: "Nouveau style" }),
+    );
+    const fenetre = screen.getByRole("dialog", { name: "Nouveau style" });
+    await utilisateur.type(within(fenetre).getByLabelText("Nom"), "Forêt");
+    const dessiner = within(fenetre).getByRole("button", {
+      name: /Dessiner la première planche/,
+    });
+    expect(dessiner).toBeEnabled();
+    await utilisateur.upload(
+      within(fenetre).getByLabelText("Choisir des images d'inspiration"),
+      new File(["png"], "inspiration.png", { type: "image/png" }),
+    );
+    expect(
+      await within(fenetre).findByText("Lecture des couleurs de tes images…"),
+    ).toBeInTheDocument();
+    expect(dessiner).toBeDisabled();
+    liberer();
+    expect(
+      await within(fenetre).findByText(/Tirée de ton image/),
+    ).toBeInTheDocument();
+    expect(dessiner).toBeEnabled();
+  });
+
+  it("Nouveau style : des images refusées après la création du style ne le recréent pas ; seules elles repartent, jamais « Ce nom est déjà pris »", async () => {
+    let creations = 0;
+    let depots = 0;
+    const { appels } = mockApi({
+      ...BASE,
+      "POST /api/styles/palette": PALETTE_DES_IMAGES,
+      "POST /api/styles": () => {
+        creations += 1;
+        return creations === 1
+          ? STYLE_CREE
+          : reponseRefus(
+              409,
+              { nom: "Ce nom est déjà pris" },
+              "Ce nom est déjà pris : choisis-en un autre",
+            );
+      },
+      [`POST /api/styles/${STYLE_CREE.id}/inspirations`]: () => {
+        depots += 1;
+        return depots === 1
+          ? reponseRefus(
+              422,
+              {
+                fichiers:
+                  "Une image de 32 × 32 px au moins (16 × 16 aujourd'hui)",
+              },
+              "« petite.png » est trop petite : 32 × 32 px au moins",
+            )
+          : { inspirations: ["grande.png"] };
+      },
+      [`POST /api/styles/${STYLE_CREE.id}/planche`]: PLANCHE_LANCEE,
+      [`GET /api/taches/${PLANCHE_LANCEE.tache_id}`]: TACHE_TERMINEE,
+      [`GET /api/styles/${STYLE_CREE.id}`]: STYLE_PLANCHE,
+    });
+    const utilisateur = userEvent.setup();
+    rendreApp("/styles");
+    await screen.findByRole("button", { name: /Rome antique stylisée/ });
+    await utilisateur.click(
+      screen.getByRole("button", { name: "Nouveau style" }),
+    );
+    const fenetre = screen.getByRole("dialog", { name: "Nouveau style" });
+    await utilisateur.type(within(fenetre).getByLabelText("Nom"), "Forêt");
+    const choisir = within(fenetre).getByLabelText(
+      "Choisir des images d'inspiration",
+    );
+    await utilisateur.upload(
+      choisir,
+      new File(["png"], "petite.png", { type: "image/png" }),
+    );
+    await within(fenetre).findByText(/Tirée de ton image/);
+    const dessiner = within(fenetre).getByRole("button", {
+      name: /Dessiner la première planche/,
+    });
+    await utilisateur.click(dessiner);
+    // Le style est créé, ses images refusées : la fenêtre le sait, et le refus se dit sous le champ des images.
+    expect(
+      await within(fenetre).findByText(
+        "Une image de 32 × 32 px au moins (16 × 16 aujourd'hui)",
+      ),
+    ).toBeInTheDocument();
+    expect(
+      within(fenetre).getByText(
+        `Le style « ${STYLE_CREE.nom} » est créé : choisis d'autres images, ou dessine sa planche sans elles.`,
+      ),
+    ).toBeInTheDocument();
+    // Ce qui est enregistré avec lui ne se retouche plus ici : rien ne serait envoyé.
+    expect(within(fenetre).getByLabelText("Nom")).toBeDisabled();
+    expect(within(fenetre).getByLabelText("Budgets et échelle")).toBeDisabled();
+    expect(
+      within(fenetre).getByLabelText("Nom de la couleur 1"),
+    ).toBeDisabled();
+    await utilisateur.upload(
+      choisir,
+      new File(["png"], "grande.png", { type: "image/png" }),
+    );
+    await utilisateur.click(dessiner);
+    await waitFor(() =>
+      expect(
+        appels.some((a) => a.chemin === `/api/styles/${STYLE_CREE.id}/planche`),
+      ).toBe(true),
+    );
+    expect(creations).toBe(1);
+    expect(depots).toBe(2);
+    expect(screen.queryByText(/Ce nom est déjà pris/)).toBeNull();
+  });
+
   it("une planche qui se dessine : la page et la fenêtre disent « Planche en cours · 3 images sur 6 », sans bouton qui la repaie", async () => {
     const enCours: StyleDetail = {
       ...STYLE_PLANCHE,

@@ -88,6 +88,11 @@ export function NouveauStyle({
   const [paletteDesImages, setPaletteDesImages] = useState<number | null>(null);
   const [lecture, setLecture] = useState(false);
   const [cree, setCree] = useState<StyleDetail | null>(null);
+  /** Le style que cette fenêtre a créé, ses images refusées ensuite : il n'est pas recréé (jamais « Ce nom est déjà
+   *  pris » pour lui), seules ses images repartent ; ce qui est enregistré avec lui ne se retouche plus ici. */
+  const [creeSansImages, setCreeSansImages] = useState<StyleDetail | null>(
+    null,
+  );
   const [tache, setTache] = useState<Tache | null>(null);
   const [enAttenteMs, setEnAttenteMs] = useState(0);
   const [occupe, setOccupe] = useState(false);
@@ -135,6 +140,7 @@ export function NouveauStyle({
     setRefusEnvoi(null);
     setTache(null);
     setOccupe(false);
+    setCreeSansImages(null);
     if (styleExistant) {
       setCree(styleExistant);
       setEtape(2);
@@ -183,6 +189,8 @@ export function NouveauStyle({
     : (ref?.images_planche ?? 0);
   const imagesPlanche = cree?.images_planche ?? imagesAvant;
   const gardees = cree?.planche.filter((i) => i.gardee).length ?? 0;
+  // Le style est créé (ses images refusées ensuite) : ce qui est enregistré avec lui ne se retouche plus ici.
+  const fige = creeSansImages !== null;
   const titre = styleExistant
     ? `Planche de style · ${styleExistant.nom}`
     : "Nouveau style";
@@ -191,7 +199,8 @@ export function NouveauStyle({
   const choisirImages = async (choisies: File[]) => {
     setFichiers(choisies);
     retape("fichiers");
-    if (choisies.length === 0) return;
+    // Le style est déjà créé : sa palette est gardée, et ces images sont vérifiées à leur dépôt.
+    if (choisies.length === 0 || creeSansImages) return;
     setErreur(null);
     setLecture(true);
     try {
@@ -249,15 +258,29 @@ export function NouveauStyle({
     }
     setOccupe(true);
     try {
-      const d = await api<StyleDetail>("/styles", {
-        method: "POST",
-        body: JSON.stringify(corps),
-      });
+      // Créé par cette fenêtre, ses images refusées ensuite : le style n'est pas recréé, seules ses images repartent.
+      const d =
+        creeSansImages ??
+        (await api<StyleDetail>("/styles", {
+          method: "POST",
+          body: JSON.stringify(corps),
+        }));
       if (fichiers.length > 0) {
         const fd = new FormData();
         fichiers.forEach((f) => fd.append("fichiers", f));
-        await api(`/styles/${d.id}/inspirations`, { method: "POST", body: fd });
+        try {
+          await api(`/styles/${d.id}/inspirations`, {
+            method: "POST",
+            body: fd,
+          });
+        } catch (e) {
+          // Le style est créé : la fenêtre le garde. Des images refusées ne repartent pas : le choix repart de zéro.
+          setCreeSansImages(d);
+          if (champsRefuses(e).fichiers) setFichiers([]);
+          throw e;
+        }
       }
+      setCreeSansImages(null);
       setCree(d);
       setEtape(2);
       await lancer(d.id, `/styles/${d.id}/planche`);
@@ -418,6 +441,7 @@ export function NouveauStyle({
                   max={NOM_STYLE_MAX}
                   compteur
                   placeholder="Ex. : Science-fiction propre"
+                  disabled={fige}
                   valeur={nom}
                   erreur={champs.nom}
                   onChange={(v) => {
@@ -433,6 +457,7 @@ export function NouveauStyle({
                   className="champ champ--mono"
                   large
                   max={80}
+                  disabled={fige}
                   valeur={codeEffectif}
                   erreur={champs.code}
                   onChange={(v) => {
@@ -454,6 +479,7 @@ export function NouveauStyle({
                 rows={3}
                 large
                 max={DESCRIPTION_MAX}
+                disabled={fige}
                 valeur={description}
                 erreur={champs.description}
                 onChange={(v) => {
@@ -494,6 +520,12 @@ export function NouveauStyle({
               {champs.fichiers ? (
                 <p className="champ-bloc__erreur">{champs.fichiers}</p>
               ) : null}
+              {creeSansImages ? (
+                <p role="status" className="fenetre-style__aide">
+                  Le style « {creeSansImages.nom} » est créé : choisis d'autres
+                  images, ou dessine sa planche sans elles.
+                </p>
+              ) : null}
             </div>
             <div className="fenetre-style__champ">
               <span className="fenetre-style__legende-champ" id="ns-palette">
@@ -504,7 +536,7 @@ export function NouveauStyle({
                 <span role="status" className="fenetre-style__aide">
                   Lecture des couleurs de tes images…
                 </span>
-              ) : paletteDesImages !== null ? (
+              ) : paletteDesImages !== null && !fige ? (
                 <span role="status" className="fenetre-style__aide">
                   Tirée de{" "}
                   {paletteDesImages === 1
@@ -525,6 +557,7 @@ export function NouveauStyle({
                   <li key={i} className="fenetre-style__couleur">
                     <input
                       type="color"
+                      disabled={fige}
                       aria-label={`Couleur ${lisible(c.nom) || i + 1}`}
                       value={c.hex}
                       onChange={(e) => {
@@ -541,6 +574,7 @@ export function NouveauStyle({
                     />
                     <input
                       type="text"
+                      disabled={fige}
                       aria-label={`Nom de la couleur ${i + 1}`}
                       value={c.nom}
                       onChange={(e) => {
@@ -556,6 +590,7 @@ export function NouveauStyle({
                     <button
                       type="button"
                       className="bouton bouton--petit"
+                      disabled={fige}
                       aria-label={`Retirer ${lisible(c.nom) || `la couleur ${i + 1}`}`}
                       onClick={() => {
                         setPaletteTouchee(true);
@@ -571,6 +606,7 @@ export function NouveauStyle({
                   <button
                     type="button"
                     className="fenetre-style__ajout"
+                    disabled={fige}
                     onClick={() => {
                       setPaletteTouchee(true);
                       retape("palette");
@@ -603,6 +639,7 @@ export function NouveauStyle({
               <select
                 id="ns-budget"
                 className="champ"
+                disabled={fige}
                 value={refId === null ? "vide" : String(refId)}
                 onChange={(e) =>
                   setRefId(
@@ -636,6 +673,7 @@ export function NouveauStyle({
                       id={`ns-budget-${cle}`}
                       className="champ"
                       large
+                      disabled={fige}
                       valeur={budgets[cle] ?? null}
                       erreur={champs[`budgets.${cle}`]}
                       onChange={(v) => {
@@ -652,6 +690,7 @@ export function NouveauStyle({
                     className="champ"
                     entier={false}
                     large
+                    disabled={fige}
                     valeur={texel}
                     erreur={champs.texel_density}
                     onChange={(v) => {
@@ -669,6 +708,7 @@ export function NouveauStyle({
                     rows={3}
                     large
                     placeholder={"caisse 0.6 0.4 0.4\nlampe 0.12 0.08 0.06"}
+                    disabled={fige}
                     valeur={dimensions}
                     erreur={
                       champs.dimensions_m ??
@@ -710,7 +750,7 @@ export function NouveauStyle({
               type="button"
               className="bouton bouton--primaire"
               onClick={soumettre}
-              disabled={occupe || !nom.trim() || imagesAvant === 0}
+              disabled={occupe || lecture || !nom.trim() || imagesAvant === 0}
             >
               Dessiner la première planche ·{" "}
               {coutPlanche(imagesAvant, estimation)}

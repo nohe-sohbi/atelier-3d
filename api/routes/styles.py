@@ -185,13 +185,17 @@ def valider(style_id: int, conn: Db) -> dict:
 
 @router.post("/palette")
 async def palette_depuis_images(fichiers: Annotated[list[UploadFile], File()]) -> dict:
-    """Nouveau style : la palette tirée des images d'inspiration (rien n'est enregistré ; on la retouche ensuite)."""
+    """Nouveau style : la palette tirée des images d'inspiration (rien n'est enregistré ; on la retouche ensuite).
+    Chaque image choisie est vérifiée ici comme à son dépôt avec le style (`styles.verifier_inspiration`), toutes, même
+    au-delà des 10 que la palette lit : une image refusée l'est avant que le style ne soit créé."""
     contenus = []
-    for f in fichiers[: palette.MAX_IMAGES]:
+    for f in fichiers:
         contenu = await f.read()
         if len(contenu) > 20 * 1024 * 1024:
             raise HTTPException(413, f"{f.filename} dépasse 20 Mo")
-        contenus.append(contenu)
+        styles.verifier_inspiration(f.filename or "image", contenu)
+        if len(contenus) < palette.MAX_IMAGES:
+            contenus.append(contenu)
     try:
         return {"palette": palette.depuis_images(contenus), "images": len(contenus)}
     except palette.ImagesIllisibles as e:
