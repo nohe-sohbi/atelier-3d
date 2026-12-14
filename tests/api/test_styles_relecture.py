@@ -619,3 +619,63 @@ def test_routes_taches_en_http(client, conn, cfg, atelier):
     assert client.get("/api/taches", params={"etat": "echouee"}).json()["taches"][0]["id"] == tid
     assert client.get("/api/taches/999").status_code == 404
     assert client.post("/api/taches/999/annuler").status_code == 404
+
+
+def test_une_planche_arretee_sur_une_image_ratee_se_reessaie_au_prix_de_ce_qui_manque(
+    client, conn, cfg, monkeypatch
+):
+    """Meshy rate une image de la planche : le travail s'arrête, et la fiche du style propose « Réessayer · 3
+    crédits », le prix de « Relancer » dans la liste des travaux ; le clic porte ce prix et se vérifie, reprend les
+    images reçues et ne recommande que la ratée."""
+    d = _nouveau(client)
+    vrai_commander, vrai_etat = MeshySimule.image_vers_image, MeshySimule.etat_tache
+    commandes: list[str] = []
+    ratees: set[str] = set()
+
+    def commander(self, *args, **kwargs):
+        tid = vrai_commander(self, *args, **kwargs)
+        commandes.append(tid)
+        if len(commandes) == 2:
+            ratees.add(tid)
+        return tid
+
+    def etat(self, tid):
+        if tid in ratees:
+            return {"id": tid, "status": "FAILED", "task_error": {"message": "contenu refusé"}}
+        return vrai_etat(self, tid)
+
+    monkeypatch.setattr(MeshySimule, "image_vers_image", commander)
+    monkeypatch.setattr(MeshySimule, "etat_tache", etat)
+    tid = client.post(f"/api/styles/{d['id']}/planche").json()["tache_id"]
+    _worker_tourne(cfg)
+
+    fiche = client.get(f"/api/styles/{d['id']}").json()
+    echec = fiche["planche_en_echec"]
+    assert fiche["planche_en_cours"] is None and fiche["planche"] == []
+    assert (echec["tache_id"], echec["relancer"], echec["corps"]) == (
+        tid,
+        "Réessayer · 3 crédits",
+        {"prix": 3},
+    )
+    assert "contenu refusé" in echec["message"]
+    # Le même prix que « Relancer » dans la liste des travaux : une seule fonction le calcule.
+    ligne = next(x for x in client.get("/api/worker/taches").json()["taches"] if x["id"] == tid)
+    assert ligne["relancer"] == {"texte": "Relancer · 3 crédits", "corps": {"prix": 3}}
+
+    # Un écran qui affichait le prix de toute la planche : refusé, rien ne part.
+    r = client.post(f"/api/taches/{tid}/relancer", json={"prix": 18})
+    assert r.status_code == 409
+    assert r.json()["erreur"].startswith(
+        "Le prix a changé : ce geste coûterait maintenant 3 crédits"
+    )
+    assert taches.lire_tache(conn, tid)["etat"] == "echouee"
+
+    # « Réessayer » : les images reçues sont reprises, seule la ratée est recommandée.
+    ratees.clear()
+    avant = len(commandes)
+    assert client.post(f"/api/taches/{tid}/relancer", json=echec["corps"]).status_code == 200
+    _worker_tourne(cfg)
+    assert len(commandes) == avant + 1
+    fiche = client.get(f"/api/styles/{d['id']}").json()
+    assert fiche["planche_en_echec"] is None
+    assert len(fiche["planche"]) == len(styles.objets_a_dessiner(styles.charger_style(d["code"])))

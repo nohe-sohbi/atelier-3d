@@ -3,6 +3,7 @@ import { useSearchParams } from "react-router-dom";
 import { api, messageErreur } from "../../api/client";
 import type {
   EstimationPlanche,
+  PlancheEnEchec,
   StyleDetail,
   StyleResume,
   Styles as StylesApi,
@@ -34,6 +35,8 @@ export function Styles() {
   const [message, setMessage] = useState<string | null>(null);
   const [codeInconnu, setCodeInconnu] = useState<string | null>(null);
   const [estimation, setEstimation] = useState<EstimationPlanche | null>(null);
+  /** « Réessayer » une planche arrêtée est parti : le bouton attend la réponse. */
+  const [relance, setRelance] = useState(false);
 
   // Tarif de l'adaptateur Meshy : sans lui, les boutons donnent le nombre d'images sans chiffrer.
   useEffect(() => {
@@ -94,6 +97,24 @@ export function Styles() {
     const minuteur = window.setTimeout(() => chargerDetail(detail.id), 2000);
     return () => window.clearTimeout(minuteur);
   }, [detail, fenetre, chargerDetail]);
+
+  /** « Réessayer · 3 crédits » : la planche arrêtée repart, le clic porte son prix (refusé s'il a changé). */
+  const reessayerPlanche = async (echec: PlancheEnEchec) => {
+    if (!detail) return;
+    setRelance(true);
+    setMessage(null);
+    try {
+      await api(`/taches/${echec.tache_id}/relancer`, {
+        method: "POST",
+        body: JSON.stringify(echec.corps),
+      });
+    } catch (e) {
+      setMessage(messageErreur(e));
+    } finally {
+      await chargerDetail(detail.id);
+      setRelance(false);
+    }
+  };
 
   const choisir = (s: StyleResume) => {
     setSelection(s.id);
@@ -276,6 +297,24 @@ export function Styles() {
 
                 <div>
                   <h3 className="styles__h3">Planche du style</h3>
+                  {detail.planche_en_echec && !detail.planche_en_cours ? (
+                    // Arrêtée sur une image ratée : « Réessayer » reprend les images reçues, ne recommande que la
+                    // ratée, au prix qu'il dit.
+                    <p role="alert" className="styles__legende">
+                      La planche s'est arrêtée :{" "}
+                      {detail.planche_en_echec.message}{" "}
+                      <button
+                        type="button"
+                        className="bouton bouton--petit"
+                        onClick={() =>
+                          reessayerPlanche(detail.planche_en_echec!)
+                        }
+                        disabled={relance}
+                      >
+                        {detail.planche_en_echec.relancer}
+                      </button>
+                    </p>
+                  ) : null}
                   {detail.planche_en_cours ? (
                     // Elle se dessine : la page le dit, rechargée ou non, et ne propose rien qui la repaie.
                     <p role="status" className="styles__legende">

@@ -87,7 +87,8 @@ api/            API FastAPI. Point d'entrée : api/main.py (app = create_app()).
                 relance plus une fois son objet parti du Look), evenements.py
                 (journal et notifications), credits.py (solde Meshy, une seule source), outils.py (Blender,
                 glTF-Validator, butler, Git LFS), style_yaml.py (chargeur de style.yaml), styles.py (écran Styles ; la
-                planche en cours, `styles.planche_en_cours`, payée une fois ; les images d'inspiration ouvertes et
+                planche en cours, `styles.planche_en_cours`, payée une fois ; la planche arrêtée sur une image ratée et son
+                « Réessayer », `styles.planche_en_echec` ; les images d'inspiration ouvertes et
                 vérifiées au dépôt),
                 couts.py (coûts Meshy et Claude, dépense du mois, plafond), workers.py (battement du worker,
                 « L'app ne fabrique plus », la demande de relance que le lanceur lit), derniers_tests.py (le

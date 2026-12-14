@@ -327,6 +327,9 @@ export interface StyleDetail extends StyleResume {
     demandees: number;
     texte: string;
   } | null;
+  /** La planche arrêtée (une image que Meshy a ratée) : son motif, et « Réessayer · 3 crédits », qui relance son
+   *  travail (`tache_id`) en reprenant les images reçues, et porte son prix (`corps`). */
+  planche_en_echec: PlancheEnEchec | null;
   credits_planche: number;
   inspirations: string[];
   versions: VersionStyle[];
@@ -354,6 +357,13 @@ export interface StyleModifie {
   palette?: Record<string, string>;
   budgets_tris?: Record<string, number>;
   texel_density_px_per_m?: number;
+}
+
+export interface PlancheEnEchec {
+  tache_id: number;
+  message: string;
+  relancer: string;
+  corps: { prix: number };
 }
 
 /** GET /api/styles/estimation-planche : le tarif de l'adaptateur Meshy, seul chiffre affiché. */

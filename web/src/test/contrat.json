@@ -660,6 +660,7 @@
     },
     "planche": [],
     "planche_en_cours": null,
+    "planche_en_echec": null,
     "credits_planche": 0,
     "inspirations": [],
     "versions": [
@@ -1207,6 +1208,7 @@
     },
     "planche": [],
     "planche_en_cours": null,
+    "planche_en_echec": null,
     "credits_planche": 0,
     "inspirations": [],
     "versions": [
@@ -1613,6 +1615,7 @@
       }
     ],
     "planche_en_cours": null,
+    "planche_en_echec": null,
     "credits_planche": 18,
     "inspirations": [],
     "versions": [

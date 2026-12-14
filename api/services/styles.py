@@ -25,6 +25,7 @@ from typing import Any
 import yaml
 
 from api import chemins, db
+from api import config as cfgmod
 from api.services import couts, images_meshy, refus, style_yaml, taches
 
 log = logging.getLogger("api.styles")
@@ -466,6 +467,8 @@ def detail(conn: sqlite3.Connection, style_id: int) -> dict:
         "planche": images,
         # « Planche en cours · 3 images sur 6 » tant qu'elle se dessine : aucun bouton ne la repaie.
         "planche_en_cours": planche_en_cours(conn, style_id),
+        # Arrêtée sur une image ratée : « Réessayer · 3 crédits » reprend les images reçues, ne recommande que la ratée.
+        "planche_en_echec": planche_en_echec(conn, style_id),
         "credits_planche": int(
             db.une(
                 conn,
@@ -773,6 +776,36 @@ def planche_en_cours(conn: sqlite3.Connection, style_id: int) -> dict | None:
         "recues": recues,
         "demandees": demandees,
         "texte": f"Planche en cours · {recues} image{'s' if recues > 1 else ''} sur {demandees}",
+    }
+
+
+def planche_en_echec(conn: sqlite3.Connection, style_id: int) -> dict | None:
+    """La planche de ce style arrêtée (une image que Meshy a ratée, un travail annulé) : son motif, et « Réessayer · 3
+    crédits », le prix de ce que la relance de son travail commandera, par la fonction de « Relancer » dans la liste
+    des travaux (`generation.prix_de_la_relance` : les images que Meshy n'a pas rendues ; celles reçues sont reprises,
+    rien n'est payé deux fois). Son clic relance ce travail et porte ce prix (`corps.prix`), vérifié comme tout
+    « Relancer ». None quand le dernier travail de planche du style n'est pas arrêté, ou ne se relance pas.
+    """
+    from api.services import generation  # la Fabrication lit les styles, pas l'inverse
+
+    r = db.une(
+        conn,
+        "SELECT * FROM taches WHERE type = ? AND json_extract(params_json, '$.style_id') = ? "
+        "ORDER BY id DESC LIMIT 1",
+        (TYPE_TACHE_PLANCHE, style_id),
+    )
+    if r is None or r["etat"] not in ("echouee", "annulee"):
+        return None
+    t = taches._charger(r)
+    if not taches.peut_relancer(conn, t):
+        return None
+    relance = generation.prix_de_la_relance(conn, cfgmod.charger(), t)
+    return {
+        "tache_id": t["id"],
+        "message": taches.en_clair(t["erreur"])
+        or ("la planche a été annulée" if t["etat"] == "annulee" else "la planche s'est arrêtée"),
+        "relancer": f"Réessayer · {relance['texte']}",
+        "corps": {"prix": relance["prix"]},
     }
 
 

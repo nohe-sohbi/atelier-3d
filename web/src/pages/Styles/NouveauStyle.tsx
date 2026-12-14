@@ -15,6 +15,7 @@ import type {
   Couleur,
   EstimationPlanche,
   ImagePlanche,
+  PlancheEnEchec,
   StyleDetail,
   StyleEnvoye,
   StyleResume,
@@ -302,13 +303,13 @@ export function NouveauStyle({
         },
         { signal: controle.signal },
       );
-      if (t.etat !== "terminee")
+      const relu = await api<StyleDetail>(`/styles/${styleId}`, {
+        signal: controle.signal,
+      });
+      // Arrêtée sur une image ratée : la fenêtre le dit avec « Réessayer », sans le redire en haut.
+      if (t.etat !== "terminee" && !relu.planche_en_echec)
         setErreur(t.erreur ?? "La planche s'est arrêtée avant la fin");
-      setCree(
-        await api<StyleDetail>(`/styles/${styleId}`, {
-          signal: controle.signal,
-        }),
-      );
+      setCree(relu);
       signalerChangement();
     } catch (e) {
       if (e instanceof AttenteAbandonnee || controle.signal.aborted) return;
@@ -319,6 +320,28 @@ export function NouveauStyle({
         setEnAttenteMs(0);
         setOccupe(false);
       }
+    }
+  };
+
+  /** « Réessayer · 3 crédits » : la planche arrêtée repart, ses images reçues reprises, seule la ratée recommandée ; le
+   *  clic porte le prix affiché, et l'app le refuse s'il a changé. */
+  const reessayer = async (styleId: number, echec: PlancheEnEchec) => {
+    setErreur(null);
+    setOccupe(true);
+    try {
+      await api(`/taches/${echec.tache_id}/relancer`, {
+        method: "POST",
+        body: JSON.stringify(echec.corps),
+      });
+      await suivre(styleId, echec.tache_id);
+    } catch (e) {
+      setErreur(messageErreur(e));
+      try {
+        setCree(await api<StyleDetail>(`/styles/${styleId}`));
+      } catch {
+        // la fenêtre garde ce qu'elle montrait ; le refus est dit
+      }
+      setOccupe(false);
     }
   };
 
@@ -725,12 +748,27 @@ export function NouveauStyle({
                 {cree.planche_en_cours.texte}
               </p>
             ) : null}
+            {cree?.planche_en_echec && !tache && !cree.planche_en_cours ? (
+              <div role="alert" className="fenetre-style__progression">
+                La planche s'est arrêtée : {cree.planche_en_echec.message}{" "}
+                <button
+                  type="button"
+                  className="bouton bouton--petit"
+                  onClick={() => reessayer(cree.id, cree.planche_en_echec!)}
+                  disabled={occupe}
+                >
+                  {cree.planche_en_echec.relancer}
+                </button>
+              </div>
+            ) : null}
             {cree &&
             cree.planche.length === 0 &&
             !tache &&
             !cree.planche_en_cours ? (
               <div className="fenetre-style__progression">
-                Aucune image pour l'instant.{" "}
+                {cree.planche_en_echec
+                  ? "Ou une planche neuve :"
+                  : "Aucune image pour l'instant."}{" "}
                 <button
                   type="button"
                   className="bouton bouton--petit"

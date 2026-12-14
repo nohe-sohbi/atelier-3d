@@ -300,6 +300,118 @@ describe("Styles", () => {
     expect(appels.some((a) => a.methode === "POST")).toBe(false);
   });
 
+  it("une planche arrêtée sur une image ratée : la page et la fenêtre proposent « Réessayer · 3 crédits », qui porte son prix ; « Dessiner la planche » ne reste que pour une planche neuve", async () => {
+    const arretee: StyleDetail = {
+      ...STYLE_PLANCHE,
+      planche: [],
+      planche_en_cours: null,
+      planche_en_echec: {
+        tache_id: PLANCHE_LANCEE.tache_id,
+        message: "Meshy simulé a échoué sur « amphore » : contenu refusé",
+        relancer: "Réessayer · 3 crédits",
+        corps: { prix: 3 },
+      },
+    };
+    let fiche = arretee;
+    const { appels } = mockApi({
+      ...AVEC_PLANCHE,
+      [`GET /api/styles/${SID}`]: () => fiche,
+      [`POST /api/taches/${PLANCHE_LANCEE.tache_id}/relancer`]: () => {
+        fiche = { ...STYLE_PLANCHE, planche_en_echec: null };
+        return {};
+      },
+      [`GET /api/taches/${PLANCHE_LANCEE.tache_id}`]: {
+        ...TACHE_TERMINEE,
+        id: PLANCHE_LANCEE.tache_id,
+      },
+    });
+    const utilisateur = userEvent.setup();
+    rendreApp(`/styles?style=${STYLE_PLANCHE.code}`);
+    // La page : le motif, et « Réessayer · 3 crédits ».
+    const alerte = await screen.findByRole("alert");
+    expect(alerte).toHaveTextContent(
+      "La planche s'est arrêtée : Meshy simulé a échoué sur « amphore » : contenu refusé",
+    );
+    expect(
+      within(alerte).getByRole("button", { name: "Réessayer · 3 crédits" }),
+    ).toBeEnabled();
+    // La fenêtre : « Réessayer » d'abord ; une planche neuve reste possible, jamais seule.
+    await utilisateur.click(
+      screen.getByRole("button", { name: /Dessiner la planche/ }),
+    );
+    const fenetre = await screen.findByRole("dialog");
+    expect(
+      within(fenetre).getByText(/Ou une planche neuve/),
+    ).toBeInTheDocument();
+    await utilisateur.click(
+      within(fenetre).getByRole("button", { name: "Réessayer · 3 crédits" }),
+    );
+    await waitFor(() =>
+      expect(
+        appels.find(
+          (a) => a.chemin === `/api/taches/${PLANCHE_LANCEE.tache_id}/relancer`,
+        )?.corps,
+      ).toEqual({ prix: 3 }),
+    );
+    // Le travail relancé est suivi : rien d'autre n'est demandé, ni une planche neuve.
+    await waitFor(() =>
+      expect(
+        appels.some(
+          (a) => a.chemin === `/api/taches/${PLANCHE_LANCEE.tache_id}`,
+        ),
+      ).toBe(true),
+    );
+    expect(appels.some((a) => a.chemin === `/api/styles/${SID}/planche`)).toBe(
+      false,
+    );
+  });
+
+  it("sur la page du style, « Réessayer · 3 crédits » relance la planche arrêtée en portant son prix, puis la page se relit", async () => {
+    const enCours: StyleDetail = {
+      ...STYLE_PLANCHE,
+      planche: [],
+      planche_en_echec: null,
+      planche_en_cours: {
+        tache_id: PLANCHE_LANCEE.tache_id,
+        recues: 5,
+        demandees: 6,
+        texte: "Planche en cours · 5 images sur 6",
+      },
+    };
+    let fiche: StyleDetail = {
+      ...STYLE_PLANCHE,
+      planche: [],
+      planche_en_cours: null,
+      planche_en_echec: {
+        tache_id: PLANCHE_LANCEE.tache_id,
+        message: "Meshy simulé a échoué sur « amphore » : contenu refusé",
+        relancer: "Réessayer · 3 crédits",
+        corps: { prix: 3 },
+      },
+    };
+    const { appels } = mockApi({
+      ...AVEC_PLANCHE,
+      [`GET /api/styles/${SID}`]: () => fiche,
+      [`POST /api/taches/${PLANCHE_LANCEE.tache_id}/relancer`]: () => {
+        fiche = enCours;
+        return {};
+      },
+    });
+    const utilisateur = userEvent.setup();
+    rendreApp(`/styles?style=${STYLE_PLANCHE.code}`);
+    await utilisateur.click(
+      await screen.findByRole("button", { name: "Réessayer · 3 crédits" }),
+    );
+    expect(
+      await screen.findByText("Planche en cours · 5 images sur 6"),
+    ).toBeInTheDocument();
+    expect(
+      appels.find(
+        (a) => a.chemin === `/api/taches/${PLANCHE_LANCEE.tache_id}/relancer`,
+      )?.corps,
+    ).toEqual({ prix: 3 });
+  });
+
   it("Nouveau style : code depuis le nom, palette reprise du style de référence, création, planche simulée, garder, valider", async () => {
     const appels: Array<{ cle: string; corps: unknown }> = [];
     let cree: StyleDetail = STYLE_CREE;
