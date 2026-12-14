@@ -60,7 +60,12 @@ api/            API FastAPI. Point d'entrée : api/main.py (app = create_app()).
   chemins.py    Chemins de la base, de la config, des lots, des styles et de web/dist ; surchargeables par
                 ATELIER_DB, ATELIER_CONFIG, ATELIER_LOTS, ATELIER_STYLES, ATELIER_WEB_DIST (tests, scripts).
   db.py         Connexion SQLite (atelier.db, WAL), migrations versionnées, découpage des scripts.
-  migrations/   NNN_nom.sql, appliquées dans l'ordre, enregistrées dans la table `migrations`.
+  migrations/   NNN_nom.sql, appliquées dans l'ordre, enregistrées dans la table `migrations`. Une migration qui a
+                besoin du code de l'app (le début d'une demande, `taches.en_clair`, le nom du .zip d'un pack) a
+                aussi son NNN_nom.py : sa fonction `migrer` passe juste après le .sql, dans la même transaction
+                et le même flux (copie de la base avant, verrou, table `migrations`) ; un .py sans son .sql est
+                refusé au démarrage. Le plus simple et le plus sûr : le code de l'app sert tel qu'il est, sans
+                être redit en SQL, et le .sql reste lisible seul.
   routes/       Un module par écran ou domaine ; chaque module expose `router = APIRouter(...)`.
                 api/main.py découvre et monte automatiquement tous les modules de api/routes/ sous /api.
   services/     Logique métier réutilisée par les routes et le worker : taches.py (file ; une fabrication

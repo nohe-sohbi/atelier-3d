@@ -2,76 +2,10 @@
 --
 -- Ne change que des données (UPDATE seulement) : chaque instruction ne vise que les textes que l'app d'avant écrivait,
 -- et se rejoue sans rien changer à un texte d'aujourd'hui. La base est copiée avant toute migration (api/db.py).
--- Le texte brut d'une erreur d'avant (« MeshyEnRetard: … ») reste tel quel : ce n'est pas un texte de l'app.
+-- Ce qui demande le code de l'app passe juste après, dans 022_mots_d_aujourdhui.py : les noms que Claude simulé
+-- donnait d'office, et le texte d'une tâche en échec, dit sans nom d'erreur (`taches.en_clair`).
 
--- 1. Les projets que Claude simulé avait nommés d'office (« Lot simulé 9cb4 ») -------------------------------------
--- Leur nom d'aujourd'hui : le début de leur demande (`lots.nom_provisoire`, ici en SQL), suivi de ce que le nom
--- ajoutait au nom proposé (« (copie) ») ; le nom choisi au crayon reste. Leurs notifications et leur journal le disent.
-WITH a AS (
-  SELECT id, nom, nom_propose, trim(besoin, ' ' || char(9) || char(10) || char(13)) AS d
-  FROM lots WHERE nom_propose LIKE 'Lot simulé %'
-), b AS (
-  SELECT id, nom, nom_propose, d,
-         rtrim(CASE WHEN instr(d, char(10)) > 0 THEN substr(d, 1, instr(d, char(10)) - 1) ELSE d END,
-               ' ' || char(9) || char(13)) AS x
-  FROM a
-), c AS (
-  SELECT id, nom, nom_propose, d,
-         rtrim(CASE WHEN length(x) > 40 THEN
-                 CASE WHEN instr(substr(x, 1, 41), ' ') > 0
-                      THEN substr(x, 1, length(rtrim(substr(x, 1, 41), replace(substr(x, 1, 41), ' ', ''))) - 1)
-                      ELSE substr(x, 1, 40) END
-               ELSE x END, ' ,;:.!?-') AS debut
-  FROM b
-), p AS (
-  SELECT id, nom, nom_propose,
-         CASE WHEN debut <> '' AND length(debut) < length(rtrim(d, ' .!?')) THEN debut || '…'
-              WHEN debut <> '' THEN debut
-              ELSE 'Projet n° ' || id END AS provisoire
-  FROM c
-), noms AS (
-  SELECT id, nom_propose AS ancien,
-         CASE WHEN substr(nom, 1, length(nom_propose)) = nom_propose OR trim(nom) = '' THEN provisoire
-              ELSE nom END AS nouveau
-  FROM p
-)
-UPDATE evenements
-SET titre = replace(titre, (SELECT ancien FROM noms WHERE noms.id = evenements.lot_id),
-                    (SELECT nouveau FROM noms WHERE noms.id = evenements.lot_id)),
-    texte = replace(texte, (SELECT ancien FROM noms WHERE noms.id = evenements.lot_id),
-                    (SELECT nouveau FROM noms WHERE noms.id = evenements.lot_id))
-WHERE lot_id IN (SELECT id FROM noms);
-
--- Le nom proposé d'office s'en va : le projet s'affiche par le début de sa demande, partout (en-tête, Projets,
--- recherche, liste des tâches) ; un nom qui le prolongeait (« … (copie) ») prend le début de la demande à sa place.
-UPDATE lots SET nom = '' WHERE nom_propose LIKE 'Lot simulé %' AND nom = nom_propose;
-WITH a AS (
-  SELECT id, nom, nom_propose, trim(besoin, ' ' || char(9) || char(10) || char(13)) AS d
-  FROM lots WHERE nom_propose LIKE 'Lot simulé %' AND nom <> '' AND substr(nom, 1, length(nom_propose)) = nom_propose
-), b AS (
-  SELECT id, nom, nom_propose, d,
-         rtrim(CASE WHEN instr(d, char(10)) > 0 THEN substr(d, 1, instr(d, char(10)) - 1) ELSE d END,
-               ' ' || char(9) || char(13)) AS x
-  FROM a
-), c AS (
-  SELECT id, nom, nom_propose, d,
-         rtrim(CASE WHEN length(x) > 40 THEN
-                 CASE WHEN instr(substr(x, 1, 41), ' ') > 0
-                      THEN substr(x, 1, length(rtrim(substr(x, 1, 41), replace(substr(x, 1, 41), ' ', ''))) - 1)
-                      ELSE substr(x, 1, 40) END
-               ELSE x END, ' ,;:.!?-') AS debut
-  FROM b
-), p AS (
-  SELECT id, nom, nom_propose,
-         CASE WHEN debut <> '' AND length(debut) < length(rtrim(d, ' .!?')) THEN debut || '…'
-              WHEN debut <> '' THEN debut
-              ELSE 'Projet n° ' || id END AS provisoire
-  FROM c
-)
-UPDATE lots SET nom = (SELECT provisoire || substr(p.nom, length(p.nom_propose) + 1) FROM p WHERE p.id = lots.id)
-WHERE id IN (SELECT id FROM p);
-UPDATE lots SET nom_propose = '' WHERE nom_propose LIKE 'Lot simulé %';
-
+-- 1. Les projets nommés par leur numéro --------------------------------------------------------------------
 -- Un titre qui nommait le projet par son numéro : « … · lot 3 » devient « … · Projet n° 3 ».
 UPDATE evenements
 SET titre = substr(titre, 1, length(titre) - length(' · lot ' || lot_id)) || ' · Projet n° ' || lot_id
@@ -246,3 +180,18 @@ UPDATE taches SET erreur = replace(replace(erreur, 'aucune variante ne se constr
 WHERE erreur LIKE '%aucune variante ne se construit%' OR erreur LIKE '%variantes impossibles :%';
 UPDATE essais SET rapport_tests_json = replace(rapport_tests_json, 'à juger en revue', 'à juger à l''œil')
 WHERE rapport_tests_json LIKE '%à juger en revue%';
+-- Les mêmes messages, dans la notification d'une tâche en échec et dans le journal de ses tentatives.
+UPDATE evenements SET texte = replace(texte, 'le lot n''a pas de style : choisis-en un dans le Brief',
+                                      'le projet n''a pas de style : choisis-en un à l''étape Objets')
+WHERE texte LIKE '%le lot n''a pas de style : choisis-en un dans le Brief%';
+UPDATE evenements SET texte = replace(texte, 'objet 3D de Meshy introuvable : relance sa génération',
+                                      'l''objet 3D reçu de Meshy est introuvable : refais l''objet')
+WHERE texte LIKE '%objet 3D de Meshy introuvable : relance sa génération%';
+UPDATE evenements SET texte = replace(texte, 'image de référence introuvable : choisis-en une autre aux Références',
+                                      'l''image du look est introuvable : choisis-en une autre au Look')
+WHERE texte LIKE '%image de référence introuvable : choisis-en une autre aux Références%';
+UPDATE evenements SET texte = replace(texte, 'images de référence impossibles', 'images du look impossibles')
+WHERE texte LIKE '%images de référence impossibles%';
+UPDATE evenements SET texte = replace(replace(texte, 'aucune variante ne se construit', 'aucune version ne se construit'),
+                                      'variantes impossibles :', 'versions impossibles à dessiner :')
+WHERE texte LIKE '%aucune variante ne se construit%' OR texte LIKE '%variantes impossibles :%';

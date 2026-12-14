@@ -2,6 +2,8 @@ import sqlite3
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
+import pytest
+
 from api import db
 
 
@@ -178,3 +180,45 @@ def test_le_worker_fait_la_sauvegarde_quotidienne(atelier, conn):
     assert "sauvegarde_quotidienne" in faits and any(
         "quotidienne" in c.name for c in _sauvegardes(atelier)
     )
+
+
+def test_la_suite_en_python_d_une_migration_passe_dans_sa_transaction(
+    atelier, conn, monkeypatch, tmp_path
+):
+    """Une migration qui a besoin du code de l'app a son NNN_nom.py : `migrer(conn)` passe juste après le .sql ; une
+    exception annule les deux, et la version n'est pas consignée."""
+    nouvelle = tmp_path / "migrations"
+    nouvelle.mkdir()
+    for _, _, f in db.lister_migrations():
+        (nouvelle / f.name).write_text(f.read_text(encoding="utf-8"), encoding="utf-8")
+    (nouvelle / "999_essai.sql").write_text(
+        "INSERT INTO lots(nom, theme, etat, cree_le, maj_le) VALUES ('Du SQL', 'T', 'brouillon', 'x', 'x');",
+        encoding="utf-8",
+    )
+    suite = nouvelle / "999_essai.py"
+    suite.write_text(
+        "def migrer(conn):\n"
+        "    n = conn.execute(\"SELECT COUNT(*) AS n FROM lots WHERE nom = 'Du SQL'\").fetchone()['n']\n"
+        "    conn.execute(\"UPDATE lots SET nom = 'Du Python' WHERE nom = 'Du SQL'\")\n"
+        "    if n != 1:\n"
+        "        raise RuntimeError('le .sql passe avant')\n"
+        "    raise RuntimeError('échec voulu')\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(db, "DOSSIER_MIGRATIONS", nouvelle)
+    with pytest.raises(RuntimeError, match="échec voulu"):
+        db.appliquer_migrations(conn)
+    assert conn.execute("SELECT COUNT(*) AS n FROM lots").fetchone()["n"] == 0
+    assert 999 not in db.versions_appliquees(conn)
+
+    suite.write_text(
+        "def migrer(conn):\n    conn.execute(\"UPDATE lots SET nom = 'Du Python' WHERE nom = 'Du SQL'\")\n",
+        encoding="utf-8",
+    )
+    assert db.appliquer_migrations(conn) == [999]
+    assert [r["nom"] for r in conn.execute("SELECT nom FROM lots")] == ["Du Python"]
+
+    # Seule, sans son .sql, elle serait oubliée : l'app refuse de démarrer.
+    (nouvelle / "999_essai.sql").unlink()
+    with pytest.raises(ValueError, match="sans son .sql"):
+        db.lister_migrations()

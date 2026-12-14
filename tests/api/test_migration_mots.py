@@ -1,13 +1,15 @@
 """La migration 022 : une base laissée par l'app d'avant parle avec les mots d'aujourd'hui.
 
-Ses textes, ses liens et les noms que Claude simulé donnait d'office sont réécrits ; ce que l'app d'aujourd'hui écrit,
-et le texte brut d'une erreur d'avant, ne bougent pas. Elle se rejoue sans rien changer de plus.
+Ses textes, ses liens et les noms que Claude simulé donnait d'office sont réécrits, le texte d'une tâche en échec se
+dit en clair ; ce que l'app d'aujourd'hui écrit, et un nom choisi au crayon, ne bougent pas. Elle se rejoue sans rien
+changer de plus.
 """
 
 from __future__ import annotations
 
 from api import db
 from api.services import lots as lots_svc
+from api.services import pack
 
 MIGRATION = 22
 DEMANDE = "Des contenants et un peu de décor pour un port romain."
@@ -117,11 +119,10 @@ def test_les_noms_donnes_d_office_par_le_simule_laissent_la_place_a_la_demande(c
     }
     assert _evt(conn, ancien_nom_de_b)["titre"] == "Looks prêts · Port de pêche"
     assert _evt(conn, copie_creee)["titre"] == f"Projet créé : {DEBUT} (copie)"
-    # La notification d'un pack préparé avant nomme le projet d'aujourd'hui ; le fichier garde son nom tant que le
-    # pack n'est pas refait.
+    # La notification d'un pack préparé avant nomme le projet d'aujourd'hui, et le .zip qu'il portera une fois refait.
     assert _evt(conn, pack_pret) == {
         "titre": f"Pack prêt · {DEBUT}",
-        "texte": "Je ne sais pas encore · lot-simule-9cb4.zip · 16 Ko",
+        "texte": f"Je ne sais pas encore · {pack.nom_de_dossier(DEBUT)}.zip · 16 Ko",
         "lien": f"/projets/{a}/jeu",
     }
 
@@ -136,12 +137,12 @@ def test_les_textes_et_les_liens_d_avant_disent_les_mots_d_aujourd_hui(conn):
             f"/lots/{lot_id}/generation",
         ): (
             "Tâche « Objet 3D par IA (Meshy) » en échec après 3 relances",
-            "MeshyEnRetard: Meshy ne finit pas",  # le texte brut d'une erreur d'avant reste tel quel
+            "Meshy n'a pas encore livré l'objet",  # dit comme aujourd'hui, sans nom d'erreur
             f"/projets/{lot_id}/fabrication",
         ),
         ("tache_echec_final", "Tâche preparer_pack impossible", "RuntimeError: boom", None): (
             "Tâche « Préparation du pack » impossible",
-            "RuntimeError: boom",
+            "boom",
             None,
         ),
         ("revue_prete", "1 objet à valider · Quai", "Amphore", f"/lots/{lot_id}/revue?objet=4"): (
@@ -319,8 +320,294 @@ def test_les_textes_et_les_liens_d_avant_disent_les_mots_d_aujourd_hui(conn):
     )
 
 
-def test_la_migration_ne_change_que_des_donnees():
-    """Elle passe deux fois quand le banc rouvre une base d'avant : aucune table ni colonne n'y naît."""
+def _notification(conn, lot_id: int, type_: str, titre: str, texte: str = "") -> int:
+    return _evenement(conn, type_, titre, texte, None, lot_id, 1)
+
+
+def _nom(client, lot_id: int) -> str:
+    """Le nom du projet tel que son en-tête le montre."""
+    return client.get(f"/api/lots/{lot_id}").json()["nom"]
+
+
+def test_un_nom_choisi_au_crayon_reste_tel_quel_meme_quand_il_commence_par_le_nom_propose(
+    conn, client
+):
+    # Seul un nom donné par le simulé change : le nom proposé, ce nom suivi d'une ou plusieurs « (copie) », un nom vide.
+    choisi = _lot(conn, "Lot simulé 77aa — version finale", "Lot simulé 77aa")
+    deux_copies = _lot(conn, "Lot simulé 9cb4 (copie) (copie)", "Lot simulé 9cb4")
+    sans_nom = _lot(conn, "", "Lot simulé abcd")
+    avant_le_crayon = _notification(
+        conn, choisi, "references_pretes", "Looks prêts · Lot simulé 77aa"
+    )
+    apres_le_crayon = _notification(
+        conn,
+        choisi,
+        "revue_prete",
+        "1 objet à valider · Lot simulé 77aa — version finale",
+        "Amphore",
+    )
+    de_la_copie = _notification(
+        conn,
+        deux_copies,
+        "revue_prete",
+        "1 objet à valider · Lot simulé 9cb4 (copie) (copie)",
+        "Amphore",
+    )
+    du_sans_nom = _notification(
+        conn, sans_nom, "references_pretes", "Looks prêts · Lot simulé abcd"
+    )
+    _rejouer(conn)
+
+    assert _nom(client, choisi) == "Lot simulé 77aa — version finale"
+    assert _nom(client, deux_copies) == f"{DEBUT} (copie) (copie)"
+    assert _nom(client, sans_nom) == DEBUT
+    # Ses notifications le nomment comme il se nomme aujourd'hui.
+    assert _evt(conn, avant_le_crayon)["titre"] == "Looks prêts · Lot simulé 77aa — version finale"
+    assert (
+        _evt(conn, apres_le_crayon)["titre"]
+        == "1 objet à valider · Lot simulé 77aa — version finale"
+    )
+    assert _evt(conn, de_la_copie)["titre"] == f"1 objet à valider · {DEBUT} (copie) (copie)"
+    assert _evt(conn, du_sans_nom)["titre"] == f"Looks prêts · {DEBUT}"
+
+
+def test_aucune_notification_ne_double_un_nom(conn, client):
+    # Un nom choisi au crayon qui reprend le nom proposé au milieu : ce qui le porte déjà ne change pas.
+    choisi = "Mon Lot simulé 2222 à moi"
+    lot_id = _lot(conn, choisi, "Lot simulé 2222")
+    avant = _notification(conn, lot_id, "references_pretes", "Looks prêts · Lot simulé 2222")
+    apres = [
+        _notification(conn, lot_id, "revue_prete", f"1 objet à valider · {choisi}", "Amphore"),
+        _notification(conn, lot_id, "objet_echec", f"Amphore ({choisi}) a échoué", "Refaire"),
+        _evenement(
+            conn, "brief_valide", f"Brief validé : {choisi}", "3 objets retenus.", None, lot_id
+        ),
+    ]
+    # La copie d'un projet nommé par le simulé, renommée au crayon : « Projet dupliqué » nomme le projet copié.
+    original = _lot(conn, "Lot simulé 5555", "Lot simulé 5555")
+    copie = _lot(conn, "Quai du Lot simulé 5555", "Lot simulé 5555")
+    conn.execute("UPDATE lots SET duplique_de_id = ? WHERE id = ?", (original, copie))
+    dupliquee = _evenement(conn, "lot_duplique", "Lot Lot simulé 5555 dupliqué", "", None, copie)
+    copie_avant = _notification(
+        conn, copie, "references_pretes", "Looks prêts · Lot simulé 5555 (copie)"
+    )
+    copie_apres = _notification(
+        conn, copie, "revue_prete", "1 objet à valider · Quai du Lot simulé 5555", "Amphore"
+    )
+    _rejouer(conn)
+
+    assert _nom(client, lot_id) == choisi and _nom(client, copie) == "Quai du Lot simulé 5555"
+    assert _evt(conn, avant)["titre"] == f"Looks prêts · {choisi}"
+    assert [_evt(conn, i)["titre"] for i in apres] == [
+        f"1 objet à valider · {choisi}",
+        f"Amphore ({choisi}) a échoué",
+        f"Liste validée : {choisi}",
+    ]
+    assert _evt(conn, dupliquee)["titre"] == f"Projet dupliqué : {_nom(client, original)}"
+    assert _evt(conn, copie_avant)["titre"] == "Looks prêts · Quai du Lot simulé 5555"
+    assert _evt(conn, copie_apres)["titre"] == "1 objet à valider · Quai du Lot simulé 5555"
+
+
+def test_un_pack_d_avant_nomme_le_zip_qu_il_portera_une_fois_refait(conn, client):
+    simule = _lot(conn, "Lot simulé 9cb4", "Lot simulé 9cb4")
+    copie = _lot(conn, "Lot simulé 9cb4 (copie)", "Lot simulé 9cb4")
+    renomme = _lot(conn, "Port de pêche", "Lot simulé 51a0")
+    evenements = {
+        (
+            "pack_pret",
+            "Pack prêt · Lot simulé 9cb4",
+            "Je ne sais pas encore · lot-simule-9cb4.zip · 16 Ko",
+            simule,
+        ): (
+            "Pack prêt · {nom}",
+            "Je ne sais pas encore · {zip} · 16 Ko",
+        ),
+        (
+            "pack_telecharge",
+            "Pack téléchargé · Lot simulé 9cb4",
+            "Godot · lot-simule-9cb4.zip",
+            simule,
+        ): (
+            "Pack téléchargé · {nom}",
+            "Godot · {zip}",
+        ),
+        (
+            "pack_pret",
+            "Pack prêt · Lot simulé 9cb4 (copie)",
+            "Unity · lot-simule-9cb4-copie.zip · 2 Ko",
+            copie,
+        ): (
+            "Pack prêt · {nom}",
+            "Unity · {zip} · 2 Ko",
+        ),
+        # Préparé avant le crayon, puis après : celui d'après nomme déjà le .zip d'aujourd'hui.
+        (
+            "pack_pret",
+            "Pack prêt · Lot simulé 51a0",
+            "Unreal · lot-simule-51a0.zip · 1 Ko",
+            renomme,
+        ): (
+            "Pack prêt · {nom}",
+            "Unreal · {zip} · 1 Ko",
+        ),
+        ("pack_pret", "Pack prêt · Port de pêche", "Godot · port-de-peche.zip · 19 Ko", renomme): (
+            "Pack prêt · {nom}",
+            "Godot · {zip} · 19 Ko",
+        ),
+    }
+    ids = {cle: _notification(conn, cle[3], cle[0], cle[1], cle[2]) for cle in evenements}
+    _rejouer(conn)
+
+    for cle, (titre, texte) in evenements.items():
+        nom = _nom(client, cle[3])
+        # Le nom du .zip que le pack portera une fois refait : celui de son dossier, tiré du nom d'aujourd'hui.
+        zip_ = f"{pack.nom_de_dossier(nom)}.zip"
+        assert _evt(conn, ids[cle])["titre"] == titre.format(nom=nom), cle
+        assert _evt(conn, ids[cle])["texte"] == texte.format(zip=zip_), cle
+    assert pack.nom_de_dossier(_nom(client, copie)).endswith("-copie")
+
+
+def test_une_tache_en_echec_d_avant_se_dit_sans_nom_d_erreur(conn):
+    lot_id = _lot(conn, "Quai", "Quai")
+    cas = {
+        ("tache_echec_final", "MeshyEnRetard: Meshy ne finit pas (délai dépassé)"): (
+            "Meshy a mis trop de temps (délai dépassé)"
+        ),
+        (
+            "tache_echec_final",
+            "RuntimeError: Blender a planté",
+        ): "Blender s'est arrêté sur une erreur",
+        # Les mots retirés, comme dans l'erreur gardée avec la tâche.
+        ("tache_echec_final", "le lot n'a pas de style : choisis-en un dans le Brief"): (
+            "le projet n'a pas de style : choisis-en un à l'étape Objets"
+        ),
+        ("tache_echec_final", "objet 3D de Meshy introuvable : relance sa génération"): (
+            "l'objet 3D reçu de Meshy est introuvable : refais l'objet"
+        ),
+        ("tache_echec_final", "images de référence impossibles : Meshy refuse"): (
+            "images du look impossibles : Meshy refuse"
+        ),
+        # Au journal de la tâche, chaque tentative.
+        (
+            "tache_relancee",
+            "Tentative 1 échouée : MeshyEnRetard: lent. Nouvelle tentative dans 5 s.",
+        ): (
+            "Tentative 1 échouée : Meshy n'a pas encore livré l'objet. Nouvelle tentative dans 5 s."
+        ),
+        (
+            "tache_relancee",
+            "Tentative 2 échouée : RuntimeError: Blender a planté. Nouvelle tentative dans 10 s.",
+        ): (
+            "Tentative 2 échouée : Blender s'est arrêté sur une erreur. Nouvelle tentative dans 10 s."
+        ),
+    }
+    ids = {
+        cle: _notification(conn, lot_id, cle[0], "Tâche generer_ia impossible", cle[1])
+        for cle in cas
+    }
+    # Le texte brut reste avec sa tâche : le repli « Détails » d'un objet en échec le montre.
+    brut = "MeshyEnRetard: Meshy ne finit pas (délai dépassé)"
+    tache = db.inserer(
+        conn,
+        "taches",
+        {
+            "type": "generer_ia",
+            "file": "meshy",
+            "etat": "echouee",
+            "erreur": brut,
+            "cree_le": "2026-12-10T09:12:00Z",
+        },
+    )
+    _rejouer(conn)
+
+    assert {cle: _evt(conn, i)["texte"] for cle, i in ids.items()} == cas
+    assert (
+        conn.execute("SELECT erreur FROM taches WHERE id = ?", (tache,)).fetchone()["erreur"]
+        == brut
+    )
+
+
+def test_le_debut_de_la_demande_se_dit_comme_l_en_tete_le_montre(conn, client):
+    lot_id = _lot(conn, "Lot simulé 6666", "Lot simulé 6666")
+    # Une demande qui commence et finit par des espaces insécables.
+    conn.execute(
+        "UPDATE lots SET besoin = ? WHERE id = ?", ("\u00a0Des jarres en terre\u202f", lot_id)
+    )
+    looks = _notification(conn, lot_id, "references_pretes", "Looks prêts · Lot simulé 6666")
+    _rejouer(conn)
+
+    assert _nom(client, lot_id) == "Des jarres en terre"
+    assert _evt(conn, looks)["titre"] == "Looks prêts · Des jarres en terre"
+
+
+def _instantane(conn) -> dict:
+    """Chaque ligne de chaque table, hors la table des migrations."""
+    tables = [
+        r["name"]
+        for r in conn.execute(
+            "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' "
+            "AND name <> 'migrations'"
+        )
+    ]
+    return {
+        t: sorted(repr(r) for r in conn.execute(f'SELECT * FROM "{t}"').fetchall()) for t in tables
+    }
+
+
+def test_un_second_passage_ne_change_rien(conn):
+    simule = _lot(conn, "Lot simulé 9cb4", "Lot simulé 9cb4")
+    copie = _lot(conn, "Lot simulé 9cb4 (copie)", "Lot simulé 9cb4")
+    conn.execute("UPDATE lots SET duplique_de_id = ? WHERE id = ?", (simule, copie))
+    au_crayon = _lot(conn, "Mon Lot simulé 2222 à moi", "Lot simulé 2222")
+    en_tete = _lot(conn, "Lot simulé 77aa — version finale", "Lot simulé 77aa")
+    sans_nom = _lot(conn, "", "Lot simulé abcd")
+    for lot_id, nom in (
+        (simule, "Lot simulé 9cb4"),
+        (copie, "Lot simulé 9cb4 (copie)"),
+        (au_crayon, "Lot simulé 2222"),
+    ):
+        _notification(
+            conn,
+            lot_id,
+            "references_pretes",
+            f"Références prêtes · {nom}",
+            "1 objet : choisis une référence pour chacun",
+        )
+        _notification(
+            conn,
+            lot_id,
+            "pack_pret",
+            f"Pack prêt · {nom}",
+            f"Godot · {pack.nom_de_dossier(nom)}.zip · 1 Ko",
+        )
+    _notification(
+        conn, au_crayon, "revue_prete", "1 objet à valider · Mon Lot simulé 2222 à moi", "Amphore"
+    )
+    _notification(conn, en_tete, "references_pretes", "Looks prêts · Lot simulé 77aa")
+    _notification(conn, sans_nom, "revue_prete", "Revue prête · lot 5")
+    _evenement(conn, "lot_duplique", "Lot Lot simulé 9cb4 dupliqué", "", None, copie)
+    _notification(
+        conn, simule, "tache_echec_final", "Tâche generer_ia impossible", "MeshyEnRetard: lent"
+    )
+    _evenement(
+        conn,
+        "tache_relancee",
+        "Tâche finir_ia relancée",
+        "Tentative 1 échouée : RuntimeError: Blender a planté. Nouvelle tentative dans 5 s.",
+        None,
+        simule,
+    )
+    _rejouer(conn)
+    premier = _instantane(conn)
+    assert premier["lots"] and premier["evenements"]
+
+    _rejouer(conn)
+    assert _instantane(conn) == premier
+
+
+def test_la_migration_ne_change_que_des_donnees(conn):
+    """Elle passe deux fois quand le banc rouvre une base d'avant : aucune table ni colonne n'y naît, ni par son .sql
+    ni par sa suite en Python."""
     sql = next(f for v, _, f in db.lister_migrations() if v == MIGRATION).read_text(
         encoding="utf-8"
     )
@@ -331,4 +618,9 @@ def test_la_migration_ne_change_que_des_donnees():
         and "ALTER " not in i
         and "DROP " not in i
         for i in instructions
+    )
+    schema = conn.execute("SELECT type, name, sql FROM sqlite_master ORDER BY name").fetchall()
+    _rejouer(conn)
+    assert (
+        conn.execute("SELECT type, name, sql FROM sqlite_master ORDER BY name").fetchall() == schema
     )
