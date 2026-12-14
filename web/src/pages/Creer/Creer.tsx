@@ -6,6 +6,7 @@ import {
   type FormEvent,
 } from "react";
 import { Link, useNavigate } from "react-router-dom";
+import { adresseProjet } from "../../adresses";
 import { api, messageErreur } from "../../api/client";
 import {
   signalerChangement,
@@ -105,7 +106,7 @@ export function Creer() {
       }
       await api(`/lots/${cree.id}/proposition`, { method: "POST" });
       signalerChangement();
-      naviguer(`/lots/${cree.id}/brief`);
+      naviguer(adresseProjet(cree.id, "brief"));
     } catch (err) {
       setErreur(messageErreur(err));
       setEnvoiRate(true);
@@ -222,7 +223,7 @@ export function Creer() {
                     <i key={c.hex} style={{ background: c.hex }} />
                   ))}
                 </span>
-                <span className="creer__style-nom">{s.nom}</span>
+                <span className="creer__style-nom">{s.libelle}</span>
                 {s.description ? (
                   <span className="creer__style-texte">{s.description}</span>
                 ) : null}

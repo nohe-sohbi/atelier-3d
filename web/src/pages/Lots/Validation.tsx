@@ -7,6 +7,7 @@ import {
   useState,
 } from "react";
 import { Link, useSearchParams } from "react-router-dom";
+import { adresseProjet } from "../../adresses";
 import { api, messageErreur } from "../../api/client";
 import { signalerChangement } from "../../api/rafraichissement";
 import type {
@@ -211,7 +212,10 @@ export function Validation({ lotId, onChangement }: Props) {
               decision === "corriger"
                 ? `${objet.nom} : 4 nouveaux looks arrivent, avec tes remarques`
                 : `${objet.nom} retourne au Look`,
-            lien: { vers: `/lots/${lotId}/references`, nom: "Ouvrir le Look" },
+            lien: {
+              vers: adresseProjet(lotId, "references"),
+              nom: "Ouvrir le Look",
+            },
           });
       }
     } catch (e) {
@@ -258,7 +262,7 @@ export function Validation({ lotId, onChangement }: Props) {
         titre="Rien à valider pour l'instant"
         texte="Les objets arrivent ici dès qu'ils sont fabriqués."
         enfants={
-          <Link to={`/lots/${lotId}/generation`} className="bouton">
+          <Link to={adresseProjet(lotId, "generation")} className="bouton">
             ← Voir la fabrication
           </Link>
         }

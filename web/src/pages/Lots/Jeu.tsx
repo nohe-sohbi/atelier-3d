@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
+import { adresseProjet } from "../../adresses";
 import { api, messageErreur } from "../../api/client";
 import { signalerChangement } from "../../api/rafraichissement";
 import type { FichierPack, JeuVue, Logiciel, Pack } from "../../api/types";
@@ -103,7 +104,7 @@ export function Jeu({ lotId, onChangement }: Props) {
         titre="Aucun objet gardé : pas de pack à récupérer"
         texte="Garde au moins un objet à la validation : il entrera dans le pack."
         enfants={
-          <Link to={`/lots/${lotId}/revue`} className="bouton">
+          <Link to={adresseProjet(lotId, "revue")} className="bouton">
             ← Revenir à la validation
           </Link>
         }

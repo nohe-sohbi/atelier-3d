@@ -1,5 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useId, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
+import { adresseProjet } from "../../adresses";
 import { api, messageErreur } from "../../api/client";
 import { signalerChangement } from "../../api/rafraichissement";
 import type { EssaiVue } from "../../api/types";
@@ -120,7 +121,7 @@ export function Essai({ lotId, onChangement }: Props) {
       await api<EssaiVue>(`/lots/${lotId}/essai/accepter`, { method: "POST" });
       signalerChangement();
       onChangement();
-      naviguer(`/lots/${lotId}/jeu`);
+      naviguer(adresseProjet(lotId, "jeu"));
     } catch (e) {
       setRefus(messageErreur(e));
       setOccupe(false);
@@ -130,7 +131,7 @@ export function Essai({ lotId, onChangement }: Props) {
   if (erreur) return <Erreur message={erreur} onReessayer={charger} />;
   if (!donnees) return <Chargement texte="Chargement de l'essai…" />;
 
-  const versValidation = `/lots/${lotId}/revue`;
+  const versValidation = adresseProjet(lotId, "revue");
   // Un objet fabriqué n'est pas décidé : le compte de la Validation, en un seul message, avec son lien.
   const pasPret = donnees.pas_pret;
   if (donnees.objets.length === 0) {
@@ -175,7 +176,7 @@ export function Essai({ lotId, onChangement }: Props) {
   // « Revenir dessus ».
   const suites: Record<Question, string> = {
     tailles: versValidation,
-    ambiance: `${versValidation}?gardes=1`,
+    ambiance: adresseProjet(lotId, "revue", { gardes: 1 }),
   };
 
   return (

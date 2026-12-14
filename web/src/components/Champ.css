@@ -1,0 +1,33 @@
+/* Un champ commun (components/Champ.tsx) : le champ, puis dessous sa règle refusée, son aide ou son compte. */
+.champ-bloc {
+  display: inline-flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  max-width: 100%;
+}
+.champ-bloc__dessous {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 2px 12px;
+  font-size: 12.5px;
+  line-height: 1.4;
+}
+.champ-bloc__erreur {
+  color: var(--erreur);
+  font-weight: 600;
+}
+.champ-bloc__aide {
+  color: var(--texte-secondaire);
+}
+.champ-bloc__compte {
+  margin-left: auto;
+  color: var(--texte-secondaire);
+  font-variant-numeric: tabular-nums;
+}
+.champ[aria-invalid="true"] {
+  border-color: var(--erreur);
+  box-shadow: 0 0 0 1px var(--erreur);
+}

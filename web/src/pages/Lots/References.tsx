@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
+import { adresseProjet } from "../../adresses";
 import { api, messageErreur } from "../../api/client";
 import { signalerChangement } from "../../api/rafraichissement";
 import type {
@@ -454,7 +455,7 @@ export function References({ lotId, onChangement }: Props) {
       await api<Lancement>(`/lots/${lotId}/lancer`, { method: "POST" });
       signalerChangement();
       onChangement();
-      naviguer(`/lots/${lotId}/generation`);
+      naviguer(adresseProjet(lotId, "generation"));
     } catch (e) {
       setAlerte(messageErreur(e));
       setOccupe(false);
@@ -528,7 +529,7 @@ export function References({ lotId, onChangement }: Props) {
         ) : null}
 
         <div className="references__pied barre-etape">
-          <Link to={`/lots/${lotId}/brief`} className="bouton">
+          <Link to={adresseProjet(lotId, "brief")} className="bouton">
             ← Retour au brief
           </Link>
           <div className="references__lancer">
@@ -566,7 +567,7 @@ export function References({ lotId, onChangement }: Props) {
           <h2 id="style-lot-h" className="generation__h">
             Style du projet
           </h2>
-          <p className="mono secondaire references__code">{s.code}</p>
+          <p className="secondaire references__code">{s.libelle}</p>
           <p className="generation__texte">
             Ton moodboard, sous forme de règles : palette et budgets pour tout
             le projet, matériaux partagés pour la voie code.

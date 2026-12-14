@@ -17,6 +17,7 @@ import {
   libelleEtat,
   lisible,
   usageTexte,
+  versionAffichee,
 } from "./commun";
 import "./Styles.css";
 
@@ -113,7 +114,7 @@ export function Styles() {
         body: JSON.stringify({ note: "" }),
       });
       setMessage(
-        `Version ${v.code} créée : l'ancienne reste telle quelle pour les projets qui l'utilisent.`,
+        `${v.libelle} créée : l'ancienne version reste telle quelle pour les projets qui l'utilisent.`,
       );
       await rafraichir(v.id);
     } catch (e) {
@@ -158,8 +159,8 @@ export function Styles() {
       ) : null}
       {codeInconnu && liste.length > 0 ? (
         <p role="status" className="secondaire">
-          Aucun style ne porte le code « {codeInconnu} » : voici{" "}
-          {liste.find((s) => s.id === selection)?.nom ??
+          Ce style n'existe pas (ou plus) : voici{" "}
+          {liste.find((s) => s.id === selection)?.libelle ??
             "le premier de la liste"}
           .
         </p>
@@ -190,14 +191,13 @@ export function Styles() {
                   onClick={() => choisir(s)}
                 >
                   <span className="styles__carte-ligne">
-                    <span className="styles__carte-nom">{s.nom}</span>
+                    <span className="styles__carte-nom">{s.libelle}</span>
                     <span
                       className={`pastille ${s.etat === "valide" ? "pastille--succes" : "pastille--neutre"}`}
                     >
                       {libelleEtat(s.etat)}
                     </span>
                   </span>
-                  <span className="styles__code">{s.code}</span>
                   <span aria-hidden="true" className="styles__bande">
                     {s.palette.map((c) => (
                       <span key={c.nom} style={{ background: c.hex }} />
@@ -227,10 +227,9 @@ export function Styles() {
               <>
                 <div className="styles__detail-entete">
                   <div>
-                    <h2 id="sd-h">{detail.nom}</h2>
+                    <h2 id="sd-h">{detail.libelle}</h2>
                     <div className="styles__detail-sous">
-                      <span className="mono">{detail.code}</span> ·{" "}
-                      {detail.etat === "valide" ? "créé" : "brouillon créé"} le{" "}
+                      {detail.etat === "valide" ? "Créé" : "Brouillon créé"} le{" "}
                       {dateCourte(detail.cree_le)}
                       {detail.lots.length > 0
                         ? ` · utilisé par ${detail.lots.length > 1 ? `${detail.lots.length} projets` : "1 projet"}`
@@ -243,7 +242,7 @@ export function Styles() {
                       className="bouton bouton--petit"
                       onClick={dupliquer}
                     >
-                      Dupliquer en v{prochaineVersion}
+                      Dupliquer en {versionAffichee(prochaineVersion)}
                     </button>
                     <button
                       type="button"
@@ -263,8 +262,8 @@ export function Styles() {
                 {!detail.peut_modifier ? (
                   <p className="styles__legende">
                     Un projet utilise cette version : elle ne change plus. «
-                    Dupliquer en v{prochaineVersion} » crée une version
-                    modifiable.
+                    Dupliquer en {versionAffichee(prochaineVersion)} » crée une
+                    version modifiable.
                   </p>
                 ) : null}
 
@@ -406,7 +405,7 @@ export function Styles() {
                       {detail.versions.map((v) => (
                         <li key={v.id} className="styles__version">
                           <span className="styles__version-num">
-                            v{v.version}
+                            {versionAffichee(v.version)}
                           </span>
                           <div>
                             <div className="styles__version-note">
@@ -422,9 +421,9 @@ export function Styles() {
                     </ol>
                     <p className="styles__legende">
                       Une nouvelle version ne touche aucun lot. Dans chaque lot,
-                      « Appliquer la v{prochaineVersion} » refait gratuitement
-                      les objets code et chiffre les objets IA à régénérer avant
-                      de les lancer.
+                      « Appliquer la {versionAffichee(prochaineVersion)} »
+                      refait gratuitement les objets code et chiffre les objets
+                      IA à régénérer avant de les lancer.
                     </p>
                   </div>
                 </div>

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
+import { adresseProjet } from "../../adresses";
 import { api, messageErreur } from "../../api/client";
 import { signalerChangement } from "../../api/rafraichissement";
 import { AttenteAbandonnee, attendreTache } from "../../api/taches";
@@ -235,7 +236,7 @@ export function Brief({ lotId, onChangement }: Props) {
     try {
       await api<EnTeteLot>(`/lots/${lotId}/valider-brief`, { method: "POST" });
       signalerChangement();
-      naviguer(`/lots/${lotId}/references`);
+      naviguer(adresseProjet(lotId, "references"));
     } catch (e) {
       setAlerte(messageErreur(e));
     } finally {
@@ -301,7 +302,8 @@ export function Brief({ lotId, onChangement }: Props) {
             {lot.style ? null : <option value="">Choisis un style</option>}
             {styles.map((s) => (
               <option key={s.id} value={s.id}>
-                {s.nom} ({s.code}){s.etat === "brouillon" ? " · brouillon" : ""}
+                {s.libelle}
+                {s.etat === "brouillon" ? " · brouillon" : ""}
               </option>
             ))}
           </select>

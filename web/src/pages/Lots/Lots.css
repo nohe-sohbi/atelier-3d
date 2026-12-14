@@ -249,7 +249,8 @@
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
-  align-items: center;
+  /* Le champ porte dessous sa règle et son compte : les boutons s'alignent sur le champ, pas sur le bloc. */
+  align-items: flex-start;
 }
 .entete-lot__renommer .champ {
   min-width: 260px;

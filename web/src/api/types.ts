@@ -245,9 +245,12 @@ export interface Couleur {
 
 export interface StyleResume {
   id: number;
+  /** L'identifiant du style (son dossier, ses liens ?style=) : il ne s'affiche pas. */
   code: string;
   nom: string;
   version: number;
+  /** Son nom à l'écran, avec sa version comptée à partir de 1 : « Rome antique stylisée · v1 ». */
+  libelle: string;
   etat: "brouillon" | "valide";
   direction: "stylise" | "semi_realiste";
   description: string;
@@ -297,6 +300,7 @@ export interface VersionStyle {
   id: number;
   code: string;
   version: number;
+  libelle: string;
   note: string;
   date: string;
   etat: string;
@@ -410,6 +414,8 @@ export interface StyleDuLot {
   code: string;
   nom: string;
   version: number;
+  /** « Rome antique stylisée · v1 » : le code ne s'affiche pas. */
+  libelle: string;
   racine_id: number;
 }
 
@@ -494,7 +500,13 @@ export interface EnTeteLot extends SituationLot {
   theme: string;
   besoin: string;
   style: StyleDuLot | null;
-  style_plus_recent: { id: number; code: string; version: number } | null;
+  style_plus_recent: {
+    id: number;
+    code: string;
+    nom: string;
+    version: number;
+    libelle: string;
+  } | null;
   etat: string;
   cree_le: string;
   maj_le: string;
@@ -810,6 +822,8 @@ export interface References {
     id: number;
     code: string;
     nom: string;
+    /** « Rome antique stylisée · v1 » : le code ne s'affiche pas. */
+    libelle: string;
     palette: Array<{ nom: string; hex: string }>;
     materiaux: string[];
     budgets: Array<{ libelle: string; tris: number | null }>;

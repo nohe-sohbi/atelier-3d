@@ -1,6 +1,8 @@
 import type { ReactElement } from "react";
-import { Navigate } from "react-router-dom";
+import { MOTS_DES_ETAPES, PROJETS } from "./adresses";
+import type { CleEtapeLot } from "./api/types";
 import { PageAVenir } from "./components/PageAVenir";
+import { AncienneAdresse } from "./components/AncienneAdresse";
 import { Creer } from "./pages/Creer/Creer";
 import { Lots } from "./pages/Lots/Lots";
 import { OuvrirLot } from "./pages/Lots/OuvrirLot";
@@ -10,20 +12,16 @@ import { Styles } from "./pages/Styles/Styles";
 
 export interface Route {
   chemin: string;
-  titre: string;
+  /** Le titre de l'onglet ; une page de projet donne le sien (l'étape et le nom du projet). */
+  titre?: string;
   element: ReactElement;
 }
 
 /* Table des routes (docs/maquette/README.md). Les étapes suivantes remplacent PageAVenir par le vrai écran. */
 export const ROUTES: Route[] = [
   { chemin: "/", titre: "Créer", element: <Creer /> },
-  { chemin: "/lots", titre: "Projets", element: <Lots /> },
-  {
-    chemin: "/lots/nouveau",
-    titre: "Nouveau projet",
-    element: <Navigate to="/" replace />,
-  },
-  { chemin: "/lots/:id", titre: "Projet", element: <OuvrirLot /> },
+  { chemin: PROJETS, titre: "Projets", element: <Lots /> },
+  { chemin: `${PROJETS}/:id`, element: <OuvrirLot /> },
   {
     chemin: "/bibliotheque",
     titre: "Bibliothèque",
@@ -41,31 +39,14 @@ export const ROUTES: Route[] = [
   },
   { chemin: "/styles", titre: "Styles", element: <Styles /> },
   { chemin: "/reglages", titre: "Réglages", element: <Reglages /> },
-  // Les six écrans d'un projet : l'en-tête commun, puis l'écran de l'étape. Les clés techniques ne changent pas.
-  {
-    chemin: "/lots/:id/brief",
-    titre: "Brief",
-    element: <PageLot etape="brief" />,
-  },
-  {
-    chemin: "/lots/:id/references",
-    titre: "Références",
-    element: <PageLot etape="references" />,
-  },
-  {
-    chemin: "/lots/:id/generation",
-    titre: "Génération",
-    element: <PageLot etape="generation" />,
-  },
-  {
-    chemin: "/lots/:id/revue",
-    titre: "Validation",
-    element: <PageLot etape="revue" />,
-  },
-  {
-    chemin: "/lots/:id/essai",
-    titre: "Essai",
-    element: <PageLot etape="essai" />,
-  },
-  { chemin: "/lots/:id/jeu", titre: "Jeu", element: <PageLot etape="jeu" /> },
+  // Les six écrans d'un projet : l'en-tête commun, puis l'écran de l'étape, à l'adresse dite avec son mot.
+  ...(Object.entries(MOTS_DES_ETAPES) as Array<[CleEtapeLot, string]>).map(
+    ([etape, mot]) => ({
+      chemin: `${PROJETS}/:id/${mot}`,
+      element: <PageLot etape={etape} />,
+    }),
+  ),
+  // Les anciennes adresses (favoris, liens des notifications déjà reçues) mènent à la même page.
+  { chemin: "/lots", element: <AncienneAdresse /> },
+  { chemin: "/lots/*", element: <AncienneAdresse /> },
 ];

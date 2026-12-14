@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
+import { adresseProjet } from "../../adresses";
 import { api, messageErreur } from "../../api/client";
 import type { GroupeLots, Lots as LotsApi } from "../../api/types";
 import { Chargement, Erreur, EtatVide } from "../../components/Etats";
@@ -137,7 +138,11 @@ export function Lots() {
                 <tr key={l.id}>
                   <td>
                     <Link
-                      to={estUnFichier(l.lien) ? `/lots/${l.id}/jeu` : l.lien}
+                      to={
+                        estUnFichier(l.lien)
+                          ? adresseProjet(l.id, "jeu")
+                          : l.lien
+                      }
                       className="lots__nom"
                     >
                       {nomDuLot(l.nom)}
@@ -154,8 +159,8 @@ export function Lots() {
                         .join(" · ")}
                     </div>
                   </td>
-                  <td className="lots__style mono">
-                    {l.style ? l.style.code : "—"}
+                  <td className="lots__style">
+                    {l.style ? l.style.libelle : "—"}
                   </td>
                   <td>
                     <span aria-hidden="true" className="lots__segments">

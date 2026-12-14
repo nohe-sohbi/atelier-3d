@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
+import { adresseProjet } from "../../adresses";
 import { api, messageErreur } from "../../api/client";
 import type { ActionApi, Generation as GenerationApi } from "../../api/types";
 import { Aide } from "../../components/Aide";
@@ -396,12 +397,12 @@ export function Generation({ lotId, onChangement }: Props) {
 
         {/* Les gestes de l'étape viennent en dernier, après l'encart : l'ordre du clavier suit la lecture. */}
         <div className="generation__pied">
-          <Link to={`/lots/${lotId}/references`} className="bouton">
+          <Link to={adresseProjet(lotId, "references")} className="bouton">
             ← Retour aux références
           </Link>
           {t.prets_revue > 0 ? (
             <Link
-              to={`/lots/${lotId}/revue`}
+              to={adresseProjet(lotId, "revue")}
               className="bouton bouton--primaire"
             >
               {`Valider les objets · ${pluriel(t.prets_revue, "prêt", "prêts")} →`}

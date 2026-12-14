@@ -39,6 +39,13 @@ export function lisible(cle: string): string {
   return cle.replace(/_/g, " ");
 }
 
+/** Le numéro d'une version tel qu'il s'affiche : les versions se comptent à partir de 1 (la version 0, celle du
+ *  style livré, est la « v1 »). Même règle que l'API (api/services/styles.py, `numero_de_version`), qui donne aussi
+ *  le nom d'un style avec sa version (« libelle » : « Rome antique stylisée · v1 »). */
+export function versionAffichee(version: number): string {
+  return `v${version + 1}`;
+}
+
 export function libelleEtat(etat: StyleResume["etat"]): "Actif" | "Brouillon" {
   return etat === "valide" ? "Actif" : "Brouillon";
 }

@@ -1034,6 +1034,7 @@ def vue(conn: sqlite3.Connection, cfg: dict, lot_id: int) -> dict:
             "id": detail["id"],
             "code": detail["code"],
             "nom": detail["nom"],
+            "libelle": detail["libelle"],
             "palette": detail["palette"],
             "materiaux": [m["nom"] for m in detail["materiaux"]],
             "budgets": [{"libelle": b["libelle"], "tris": b["tris"]} for b in detail["budgets"]],

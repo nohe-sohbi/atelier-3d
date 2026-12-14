@@ -463,7 +463,7 @@ export function NouveauStyle({
               >
                 {styles.map((s) => (
                   <option key={s.id} value={s.id}>
-                    Reprendre ceux de {s.nom} ({s.code})
+                    Reprendre ceux de {s.libelle}
                   </option>
                 ))}
                 <option value="vide">Les saisir à la main</option>
