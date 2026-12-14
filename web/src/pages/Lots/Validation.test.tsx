@@ -29,6 +29,7 @@ import {
   VALIDATION_TERMINEE,
   mockApi,
   reponseErreur,
+  reponseRefus,
 } from "../../test/api-mock";
 import { rendreApp } from "../../test/rendre";
 
@@ -461,6 +462,34 @@ describe("Validation", () => {
         name: "Ouvrir le Look",
       }),
     ).toHaveAttribute("href", `/projets/${LID}/look`);
+  });
+
+  it("corriger : des remarques refusées se disent sous leur champ, avec la règle ; le champ s'arrête à 600 et compte", async () => {
+    servir({
+      [`POST /api/lots/${LID}/objets/${NET.id}/decision`]: () =>
+        reponseRefus(422, {
+          texte: "412 caractères au plus (450 aujourd'hui)",
+        }),
+    });
+    const u = userEvent.setup();
+    await ouvrir();
+    await waitFor(() => expect(derniereInstance().charger).toHaveBeenCalled());
+    await u.click(
+      within(panneau(NET.nom)).getByRole("button", { name: "Corriger" }),
+    );
+    const remarques = screen.getByLabelText("Tes remarques");
+    expect(remarques).toHaveAttribute("maxlength", "600");
+    await u.type(remarques, "terre cuite plus claire");
+    expect(screen.getByText("23/600")).toBeInTheDocument();
+    await u.click(screen.getByRole("button", { name: "Redessiner les looks" }));
+    const refus = await screen.findByText(
+      "412 caractères au plus (450 aujourd'hui)",
+    );
+    expect(remarques).toHaveAttribute("aria-invalid", "true");
+    expect(remarques.getAttribute("aria-describedby")).toContain(refus.id);
+    await waitFor(() => expect(remarques).toHaveFocus());
+    // Le refus vient d'un champ : il ne se répète pas sous les décisions.
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
   it("refaire ramène au Look sans rien dépenser ; un refus du serveur s'affiche tel quel", async () => {
