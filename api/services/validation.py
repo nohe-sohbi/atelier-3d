@@ -29,6 +29,7 @@ from api import db
 from api.adapters.meshy.base import CREDITS_IMAGE
 from api.services import (
     a_valider,
+    accords,
     adresses,
     avis,
     couts,
@@ -517,6 +518,7 @@ def decider(
     lot = lots_svc._ligne(conn, lot_id)
     o = _objet(conn, lot_id, objet_id)
     maintenant = db.maintenant()
+    annonce = None
 
     if decision == "garder":
         _exiger(o, "revue", action="Garder")
@@ -532,10 +534,13 @@ def decider(
                     "INSERT OR IGNORE INTO collections_assets(collection_id, asset_id) VALUES (?, ?)",
                     (_collection(conn, lot), asset["id"]),
                 )
+            annonce = accords.dit(
+                o["nom"], o["genre_nom"], "gardé", "gardée", f" dans {_nom_collection(lot)}"
+            )
             evenements.ecrire(
                 conn,
                 "objet_garde",
-                f"{o['nom']} gardé",
+                accords.dit(o["nom"], o["genre_nom"], "gardé", "gardée"),
                 f"dans {_nom_collection(lot)}",
                 niveau="info",
                 lot_id=lot_id,
@@ -563,10 +568,11 @@ def decider(
                 "AND etat = 'pret' ORDER BY numero DESC LIMIT 1)",
                 (json.dumps({"le": maintenant, "motif": motif}), objet_id),
             )
+            annonce = accords.dit(o["nom"], o["genre_nom"], "jeté", "jetée")
             evenements.ecrire(
                 conn,
                 "objet_jete",
-                f"{o['nom']} jeté",
+                annonce,
                 f"motif : {motif}" if motif else "",
                 niveau="info",
                 lot_id=lot_id,
@@ -659,4 +665,5 @@ def decider(
     # notification du projet (« 2 objets à valider · … ») suit le compte.
     a_valider.suivre(conn, lot_id)
     conn.commit()
-    return _objet_vue(conn, cfg, _objet(conn, lot_id, objet_id))
+    # Ce que l'écran dit de la décision, accordé avec l'objet : « Amphore gardée dans Port de pêche ».
+    return {**_objet_vue(conn, cfg, _objet(conn, lot_id, objet_id)), "annonce": annonce}

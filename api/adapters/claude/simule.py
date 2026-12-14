@@ -125,6 +125,7 @@ def proposition_brief_simulee(system: str, user: str) -> dict:
         objets.append(
             {
                 "nom": f"Objet simulé {len(objets) + 1} ({nom})",
+                "genre": "m",  # « Objet simulé 3 » : les messages s'accordent au masculin
                 "type_objet": type_objet,
                 "description": f"Réponse simulée de l'API Claude : objet {nom} d'exemple, {categorie.replace('_', ' ')}. "
                 "En mode réel, Claude décrit ici l'objet demandé.",

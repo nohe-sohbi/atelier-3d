@@ -34,7 +34,7 @@ from api.adapters.meshy.base import (
     CREDITS_IMAGE,
     IMAGES_REFERENCE_PAR_OBJET,
 )
-from api.services import adresses, evenements, refus, styles
+from api.services import accords, adresses, evenements, refus, styles
 from api.services.routage import (
     RAISONS_A_LA_MAIN,
     VOIES_PAS_CONSTRUITES,
@@ -888,6 +888,7 @@ def dupliquer(conn: sqlite3.Connection, lot_id: int) -> dict:
                 {
                     "lot_id": nouveau,
                     "nom": o["nom"],
+                    "genre_nom": o["genre_nom"],
                     "type_objet": o["type_objet"],
                     "description": o["description"],
                     "categorie": o["categorie"],
@@ -1120,7 +1121,7 @@ def retirer_objet(
         evenements.ecrire(
             conn,
             "objet_retire",
-            f"{o['nom']} retiré du projet",
+            accords.dit(o["nom"], o["genre_nom"], "retiré", "retirée", " du projet"),
             ("Le projet n'a plus rien à fabriquer." if dernier else "Le projet avance sans lui."),
             lien=adresses.projet(lot_id, "generation", objet=objet_id),
             lot_id=lot_id,
@@ -1147,7 +1148,7 @@ def remettre_objet(
         evenements.ecrire(
             conn,
             "objet_remis",
-            f"{o['nom']} remis dans le projet",
+            accords.dit(o["nom"], o["genre_nom"], "remis", "remise", " dans le projet"),
             lien=adresses.projet(lot_id, "generation", objet=objet_id),
             lot_id=lot_id,
             objet_id=objet_id,

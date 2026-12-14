@@ -26,7 +26,7 @@ import sqlite3
 from typing import Any
 
 from api import db
-from api.services import adresses, pack, palette, styles, validation
+from api.services import accords, adresses, pack, palette, styles, validation
 from api.services import lots as lots_svc
 
 PERSONNAGE_M = 1.75  # l'étalon de la scène, le même que celui de la Validation
@@ -55,6 +55,15 @@ def _largeur_prevue(o: dict, mesure: dict | None) -> float:
     return float(mesure["largeur"]) if mesure else 0.0
 
 
+def _enfonce(g: dict, profondeur: str) -> str:
+    """« Amphore est enfoncée de 2,0 cm sous le sol », accordé avec l'objet ; sans genre connu, « « Amphore » : objet
+    enfoncé de 2,0 cm sous le sol »."""
+    if g.get("_genre") in accords.GENRES:
+        enfonce = accords.accorde(g["_genre"], "enfoncé", "enfoncée")
+        return f"{g['nom']} est {enfonce} de {profondeur} sous le sol"
+    return accords.dit(g["nom"], None, "enfoncé", "enfoncée", f" de {profondeur} sous le sol")
+
+
 def _garde(g: dict) -> dict[str, Any]:
     """Un objet gardé (`lots.objets_gardes`) : son fichier 3D, ses mesures et les contrôles qui servent au verdict
     d'ensemble ; un objet repris de la Bibliothèque porte sa marque."""
@@ -65,6 +74,7 @@ def _garde(g: dict) -> dict[str, Any]:
     return {
         "id": o["id"],
         "nom": o["nom"],
+        "_genre": o.get("genre_nom"),
         "modele": f"/api/fichiers/essais/{essai['id']}/modele.glb" if glb else None,
         "hauteur_m": round(mesure["hauteur"], 4) if mesure else None,
         "triangles": mesure["triangles"] if mesure else None,
@@ -203,7 +213,7 @@ def verdict(
                     "texte": (
                         f"{g['nom']} flotte à {validation.cm(pied)} au-dessus du sol"
                         if pied > 0
-                        else f"{g['nom']} est enfoncé de {validation.cm(pied)} sous le sol"
+                        else _enfonce(g, validation.cm(pied))
                     ),
                     "objets": [g["id"]],
                 }

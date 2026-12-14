@@ -15,6 +15,7 @@ from typing import Any
 from api import config as cfgmod
 from api import db
 from api.services import (
+    accords,
     adresses,
     couts,
     evenements,
@@ -53,6 +54,7 @@ SCHEMA: dict[str, Any] = {
                 "additionalProperties": False,
                 "required": [
                     "nom",
+                    "genre",
                     "type_objet",
                     "description",
                     "categorie",
@@ -66,6 +68,11 @@ SCHEMA: dict[str, Any] = {
                 ],
                 "properties": {
                     "nom": {"type": "string"},
+                    "genre": {
+                        "type": "string",
+                        "enum": list(accords.GENRES),
+                        "description": "Genre du nom de l'objet en français : f (une amphore), m (un tonneau).",
+                    },
                     "type_objet": {
                         "type": "string",
                         "description": "Type générique en minuscules sans accent : 'bouclier rond', 'amphore'.",
@@ -159,6 +166,7 @@ def prompt_systeme(style, types_connus: list[str], jetes: list[dict] | None = No
         "Natures : geometrique (formes simples, symétriques ou fines, faisables par un script), ornemental (organique, "
         "sculpté, mieux rendu par l'IA), mixte (une partie géométrique et une partie ornementale : liste les pièces), "
         "personnage (être vivant : hors périmètre, à signaler quand même).\n"
+        "Pour chaque objet, donne le genre de son nom en français : f (une amphore) ou m (un tonneau).\n"
         "Unités : mètres. Haut = +Z, face avant = -Y. Réponds uniquement avec le JSON demandé, en français."
         + (
             "\nDans ce style, ces objets ont été jetés à la validation, avec la raison donnée ; ne refais pas ces "
@@ -277,6 +285,8 @@ def valider_reponse(reponse: Any) -> dict:
         objets.append(
             {
                 "nom": str(o["nom"]).strip()[:120],
+                # Le genre de son nom : les messages qui le nomment s'accordent avec lui ; inconnu, ils s'en passent.
+                "genre": accords.genre(o.get("genre")),
                 "type_objet": type_objet,
                 "description": str(o.get("description", "")).strip()[:600],
                 "categorie": categorie,
@@ -375,6 +385,7 @@ def appliquer(
                 {
                     "lot_id": lot_id,
                     "nom": o["nom"],
+                    "genre_nom": o.get("genre"),
                     "type_objet": o["type_objet"],
                     "description": o["description"],
                     "categorie": o["categorie"],
