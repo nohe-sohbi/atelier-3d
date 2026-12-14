@@ -109,7 +109,10 @@ reports/        Rapports de tests et planches par lot.
 lots/           Travail des lots (ignoré par Git) ; lots/<id>/pack/<logiciel>/ prépare le pack de ce logiciel.
 web/            Vite + React + TypeScript. web/src/pages/<Ecran>/ par écran, web/src/components/
                 pour le menu, la barre du haut, les fenêtres et les états ; web/src/api/ client typé ;
-                web/e2e/ tests Playwright contre l'application réelle.
+                web/e2e/ tests Playwright contre l'application réelle (cibles.spec.ts mesure, à 390 px, chaque cible
+                de chaque écran : 44 × 44 px au moins). Le jeton CSS --cible-doigt (0 sur ordinateur, 44 px jusqu'à
+                1 000 px de large) porte la taille des cibles ; web/src/components/afficheur3d/clavier.ts tourne
+                les vues 3D au clavier.
 tests/          pytest : tests/api, tests/pipeline. Les tests qui exigent Blender sont marqués `@pytest.mark.blender`
                 et sautés quand aucun Blender n'est configuré.
 ```
