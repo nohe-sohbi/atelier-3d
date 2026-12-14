@@ -65,7 +65,7 @@ describe("Styles", () => {
       within(carte).getByText("Rome antique stylisée · v1"),
     ).toBeInTheDocument();
     expect(screen.queryByText(/rome-stylise-v0/)).not.toBeInTheDocument();
-    expect(within(carte).getByText("Aucun asset")).toBeInTheDocument();
+    expect(within(carte).getByText("Aucun objet")).toBeInTheDocument();
 
     expect(
       await screen.findByRole("heading", {
@@ -74,7 +74,9 @@ describe("Styles", () => {
       }),
     ).toBeInTheDocument();
     expect(screen.getByText("Petit objet")).toBeInTheDocument();
-    expect(screen.getByText(/2[\s\u202f\u00a0]000 tris/)).toBeInTheDocument();
+    expect(
+      screen.getByText(/2[\s\u202f\u00a0]000 triangles/),
+    ).toBeInTheDocument();
     expect(screen.getByText(/512 px\/m/)).toBeInTheDocument();
     expect(
       screen.getByText("Aucune image validée pour ce style"),
@@ -191,7 +193,7 @@ describe("Styles", () => {
     );
     await utilisateur.click(
       within(fenetre).getByRole("button", {
-        name: /Générer la première planche/,
+        name: /Dessiner la première planche/,
       }),
     );
     await waitFor(() => expect(envoye).not.toBeNull());
@@ -273,7 +275,7 @@ describe("Styles", () => {
     // Le tarif vient de l'adaptateur (estimation), le nombre d'images du style de référence.
     await utilisateur.click(
       within(fenetre).getByRole("button", {
-        name: "Générer la première planche · 6 images, 18 crédits · simulé",
+        name: "Dessiner la première planche · 6 images, 18 crédits · simulé",
       }),
     );
     await waitFor(() => expect(appels).toHaveLength(1));
@@ -349,18 +351,18 @@ describe("Styles", () => {
     rendreApp(`/styles?style=${STYLE_PLANCHE.code}`);
     await utilisateur.click(
       await screen.findByRole("button", {
-        name: /^Générer la planche · 6 images, 18 crédits/,
+        name: /^Dessiner la planche · 6 images, 18 crédits/,
       }),
     );
     const fenetre = screen.getByRole("dialog");
     await utilisateur.click(
-      within(fenetre).getByRole("button", { name: /^Générer la planche/ }),
+      within(fenetre).getByRole("button", { name: /^Dessiner la planche/ }),
     );
     expect(await within(fenetre).findByRole("alert")).toHaveTextContent(
       TACHE_ECHOUEE.erreur!,
     );
     expect(
-      within(fenetre).getByRole("button", { name: /^Générer la planche/ }),
+      within(fenetre).getByRole("button", { name: /^Dessiner la planche/ }),
     ).toBeEnabled();
   });
 
@@ -409,11 +411,11 @@ describe("Styles", () => {
     const utilisateur = userEvent.setup();
     rendreApp(`/styles?style=${STYLE_PLANCHE.code}`);
     await utilisateur.click(
-      await screen.findByRole("button", { name: /^Générer la planche/ }),
+      await screen.findByRole("button", { name: /^Dessiner la planche/ }),
     );
     const fenetre = screen.getByRole("dialog");
     await utilisateur.click(
-      within(fenetre).getByRole("button", { name: /^Générer la planche/ }),
+      within(fenetre).getByRole("button", { name: /^Dessiner la planche/ }),
     );
     expect(
       await within(fenetre).findByText(
@@ -462,7 +464,7 @@ describe("Styles", () => {
     const nomCouleur = within(fenetre).getByLabelText("Nom de la couleur 1");
     await utilisateur.clear(nomCouleur);
     await utilisateur.type(nomCouleur, "Terre rouge");
-    const budget = within(fenetre).getByLabelText("Petit objet (tris)");
+    const budget = within(fenetre).getByLabelText("Petit objet (triangles)");
     await utilisateur.clear(budget);
     await utilisateur.type(budget, "2500");
     await utilisateur.click(
@@ -570,17 +572,17 @@ describe("Styles", () => {
       within(fenetre).getByLabelText("Densité de texels (px/m)"),
     ).toHaveValue(""); // rien d'inventé
     for (const [libelle, valeur] of [
-      ["Petit objet (tris)", "4000"],
-      ["Objet moyen (tris)", "12000"],
-      ["Grand objet (tris)", "30000"],
-      ["Module d'architecture (tris)", "16000"],
+      ["Petit objet (triangles)", "4000"],
+      ["Objet moyen (triangles)", "12000"],
+      ["Grand objet (triangles)", "30000"],
+      ["Module d'architecture (triangles)", "16000"],
       ["Densité de texels (px/m)", "1024"],
     ] as const) {
       await utilisateur.type(within(fenetre).getByLabelText(libelle), valeur);
     }
     expect(
       within(fenetre).getByRole("button", {
-        name: /^Générer la première planche/,
+        name: /^Dessiner la première planche/,
       }),
     ).toBeDisabled(); // aucun type : aucune image
     await utilisateur.type(
@@ -589,7 +591,7 @@ describe("Styles", () => {
     );
     await utilisateur.click(
       within(fenetre).getByRole("button", {
-        name: "Générer la première planche · 2 images, 6 crédits · simulé",
+        name: "Dessiner la première planche · 2 images, 6 crédits · simulé",
       }),
     );
     await waitFor(() => expect(corps).toHaveLength(1));
@@ -632,7 +634,7 @@ describe("Styles", () => {
     await utilisateur.type(within(fenetre).getByLabelText("Nom"), "Médiéval");
     await utilisateur.click(
       within(fenetre).getByRole("button", {
-        name: /^Générer la première planche/,
+        name: /^Dessiner la première planche/,
       }),
     );
     const refus = await within(fenetre).findByText(

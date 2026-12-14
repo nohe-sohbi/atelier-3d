@@ -24,8 +24,8 @@ export function pluriel(
 }
 
 export function usageTexte(u: StyleResume["usage"]): string {
-  if (u.assets === 0 && u.lots === 0) return "Aucun asset";
-  return `${pluriel(u.assets, "asset", "assets")} · ${pluriel(u.lots, "lot", "lots")}`;
+  if (u.assets === 0 && u.lots === 0) return "Aucun objet";
+  return `${pluriel(u.assets, "objet", "objets")} · ${pluriel(u.lots, "projet", "projets")}`;
 }
 
 /** Même règle que l'API (api/services/styles.py::slug) : minuscules sans accent, tirets. */

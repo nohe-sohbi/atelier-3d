@@ -45,13 +45,11 @@ test.describe("Étape 2 · Styles", () => {
       .fill("Formes simples, couleurs franches.");
     await expect(fenetre.getByLabel(/^Nom de la couleur/)).toHaveCount(10); // palette reprise du style pilote
     // Une image d'inspiration : la palette en est tirée (ses 4 couleurs, pas le fond blanc), complétée à 8.
-    await fenetre
-      .getByLabel("Choisir des images d'inspiration")
-      .setInputFiles({
-        name: "inspiration.png",
-        mimeType: "image/png",
-        buffer: INSPIRATION,
-      });
+    await fenetre.getByLabel("Choisir des images d'inspiration").setInputFiles({
+      name: "inspiration.png",
+      mimeType: "image/png",
+      buffer: INSPIRATION,
+    });
     await expect(fenetre.getByText(/Tirée de ton image/)).toBeVisible();
     await expect(fenetre.getByLabel(/^Nom de la couleur/)).toHaveCount(8);
     const noms = await fenetre
@@ -63,7 +61,7 @@ test.describe("Étape 2 · Styles", () => {
       expect.arrayContaining(["vert forêt", "bois", "fer", "or"]),
     );
     await fenetre
-      .getByRole("button", { name: /Générer la première planche/ })
+      .getByRole("button", { name: /Dessiner la première planche/ })
       .click();
 
     // Le worker exécute la tâche Meshy simulée : 6 images, toutes marquées simulées.
@@ -142,7 +140,7 @@ test.describe("Étape 2 · Styles", () => {
     ).toBeVisible();
     await page.getByRole("button", { name: "Modifier", exact: true }).click();
     const fenetre = page.getByRole("dialog");
-    await fenetre.getByLabel("Petit objet (tris)").fill("2500");
+    await fenetre.getByLabel("Petit objet (triangles)").fill("2500");
     await fenetre
       .getByLabel("Description", { exact: true })
       .fill("Description modifiée par le test.");

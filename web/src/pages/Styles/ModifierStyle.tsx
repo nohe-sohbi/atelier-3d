@@ -238,7 +238,9 @@ export function ModifierStyle({ ouverte, style, onFermer, onModifie }: Props) {
         <div className="fenetre-style__grille2">
           {style.budgets.map((b) => (
             <div key={b.cle} className="fenetre-style__champ">
-              <label htmlFor={`ms-budget-${b.cle}`}>{b.libelle} (tris)</label>
+              <label htmlFor={`ms-budget-${b.cle}`}>
+                {b.libelle} (triangles)
+              </label>
               <ChampNombre
                 id={`ms-budget-${b.cle}`}
                 className="champ"

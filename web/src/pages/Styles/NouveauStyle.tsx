@@ -91,9 +91,9 @@ export function NouveauStyle({
   const [enAttenteMs, setEnAttenteMs] = useState(0);
   const [occupe, setOccupe] = useState(false);
   const [erreur, setErreur] = useState<string | null>(null);
-  // Ce que le refus de « Générer la première planche » dit sous chaque champ en cause (« palette », « nom »).
+  // Ce que le refus de « Dessiner la première planche » dit sous chaque champ en cause (« palette », « nom »).
   const [champs, setChamps] = useState<ChampsRefuses>({});
-  // Un refus de « Générer la première planche » qui ne vient pas d'un champ : dit près de ce bouton.
+  // Un refus de « Dessiner la première planche » qui ne vient pas d'un champ : dit près de ce bouton.
   const [refusEnvoi, setRefusEnvoi] = useState<string | null>(null);
   const [refusVu, setRefusVu] = useState(0);
   const refFichiers = useRef<HTMLInputElement>(null);
@@ -582,7 +582,9 @@ export function NouveauStyle({
               <div className="fenetre-style__grille2">
                 {CATEGORIES.map(([cle, libelle]) => (
                   <div key={cle} className="fenetre-style__champ">
-                    <label htmlFor={`ns-budget-${cle}`}>{libelle} (tris)</label>
+                    <label htmlFor={`ns-budget-${cle}`}>
+                      {libelle} (triangles)
+                    </label>
                     <ChampNombre
                       id={`ns-budget-${cle}`}
                       className="champ"
@@ -663,7 +665,7 @@ export function NouveauStyle({
               onClick={soumettre}
               disabled={occupe || !nom.trim() || imagesAvant === 0}
             >
-              Générer la première planche ·{" "}
+              Dessiner la première planche ·{" "}
               {coutPlanche(imagesAvant, estimation)}
             </button>
           </div>
@@ -684,7 +686,7 @@ export function NouveauStyle({
               {estimation
                 ? ` une image à ${pluriel(estimation.credits_par_image, "crédit", "crédits")}`
                 : " une image"}
-              . Les images gardées servent de référence de style à chaque lot.
+              . Les images gardées guident le look des objets de chaque projet.
             </p>
             {tache ? (
               <p role="status" className="fenetre-style__progression">
@@ -703,7 +705,7 @@ export function NouveauStyle({
                   onClick={() => lancer(cree.id, `/styles/${cree.id}/planche`)}
                   disabled={occupe}
                 >
-                  Générer la planche · {coutPlanche(imagesPlanche, estimation)}
+                  Dessiner la planche · {coutPlanche(imagesPlanche, estimation)}
                 </button>
               </div>
             ) : null}

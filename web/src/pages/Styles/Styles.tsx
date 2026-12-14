@@ -268,18 +268,18 @@ export function Styles() {
                 ) : null}
 
                 <div>
-                  <h3 className="styles__h3">Planche de référence</h3>
+                  <h3 className="styles__h3">Planche du style</h3>
                   {planche.length === 0 ? (
                     <EtatVide
                       titre="Aucune image validée pour ce style"
-                      texte="La planche est faite d'images générées dans ce style (Meshy, simulé par défaut) que tu gardes ou refais."
+                      texte="La planche est faite d'images dessinées dans ce style (Meshy, simulé par défaut) que tu gardes ou refais."
                       enfants={
                         <button
                           type="button"
                           className="bouton bouton--petit"
                           onClick={() => setFenetre("planche")}
                         >
-                          Générer la planche ·{" "}
+                          Dessiner la planche ·{" "}
                           {coutPlanche(detail.images_planche, estimation)}
                         </button>
                       }
@@ -306,8 +306,9 @@ export function Styles() {
                         ))}
                       </ul>
                       <p className="styles__legende">
-                        Images validées à la main : elles servent d'entrée à la
-                        voie IA et de cible à la voie code.
+                        Images validées à la main : elles guident les objets
+                        faits par IA et servent de modèle aux objets faits par
+                        script.
                         {detail.etat === "brouillon" ? (
                           <>
                             {" "}
@@ -343,7 +344,7 @@ export function Styles() {
                   </div>
                   <div className="styles__colonne">
                     <h3 className="styles__h3">
-                      Matériaux partagés · voie code
+                      Matériaux partagés · objets faits par script
                     </h3>
                     <ul role="list">
                       {detail.materiaux.map((m) => (
@@ -359,10 +360,10 @@ export function Styles() {
                           {m.usage_assets === null ? null : (
                             <span className="styles__ligne-info">
                               {m.usage_assets === 0
-                                ? "aucun asset code"
+                                ? "aucun objet fait par script"
                                 : m.usage_assets > 1
-                                  ? `${formatNombre.format(m.usage_assets)} assets`
-                                  : "1 asset"}
+                                  ? `${formatNombre.format(m.usage_assets)} objets`
+                                  : "1 objet"}
                             </span>
                           )}
                         </li>
@@ -381,7 +382,7 @@ export function Styles() {
                           <span className="styles__kv-val">
                             {b.tris === null
                               ? "—"
-                              : `${formatNombre.format(b.tris)} tris`}
+                              : `${formatNombre.format(b.tris)} triangles`}
                           </span>
                         </li>
                       ))}
@@ -420,10 +421,9 @@ export function Styles() {
                       ))}
                     </ol>
                     <p className="styles__legende">
-                      Une nouvelle version ne touche aucun lot. Dans chaque lot,
-                      « Appliquer la {versionAffichee(prochaineVersion)} »
-                      refait gratuitement les objets code et chiffre les objets
-                      IA à régénérer avant de les lancer.
+                      Une nouvelle version ne touche aucun projet. Dans chaque
+                      projet, « Appliquer la {versionAffichee(prochaineVersion)}
+                      » chiffre ce qu'il faudrait refaire pour la reprendre.
                     </p>
                   </div>
                 </div>
@@ -469,9 +469,9 @@ function Entete({ onNouveau }: { onNouveau: () => void }) {
       <div className="styles__entete-texte">
         <h1 className="page-titre">Styles</h1>
         <p className="page-sous-titre">
-          Tes moodboards exécutables. Chaque projet en applique un. Un matériau
-          partagé modifié se répercute sur les assets de la voie code ; les
-          assets IA, eux, se régénèrent à partir de la planche.
+          Chaque projet suit un style : sa palette, ses matériaux, ses budgets
+          et sa planche d'images. Une nouvelle version d'un style ne change
+          aucun projet tant qu'il ne la reprend pas.
         </p>
       </div>
       <button type="button" className="bouton" onClick={onNouveau}>
