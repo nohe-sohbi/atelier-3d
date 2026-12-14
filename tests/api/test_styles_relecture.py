@@ -82,7 +82,9 @@ def test_b1_meme_nom_meme_version_409_sans_dossier_orphelin(client, atelier):
         },
     )
     assert r.status_code == 409, r.text
-    assert "Rome antique stylisée" in r.json()["erreur"]
+    # Le nom pris se dit sous le nom, sans répéter la valeur envoyée.
+    assert r.json()["champs"] == {"nom": "Ce nom est déjà pris"}
+    assert r.json()["erreur"] == "Ce nom est déjà pris : choisis-en un autre"
     assert not (atelier.styles / "autre-rome-v0").exists()
 
 

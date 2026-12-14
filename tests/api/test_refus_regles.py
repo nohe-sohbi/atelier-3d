@@ -50,9 +50,8 @@ def test_nouveau_style_chaque_regle_sous_son_champ(client):
     assert _refus(r, 422) == {"nom": "Donne un nom au style"}
     r = client.post("/api/styles", json={**corps, "nom": "Rome antique stylisée"})
     assert _refus(r, 409) == {"nom": "Ce nom est déjà pris"}
-    assert (
-        r.json()["erreur"] == "Le nom « Rome antique stylisée » est déjà pris : choisis-en un autre"
-    )
+    # Le refus ne répète pas la valeur envoyée.
+    assert r.json()["erreur"] == "Ce nom est déjà pris : choisis-en un autre"
     r = client.post("/api/styles", json={**corps, "code": "rome-stylise-v0"})
     assert _refus(r, 409) == {"code": "Ce code est déjà pris"}
     r = client.post("/api/styles", json={**corps, "code": "Pas un code"})
@@ -71,6 +70,36 @@ def test_nouveau_style_chaque_regle_sous_son_champ(client):
     }
     # Rien n'a été créé.
     assert [s["nom"] for s in client.get("/api/styles").json()["styles"]] == [pilote["nom"]]
+
+
+def test_un_nom_de_style_pris_se_dit_sous_le_nom_et_un_code_tire_du_nom_ne_bloque_jamais(
+    client, conn
+):
+    pilote = _pilote(client)
+    corps = {"nom": "Côte bretonne", "palette": PALETTE, "budgets_depuis": pilote["id"]}
+    r = client.post("/api/styles", json=corps)
+    assert r.status_code == 201, r.text
+    premier = r.json()
+
+    # Le même nom, sans code : refusé sous le nom, pas sous le code qu'on ne voit pas.
+    r = client.post("/api/styles", json=corps)
+    assert _refus(r, 409) == {"nom": "Ce nom est déjà pris"}
+    assert r.json()["erreur"] == "Ce nom est déjà pris : choisis-en un autre"
+
+    # Un nom libre dont le code tiré du nom est pris (sans accent, ou un style renommé depuis) : l'app le rend libre.
+    r = client.post("/api/styles", json={**corps, "nom": "Cote bretonne"})
+    assert r.status_code == 201, r.text
+    assert r.json()["code"] != premier["code"] and r.json()["libelle"] == "Cote bretonne · v1"
+    r = client.put(f"/api/styles/{premier['id']}", json={"nom": "Bretagne"})
+    assert r.status_code == 200, r.text
+    r = client.post("/api/styles", json=corps)
+    assert r.status_code == 201, r.text
+    codes = [s["code"] for s in client.get("/api/styles").json()["styles"]]
+    assert len(codes) == len(set(codes)) == 4
+
+    # Un code tapé et pris reste refusé sous « Code ».
+    r = client.post("/api/styles", json={**corps, "nom": "Bretagne nord", "code": premier["code"]})
+    assert _refus(r, 409) == {"code": "Ce code est déjà pris"}
 
 
 def test_modifier_un_style_chaque_regle_sous_son_champ(client):

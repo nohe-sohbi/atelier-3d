@@ -201,16 +201,30 @@ def _inserer(
 def _verifier_nom_libre(
     conn: sqlite3.Connection, nom: str, version: int, sauf_id: int | None = None
 ) -> None:
-    """Un nom ne sert qu'à un style par version : pris, il est refusé sous son champ (409)."""
+    """Un nom ne sert qu'à un style par version : pris, il est refusé sous son champ (409), sans répéter la valeur
+    envoyée."""
     autre = db.une(
         conn,
         "SELECT code FROM styles WHERE nom = ? AND version = ? AND id != ?",
         (nom, version, sauf_id or 0),
     )
     if autre:
-        raise refus.Refus(
-            {"nom": NOM_PRIS}, f"Le nom « {nom} » est déjà pris : choisis-en un autre", code=409
-        )
+        raise refus.Refus({"nom": NOM_PRIS}, f"{NOM_PRIS} : choisis-en un autre", code=409)
+
+
+def _code_pris(conn: sqlite3.Connection, code: str) -> bool:
+    return par_code(conn, code) is not None or dossier_style(code).exists()
+
+
+def _code_libre(conn: sqlite3.Connection, code: str) -> str:
+    """Un code tiré du nom et déjà pris (un style au nom voisin, « Cote bretonne », ou renommé depuis) : l'app le
+    rend libre avec un numéro, « cote-bretonne-2-v0 ». Ce code ne se voit pas : il ne bloque jamais.
+    """
+    base, version = code.rsplit("-v", 1)
+    numero = 2
+    while _code_pris(conn, f"{base}-{numero}-v{version}"):
+        numero += 1
+    return f"{base}-{numero}-v{version}"
 
 
 def _cle_tri(fichier: Path) -> tuple[str, int]:
@@ -535,12 +549,17 @@ def creer(conn: sqlite3.Connection, donnees: dict) -> dict:
     nom = str(donnees.get("nom", "")).strip()
     if not nom:
         raise refus.Refus({"nom": NOM_VIDE})
+    tape = str(donnees.get("code") or "")
     try:
-        code = valider_code(str(donnees.get("code") or code_depuis_nom(nom)))
+        code = valider_code(tape or code_depuis_nom(nom))
     except ValueError as e:
         raise refus.Refus({"code": CODE_MAL_FORME}) from e
-    if par_code(conn, code) or dossier_style(code).exists():
-        raise refus.Refus({"code": CODE_PRIS}, f"{CODE_PRIS} : choisis-en un autre", code=409)
+    # Le nom d'abord : c'est lui qui se voit. Un code tapé et pris est refusé ; tiré du nom, l'app le rend libre.
+    _verifier_nom_libre(conn, nom, int(code.rsplit("-v", 1)[1]))
+    if _code_pris(conn, code):
+        if tape:
+            raise refus.Refus({"code": CODE_PRIS}, f"{CODE_PRIS} : choisis-en un autre", code=409)
+        code = _code_libre(conn, code)
     reference = None
     if donnees.get("budgets_depuis") is not None:
         reference = charger_style(_ligne(conn, int(donnees["budgets_depuis"]))["code"]).brut
@@ -587,7 +606,6 @@ def creer(conn: sqlite3.Connection, donnees: dict) -> dict:
             "Saisis les tailles des objets, ou reprends celles d'un style",
         )
     style_yaml.valider(brut)
-    _verifier_nom_libre(conn, nom, int(brut["version"]))
     ligne: dict = {}
 
     def ecrire() -> None:
