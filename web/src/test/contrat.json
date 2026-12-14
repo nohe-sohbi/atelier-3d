@@ -2334,7 +2334,7 @@
       {
         "id": 4,
         "lot_id": 5,
-        "nom": "Objet simulé 1 (géométrique, type connu)",
+        "nom": "Objet simulé 1",
         "type_objet": "scutum",
         "description": "Réponse simulée de l'API Claude : objet géométrique, type connu d'exemple, prop moyen. En mode réel, Claude décrit ici l'objet demandé.",
         "categorie": "prop_moyen",
@@ -2380,7 +2380,7 @@
       {
         "id": 5,
         "lot_id": 5,
-        "nom": "Objet simulé 2 (géométrique, type inconnu)",
+        "nom": "Objet simulé 2",
         "type_objet": "objet simule 43",
         "description": "Réponse simulée de l'API Claude : objet géométrique, type inconnu d'exemple, grand prop. En mode réel, Claude décrit ici l'objet demandé.",
         "categorie": "grand_prop",
@@ -2426,7 +2426,7 @@
       {
         "id": 6,
         "lot_id": 5,
-        "nom": "Objet simulé 3 (ornemental)",
+        "nom": "Objet simulé 3",
         "type_objet": "ornement simule 18",
         "description": "Réponse simulée de l'API Claude : objet ornemental d'exemple, prop moyen. En mode réel, Claude décrit ici l'objet demandé.",
         "categorie": "prop_moyen",
@@ -2468,9 +2468,9 @@
       {
         "id": 7,
         "lot_id": 5,
-        "nom": "Objet simulé 4 (mixte)",
+        "nom": "Objet simulé 4",
         "type_objet": "mixte simule 25",
-        "description": "Réponse simulée de l'API Claude : objet mixte d'exemple, module archi. En mode réel, Claude décrit ici l'objet demandé.",
+        "description": "Réponse simulée de l'API Claude : objet en deux pièces d'exemple, module archi. En mode réel, Claude décrit ici l'objet demandé.",
         "categorie": "module_archi",
         "nature": "mixte",
         "voie": "a_creer",
@@ -2534,7 +2534,7 @@
       {
         "id": 8,
         "lot_id": 5,
-        "nom": "Objet simulé 5 (personnage)",
+        "nom": "Objet simulé 5",
         "type_objet": "personnage simule 63",
         "description": "Réponse simulée de l'API Claude : objet personnage d'exemple, prop moyen. En mode réel, Claude décrit ici l'objet demandé.",
         "categorie": "prop_moyen",
@@ -2700,11 +2700,11 @@
   "GET /api/lots/{id}/objets/{oid}/demande": {
     "lot_id": 5,
     "objet_id": 4,
-    "objet": "Objet simulé 1 (géométrique, type connu)",
+    "objet": "Objet simulé 1",
     "type_objet": "scutum",
     "chemin_md": "generators/demandes/scutum.md",
     "script_attendu": "generators/scutum.py",
-    "markdown": "# Script à écrire : objet simulé 1 (géométrique, type connu)\n\ntype        : scutum\ntaille      : prop_moyen\ndimensions  : 0,65 × 1,10 m, profondeur 0,20 m\nbudget      : 6 000 tris (objet moyen, style rome-stylise-v0)\nmatériaux   : bois, cuir (palette du style)\npivot       : au sol, centré\nsymétrie    : X\nimage       : aucune, s'appuyer sur l'intention\n\nIntention : Réponse simulée de l'API Claude : objet géométrique, type connu d'exemple, prop moyen. En mode réel, Claude décrit ici l'objet demandé.\n\nParamètres attendus : largeur, hauteur, usure.\nDemandé par le projet « Un besoin de test : des contenants, du mobilier et un peu de décor ».\n\nContrat : generators/CONTRAT.md (MANIFESTE + build(params, style, seed) ; 1 unité = 1 m, haut +Z, face -Y ;\ncouleurs, matériaux et budgets lus dans le style, jamais en dur).\n",
+    "markdown": "# Script à écrire : objet simulé 1\n\ntype        : scutum\ntaille      : prop_moyen\ndimensions  : 0,65 × 1,10 m, profondeur 0,20 m\nbudget      : 6 000 tris (objet moyen, style rome-stylise-v0)\nmatériaux   : bois, cuir (palette du style)\npivot       : au sol, centré\nsymétrie    : X\nimage       : aucune, s'appuyer sur l'intention\n\nIntention : Réponse simulée de l'API Claude : objet géométrique, type connu d'exemple, prop moyen. En mode réel, Claude décrit ici l'objet demandé.\n\nParamètres attendus : largeur, hauteur, usure.\nDemandé par le projet « Un besoin de test : des contenants, du mobilier et un peu de décor ».\n\nContrat : generators/CONTRAT.md (MANIFESTE + build(params, style, seed) ; 1 unité = 1 m, haut +Z, face -Y ;\ncouleurs, matériaux et budgets lus dans le style, jamais en dur).\n",
     "texte_a_coller": "Lis generators/demandes/scutum.md et écris generators/scutum.py en suivant generators/CONTRAT.md. Lance les tests de finition avant de rendre la main.",
     "etat": "a_ecrire",
     "libelle_etat": "Pas encore écrite",
@@ -2719,11 +2719,11 @@
   "POST /api/lots/{id}/objets/{oid}/demande": {
     "lot_id": 5,
     "objet_id": 4,
-    "objet": "Objet simulé 1 (géométrique, type connu)",
+    "objet": "Objet simulé 1",
     "type_objet": "scutum",
     "chemin_md": "generators/demandes/scutum.md",
     "script_attendu": "generators/scutum.py",
-    "markdown": "# Script à écrire : objet simulé 1 (géométrique, type connu)\n\ntype        : scutum\ntaille      : prop_moyen\ndimensions  : 0,65 × 1,10 m, profondeur 0,20 m\nbudget      : 6 000 tris (objet moyen, style rome-stylise-v0)\nmatériaux   : bois, cuir (palette du style)\npivot       : au sol, centré\nsymétrie    : X\nimage       : aucune, s'appuyer sur l'intention\n\nIntention : Réponse simulée de l'API Claude : objet géométrique, type connu d'exemple, prop moyen. En mode réel, Claude décrit ici l'objet demandé.\n\nParamètres attendus : largeur, hauteur, usure.\nDemandé par le projet « Un besoin de test : des contenants, du mobilier et un peu de décor ».\n\nContrat : generators/CONTRAT.md (MANIFESTE + build(params, style, seed) ; 1 unité = 1 m, haut +Z, face -Y ;\ncouleurs, matériaux et budgets lus dans le style, jamais en dur).\n",
+    "markdown": "# Script à écrire : objet simulé 1\n\ntype        : scutum\ntaille      : prop_moyen\ndimensions  : 0,65 × 1,10 m, profondeur 0,20 m\nbudget      : 6 000 tris (objet moyen, style rome-stylise-v0)\nmatériaux   : bois, cuir (palette du style)\npivot       : au sol, centré\nsymétrie    : X\nimage       : aucune, s'appuyer sur l'intention\n\nIntention : Réponse simulée de l'API Claude : objet géométrique, type connu d'exemple, prop moyen. En mode réel, Claude décrit ici l'objet demandé.\n\nParamètres attendus : largeur, hauteur, usure.\nDemandé par le projet « Un besoin de test : des contenants, du mobilier et un peu de décor ».\n\nContrat : generators/CONTRAT.md (MANIFESTE + build(params, style, seed) ; 1 unité = 1 m, haut +Z, face -Y ;\ncouleurs, matériaux et budgets lus dans le style, jamais en dur).\n",
     "texte_a_coller": "Lis generators/demandes/scutum.md et écris generators/scutum.py en suivant generators/CONTRAT.md. Lance les tests de finition avant de rendre la main.",
     "etat": "ecrite",
     "libelle_etat": "Écrite dans le dépôt",
@@ -2741,7 +2741,7 @@
       {
         "id": 4,
         "lot_id": 5,
-        "nom": "Objet simulé 1 (géométrique, type connu)",
+        "nom": "Objet simulé 1",
         "type_objet": "scutum",
         "description": "Réponse simulée de l'API Claude : objet géométrique, type connu d'exemple, prop moyen. En mode réel, Claude décrit ici l'objet demandé.",
         "categorie": "prop_moyen",
@@ -2787,7 +2787,7 @@
       {
         "id": 5,
         "lot_id": 5,
-        "nom": "Objet simulé 2 (géométrique, type inconnu)",
+        "nom": "Objet simulé 2",
         "type_objet": "objet simule 43",
         "description": "Réponse simulée de l'API Claude : objet géométrique, type inconnu d'exemple, grand prop. En mode réel, Claude décrit ici l'objet demandé.",
         "categorie": "grand_prop",
@@ -2833,7 +2833,7 @@
       {
         "id": 6,
         "lot_id": 5,
-        "nom": "Objet simulé 3 (ornemental)",
+        "nom": "Objet simulé 3",
         "type_objet": "ornement simule 18",
         "description": "Réponse simulée de l'API Claude : objet ornemental d'exemple, prop moyen. En mode réel, Claude décrit ici l'objet demandé.",
         "categorie": "prop_moyen",
@@ -2875,9 +2875,9 @@
       {
         "id": 7,
         "lot_id": 5,
-        "nom": "Objet simulé 4 (mixte)",
+        "nom": "Objet simulé 4",
         "type_objet": "mixte simule 25",
-        "description": "Réponse simulée de l'API Claude : objet mixte d'exemple, module archi. En mode réel, Claude décrit ici l'objet demandé.",
+        "description": "Réponse simulée de l'API Claude : objet en deux pièces d'exemple, module archi. En mode réel, Claude décrit ici l'objet demandé.",
         "categorie": "module_archi",
         "nature": "mixte",
         "voie": "a_creer",
@@ -2941,7 +2941,7 @@
       {
         "id": 8,
         "lot_id": 5,
-        "nom": "Objet simulé 5 (personnage)",
+        "nom": "Objet simulé 5",
         "type_objet": "personnage simule 63",
         "description": "Réponse simulée de l'API Claude : objet personnage d'exemple, prop moyen. En mode réel, Claude décrit ici l'objet demandé.",
         "categorie": "prop_moyen",
@@ -3090,7 +3090,7 @@
     "generateurs_invalides": {}
   },
   "POST /api/lots/{id}/valider-brief#409": {
-    "erreur": "aucun script ne sait encore construire : Objet simulé 1 (géométrique, type connu), Objet simulé 2 (géométrique, type inconnu), Objet simulé 4 (mixte) (fais-le écrire par Claude Code, ou passe l'objet par IA)",
+    "erreur": "aucun script ne sait encore construire : Objet simulé 1, Objet simulé 2, Objet simulé 4 (fais-le écrire par Claude Code, ou passe l'objet par IA)",
     "detail": null
   },
   "PATCH /api/lots/{id}/objets/{oid}#ia": {
@@ -3099,7 +3099,7 @@
       {
         "id": 4,
         "lot_id": 5,
-        "nom": "Objet simulé 1 (géométrique, type connu)",
+        "nom": "Objet simulé 1",
         "type_objet": "scutum",
         "description": "Réponse simulée de l'API Claude : objet géométrique, type connu d'exemple, prop moyen. En mode réel, Claude décrit ici l'objet demandé.",
         "categorie": "prop_moyen",
@@ -3145,7 +3145,7 @@
       {
         "id": 5,
         "lot_id": 5,
-        "nom": "Objet simulé 2 (géométrique, type inconnu)",
+        "nom": "Objet simulé 2",
         "type_objet": "objet simule 43",
         "description": "Réponse simulée de l'API Claude : objet géométrique, type inconnu d'exemple, grand prop. En mode réel, Claude décrit ici l'objet demandé.",
         "categorie": "grand_prop",
@@ -3191,7 +3191,7 @@
       {
         "id": 6,
         "lot_id": 5,
-        "nom": "Objet simulé 3 (ornemental)",
+        "nom": "Objet simulé 3",
         "type_objet": "ornement simule 18",
         "description": "Réponse simulée de l'API Claude : objet ornemental d'exemple, prop moyen. En mode réel, Claude décrit ici l'objet demandé.",
         "categorie": "prop_moyen",
@@ -3233,9 +3233,9 @@
       {
         "id": 7,
         "lot_id": 5,
-        "nom": "Objet simulé 4 (mixte)",
+        "nom": "Objet simulé 4",
         "type_objet": "mixte simule 25",
-        "description": "Réponse simulée de l'API Claude : objet mixte d'exemple, module archi. En mode réel, Claude décrit ici l'objet demandé.",
+        "description": "Réponse simulée de l'API Claude : objet en deux pièces d'exemple, module archi. En mode réel, Claude décrit ici l'objet demandé.",
         "categorie": "module_archi",
         "nature": "mixte",
         "voie": "ia",
@@ -3278,7 +3278,7 @@
       {
         "id": 8,
         "lot_id": 5,
-        "nom": "Objet simulé 5 (personnage)",
+        "nom": "Objet simulé 5",
         "type_objet": "personnage simule 63",
         "description": "Réponse simulée de l'API Claude : objet personnage d'exemple, prop moyen. En mode réel, Claude décrit ici l'objet demandé.",
         "categorie": "prop_moyen",
@@ -3446,12 +3446,12 @@
     "objets": [
       {
         "id": 4,
-        "nom": "Objet simulé 1 (géométrique, type connu)",
+        "nom": "Objet simulé 1",
         "voie": "ia",
         "genre": "images",
         "etape": "references",
         "piece_ia": null,
-        "consigne": "Objet simulé 1 (géométrique, type connu) : Réponse simulée de l'API Claude : objet géométrique, type connu d'exemple, prop moyen. En mode réel, Claude décrit ici l'objet demandé, Rome antique stylisée, prop de jeu vidéo, formes lisibles, couleurs terre cuite, ocre, bronze, marbre, fer, cuir, bois, pourpre, lin, pierre, fond neutre uni, éclairage doux, vue trois-quarts, sans texte",
+        "consigne": "Objet simulé 1 : Réponse simulée de l'API Claude : objet géométrique, type connu d'exemple, prop moyen. En mode réel, Claude décrit ici l'objet demandé, Rome antique stylisée, prop de jeu vidéo, formes lisibles, couleurs terre cuite, ocre, bronze, marbre, fer, cuir, bois, pourpre, lin, pierre, fond neutre uni, éclairage doux, vue trois-quarts, sans texte",
         "consigne_modifiee": false,
         "peut_changer": true,
         "choix_id": null,
@@ -3467,12 +3467,12 @@
       },
       {
         "id": 5,
-        "nom": "Objet simulé 2 (géométrique, type inconnu)",
+        "nom": "Objet simulé 2",
         "voie": "ia",
         "genre": "images",
         "etape": "references",
         "piece_ia": null,
-        "consigne": "Objet simulé 2 (géométrique, type inconnu) : Réponse simulée de l'API Claude : objet géométrique, type inconnu d'exemple, grand prop. En mode réel, Claude décrit ici l'objet demandé, Rome antique stylisée, prop de jeu vidéo, formes lisibles, couleurs terre cuite, ocre, bronze, marbre, fer, cuir, bois, pourpre, lin, pierre, fond neutre uni, éclairage doux, vue trois-quarts, sans texte",
+        "consigne": "Objet simulé 2 : Réponse simulée de l'API Claude : objet géométrique, type inconnu d'exemple, grand prop. En mode réel, Claude décrit ici l'objet demandé, Rome antique stylisée, prop de jeu vidéo, formes lisibles, couleurs terre cuite, ocre, bronze, marbre, fer, cuir, bois, pourpre, lin, pierre, fond neutre uni, éclairage doux, vue trois-quarts, sans texte",
         "consigne_modifiee": false,
         "peut_changer": true,
         "choix_id": null,
@@ -3488,12 +3488,12 @@
       },
       {
         "id": 7,
-        "nom": "Objet simulé 4 (mixte)",
+        "nom": "Objet simulé 4",
         "voie": "ia",
         "genre": "images",
         "etape": "references",
         "piece_ia": null,
-        "consigne": "Objet simulé 4 (mixte) : Réponse simulée de l'API Claude : objet mixte d'exemple, module archi. En mode réel, Claude décrit ici l'objet demandé, module d'architecture romaine stylisée, jeu vidéo, proportions nettes, couleurs terre cuite, ocre, bronze, marbre, fer, cuir, bois, pourpre, lin, pierre, fond neutre uni, vue trois-quarts, sans texte",
+        "consigne": "Objet simulé 4 : Réponse simulée de l'API Claude : objet en deux pièces d'exemple, module archi. En mode réel, Claude décrit ici l'objet demandé, module d'architecture romaine stylisée, jeu vidéo, proportions nettes, couleurs terre cuite, ocre, bronze, marbre, fer, cuir, bois, pourpre, lin, pierre, fond neutre uni, vue trois-quarts, sans texte",
         "consigne_modifiee": false,
         "peut_changer": true,
         "choix_id": null,
@@ -3511,9 +3511,9 @@
     "choisies": 0,
     "a_choisir": 3,
     "sans_choix": [
-      "Objet simulé 1 (géométrique, type connu)",
-      "Objet simulé 2 (géométrique, type inconnu)",
-      "Objet simulé 4 (mixte)"
+      "Objet simulé 1",
+      "Objet simulé 2",
+      "Objet simulé 4"
     ],
     "sans_reference": [],
     "deja_lances": 0,
@@ -3607,12 +3607,12 @@
     "objets": [
       {
         "id": 4,
-        "nom": "Objet simulé 1 (géométrique, type connu)",
+        "nom": "Objet simulé 1",
         "voie": "ia",
         "genre": "images",
         "etape": "references",
         "piece_ia": null,
-        "consigne": "Objet simulé 1 (géométrique, type connu) : Réponse simulée de l'API Claude : objet géométrique, type connu d'exemple, prop moyen. En mode réel, Claude décrit ici l'objet demandé, Rome antique stylisée, prop de jeu vidéo, formes lisibles, couleurs terre cuite, ocre, bronze, marbre, fer, cuir, bois, pourpre, lin, pierre, fond neutre uni, éclairage doux, vue trois-quarts, sans texte",
+        "consigne": "Objet simulé 1 : Réponse simulée de l'API Claude : objet géométrique, type connu d'exemple, prop moyen. En mode réel, Claude décrit ici l'objet demandé, Rome antique stylisée, prop de jeu vidéo, formes lisibles, couleurs terre cuite, ocre, bronze, marbre, fer, cuir, bois, pourpre, lin, pierre, fond neutre uni, éclairage doux, vue trois-quarts, sans texte",
         "consigne_modifiee": false,
         "peut_changer": true,
         "choix_id": null,
@@ -3664,12 +3664,12 @@
       },
       {
         "id": 5,
-        "nom": "Objet simulé 2 (géométrique, type inconnu)",
+        "nom": "Objet simulé 2",
         "voie": "ia",
         "genre": "images",
         "etape": "references",
         "piece_ia": null,
-        "consigne": "Objet simulé 2 (géométrique, type inconnu) : Réponse simulée de l'API Claude : objet géométrique, type inconnu d'exemple, grand prop. En mode réel, Claude décrit ici l'objet demandé, Rome antique stylisée, prop de jeu vidéo, formes lisibles, couleurs terre cuite, ocre, bronze, marbre, fer, cuir, bois, pourpre, lin, pierre, fond neutre uni, éclairage doux, vue trois-quarts, sans texte",
+        "consigne": "Objet simulé 2 : Réponse simulée de l'API Claude : objet géométrique, type inconnu d'exemple, grand prop. En mode réel, Claude décrit ici l'objet demandé, Rome antique stylisée, prop de jeu vidéo, formes lisibles, couleurs terre cuite, ocre, bronze, marbre, fer, cuir, bois, pourpre, lin, pierre, fond neutre uni, éclairage doux, vue trois-quarts, sans texte",
         "consigne_modifiee": false,
         "peut_changer": true,
         "choix_id": null,
@@ -3721,12 +3721,12 @@
       },
       {
         "id": 7,
-        "nom": "Objet simulé 4 (mixte)",
+        "nom": "Objet simulé 4",
         "voie": "ia",
         "genre": "images",
         "etape": "references",
         "piece_ia": null,
-        "consigne": "Objet simulé 4 (mixte) : Réponse simulée de l'API Claude : objet mixte d'exemple, module archi. En mode réel, Claude décrit ici l'objet demandé, module d'architecture romaine stylisée, jeu vidéo, proportions nettes, couleurs terre cuite, ocre, bronze, marbre, fer, cuir, bois, pourpre, lin, pierre, fond neutre uni, vue trois-quarts, sans texte",
+        "consigne": "Objet simulé 4 : Réponse simulée de l'API Claude : objet en deux pièces d'exemple, module archi. En mode réel, Claude décrit ici l'objet demandé, module d'architecture romaine stylisée, jeu vidéo, proportions nettes, couleurs terre cuite, ocre, bronze, marbre, fer, cuir, bois, pourpre, lin, pierre, fond neutre uni, vue trois-quarts, sans texte",
         "consigne_modifiee": false,
         "peut_changer": true,
         "choix_id": null,
@@ -3780,9 +3780,9 @@
     "choisies": 0,
     "a_choisir": 3,
     "sans_choix": [
-      "Objet simulé 1 (géométrique, type connu)",
-      "Objet simulé 2 (géométrique, type inconnu)",
-      "Objet simulé 4 (mixte)"
+      "Objet simulé 1",
+      "Objet simulé 2",
+      "Objet simulé 4"
     ],
     "sans_reference": [],
     "deja_lances": 0,
@@ -3873,12 +3873,12 @@
   },
   "PUT /api/lots/{id}/objets/{oid}/reference": {
     "id": 4,
-    "nom": "Objet simulé 1 (géométrique, type connu)",
+    "nom": "Objet simulé 1",
     "voie": "ia",
     "genre": "images",
     "etape": "references",
     "piece_ia": null,
-    "consigne": "Objet simulé 1 (géométrique, type connu) : Réponse simulée de l'API Claude : objet géométrique, type connu d'exemple, prop moyen. En mode réel, Claude décrit ici l'objet demandé, Rome antique stylisée, prop de jeu vidéo, formes lisibles, couleurs terre cuite, ocre, bronze, marbre, fer, cuir, bois, pourpre, lin, pierre, fond neutre uni, éclairage doux, vue trois-quarts, sans texte",
+    "consigne": "Objet simulé 1 : Réponse simulée de l'API Claude : objet géométrique, type connu d'exemple, prop moyen. En mode réel, Claude décrit ici l'objet demandé, Rome antique stylisée, prop de jeu vidéo, formes lisibles, couleurs terre cuite, ocre, bronze, marbre, fer, cuir, bois, pourpre, lin, pierre, fond neutre uni, éclairage doux, vue trois-quarts, sans texte",
     "consigne_modifiee": false,
     "peut_changer": true,
     "choix_id": 1,
@@ -3930,7 +3930,7 @@
   },
   "PUT /api/lots/{id}/objets/{oid}/consigne": {
     "id": 4,
-    "nom": "Objet simulé 1 (géométrique, type connu)",
+    "nom": "Objet simulé 1",
     "voie": "ia",
     "genre": "images",
     "etape": "references",
@@ -3989,7 +3989,7 @@
     "tache_id": 7,
     "objet": {
       "id": 4,
-      "nom": "Objet simulé 1 (géométrique, type connu)",
+      "nom": "Objet simulé 1",
       "voie": "ia",
       "genre": "images",
       "etape": "references",
@@ -4056,12 +4056,12 @@
   },
   "POST /api/lots/{id}/objets/{oid}/image": {
     "id": 5,
-    "nom": "Objet simulé 2 (géométrique, type inconnu)",
+    "nom": "Objet simulé 2",
     "voie": "ia",
     "genre": "images",
     "etape": "references",
     "piece_ia": null,
-    "consigne": "Objet simulé 2 (géométrique, type inconnu) : Réponse simulée de l'API Claude : objet géométrique, type inconnu d'exemple, grand prop. En mode réel, Claude décrit ici l'objet demandé, Rome antique stylisée, prop de jeu vidéo, formes lisibles, couleurs terre cuite, ocre, bronze, marbre, fer, cuir, bois, pourpre, lin, pierre, fond neutre uni, éclairage doux, vue trois-quarts, sans texte",
+    "consigne": "Objet simulé 2 : Réponse simulée de l'API Claude : objet géométrique, type inconnu d'exemple, grand prop. En mode réel, Claude décrit ici l'objet demandé, Rome antique stylisée, prop de jeu vidéo, formes lisibles, couleurs terre cuite, ocre, bronze, marbre, fer, cuir, bois, pourpre, lin, pierre, fond neutre uni, éclairage doux, vue trois-quarts, sans texte",
     "consigne_modifiee": false,
     "peut_changer": true,
     "choix_id": 13,
@@ -4126,7 +4126,7 @@
     "objets": [
       {
         "id": 4,
-        "nom": "Objet simulé 1 (géométrique, type connu)",
+        "nom": "Objet simulé 1",
         "voie": "ia",
         "genre": "images",
         "etape": "references",
@@ -4188,12 +4188,12 @@
       },
       {
         "id": 5,
-        "nom": "Objet simulé 2 (géométrique, type inconnu)",
+        "nom": "Objet simulé 2",
         "voie": "ia",
         "genre": "images",
         "etape": "references",
         "piece_ia": null,
-        "consigne": "Objet simulé 2 (géométrique, type inconnu) : Réponse simulée de l'API Claude : objet géométrique, type inconnu d'exemple, grand prop. En mode réel, Claude décrit ici l'objet demandé, Rome antique stylisée, prop de jeu vidéo, formes lisibles, couleurs terre cuite, ocre, bronze, marbre, fer, cuir, bois, pourpre, lin, pierre, fond neutre uni, éclairage doux, vue trois-quarts, sans texte",
+        "consigne": "Objet simulé 2 : Réponse simulée de l'API Claude : objet géométrique, type inconnu d'exemple, grand prop. En mode réel, Claude décrit ici l'objet demandé, Rome antique stylisée, prop de jeu vidéo, formes lisibles, couleurs terre cuite, ocre, bronze, marbre, fer, cuir, bois, pourpre, lin, pierre, fond neutre uni, éclairage doux, vue trois-quarts, sans texte",
         "consigne_modifiee": false,
         "peut_changer": true,
         "choix_id": 13,
@@ -4255,12 +4255,12 @@
       },
       {
         "id": 7,
-        "nom": "Objet simulé 4 (mixte)",
+        "nom": "Objet simulé 4",
         "voie": "ia",
         "genre": "images",
         "etape": "references",
         "piece_ia": null,
-        "consigne": "Objet simulé 4 (mixte) : Réponse simulée de l'API Claude : objet mixte d'exemple, module archi. En mode réel, Claude décrit ici l'objet demandé, module d'architecture romaine stylisée, jeu vidéo, proportions nettes, couleurs terre cuite, ocre, bronze, marbre, fer, cuir, bois, pourpre, lin, pierre, fond neutre uni, vue trois-quarts, sans texte",
+        "consigne": "Objet simulé 4 : Réponse simulée de l'API Claude : objet en deux pièces d'exemple, module archi. En mode réel, Claude décrit ici l'objet demandé, module d'architecture romaine stylisée, jeu vidéo, proportions nettes, couleurs terre cuite, ocre, bronze, marbre, fer, cuir, bois, pourpre, lin, pierre, fond neutre uni, vue trois-quarts, sans texte",
         "consigne_modifiee": false,
         "peut_changer": true,
         "choix_id": null,
@@ -4314,7 +4314,7 @@
     "choisies": 2,
     "a_choisir": 3,
     "sans_choix": [
-      "Objet simulé 4 (mixte)"
+      "Objet simulé 4"
     ],
     "sans_reference": [],
     "deja_lances": 0,
@@ -4518,7 +4518,7 @@
     "par_ia": 2,
     "en_attente": 0,
     "mis_de_cote": [
-      "Objet simulé 4 (mixte)"
+      "Objet simulé 4"
     ]
   },
   "GET /api/lots/{id}/generation": {
@@ -4538,7 +4538,7 @@
     "objets": [
       {
         "id": 4,
-        "nom": "Objet simulé 1 (géométrique, type connu)",
+        "nom": "Objet simulé 1",
         "voie": "ia",
         "fournisseur": "Par IA · Meshy (simulé)",
         "etapes": [
@@ -4592,7 +4592,7 @@
       },
       {
         "id": 5,
-        "nom": "Objet simulé 2 (géométrique, type inconnu)",
+        "nom": "Objet simulé 2",
         "voie": "ia",
         "fournisseur": "Par IA · Meshy (simulé)",
         "etapes": [
@@ -5625,8 +5625,8 @@
   "GET /api/lots/{id}/appliquer-style": {
     "objets_code": [],
     "objets_ia": [
-      "Objet simulé 1 (géométrique, type connu)",
-      "Objet simulé 2 (géométrique, type inconnu)"
+      "Objet simulé 1",
+      "Objet simulé 2"
     ],
     "credits": 60,
     "lancement_possible": false,
@@ -9650,7 +9650,7 @@
     "objets": [
       {
         "id": 4,
-        "nom": "Objet simulé 1 (géométrique, type connu)",
+        "nom": "Objet simulé 1",
         "voie": "ia",
         "fournisseur": "Par IA · Meshy (simulé)",
         "etapes": [
@@ -9708,7 +9708,7 @@
           {
             "texte": "Retirer du projet",
             "post": "/api/lots/5/objets/4/retirer",
-            "confirmation": "Retirer « Objet simulé 1 (géométrique, type connu) » du projet ? Le projet avance sans lui. Rien n'est dépensé, et tu peux le remettre."
+            "confirmation": "Retirer « Objet simulé 1 » du projet ? Le projet avance sans lui. Rien n'est dépensé, et tu peux le remettre."
           }
         ],
         "ensuite": "Ensuite, si les contrôles ratent, l'app commande seule un nouvel objet : 30 crédits, 3 fois au plus.",
@@ -9727,7 +9727,7 @@
       },
       {
         "id": 5,
-        "nom": "Objet simulé 2 (géométrique, type inconnu)",
+        "nom": "Objet simulé 2",
         "voie": "ia",
         "fournisseur": "Par IA · Meshy (simulé)",
         "etapes": [
@@ -9785,7 +9785,7 @@
           {
             "texte": "Retirer du projet",
             "post": "/api/lots/5/objets/5/retirer",
-            "confirmation": "Retirer « Objet simulé 2 (géométrique, type inconnu) » du projet ? Le projet avance sans lui. Rien n'est dépensé, et tu peux le remettre."
+            "confirmation": "Retirer « Objet simulé 2 » du projet ? Le projet avance sans lui. Rien n'est dépensé, et tu peux le remettre."
           }
         ],
         "ensuite": "Ensuite, si les contrôles ratent, l'app commande seule un nouvel objet : 30 crédits, 3 fois au plus.",
@@ -10024,13 +10024,13 @@
     }
   },
   "POST /api/lots/{id}/objets/{oid}/retirer#409": {
-    "erreur": "Retirer « Objet simulé 2 (géométrique, type inconnu) » du projet ? Le projet avance sans lui. Rien n'est dépensé, et tu peux le remettre.",
+    "erreur": "Retirer « Objet simulé 2 » du projet ? Le projet avance sans lui. Rien n'est dépensé, et tu peux le remettre.",
     "detail": null
   },
   "POST /api/lots/{id}/objets/{oid}/retirer": {
     "id": 5,
     "lot_id": 5,
-    "nom": "Objet simulé 2 (géométrique, type inconnu)",
+    "nom": "Objet simulé 2",
     "type_objet": "objet simule 43",
     "description": "Réponse simulée de l'API Claude : objet géométrique, type inconnu d'exemple, grand prop. En mode réel, Claude décrit ici l'objet demandé.",
     "categorie": "grand_prop",
@@ -10094,7 +10094,7 @@
     "objets": [
       {
         "id": 4,
-        "nom": "Objet simulé 1 (géométrique, type connu)",
+        "nom": "Objet simulé 1",
         "voie": "ia",
         "fournisseur": "Par IA · Meshy (simulé)",
         "etapes": [
@@ -10152,7 +10152,7 @@
           {
             "texte": "Retirer du projet",
             "post": "/api/lots/5/objets/4/retirer",
-            "confirmation": "Retirer « Objet simulé 1 (géométrique, type connu) » du projet ? C'est le dernier objet du projet : il n'aura plus rien à fabriquer. Rien n'est dépensé, et tu peux le remettre."
+            "confirmation": "Retirer « Objet simulé 1 » du projet ? C'est le dernier objet du projet : il n'aura plus rien à fabriquer. Rien n'est dépensé, et tu peux le remettre."
           }
         ],
         "ensuite": "Ensuite, si les contrôles ratent, l'app commande seule un nouvel objet : 30 crédits, 3 fois au plus.",
@@ -10171,7 +10171,7 @@
       },
       {
         "id": 5,
-        "nom": "Objet simulé 2 (géométrique, type inconnu)",
+        "nom": "Objet simulé 2",
         "voie": "ia",
         "fournisseur": "Par IA · Meshy (simulé)",
         "etapes": [
@@ -11010,7 +11010,7 @@
     "objets": [
       {
         "id": 4,
-        "nom": "Objet simulé 1 (géométrique, type connu)",
+        "nom": "Objet simulé 1",
         "voie": "ia",
         "etat": "en_echec",
         "decision_texte": null,
@@ -11054,7 +11054,7 @@
   "POST /api/lots/{id}/objets/{oid}/remettre": {
     "id": 5,
     "lot_id": 5,
-    "nom": "Objet simulé 2 (géométrique, type inconnu)",
+    "nom": "Objet simulé 2",
     "type_objet": "objet simule 43",
     "description": "Réponse simulée de l'API Claude : objet géométrique, type inconnu d'exemple, grand prop. En mode réel, Claude décrit ici l'objet demandé.",
     "categorie": "grand_prop",
@@ -11123,7 +11123,7 @@
     "objets": [
       {
         "id": 4,
-        "nom": "Objet simulé 1 (géométrique, type connu)",
+        "nom": "Objet simulé 1",
         "voie": "ia",
         "fournisseur": "Par IA · Meshy (simulé)",
         "etapes": [
@@ -11177,7 +11177,7 @@
       },
       {
         "id": 5,
-        "nom": "Objet simulé 2 (géométrique, type inconnu)",
+        "nom": "Objet simulé 2",
         "voie": "ia",
         "fournisseur": "Par IA · Meshy (simulé)",
         "etapes": [
@@ -11235,7 +11235,7 @@
           {
             "texte": "Retirer du projet",
             "post": "/api/lots/5/objets/5/retirer",
-            "confirmation": "Retirer « Objet simulé 2 (géométrique, type inconnu) » du projet ? Le projet avance sans lui. Rien n'est dépensé, et tu peux le remettre."
+            "confirmation": "Retirer « Objet simulé 2 » du projet ? Le projet avance sans lui. Rien n'est dépensé, et tu peux le remettre."
           }
         ],
         "ensuite": "Ensuite, si les contrôles ratent, l'app commande seule un nouvel objet : 30 crédits, 3 fois au plus.",
