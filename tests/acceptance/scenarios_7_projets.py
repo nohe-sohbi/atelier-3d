@@ -899,3 +899,62 @@ def test_un_double_clic_sur_dupliquer_le_projet_ne_cree_qu_une_copie(atelier):
         noms == [TAVERNE, f"{TAVERNE} (copie)", f"{TAVERNE} (copie 2)"],
         f"Projets devrait montrer « {TAVERNE} », « {TAVERNE} (copie) » et « {TAVERNE} (copie 2) » : {noms}",
     )
+
+
+# --- « Appliquer la v2 » chiffre ce qu'il faudrait refaire, au juste prix ---------------------------------------
+
+# Ce que la fenêtre d'« Appliquer la v2 » chiffre pour 2 objets faits par IA (leurs looks, 12 crédits chacun, et leur
+# objet 3D, 30) et 1 objet fait par script (sans crédit).
+CREDITS_V2 = 84
+NOTE_V2 = "Une palette plus chaude pour le port"
+
+
+@phrase(
+    "P-09",
+    "Pour un projet de 2 objets faits par IA et 1 par script, fabriqués, la fenêtre « Appliquer la v2 » de son style "
+    "chiffre 84 crédits : par objet fait par IA, ses looks (12 crédits) et son objet (30) ; l'objet fait par script "
+    "se refait sans crédit.",
+    statut="validated",
+)
+def test_appliquer_la_v2_chiffre_les_looks_et_les_objets(atelier):
+    lot_id = atelier.creer_projet(BESOIN)["id"]
+    coches = [o for o in atelier.objets(lot_id)["objets"] if not o["retire"]]
+    script = [o for o in coches if o["voie"] == "code"][:1]
+    ia = [o for o in coches if o["voie"] == "ia"][:2]
+    attendu(
+        len(script) == 1 and len(ia) == 2,
+        f"la liste proposée devrait avoir 1 objet fait par script et 2 par IA : {[(o['nom'], o['voie']) for o in coches]}",
+    )
+    for o in coches:
+        if o not in script + ia:
+            atelier.modifier_objet(lot_id, o["id"], retenu=False)
+    r = atelier.valider_objets(lot_id)
+    attendu(r.code == 200, f"la liste du projet {lot_id} devrait se valider : {r!r}")
+    for o in atelier.look(lot_id)["objets"]:
+        attendu(o["propositions"], f"« {o['nom']} » devrait avoir des propositions au Look")
+        atelier.choisir_look(lot_id, o["id"], o["propositions"][0]["id"])
+    r = atelier.lancer_fabrication(lot_id)
+    attendu(r.code == 202, f"la fabrication du projet {lot_id} devrait se lancer : {r!r}")
+    prets = [o["nom"] for o in atelier.validation(lot_id)["objets"] if o["etat"] == "a_valider"]
+    attendu(len(prets) == 3, f"les 3 objets devraient être fabriqués, à valider : {prets}")
+
+    # Styles : une v2 du style du projet.
+    style = atelier.projet(lot_id).get("style") or {}
+    r = atelier.appeler("POST", f"/styles/{style.get('id')}/versions", 201, json={"note": NOTE_V2})
+    v2 = r.corps["id"]
+    plus_recent = atelier.projet(lot_id).get("style_plus_recent") or {}
+    attendu(
+        plus_recent.get("id") == v2,
+        f"l'en-tête du projet devrait proposer d'appliquer la v2 de son style : il propose {plus_recent!r}",
+    )
+
+    # « Appliquer la v2 » : la fenêtre chiffre ce qu'il faudrait refaire.
+    estimation = atelier.lire(f"/lots/{lot_id}/appliquer-style?style_id={v2}")
+    attendu(
+        estimation.get("credits") == CREDITS_V2
+        and sorted(estimation.get("objets_ia") or []) == sorted(o["nom"] for o in ia)
+        and estimation.get("objets_code") == [script[0]["nom"]],
+        f"la fenêtre « Appliquer la v2 » devrait chiffrer {CREDITS_V2} crédits pour {[o['nom'] for o in ia]} (looks et "
+        f"objet de chacun), et refaire « {script[0]['nom']} » sans crédit : elle chiffre {estimation.get('credits')!r} "
+        f"crédits, objets par IA {estimation.get('objets_ia')!r}, par script {estimation.get('objets_code')!r}",
+    )

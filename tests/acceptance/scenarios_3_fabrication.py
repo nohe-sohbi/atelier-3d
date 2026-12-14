@@ -1857,7 +1857,8 @@ def test_un_objet_decoche_apres_le_lancement_n_est_pas_commande(atelier):
     )
 
     # À l'étape Objets, l'un des deux est décoché, avant que le travail de fond ait fait un tour : sa commande attend.
-    r = atelier.modifier_objet(lot_id, decoche["id"], retenu=False)
+    # Lancé, il ne se retire qu'après la question de sa case (« Retirer … du projet ? ») : elle est confirmée.
+    r = atelier.modifier_objet(lot_id, decoche["id"], retenu=False, confirme=True)
     attendu(r.code == 200, f"décocher « {decoche['nom']} » à l'étape Objets devrait être accepté : {r!r}")
     tuile("l'objet décoché")
     for n in range(1, 10):
