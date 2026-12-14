@@ -415,6 +415,67 @@ describe("Validation", () => {
     ).toBeInTheDocument();
   });
 
+  it("un objet choisi dans la file pendant que « ✓ Garder » part reste à l'écran ; l'annonce nomme l'objet gardé, et son « Annuler » vise celui-là", async () => {
+    const annonce = `${NET.nom} gardée dans « ${VALIDATION.collection} »`;
+    const { appels, fetchMock } = servir({
+      [`POST /api/lots/${LID}/objets/${NET.id}/decision`]: (
+        init: RequestInit | undefined,
+      ) =>
+        JSON.parse(String(init?.body)).decision === "annuler"
+          ? { ...appliquer(NET.id, "a_valider"), annonce: null }
+          : { ...appliquer(NET.id, "garde"), annonce },
+    });
+    // Un troisième objet à valider : celui que l'utilisateur choisit n'est pas l'objet suivant (A_REGARDER), où la
+    // décision finie mènerait l'écran sans son choix.
+    const tonneau = {
+      ...structuredClone(NET),
+      id: NET.id + 100,
+      nom: "Tonneau",
+    };
+    etat.objets.push(tonneau);
+    appliquer(tonneau.id, "a_valider");
+    // « ✓ Garder » attend le serveur tant que le test ne le libère pas.
+    const repondre = fetchMock.getMockImplementation()!;
+    let liberer = () => {};
+    const retenue = new Promise<void>((r) => (liberer = r));
+    fetchMock.mockImplementation(async (entree, init) => {
+      if (String(init?.body).includes('"garder"')) await retenue;
+      return repondre(entree, init);
+    });
+    const u = userEvent.setup();
+    await ouvrir();
+    await u.click(
+      within(panneau(NET.nom)).getByRole("button", { name: "✓ Garder" }),
+    );
+    // Pendant que la décision part, l'utilisateur choisit un autre objet dans la file.
+    await u.click(screen.getByRole("button", { name: tonneau.nom }));
+    await screen.findByRole("heading", { level: 2, name: tonneau.nom });
+    liberer();
+    // Gardé : l'annonce nomme l'objet gardé, et l'écran reste sur celui que l'utilisateur a choisi.
+    expect(await screen.findByRole("status")).toHaveTextContent(annonce);
+    await waitFor(() =>
+      expect(
+        within(panneau(tonneau.nom)).getByRole("button", { name: "✓ Garder" }),
+      ).toBeEnabled(),
+    );
+    expect(
+      screen.getByRole("heading", { level: 2, name: tonneau.nom }),
+    ).toBeInTheDocument();
+    // « Annuler » de l'annonce revient sur l'objet gardé, pas sur celui qui est à l'écran.
+    await u.click(
+      within(screen.getByRole("status")).getByRole("button", {
+        name: "Annuler",
+      }),
+    );
+    expect(
+      await screen.findByRole("heading", { level: 2, name: NET.nom }),
+    ).toBeInTheDocument();
+    expect(posts(appels).map((a) => [a.chemin, a.corps])).toEqual([
+      [`/api/lots/${LID}/objets/${NET.id}/decision`, { decision: "garder" }],
+      [`/api/lots/${LID}/objets/${NET.id}/decision`, { decision: "annuler" }],
+    ]);
+  });
+
   it("jeter envoie le motif choisi ; quand tout est décidé, l'écran de fin propose l'Essai", async () => {
     const u = userEvent.setup();
     const { appels } = servir({
