@@ -147,6 +147,10 @@ def test_creer_refuse_palette_trop_courte_et_code_pris(client):
     assert r.status_code == 422 and r.json()["champs"] == {
         "dimensions_m": "Saisis les tailles des objets, ou reprends celles d'un style"
     }
+    # Le refus en une phrase nomme le réglage comme la fenêtre « Nouveau style ».
+    assert r.json()["erreur"] == (
+        "Dimensions réelles par type : saisis les tailles des objets, ou reprends celles d'un style"
+    )
 
 
 def test_creer_a_la_main(client):

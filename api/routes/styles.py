@@ -82,7 +82,7 @@ LIBELLES = {
     "budgets_tris": "Budgets",
     "textures_px": "Textures",
     "tolerances": "Tolérances",
-    "dimensions_m": "Tailles de référence",
+    "dimensions_m": "Dimensions réelles par type",
     "materiaux": "Matériaux",
     "texel_density_px_per_m": "Finesse des textures",
 }
