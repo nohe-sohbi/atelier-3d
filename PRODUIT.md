@@ -65,7 +65,7 @@ flowchart LR
 ### P1 · Fabriquer un objet pour son jeu
 
 - But : partir d'un besoin et finir avec un objet gardé, prêt à essayer puis à récupérer pour son jeu.
-- Touche : `api/routes`, `api/services`, `api/adapters`, `api/migrations`, `worker`, `pipeline`, `generators`, `web`
+- Touche : `api/routes`, `api/services`, `api/adapters`, `api/migrations`, `api/db.py`, `worker`, `pipeline`, `generators`, `web`
 - Dehors : Meshy, l'API Claude ; sur la machine, Blender et glTF-Validator
 
 | Cas d'usage | Ce qui doit rester vrai | Phrases |
@@ -98,12 +98,12 @@ flowchart LR
 | Reprendre un objet de sa bibliothèque | Il n'est pas refabriqué ; il compte dans l'Essai, le pack et le « Terminé » du projet qui le reprend | J-12, J-13 ; le reste à prouver (`fiches/refonte-maturite.md`, jalon 5) |
 | Nommer et retrouver un projet | Un projet créé depuis Créer porte le nom que Claude tire de sa demande (en simulé, ses premiers mots) ; un nom compte 120 caractères au plus et n'est jamais vide ; son style se lit « Rome antique stylisée · v1 », jamais par un code ; ses pages ont des adresses en /projets/… et les anciennes y mènent | O-06, P-05, P-06 ; les adresses, F-13 et les phrases qui lisent un lien |
 | Lire l'app dans ses mots | Rien de ce que l'app montre ou envoie ne dit un mot retiré ni un nom interne, hors du repli « Détails » d'un objet en échec ; un objet fait par IA ne parle pas de ses pièces ; les versions d'un objet fait par script se légendent en mots simples | M-01, O-07, L-06 |
-| Reprendre un projet d'avant | Un projet commencé avant la refonte garde ses objets, ses décisions et ses crédits ; sa ligne dit ce qui l'attend ; ses notifications se lisent avec les mots d'aujourd'hui et mènent aux nouvelles adresses | P-07 |
+| Reprendre un projet d'avant | Un projet commencé avant la refonte garde ses objets, ses décisions et ses crédits ; sa ligne dit ce qui l'attend ; un nom choisi au crayon reste tel quel, même s'il reprend le nom donné par le simulé ; ses notifications se lisent avec les mots d'aujourd'hui, sans nom d'erreur, le nomment comme il se nomme aujourd'hui et mènent aux nouvelles adresses | P-07 ; chaque cas de la migration, `tests/api/test_migration_mots.py` |
 
 ### P2 · Régler l'app
 
 - But : savoir d'un coup d'œil si les outils et les services marchent, et les remettre en route sans deviner.
-- Touche : `api/routes/reglages.py`, `api/routes/worker.py`, `api/routes/menu.py`, `api/services/outils.py`, `api/services/derniers_tests.py`, `api/services/reprises.py`, `api/services/bandeaux.py`, `api/services/workers.py`, `api/adapters`, `worker`, `dev.py`, `web/src/pages/Reglages`
+- Touche : `api/routes/reglages.py`, `api/routes/worker.py`, `api/routes/menu.py`, `api/services/outils.py`, `api/services/derniers_tests.py`, `api/services/reprises.py`, `api/services/bandeaux.py`, `api/services/workers.py`, `api/adapters`, `worker`, `dev.py`, `web/src/pages/Reglages`, `api/routes/styles.py`, `api/services/styles.py`, `api/services/refus.py`, `api/main.py`, `web/src/pages/Styles`, `web/src/components/Champ.tsx`
 - Dehors : sur la machine, Blender et glTF-Validator ; Meshy, l'API Claude, ComfyUI et itch.io pour leur test de connexion
 
 | Cas d'usage | Ce qui doit rester vrai | Phrases |
@@ -211,14 +211,15 @@ flowchart LR
 | 13 déc. 2026 | Après un changement de façon, le Look ne propose et ne laisse choisir que les looks de la nouvelle façon ; ceux de l'ancienne restent dans l'histoire de l'objet, rien n'est effacé (décidé pour Nohé) | `tests/api/test_facons.py` |
 | 13 déc. 2026 | Quand un objet repart (« Refaire », la relance groupée, une autre image, l'autre façon), ses notifications d'échec passent en lues : la cloche ne dit plus « nouveau » d'une panne réparée (décidé pour Nohé) | `tests/api/test_echecs.py`, `tests/api/test_derniers_tests.py` |
 | 13 déc. 2026 | Les adresses des pages disent les mots de l'app : /projets, /projets/{id}/objets, /look, /fabrication, /validation, /essai, /jeu ; tout lien que l'app écrit y mène ; les anciennes adresses /lots/… mènent à la même page, et une migration réécrit les liens des notifications gardées ; les routes de l'API ne changent pas, elles ne s'affichent nulle part (décidé pour Nohé) | F-13, F-18, J-05, P-07 ; `web/src/Adresses.test.tsx` |
-| 13 déc. 2026 | Un style se nomme par son nom et sa version, comptée à partir de 1 : « Rome antique stylisée · v1 » ; aucun code de style ne s'affiche (décidé pour Nohé) | P-05 |
-| 13 déc. 2026 | Un projet créé depuis Créer porte le nom que Claude tire de sa demande ; en simulé, ses premiers mots ; 120 caractères au plus, jamais vide ; les projets d'avant nommés « Lot simulé … » s'affichent par le début de leur demande (décidé pour Nohé) | O-06, P-06, P-07 |
+| 13 déc. 2026 | Un style se nomme par son nom et sa version, comptée à partir de 1 : « Rome antique stylisée · v1 » ; aucun code de style ne s'affiche ; le champ « Code » de « Nouveau style » reste jusqu'au jalon 7 (point 131) (décidé pour Nohé) | P-05 |
+| 13 déc. 2026 | Un projet créé depuis Créer porte le nom que Claude tire de sa demande ; en simulé, ses premiers mots ; 120 caractères au plus, jamais vide ; les projets d'avant nommés « Lot simulé … » s'affichent par le début de leur demande ; un nom choisi au crayon reste tel quel, même s'il reprend ce nom (décidé pour Nohé) | O-06, P-06, P-07 |
 | 13 déc. 2026 | Aucun texte montré ou envoyé ne porte un mot retiré ni un nom interne (nom de travail, nom d'erreur) ; seul le repli « Détails » d'un objet en échec garde le texte brut de l'outil, pour qui le cherche (décidé pour Nohé) | M-01, O-07, L-06, P-07 |
-| 13 déc. 2026 | Une valeur refusée se dit sous son champ, avec la règle, en mots de l'écran ; un refus de l'API porte un message par champ ; jamais « Valeurs invalides » (décidé pour Nohé) | R-11, P-06 ; `tests/api/test_refus_regles.py` |
+| 13 déc. 2026 | Une valeur refusée se dit sous son champ, avec la règle, en mots de l'écran : la vraie, pour ce qui est dans ce champ ; un refus de l'API porte un message par champ ; jamais « Valeurs invalides » (décidé pour Nohé) | R-11, P-06 ; `tests/api/test_refus_regles.py` |
 | 13 déc. 2026 | Jusqu'à 1 000 px de large (tablette et téléphone), chaque cible fait 44 × 44 px au moins ; « aller plus loin » est un bouton primaire avec « → », « revenir » un bouton simple avec « ← », les autres boutons n'ont pas de flèche ; les vues 3D se tournent au clavier et ont leur équivalent en texte (« La scène en texte », « L'objet en texte ») (décidé pour Nohé) | `web/e2e/cibles.spec.ts` |
 | 13 déc. 2026 | Les réglages et les pages qui ne font encore rien ne s'affichent plus : cases de notification, effacement des fichiers jetés, dossier de la bibliothèque, publication itch.io, carte graphique ; la Bibliothèque et les Générateurs quittent le menu ; le jalon qui les fait marcher les ramène (décidé pour Nohé) | `web/src/pages/Reglages/Reglages.test.tsx` ; vigilance humaine, jusqu'au jalon 7 |
 | 13 déc. 2026 | Les messages qui nomment un objet s'accordent avec lui quand l'app connaît le genre de son nom (Claude le donne avec la liste) ; sinon ils se tournent sans accord : « « Amphore » : objet gardé » (décidé pour Nohé) | `tests/api/test_accords.py` |
-| 14 déc. 2026 | Une fois la liste validée, la demande et le style d'un projet ne changent plus, côté serveur comme à l'écran (« La liste est validée : la demande ne change plus ») ; son nom, si (décidé pour Nohé) | `tests/api/test_lots.py` |
+| 14 déc. 2026 | Une fois la liste validée (un objet a quitté l'étape Objets, même retiré ou repris depuis), la demande, le style et la liste proposée d'un projet ne changent plus, côté serveur comme à l'écran (« La liste est validée : la demande ne change plus ») : « Reproposer la liste » est refusé (« La liste est validée : elle ne se repropose plus ») et l'étape Objets ne le propose plus ; son nom, si (décidé pour Nohé) | `tests/api/test_lots.py`, `web/src/pages/Lots/Lots.test.tsx` |
+| 14 déc. 2026 | Le nom d'un nouveau style se vérifie avant son code : pris, « Ce nom est déjà pris » sous le nom, sans répéter la valeur envoyée ; un code tiré du nom ne se voit pas et ne bloque jamais : déjà pris, l'app le rend libre avec un numéro ; un code tapé et pris reste refusé sous « Code » (décidé pour Nohé) | R-11 ; `tests/api/test_refus_regles.py` |
 | 14 déc. 2026 | Un pack se refait quand le nom de son projet change : il porte toujours le nom d'aujourd'hui, et un pack d'avant se refait une fois au prochain téléchargement (décidé pour Nohé) | `tests/api/test_pack.py` |
 | 7 déc. 2026 | Le style livré « Rome antique stylisée » arrive avec sa planche validée, les 4 images Rome de la maquette (décidé pour Nohé) | vigilance humaine, jusqu'au jalon 7 |
 
