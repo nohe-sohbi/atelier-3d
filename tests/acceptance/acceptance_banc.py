@@ -27,10 +27,16 @@ Chargé par le lanceur (acceptance_lanceur.py) comme greffon pytest, à la place
 - Une base d'avant : un scénario peut écrire dans la base ce qu'une version d'avant de l'app y laissait
   (ecrire_en_base), puis fermer l'app et la rouvrir sur les mêmes données (rouvrir) : à sa réouverture, elle applique
   les migrations qui manquent à sa base, comme chez Nohé après une mise à jour.
+- Le jour et l'heure : un scénario peut dire quel jour on est (nous_sommes_le : « nous sommes le 14 décembre 2026 à
+  10 h »), pour l'app entière, l'API comme le travail de fond ; l'horloge avance ensuite d'elle-même, comme une
+  montre, et le scénario peut la faire passer à un autre jour (« le 10 décembre »). Un scénario qui ne le dit pas
+  garde l'heure réelle. Rien ne change dans l'app : time-machine (une dépendance de développement) remplace l'heure
+  que Python donne, dans tout le processus.
 
 Réglages de l'app changés par le banc : les chemins (ATELIER_DB, ATELIER_CONFIG, ATELIER_LOTS, ATELIER_STYLES,
-ATELIER_GENERATEURS), le chemin de Blender (« blender », la doublure), et l'attente avant une relance du worker
-(0 s au lieu de 5 s, le nombre de tentatives est gardé).
+ATELIER_GENERATEURS), le chemin de Blender (« blender », la doublure), l'attente avant une relance du worker
+(0 s au lieu de 5 s, le nombre de tentatives est gardé), et, pour un scénario qui le demande (nous_sommes_le), le
+jour et l'heure de l'app entière.
 """
 
 from __future__ import annotations
@@ -45,6 +51,7 @@ import stat
 import sys
 import threading
 import time
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -217,6 +224,54 @@ class _Retenue:
             self.atteinte.clear()
 
 
+class _Horloge:
+    """Le jour et l'heure de l'app d'un scénario (Atelier.nous_sommes_le). Tant que le scénario ne dit rien, l'heure
+    réelle, sans rien remplacer. Ensuite, time-machine remplace l'heure que Python donne (datetime.now, date.today,
+    time.time, time.localtime…) dans tout le processus, donc dans tous ses fils : la route que l'API sert dans son pool,
+    chaque envoi d'en_meme_temps, le travail de fond et ses tâches, Meshy et Claude simulés. L'heure part de la date
+    dite et avance d'elle-même, comme une montre : l'app voit le temps passer entre deux gestes.
+
+    Il ne touche pas aux horloges qui mesurent une durée (time.monotonic, time.perf_counter), celles des attentes du
+    banc (un tour du travail de fond, une barrière, un délai de 120 s) et des attentes des fils : rien ne s'y fige. Les
+    programmes que l'app lance (les doublures de Blender et du vérificateur) gardent l'heure de la machine. Le
+    scénario fini, l'heure réelle revient (arreter), avant le scénario suivant."""
+
+    def __init__(self) -> None:
+        self._voyage = None  # le voyage dans le temps de time-machine, une fois l'heure dite
+        self._en_route = None  # ce qui le fait passer à une autre date
+
+    def regler(self, quand: str) -> None:
+        try:
+            instant = datetime.fromisoformat(quand)
+        except ValueError:
+            instant = None
+        if instant is None:
+            ko(f"banc d'essai : « {quand} » n'est pas une date (attendu : « 2026-12-14 10:00 »)")
+            raise AssertionError  # pour les vérificateurs de types
+        # Une date sans fuseau est à l'heure de la machine, comme l'horloge de son écran.
+        horodatage = instant.timestamp()
+        try:
+            import time_machine
+        except ImportError:
+            time_machine = None
+        if time_machine is None:
+            ko(
+                "banc d'essai : dire le jour et l'heure de l'app demande time-machine, une dépendance de "
+                'développement : pip install -e ".[dev]"'
+            )
+            raise AssertionError  # pour les vérificateurs de types
+        if self._voyage is None:
+            self._voyage = time_machine.travel(horodatage, tick=True)
+            self._en_route = self._voyage.start()
+        else:
+            self._en_route.move_to(horodatage)
+
+    def arreter(self) -> None:
+        if self._voyage is not None:
+            self._voyage.stop()
+            self._voyage = self._en_route = None
+
+
 class Atelier:
     """L'app d'un scénario, et les gestes de l'utilisateur dans ses écrans."""
 
@@ -226,6 +281,7 @@ class Atelier:
         client,
         retenue: _Retenue | None = None,
         disque_lent: threading.Event | None = None,
+        horloge: _Horloge | None = None,
     ) -> None:
         self.dossier = dossier
         self.client = client
@@ -233,6 +289,7 @@ class Atelier:
         self._worker = None
         self._retenue = retenue or _Retenue()
         self._disque_lent = disque_lent or threading.Event()
+        self._horloge = horloge or _Horloge()
 
     # --- appels à l'API, comme l'interface -----------------------------------------------------------
     def appeler(
@@ -370,6 +427,16 @@ class Atelier:
         except Exception as e:  # noqa: BLE001 - une migration qui casse se dit en clair, au lieu d'une pile
             ko(f"l'app ne se rouvre pas sur ses données : {type(e).__name__}: {e}")
         self.client = client
+
+    # --- le jour et l'heure --------------------------------------------------------------------------
+    def nous_sommes_le(self, quand: str) -> None:
+        """« Nous sommes le 14 décembre 2026 à 10 h » : nous_sommes_le("2026-12-14 10:00"), à l'heure de la machine.
+        L'app entière le voit, l'API comme le travail de fond, dans tous leurs fils ; puis l'heure avance d'elle-même,
+        comme une montre. Appelé de nouveau, l'app passe à cette autre date (« le 10 décembre », quelques jours ou
+        quelques minutes plus tard), sans s'arrêter. Le dire avant le premier geste : ce que l'app a écrit avant
+        (ses migrations, au démarrage) garde l'heure réelle. Les attentes du banc ne s'y figent pas (_Horloge), et le
+        scénario suivant retrouve l'heure réelle."""
+        self._horloge.regler(quand)
 
     # --- les doublures -------------------------------------------------------------------------------
     def appels(self, outil: str, commande: str | None = None) -> list[dict]:
@@ -756,7 +823,7 @@ def atelier(tmp_path, monkeypatch):
     monkeypatch.setenv("ATELIER_STYLES", str(tmp_path / "style"))
     monkeypatch.setenv("ATELIER_GENERATEURS", str(tmp_path / "generators"))
     monkeypatch.chdir(tmp_path)
-    retenue, disque_lent = _Retenue(), threading.Event()
+    retenue, disque_lent, horloge = _Retenue(), threading.Event(), _Horloge()
     _espionner_meshy(monkeypatch, retenue)
     _espionner_claude(monkeypatch)
     _ralentir_la_base(monkeypatch, disque_lent)
@@ -765,15 +832,19 @@ def atelier(tmp_path, monkeypatch):
 
     from api.main import create_app
 
-    with TestClient(create_app()) as client:
-        app = Atelier(tmp_path, client, retenue, disque_lent)
-        try:
-            yield app
-        finally:
-            app.arreter()
-            # Rouverte par le scénario (rouvrir), l'app tourne dans un autre client : il se ferme ici.
-            if app.client is not client:
-                app.client.__exit__(None, None, None)
+    try:
+        with TestClient(create_app()) as client:
+            app = Atelier(tmp_path, client, retenue, disque_lent, horloge)
+            try:
+                yield app
+            finally:
+                app.arreter()
+                # Rouverte par le scénario (rouvrir), l'app tourne dans un autre client : il se ferme ici.
+                if app.client is not client:
+                    app.client.__exit__(None, None, None)
+    finally:
+        # L'app fermée, l'heure réelle revient : le scénario suivant la garde.
+        horloge.arreter()
 
 
 # --- le registre, le filtre et le rapport (greffon pytest) ---------------------------------------------------
