@@ -166,8 +166,9 @@ describe("Validation", () => {
     expect(verdict.getByText("10 réussies sur 10")).toBeInTheDocument();
     expect(verdict.queryAllByRole("listitem")).toHaveLength(0);
     expect(screen.getByText(NET.source!)).toBeInTheDocument();
-    // Un passage par la fabrication se compte « fabrication n° », jamais « essai » (fiches/essai.md, R9).
-    expect(NET.source).toMatch(/ · fabrication n° 1$/);
+    // Un passage par la fabrication se compte « Fabrication n° », jamais « essai » (fiches/essai.md, R9), et la
+    // ligne ne s'accorde pas avec le nom de l'objet : « Fabrication n° 1 · par Meshy, d'après ton look ».
+    expect(NET.source).toMatch(/^Fabrication n° 1 · par /);
     expect(
       screen.getByText(/^\d+ crédits? · 1 fabrication$/),
     ).toBeInTheDocument();

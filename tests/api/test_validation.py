@@ -131,7 +131,7 @@ def test_la_vue_donne_le_verdict_les_fichiers_et_les_mesures_du_vrai_fichier(cli
     assert o["credits_correction"] == 12  # 4 images à 3 crédits
     assert o["modele"] == f"/api/fichiers/essais/{essai}/modele.glb"
     assert [x["nom"] for x in o["vues"]] == ["face"] and o["planche"].endswith("/planche.png")
-    assert o["source"] == "Faite par Meshy d'après ton look · fabrication n° 1"
+    assert o["source"] == "Fabrication n° 1 · par Meshy, d'après ton look"
     assert o["faits"] == {
         "dimensions_m": [0.35, 0.35, 0.9],
         "tris": {"lod0": 3816, "lod1": 1908, "lod2": 954},
@@ -450,7 +450,7 @@ def test_une_depense_faite_en_simule_le_dit(client, conn, atelier):
     vu = faits()
     assert (vu["credits"], vu["credits_simules"]) == (42, False)
     assert "(simulé)" not in vu["source"]
-    # L'objet fabriqué par Meshy simulé : la dépense le dit, comme sa source « Faite par Meshy (simulé)… ».
+    # L'objet fabriqué par Meshy simulé : la dépense le dit, comme sa source « … par Meshy (simulé)… ».
     conn.execute("UPDATE couts SET simule = 1 WHERE id = ?", (objet,))
     conn.execute(
         "UPDATE essais SET source_json = ? WHERE id = ?",
@@ -458,7 +458,7 @@ def test_une_depense_faite_en_simule_le_dit(client, conn, atelier):
     )
     vu = faits()
     assert (vu["credits"], vu["credits_simules"]) == (42, True)
-    assert vu["source"].startswith("Faite par Meshy (simulé)")
+    assert vu["source"].startswith("Fabrication n° 1 · par Meshy (simulé)")
     # Une part simulée suffit : ses images seules, l'objet payé au vrai Meshy.
     conn.execute("UPDATE couts SET simule = 0 WHERE id = ?", (objet,))
     conn.execute("UPDATE couts SET simule = 1 WHERE id = ?", (images,))
@@ -482,7 +482,7 @@ def test_le_cout_est_tout_ce_que_l_objet_a_coute(client, conn, cfg):
     vue = client.get(f"/api/lots/{lid}/validation").json()
     o = next(x for x in vue["objets"] if x["id"] == oid)
     assert o["etat"] == "a_valider"
-    assert o["source"] == "Faite par Meshy (simulé) d'après ton look · fabrication n° 2"
+    assert o["source"] == "Fabrication n° 2 · par Meshy (simulé), d'après ton look"
     # Le coût est celui de l'objet entier, pas celui de sa dernière fabrication (0 crédit) : ses images et ses deux
     # fabrications, ce que le projet a dépensé pour lui, et c'est du simulé.
     assert (
@@ -497,14 +497,11 @@ def test_la_source_dit_simule_quand_la_fabrication_l_etait_et_jamais_en_reel():
     simule = {"numero": 1, "source_json": json.dumps({"simule": True})}
     assert (
         validation._source(objet, simule)
-        == "Faite par Meshy (simulé) d'après ton look · fabrication n° 1"
+        == "Fabrication n° 1 · par Meshy (simulé), d'après ton look"
     )
     # En réel : aucun « simulé ». Une fabrication qui n'a rien noté n'est pas dite simulée non plus.
     for source in ({"simule": False}, {}, None):
         essai = {"numero": 2, "source_json": json.dumps(source) if source else None}
-        assert (
-            validation._source(objet, essai)
-            == "Faite par Meshy d'après ton look · fabrication n° 2"
-        )
+        assert validation._source(objet, essai) == "Fabrication n° 2 · par Meshy, d'après ton look"
     script = {"voie": "code", "generateur": "amphore"}
-    assert validation._source(script, simule) == ("Faite par script (amphore) · fabrication n° 1")
+    assert validation._source(script, simule) == ("Fabrication n° 1 · par script (amphore)")

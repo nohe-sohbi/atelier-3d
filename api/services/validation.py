@@ -300,11 +300,13 @@ def _faite_en_simule(o: dict, essai: dict) -> bool:
 
 
 def _source(o: dict, essai: dict) -> str:
-    """D'où vient l'objet, en toutes lettres. Fait par Meshy simulé, il le dit (`_faite_en_simule`)."""
+    """D'où vient l'objet, en toutes lettres et sans accord avec son nom : « Fabrication n° 1 · par Meshy, d'après
+    ton look ». Fait par Meshy simulé, il le dit (`_faite_en_simule`)."""
+    fabrication = f"Fabrication n° {essai['numero']}"
     if o["voie"] == "ia":
         meshy = "Meshy (simulé)" if _faite_en_simule(o, essai) else "Meshy"
-        return f"Faite par {meshy} d'après ton look · fabrication n° {essai['numero']}"
-    return f"Faite par script ({o['generateur'] or 'sans nom'}) · fabrication n° {essai['numero']}"
+        return f"{fabrication} · par {meshy}, d'après ton look"
+    return f"{fabrication} · par script ({o['generateur'] or 'sans nom'})"
 
 
 def _objet_vue(conn: sqlite3.Connection, cfg: dict | None, o: dict) -> dict:
