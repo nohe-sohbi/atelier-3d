@@ -90,7 +90,10 @@ api/            API FastAPI. Point d'entrée : api/main.py (app = create_app()).
                 pack selon le logiciel, sa vérification finale, son .zip, et « Terminé » à son téléchargement),
                 adresses.py (les adresses des pages que le serveur écrit, /projets/{id}/{mot de l'étape} : une
                 seule table des mots des étapes), refus.py (le format des refus et la traduction des règles des
-                modèles en phrases).
+                modèles en phrases), accords.py (accorder un message avec le genre du nom d'un objet, que Claude
+                donne avec la liste ; sans genre connu, une tournure sans accord). Les travaux ont un nom d'écran
+                (`taches.LIBELLES`) et leurs erreurs se disent en français (`taches.en_clair`). L'empreinte d'un
+                pack compte le logiciel, le nom du projet et les fichiers des objets.
   adapters/     Services externes : meshy/, claude/, comfyui/, itchio/. Chaque dossier a
                 base.py (interface), simule.py, reel.py et __init__.py avec `get_<service>(config)`.
                 Le simulé est le défaut ; il répond comme le vrai sans dépenser de crédits.
