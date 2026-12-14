@@ -2,14 +2,15 @@
 travaille, la carte de chaque objet dit où il en est, les crédits prévus suivent ce qui est commandé, et une
 notification arrive dès qu'un objet est prêt. Un objet en échec ne repart que depuis sa carte, au prix affiché, et
 un objet retiré ne bouge plus tant qu'il n'est pas remis. Un objet fait par IA en échec peut repartir par son script,
-quand il en a un."""
+quand il en a un. Une relance automatique qui passerait le plafond Meshy attend qu'il le permette, et les nouvelles
+tentatives d'un travail ne dépendent pas du réglage des relances automatiques."""
 
 import hashlib
 import re
 from datetime import UTC, datetime
 from urllib.parse import parse_qs, urlsplit
 
-from tests.acceptance.acceptance_banc import attendu, phrase
+from tests.acceptance.acceptance_banc import attendu, ko, phrase
 
 THEME = "Fabrication"
 
@@ -2031,4 +2032,127 @@ def test_refaire_30_credits_envoye_deux_fois_ne_commande_qu_un_objet(atelier):
     attendu(
         not defauts,
         f"« {REFAIRE_30} » envoyé deux fois en même temps sur « {objet['nom']} » : " + " ; ".join(defauts),
+    )
+
+
+# --- une relance automatique attend sous le plafond Meshy ; les nouvelles tentatives d'un travail ---------------
+
+# « Plafond Meshy », dans la carte de Meshy de Réglages.
+PLAFOND_MESHY = "plafond_mensuel_credits"
+# La carte d'un objet dont le nouvel objet à commander passerait le plafond Meshy du mois.
+PLAFOND_ATTEINT = "Plafond Meshy atteint : 50 crédits ce mois · Réglages"
+CONTROLE_RATE = "Accessor element out of range (erreur programmée)"
+# Assez de tours du travail de fond pour mener deux fois un objet fait par IA de Meshy aux rendus.
+TOURS = 20
+
+
+def _regler_plafond_meshy(atelier, credits: int) -> None:
+    """Réglages · Meshy · « Plafond Meshy » : ce nombre de crédits, enregistré, les autres réglages tels quels."""
+    reglages = atelier.lire("/reglages")
+    reglages["services"]["meshy"][PLAFOND_MESHY] = credits
+    atelier.appeler("PUT", "/reglages", 200, json=reglages)
+
+
+def _tant_qu_il_y_a_a_prendre(atelier) -> None:
+    """Le travail de fond tourne tant qu'il prend quelque chose ; ce qui reste en file y attend (un plafond relevé), et
+    le scénario regarde l'app sans exiger, comme travailler(), que tout soit fini."""
+    for _ in range(TOURS):
+        if not atelier.un_tour():
+            return
+    ko(f"le travail de fond prend encore des travaux après {TOURS} tours : il tourne en rond")
+
+
+@phrase(
+    "F-29",
+    "Plafond Meshy à 50 crédits : un objet fait par IA, ses images et son premier objet payés (42 crédits), rate ses "
+    "contrôles ; le nouvel objet ferait passer le mois au-dessus du plafond, alors rien n'est commandé : sa carte dit "
+    "« Plafond Meshy atteint : 50 crédits ce mois · Réglages », sans être « En échec » ni compter de tentative, même "
+    "dix minutes plus tard ; le plafond relevé à 100, l'app commande seule le nouvel objet (30 crédits), et il arrive "
+    "à la Validation prêt à garder.",
+    statut="validated",
+)
+def test_une_relance_automatique_attend_sous_le_plafond_meshy(atelier):
+    atelier.nous_sommes_le("2026-12-14 10:00")
+    # Comme F-03 : le 1er objet reçu rate ses contrôles, le suivant les passe.
+    atelier.programmer("gltf_validator", "valider", erreurs=[CONTROLE_RATE])
+    _regler_plafond_meshy(atelier, 50)
+    lot_id, objet = _ia_au_look(atelier)
+    atelier.appeler("POST", f"/lots/{lot_id}/lancer", 202)
+    _tant_qu_il_y_a_a_prendre(atelier)
+
+    def attend(quand: str) -> None:
+        """Le nouvel objet attend le plafond : rien de plus n'est commandé, la carte le dit, rien n'a échoué."""
+        commandes, credits, ligne = _commandes(atelier), _credits(atelier, lot_id), _carte(atelier, lot_id, objet)
+        taches = atelier.fabrication(lot_id)["taches"]
+        defauts = []
+        if commandes != 1 or credits != 42:
+            defauts.append(
+                f"rien ne devrait être commandé : Meshy a reçu {commandes} demande(s) d'objet 3D, le projet compte "
+                f"{credits} crédits (42 attendus : 4 images et le premier objet)"
+            )
+        if PLAFOND_ATTEINT not in (ligne.get("statut"), ligne.get("detail")):
+            defauts.append(f"sa carte devrait dire « {PLAFOND_ATTEINT} » : elle dit {_dit(ligne)}")
+        if ligne.get("statut") == EN_ECHEC or ligne.get("en_echec"):
+            defauts.append(f"il ne devrait pas être « {EN_ECHEC} » : sa carte dit {_dit(ligne)}")
+        if comptees := [t for t in taches if t["etat"] == "echouee" or t["tentatives"] > 1]:
+            defauts.append(f"aucune tentative ne devrait être comptée : {_resume(comptees)}")
+        attendu(
+            not defauts,
+            f"{quand}, le nouvel objet de « {objet['nom']} » passerait le plafond Meshy de 50 crédits (42 dépensés, 30 "
+            "de plus) : " + " ; ".join(defauts),
+        )
+
+    attend("les contrôles ratés")
+    # Dix minutes plus tard, le travail de fond a tourné encore.
+    atelier.nous_sommes_le("2026-12-14 10:10")
+    _tant_qu_il_y_a_a_prendre(atelier)
+    attend("dix minutes plus tard")
+
+    # Réglages · « Plafond Meshy » : 100. Un peu plus tard, le travail de fond a fini ce qu'il avait à faire.
+    _regler_plafond_meshy(atelier, 100)
+    atelier.nous_sommes_le("2026-12-14 10:20")
+    atelier.travailler()
+    commandes, credits = _commandes(atelier), _credits(atelier, lot_id)
+    essai = _carte(atelier, lot_id, objet)["essai"] or {}
+    attendu(
+        commandes == 2 and credits == 72 and essai.get("numero") == 2 and essai.get("etat") == "pret",
+        f"le plafond relevé à 100, l'app devrait commander seule le nouvel objet (30 crédits), sa fabrication n° 2 : "
+        f"Meshy a reçu {commandes} demande(s) d'objet 3D, le projet compte {credits} crédits (72 attendus), "
+        f"fabrication {essai!r}",
+    )
+    _pret_a_garder(atelier, lot_id, objet)
+    taches = atelier.fabrication(lot_id)["taches"]
+    comptees = [t for t in taches if t["etat"] == "echouee" or (t["etat"] == "terminee" and t["tentatives"] != 1)]
+    attendu(
+        not comptees,
+        f"l'attente du plafond ne devrait compter aucune tentative : chaque travail du projet tourne une fois, "
+        f"{_resume(comptees)}",
+    )
+
+
+@phrase(
+    "F-30",
+    "Les nouvelles tentatives d'un travail ne dépendent pas des relances automatiques : réglées à 0, un Blender qui "
+    "dépasse son délai à chaque tentative de la finition d'un objet fait par IA le fait quand même finir « En échec » "
+    "avec « Blender a mis trop de temps, 4 fois de suite · Refaire ».",
+    statut="validated",
+)
+def test_les_nouvelles_tentatives_d_un_travail_ne_dependent_pas_des_relances_automatiques(atelier):
+    # Réglages · Relances automatiques : 0, enregistré.
+    reglages = atelier.lire("/reglages")
+    reglages["files"]["relances_max"] = 0
+    atelier.appeler("PUT", "/reglages", 200, json=reglages)
+    # Un délai dépassé par tentative de la finition (1 + 3 reprises de la file), comme F-10.
+    for _ in range(4):
+        atelier.programmer("blender", "finir", erreur=DELAI_DEPASSE)
+    lot_id, objets = atelier.projet_a_valider(BESOIN, 1)
+    objet = objets[0]
+
+    finir = atelier.appels("blender", "finir")
+    ligne = _carte(atelier, lot_id, objet)
+    attendu(
+        len(finir) == 4 and ligne["statut"] == EN_ECHEC and ligne.get("detail") == TROP_LONG,
+        f"les relances automatiques réglées à 0, la finition de « {objet['nom']} » devrait garder ses 4 tentatives et "
+        f"finir « {EN_ECHEC} » avec « {TROP_LONG} » : Blender a dépassé son délai {len(finir)} fois ; sa carte dit "
+        f"{_dit(ligne)}",
     )

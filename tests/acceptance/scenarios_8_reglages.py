@@ -2,10 +2,12 @@
 de la valeur enregistrée, avec l'heure de son dernier test ; Blender réparé, ce qui avait échoué faute de lui repart
 d'un geste ; et l'app dit d'elle-même, dès l'accueil, quand Blender manque ou qu'elle ne fabrique plus. En simulé, un
 service et le compteur de crédits le disent en toutes lettres ; dans la liste des tâches, le lien d'un projet mène à
-l'étape de son travail."""
+l'étape de son travail. L'argent de Meshy et de Claude est gardé : passer en réel demande une clé testée et dit le
+prix avant, le plafond Meshy se baisse sans dépasser les crédits du mois, les relances automatiques s'arrêtent à 3 et
+disent leur prix, et le mois de Meshy (compteur simulé, alerte) se compte depuis le jour de renouvellement réglé."""
 
 import re
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from urllib.parse import urlsplit
 
 from tests.acceptance.acceptance_banc import attendu, phrase
@@ -743,3 +745,367 @@ def test_une_fausse_image_d_inspiration_est_refusee(atelier):
     if inspirations:
         defauts.append(f"refusé, le fichier ne devrait pas devenir une inspiration du style : il en a {inspirations}")
     attendu(not defauts, f"une fausse image d'inspiration pour « {NOUVEAU_STYLE} » : " + " ; ".join(defauts))
+
+
+# --- l'argent de Meshy et de Claude : passer en réel, le plafond, les relances, le mois de Meshy ---------------
+
+# Ce que « Enregistrer » répond sous l'interrupteur « Simulé / Réel » d'un service passé en réel sans un test réussi de
+# sa clé.
+TESTE_D_ABORD = {"meshy": "Teste d'abord ta clé Meshy", "claude": "Teste d'abord ta clé Claude"}
+# Un autre réglage de la même page, changé en même temps que l'interrupteur : la page refusée, il ne doit pas rester.
+AUTRE_REGLAGE = {"meshy": ("services.meshy.alerte_pct", 90), "claude": ("services.claude.plafond_mensuel_usd", 10.0)}
+# Le prix du réel, d'après les tarifs : Meshy en crédits ; Claude en dollars, au plus, et son plafond du mois d'office.
+PRIX_MESHY = "3 crédits l'image, 30 l'objet"
+PLAFOND_CLAUDE = "5,00 $"
+AU_PLUS = re.compile(r"\d+,\d{2} \$ au plus|au plus \d+,\d{2} \$")
+# « Plafond Meshy », dans la carte de Meshy, et ce qu'en dit un refus.
+PLAFOND_MESHY = "plafond_mensuel_credits"
+PLAFOND_HORS_REGLE = "Un nombre entre 0 et 1 000, tes crédits mensuels"
+RELANCES_HORS_REGLE = "Un nombre entre 0 et 3"
+NOTE_RELANCES = "Un objet fait par IA qui rate ses contrôles est recommandé à Meshy : 30 crédits chaque fois."
+JOUR_HORS_REGLE = "Un jour entre le 1er et le 28"
+RENOUVELES_LE_10_JANVIER = "Renouvelés le 10 janvier"
+ALERTE_80 = "Crédits Meshy à 80 % (simulé)"
+
+
+def _champ(reglages: dict, chemin: str):
+    """La valeur d'un champ de Réglages, par son chemin (« services.meshy.mode ») ; None s'il n'y est pas."""
+    valeur = reglages
+    for cle in chemin.split("."):
+        valeur = valeur.get(cle) if isinstance(valeur, dict) else None
+    return valeur
+
+
+def _enregistrer(atelier, changements: dict):
+    """Réglages : ces champs changés ({chemin : valeur}), puis « Enregistrer » ; la page part entière, telle que l'écran
+    l'a lue, comme l'interface l'envoie. Renvoie la réponse de l'app, qu'elle accepte ou refuse."""
+    reglages = atelier.lire("/reglages")
+    for chemin, valeur in changements.items():
+        *sections, champ = chemin.split(".")
+        cible = reglages
+        for cle in sections:
+            cible = cible.setdefault(cle, {})
+        cible[champ] = valeur
+    return atelier.appeler("PUT", "/reglages", json=reglages)
+
+
+def _relu(atelier, *chemins: str) -> list:
+    """Réglages rouvert : la valeur de chacun de ces champs."""
+    reglages = atelier.lire("/reglages")
+    return [_champ(reglages, c) for c in chemins]
+
+
+def _compteur(atelier) -> str:
+    """Le compteur de crédits de l'en-tête, en toutes lettres."""
+    return _sans_insecables(str((atelier.lire("/menu").get("credits") or {}).get("texte")))
+
+
+def _looks_demandes(atelier, nombre: int) -> tuple[int, list[dict]]:
+    """Un projet dont seuls les `nombre` premiers objets faits par IA restent cochés ; « Choisir les looks » : leurs 4
+    images sont arrivées au Look, 12 crédits par objet, aucune choisie."""
+    lot_id = atelier.creer_projet(BESOIN)["id"]
+    coches = [o for o in atelier.objets(lot_id)["objets"] if not o["retire"]]
+    gardes = [o for o in coches if o["voie"] == "ia"][:nombre]
+    attendu(
+        len(gardes) == nombre,
+        f"la liste proposée devrait avoir {nombre} objet(s) en voie IA : {[(o['nom'], o['voie']) for o in coches]}",
+    )
+    for o in coches:
+        if o not in gardes:
+            atelier.modifier_objet(lot_id, o["id"], retenu=False)
+    r = atelier.valider_objets(lot_id)
+    attendu(r.code == 200, f"la liste du projet {lot_id} devrait se valider : {r!r}")
+    return lot_id, gardes
+
+
+def _images_au_look(atelier, lot_id: int, objet: dict) -> set:
+    """Les images que le Look montre pour l'objet."""
+    vue = next((o for o in atelier.look(lot_id)["objets"] if o["id"] == objet["id"]), None) or {}
+    return {p["id"] for p in vue.get("propositions") or []}
+
+
+def _quatre_autres(atelier, lot_id: int, objet: dict) -> None:
+    """« 4 autres · 12 crédits » pour l'objet, au Look ; le travail de fond fait dessiner les images."""
+    r = atelier.appeler("POST", f"/lots/{lot_id}/objets/{objet['id']}/propositions", json={})
+    attendu(r.code == 202, f"« 4 autres » pour « {objet['nom']} » devrait partir (202) : {r!r}")
+    atelier.travailler()
+
+
+def _series(atelier, lot_id: int) -> list:
+    """Les travaux qui font dessiner les images du Look : leur état et leur erreur, en mots de l'écran."""
+    return [(t["etat"], t["erreur"]) for t in atelier.fabrication(lot_id)["taches"] if t["type"] == "references_images"]
+
+
+def _alertes(atelier) -> list[tuple[str, date]]:
+    """Les alertes de crédits que la cloche a reçues, de la plus ancienne à la plus récente : leur titre, et leur jour à
+    l'heure de la machine."""
+    recues = [
+        n
+        for n in atelier.lire("/notifications")["notifications"]
+        if str(n.get("titre")).startswith("Crédits Meshy à")
+    ]
+    return [
+        (n["titre"], datetime.fromisoformat(str(n["date"])).astimezone().date())
+        for n in sorted(recues, key=lambda n: str(n["date"]))
+    ]
+
+
+@phrase(
+    "R-14",
+    "Dans Réglages, « Enregistrer » avec Meshy passé en « Réel » sans un test réussi de sa clé est refusé : « Teste "
+    "d'abord ta clé Meshy », sous l'interrupteur de Meshy ; Meshy reste « Simulé », et rien de la page n'est "
+    "enregistré. De même pour Claude : « Teste d'abord ta clé Claude ».",
+    statut="validated",
+)
+def test_passer_en_reel_sans_cle_testee_est_refuse(atelier):
+    for service, nom in (("meshy", "Meshy"), ("claude", "Claude")):
+        interrupteur = f"services.{service}.mode"
+        autre, valeur = AUTRE_REGLAGE[service]
+        mode, avant = _relu(atelier, interrupteur, autre)
+        attendu(mode == "simule", f"{nom} devrait être en mode simulé (le réglage du banc) : mode {mode!r}")
+
+        # L'interrupteur de la carte sur « Réel », sans clé ni test, et un autre réglage de la page changé ;
+        # « Enregistrer ».
+        r = _enregistrer(atelier, {interrupteur: "reel", autre: valeur})
+        defauts = _pas_a_cote_du_champ(
+            r, interrupteur, TESTE_D_ABORD[service], f"{nom} passé en « Réel » sans un test réussi de sa clé"
+        )
+        mode, apres = _relu(atelier, interrupteur, autre)
+        if mode != "simule":
+            defauts.append(f"{nom} devrait rester « Simulé » : Réglages rouvert, il est {mode!r}")
+        if apres != avant:
+            defauts.append(f"rien de la page ne devrait être enregistré : « {autre} » passe de {avant!r} à {apres!r}")
+        attendu(not defauts, f"« Enregistrer » avec {nom} en « Réel », sa clé jamais testée : " + " ; ".join(defauts))
+
+
+@phrase(
+    "R-15",
+    "Avant de passer un service en « Réel », Réglages dit ce qu'il coûte, d'après ses tarifs, dans un texte qui vient "
+    "de l'API : pour Meshy « 3 crédits l'image, 30 l'objet » ; pour Claude, le prix au plus d'une liste et celui d'un "
+    "avis, en dollars, et son plafond du mois, « 5,00 $ » d'office.",
+    statut="validated",
+)
+def test_reglages_dit_le_prix_du_reel_avant_de_le_passer(atelier):
+    # Réglages, tel que l'écran le lit en s'ouvrant : Meshy et Claude en simulé, leurs réglages d'office.
+    textes = [_sans_insecables(t) for t in _tous_les_textes(atelier.lire("/reglages"))]
+    # Un texte se lit par morceaux : une phrase, une ligne, ce qui sépare un « ; ».
+    morceaux = [m.strip() for t in textes for m in re.split(r"\n|;|\.\s", t) if m.strip()]
+    defauts = []
+    if not any(PRIX_MESHY in t for t in textes):
+        defauts.append(f"pour Meshy, Réglages devrait dire « {PRIX_MESHY} »")
+    for quoi, mot in (("d'une liste", "liste"), ("d'un avis", "avis")):
+        if not any(mot in m.casefold() and AU_PLUS.search(m) for m in morceaux):
+            defauts.append(f"pour Claude, Réglages devrait dire le prix au plus {quoi}, en dollars")
+    if not any("plafond" in m.casefold() and PLAFOND_CLAUDE in m for m in morceaux):
+        defauts.append(f"pour Claude, Réglages devrait dire son plafond du mois, « {PLAFOND_CLAUDE} » d'office")
+    prix = [t for t in textes if "crédit" in t or "$" in t or "plafond" in t.casefold()]
+    attendu(
+        not defauts,
+        "avant de passer un service en « Réel », Réglages devrait dire ce qu'il coûte : "
+        + " ; ".join(defauts)
+        + (f" ; ce qu'il dit des prix : {prix}" if prix else " ; aucun de ses textes ne parle de prix"),
+    )
+
+
+@phrase(
+    "R-16",
+    "Réglages propose « Plafond Meshy », qui vaut d'office les crédits mensuels (1 000 crédits) ; il se baisse (100 est "
+    "enregistré et relu) mais ne monte pas au-dessus : 1 200 est refusé avec « Un nombre entre 0 et 1 000, tes "
+    "crédits mensuels » sous le champ, et rien de la page n'est enregistré.",
+    statut="validated",
+)
+def test_le_plafond_meshy_se_baisse_sans_depasser_les_credits_du_mois(atelier):
+    plafond = f"services.meshy.{PLAFOND_MESHY}"
+    meshy = atelier.lire("/reglages")["services"]["meshy"]
+    attendu(
+        meshy.get(PLAFOND_MESHY) == meshy.get("credits_mensuels") == 1000,
+        f"la carte de Meshy devrait proposer « Plafond Meshy » ({plafond}), qui vaut d'office ses crédits mensuels, "
+        f"1 000 : elle porte {meshy!r}",
+    )
+
+    # « Plafond Meshy » : 100, enregistré.
+    r = _enregistrer(atelier, {plafond: 100})
+    attendu(r.code == 200, f"un plafond Meshy de 100 crédits devrait être enregistré : {r!r}")
+    (lu,) = _relu(atelier, plafond)
+    attendu(lu == 100, f"Réglages rouvert, le plafond Meshy devrait valoir 100 : {lu!r}")
+
+    # « Plafond Meshy » : 1 200, plus que les crédits du mois, et l'alerte changée avec ; « Enregistrer ».
+    (alerte,) = _relu(atelier, "services.meshy.alerte_pct")
+    r = _enregistrer(atelier, {plafond: 1200, "services.meshy.alerte_pct": 90})
+    defauts = _pas_a_cote_du_champ(r, plafond, PLAFOND_HORS_REGLE, "un plafond Meshy de 1 200, au-dessus des 1 000 du mois")
+    lu, apres = _relu(atelier, plafond, "services.meshy.alerte_pct")
+    if lu != 100 or apres != alerte:
+        defauts.append(
+            f"rien de la page ne devrait être enregistré : le plafond vaut {lu!r} (100 avant), l'alerte {apres!r} "
+            f"({alerte!r} avant)"
+        )
+    attendu(not defauts, "le plafond Meshy ne monte pas au-dessus des crédits du mois : " + " ; ".join(defauts))
+
+
+@phrase(
+    "R-17",
+    "Dans Réglages, « Relances automatiques » va de 0 à 3 et dit son prix : 4 est refusé avec « Un nombre entre 0 et "
+    "3 » sous le champ, et rien de la page n'est enregistré ; la note du champ, donnée par l'API, dit « Un objet fait "
+    "par IA qui rate ses contrôles est recommandé à Meshy : 30 crédits chaque fois. »",
+    statut="validated",
+)
+def test_les_relances_automatiques_vont_de_0_a_3_et_disent_leur_prix(atelier):
+    relances, alerte = _relu(atelier, "files.relances_max", "services.meshy.alerte_pct")
+    attendu(relances == 3, f"les relances automatiques devraient être réglées à 3, le réglage d'origine : {relances!r}")
+
+    # « Relances automatiques » : 4, et l'alerte changée avec ; « Enregistrer ».
+    r = _enregistrer(atelier, {"files.relances_max": 4, "services.meshy.alerte_pct": 90})
+    defauts = _pas_a_cote_du_champ(r, "files.relances_max", RELANCES_HORS_REGLE, "4 relances automatiques")
+    lu, apres = _relu(atelier, "files.relances_max", "services.meshy.alerte_pct")
+    if lu != relances or apres != alerte:
+        defauts.append(
+            f"rien de la page ne devrait être enregistré : les relances valent {lu!r} ({relances!r} avant), l'alerte "
+            f"{apres!r} ({alerte!r} avant)"
+        )
+    textes = [_sans_insecables(t) for t in _tous_les_textes(atelier.lire("/reglages"))]
+    if not any(NOTE_RELANCES in t for t in textes):
+        dit = [t for t in textes if "relance" in t.casefold() or "recommand" in t.casefold()]
+        defauts.append(
+            f"la note du champ devrait dire « {NOTE_RELANCES} » : "
+            + (f"Réglages dit {dit}" if dit else "aucun texte de Réglages ne parle des relances")
+        )
+    attendu(not defauts, "« Relances automatiques » : " + " ; ".join(defauts))
+
+
+@phrase(
+    "R-18",
+    "En simulé, le compteur de crédits revient à son total au jour de renouvellement : Meshy réglé à 24 crédits par "
+    "mois, renouvelés le 15, les 24 dépensés le 10 décembre, le compteur dit « 0 crédit (simulé) » ; le 15 décembre, "
+    "il dit « 24 crédits (simulé) », et « 4 autres » se commande (12 crédits).",
+    statut="validated",
+)
+def test_en_simule_le_compteur_revient_a_son_total_au_renouvellement(atelier):
+    atelier.nous_sommes_le("2026-12-10 10:00")
+    # Réglages · Meshy : 24 crédits par mois, autant de plafond, renouvelés le 15.
+    r = _enregistrer(
+        atelier,
+        {
+            "services.meshy.credits_mensuels": 24,
+            f"services.meshy.{PLAFOND_MESHY}": 24,
+            "services.meshy.renouvellement_jour": 15,
+        },
+    )
+    attendu(r.code == 200, f"Meshy réglé à 24 crédits par mois, renouvelés le 15, devrait s'enregistrer : {r!r}")
+    # « Choisir les looks » pour 2 objets faits par IA : 8 images, les 24 crédits du mois.
+    lot_id, objets = _looks_demandes(atelier, 2)
+    compteur = _compteur(atelier)
+    attendu(
+        compteur == "0 crédit (simulé)",
+        f"le 10 décembre, les 24 crédits du mois dépensés, le compteur devrait dire « 0 crédit (simulé) » : il dit "
+        f"« {compteur} »",
+    )
+
+    # Le 15 décembre, jour du renouvellement.
+    atelier.nous_sommes_le("2026-12-15 10:00")
+    compteur = _compteur(atelier)
+    attendu(
+        compteur == "24 crédits (simulé)",
+        f"le 15 décembre, jour du renouvellement, le compteur simulé devrait revenir à son total, « 24 crédits "
+        f"(simulé) » : il dit « {compteur} »",
+    )
+    objet = objets[0]
+    premieres, images_avant = _images_au_look(atelier, lot_id, objet), len(atelier.demandes_meshy("image"))
+    _quatre_autres(atelier, lot_id, objet)
+    images = len(atelier.demandes_meshy("image")) - images_avant
+    nouvelles = _images_au_look(atelier, lot_id, objet) - premieres
+    compteur = _compteur(atelier)
+    attendu(
+        images == 4 and len(nouvelles) == 4 and compteur == "12 crédits (simulé)",
+        f"le 15 décembre, « 4 autres » pour « {objet['nom']} » devrait se commander, 4 images pour 12 crédits : Meshy "
+        f"a reçu {images} demande(s) d'image, le Look montre {len(nouvelles)} nouvelle(s) image(s), le compteur dit "
+        f"« {compteur} » ; les séries d'images : {_series(atelier, lot_id)}",
+    )
+
+
+@phrase(
+    "R-19",
+    "L'alerte « Crédits Meshy à 80 % » se compte par période de renouvellement : Meshy réglé à 15 crédits par mois, "
+    "renouvelés le 15, l'alerte « Crédits Meshy à 80 % (simulé) » reçue le 20 novembre ne revient pas le 10 décembre, "
+    "dans la même période, et n'empêche pas une nouvelle alerte le 16 décembre, une fois 12 crédits dépensés depuis "
+    "le 15.",
+    statut="validated",
+)
+def test_l_alerte_des_credits_se_compte_par_periode_de_renouvellement(atelier):
+    atelier.nous_sommes_le("2026-11-20 10:00")
+    # Réglages · Meshy : 15 crédits par mois, autant de plafond, renouvelés le 15 ; l'alerte d'office, à 80 %.
+    r = _enregistrer(
+        atelier,
+        {
+            "services.meshy.credits_mensuels": 15,
+            f"services.meshy.{PLAFOND_MESHY}": 15,
+            "services.meshy.renouvellement_jour": 15,
+        },
+    )
+    attendu(r.code == 200, f"Meshy réglé à 15 crédits par mois, renouvelés le 15, devrait s'enregistrer : {r!r}")
+    # « Choisir les looks » pour un objet fait par IA : 12 crédits sur 15, 80 % ; l'en-tête relit le compteur.
+    lot_id, (objet,) = _looks_demandes(atelier, 1)
+    atelier.lire("/menu")
+    alertes = _alertes(atelier)
+    attendu(
+        alertes == [(ALERTE_80, date(2026, 11, 20))],
+        f"le 20 novembre, 12 crédits dépensés sur 15, la cloche devrait recevoir « {ALERTE_80} » : elle a {alertes}",
+    )
+
+    # Le 10 décembre, toujours dans la période ouverte le 15 novembre : l'en-tête relit le compteur.
+    atelier.nous_sommes_le("2026-12-10 10:00")
+    atelier.lire("/menu")
+    alertes = _alertes(atelier)
+    attendu(
+        len(alertes) == 1,
+        f"le 10 décembre, dans la période renouvelée le 15 novembre, l'alerte du 20 novembre compte encore : aucune "
+        f"nouvelle alerte ne devrait venir ; la cloche en a reçu {len(alertes)} : {alertes}",
+    )
+
+    # Le 16 décembre, dans la période ouverte le 15 : « 4 autres » pour l'objet, 12 crédits ; l'en-tête relit.
+    atelier.nous_sommes_le("2026-12-16 10:00")
+    atelier.lire("/menu")
+    _quatre_autres(atelier, lot_id, objet)
+    atelier.lire("/menu")
+    alertes = _alertes(atelier)
+    attendu(
+        alertes == [(ALERTE_80, date(2026, 11, 20)), (ALERTE_80, date(2026, 12, 16))],
+        f"le 16 décembre, 12 crédits dépensés depuis le renouvellement du 15, une nouvelle alerte « {ALERTE_80} » "
+        f"devrait venir : la cloche a {alertes} ; le compteur dit « {_compteur(atelier)} » ; les séries d'images : "
+        f"{_series(atelier, lot_id)}",
+    )
+
+
+@phrase(
+    "R-20",
+    "« Renouvellement » se règle sur n'importe quel jour du 1er au 28 : le 10 est enregistré, et le 14 décembre le "
+    "menu dit « Renouvelés le 10 janvier » ; le 29 est refusé avec « Un jour entre le 1er et le 28 » sous le champ, et "
+    "rien de la page n'est enregistré.",
+    statut="validated",
+)
+def test_le_renouvellement_se_regle_du_1er_au_28(atelier):
+    atelier.nous_sommes_le("2026-12-14 10:00")
+    jour = "services.meshy.renouvellement_jour"
+
+    # « Renouvellement » : le 10, enregistré.
+    r = _enregistrer(atelier, {jour: 10})
+    attendu(r.code == 200, f"un renouvellement le 10 devrait être enregistré (200) : {r!r}")
+    (lu,) = _relu(atelier, jour)
+    attendu(lu == 10, f"Réglages rouvert, le renouvellement devrait tomber le 10 : {lu!r}")
+    renouvellement = (atelier.lire("/menu").get("credits") or {}).get("renouvellement")
+    attendu(
+        renouvellement == RENOUVELES_LE_10_JANVIER,
+        f"le 14 décembre, renouvelés le 10, le menu devrait dire « {RENOUVELES_LE_10_JANVIER} » : il dit "
+        f"{renouvellement!r}",
+    )
+
+    # « Renouvellement » : le 29, et l'alerte changée avec ; « Enregistrer ».
+    (alerte,) = _relu(atelier, "services.meshy.alerte_pct")
+    r = _enregistrer(atelier, {jour: 29, "services.meshy.alerte_pct": 90})
+    defauts = _pas_a_cote_du_champ(r, jour, JOUR_HORS_REGLE, "un renouvellement le 29")
+    lu, apres = _relu(atelier, jour, "services.meshy.alerte_pct")
+    if lu != 10 or apres != alerte:
+        defauts.append(
+            f"rien de la page ne devrait être enregistré : le renouvellement tombe le {lu!r} (le 10 avant), l'alerte "
+            f"vaut {apres!r} ({alerte!r} avant)"
+        )
+    attendu(not defauts, "« Renouvellement » du 1er au 28 : " + " ; ".join(defauts))
