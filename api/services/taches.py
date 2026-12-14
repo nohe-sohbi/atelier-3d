@@ -106,7 +106,7 @@ def en_clair(erreur: str | None) -> str | None:
     else:
         nom, message = "", texte
     if "délai dépassé" in texte or nom in ("DelaiDepasse", "TimeoutError"):
-        return f"{_outil(texte)} a mis trop de temps"
+        return f"{_outil(texte)} a mis trop de temps (délai dépassé)"
     if nom in _EN_CLAIR:
         return _EN_CLAIR[nom]
     if nom and ("blender" in message.lower() or message.startswith("Error")):
