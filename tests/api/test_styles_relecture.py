@@ -474,7 +474,8 @@ def test_i9_meshy_reel_texte_vers_image_puis_image_vers_image(client, conn, monk
 # --- échecs Meshy et délai ------------------------------------------------------------------------------
 
 
-def test_meshy_failed_relance_puis_echec(client, conn, cfg, monkeypatch):
+def test_meshy_failed_n_est_jamais_recommande_sans_clic(client, conn, cfg, monkeypatch):
+    """Une image que Meshy dit ratée arrête la planche pour de bon : la file ne la recommande pas d'elle-même."""
     d = _nouveau(client)
     monkeypatch.setattr(
         MeshySimule,
@@ -487,10 +488,14 @@ def test_meshy_failed_relance_puis_echec(client, conn, cfg, monkeypatch):
         },
     )
     tid = client.post(f"/api/styles/{d['id']}/planche").json()["tache_id"]
-    for _ in range(4):  # 1 essai + 3 relances (réglage par défaut)
+    for _ in range(4):  # la file aurait eu 3 relances (réglage par défaut)
         _worker_tourne(cfg)
     t = client.get(f"/api/taches/{tid}").json()
-    assert t["etat"] == "echouee" and t["tentatives"] == 4 and "contenu refusé" in t["erreur"]
+    assert t["etat"] == "echouee" and t["tentatives"] == 1 and "contenu refusé" in t["erreur"]
+    commandees = [
+        x for x in get_meshy(cfg).etat.charger()["taches"].values() if x["genre"] == "image"
+    ]
+    assert len(commandees) == len(d["objets_planche"][: styles.NB_IMAGES_PLANCHE])
 
 
 def test_meshy_delai_depasse(client, conn, cfg, monkeypatch):

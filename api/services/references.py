@@ -296,6 +296,9 @@ def _serie_suivante(conn: sqlite3.Connection, objet_id: int) -> int:
     )
 
 
+DEJA_EN_PREPARATION = "des propositions sont déjà en préparation pour cet objet"
+
+
 def preparer(
     conn: sqlite3.Connection,
     cfg: dict,
@@ -306,9 +309,29 @@ def preparer(
     """Demande 4 propositions pour un objet (la série suivante) ; renvoie l'id de la tâche.
 
     modele_id : une image donnée par l'utilisateur, qui guide les 4 images à la place de la planche du style.
+
+    Rien n'est payé deux fois : l'état de l'objet est relu et la tâche créée dans une seule transaction. Le même geste
+    envoyé deux fois (deux onglets, un double clic) rend la tâche déjà demandée ; une autre demande pendant que des
+    propositions se préparent (une autre image, une autre consigne) est refusée.
     """
     lot = lots_svc._ligne(conn, lot_id)
-    o = _objet(conn, lot_id, objet_id)
+    # Le fichier du style se lit avant de prendre la main sur la base.
+    _, style = _style_du_lot(conn, lot)
+    with db.transaction(conn):
+        return preparer_dans(conn, cfg, lot_id, _objet(conn, lot_id, objet_id), style, modele_id)
+
+
+def preparer_dans(
+    conn: sqlite3.Connection,
+    cfg: dict,
+    lot_id: int,
+    o: dict,
+    style,
+    modele_id: int | None = None,
+) -> int:
+    """Comme `preparer`, dans une transaction que l'appelant a déjà ouverte et où il a lu l'objet `o` (pour changer
+    l'objet et demander ses propositions d'un seul geste)."""
+    objet_id = o["id"]
     genre = genre_de(o)
     if genre is None:
         raise ReferenceImpossible("cet objet n'a pas de look à choisir (réutilisé ou retiré)")
@@ -316,58 +339,71 @@ def preparer(
         raise ReferenceImpossible(
             fabrication.VALIDE_LA_LISTE if o["etape"] == "brief" else DEJA_LANCE
         )
-    if _tache_active(conn, objet_id):
-        raise ReferenceImpossible("des propositions sont déjà en préparation pour cet objet")
-    _, style = _style_du_lot(conn, lot)
-    params: dict[str, Any] = {
-        "objet_id": objet_id,
-        "serie": _serie_suivante(conn, objet_id),
-    }
+    demande: dict[str, Any] = {}
     if genre == "variantes":
         if modele_id is not None:
             raise ReferenceImpossible(PAR_SES_VERSIONS)
         if not o["generateur"]:
             raise ReferenceImpossible("aucun script ne sait construire cet objet")
-        return taches.creer_tache(
-            conn,
-            TYPE_VARIANTES,
-            "blender",
-            params,
-            lot_id=lot_id,
-            objet_id=objet_id,
-            cfg=cfg,
+    else:
+        if modele_id is not None:
+            p = db.une(
+                conn,
+                "SELECT id FROM propositions WHERE id = ? AND objet_id = ? AND genre = 'perso'",
+                (modele_id, objet_id),
+            )
+            if p is None:
+                raise lots_svc.LotIntrouvable(f"image {modele_id} introuvable pour cet objet")
+            demande["modele_id"] = modele_id
+        demande["consigne"] = consigne(style, o)
+    active = _tache_active(conn, objet_id)
+    if active is not None:
+        # Le même geste, envoyé deux fois : la série déjà demandée. Une autre demande attend qu'elle arrive.
+        if all(active["params"].get(k) == v for k, v in demande.items()) and (
+            "modele_id" in demande or active["params"].get("modele_id") is None
+        ):
+            return int(active["id"])
+        raise ReferenceImpossible(DEJA_EN_PREPARATION)
+    params = {"objet_id": objet_id, "serie": _serie_suivante(conn, objet_id), **demande}
+    if genre == "variantes":
+        return taches.inserer_tache(
+            conn, TYPE_VARIANTES, "blender", params, lot_id=lot_id, objet_id=objet_id, cfg=cfg
         )
-    if modele_id is not None:
-        p = db.une(
-            conn,
-            "SELECT id FROM propositions WHERE id = ? AND objet_id = ? AND genre = 'perso'",
-            (modele_id, objet_id),
-        )
-        if p is None:
-            raise lots_svc.LotIntrouvable(f"image {modele_id} introuvable pour cet objet")
-        params["modele_id"] = modele_id
-    params["consigne"] = consigne(style, o)
-    return taches.creer_tache(
+    return taches.inserer_tache(
         conn, TYPE_IMAGES, "meshy", params, lot_id=lot_id, objet_id=objet_id, cfg=cfg
     )
 
 
+def a_demander(conn: sqlite3.Connection, o: dict) -> bool:
+    """L'objet attend sa première série de looks : au Look, rien en préparation, aucune série reçue. C'est ce que
+    « Choisir les looks » demande pour lui (`preparer_lot`), et ce que son bouton compte."""
+    return (
+        o["etape"] in ("brief", "references")
+        and genre_de(o) is not None
+        and _tache_active(conn, o["id"]) is None
+        and not db.une(
+            conn, "SELECT 1 FROM propositions WHERE objet_id = ? AND serie > 0", (o["id"],)
+        )
+    )
+
+
 def preparer_lot(conn: sqlite3.Connection, cfg: dict, lot_id: int) -> list[int]:
-    """Après « Générer les références » : une première série pour chaque objet qui n'en a pas encore."""
+    """Après « Choisir les looks » : une première série pour chaque objet qui n'en a pas encore, ni en préparation.
+    Relu et demandé dans une seule transaction : le geste envoyé deux fois ne demande rien de plus.
+    """
+    try:
+        _, style = _style_du_lot(conn, lots_svc._ligne(conn, lot_id))
+    except ReferenceImpossible:
+        return []
     ids = []
-    for o in lots_svc.objets_du_lot(conn, lot_id):
-        if o["etape"] != "references" or genre_de(o) is None or _tache_active(conn, o["id"]):
-            continue
-        if db.une(
-            conn,
-            "SELECT 1 FROM propositions WHERE objet_id = ? AND serie > 0",
-            (o["id"],),
-        ):
-            continue
-        try:
-            ids.append(preparer(conn, cfg, lot_id, o["id"]))
-        except ReferenceImpossible:
-            continue
+    with db.transaction(conn):
+        for o in lots_svc.objets_du_lot(conn, lot_id):
+            if o["etape"] != "references" or not a_demander(conn, o):
+                continue
+            try:
+                ids.append(preparer_dans(conn, cfg, lot_id, o, style))
+            except ReferenceImpossible:
+                continue
     return ids
 
 
@@ -960,7 +996,9 @@ def _proposition_vue(p: dict, choix_id: int | None, m: dict | None = None) -> di
 
 
 def _erreur_recente(conn: sqlite3.Connection, objet_id: int) -> dict | None:
-    """La dernière préparation échouée, si aucune série n'est arrivée après elle."""
+    """La dernière préparation échouée, si aucune série n'est arrivée après elle, et son bouton « Réessayer », avec
+    son prix : les images que Meshy n'a pas encore rendues pour elle (une image ratée n'est jamais recommandée sans
+    ce clic), au tarif de Meshy ; les versions d'un script sont gratuites."""
     t = db.une(
         conn,
         "SELECT * FROM taches WHERE objet_id = ? AND type IN (?, ?) ORDER BY id DESC LIMIT 1",
@@ -968,11 +1006,20 @@ def _erreur_recente(conn: sqlite3.Connection, objet_id: int) -> dict | None:
     )
     if t is None or t["etat"] not in ("echouee", "annulee"):
         return None
+    prix = 0
+    if t["type"] == TYPE_IMAGES:
+        prix = (
+            images_meshy.a_recommander(conn, t, PAR_SERIE)
+            * get_meshy(cfgmod.charger()).credits_image
+        )
     return {
         "tache_id": t["id"],
         "message": taches.en_clair(t["erreur"])
         or ("annulée" if t["etat"] == "annulee" else "échec"),
         "peut_relancer": True,
+        # Le bouton dit ce que son clic commande : « Réessayer · 3 crédits », « Réessayer · gratuit ».
+        "relancer": f"Réessayer · {lots_svc.prix_texte(prix)}",
+        "prix": prix,
     }
 
 

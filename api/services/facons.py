@@ -234,11 +234,13 @@ def changer(
     (la tâche renvoyée : 4 images par Meshy, payées maintenant, ou 4 versions dessinées par Blender, sans crédit).
     Sa façon est désormais choisie à la main. Refusé (ChangementImpossible) pour un objet retiré, pendant qu'un
     travail tourne pour lui, et sans confirmation (le message est alors la question) ; refusé aussi (PrixChange)
-    quand le bouton cliqué affichait un autre prix (`prix`) que celui du geste. L'état est relu et changé d'un
-    seul geste : un double clic ne prépare pas deux séries."""
+    quand le bouton cliqué affichait un autre prix (`prix`) que celui du geste. L'état est relu, changé et la série
+    demandée dans une seule transaction : un double clic ne prépare pas deux séries."""
     # Import local : le Look lit les façons (`facons.script_pour`), pas l'inverse.
     from api.services import references
 
+    # Le fichier du style se lit avant de prendre la main sur la base.
+    _, style = references._style_du_lot(conn, lots_svc._ligne(conn, lot_id))
     with db.transaction(conn):
         o = next(
             (x for x in lots_svc.objets_du_lot(conn, lot_id) if x["id"] == objet_id),
@@ -270,7 +272,8 @@ def changer(
             objet_id=objet_id,
         )
         lots_svc.synchroniser_etat(conn, lot_id)
-    return references.preparer(conn, cfg, lot_id, objet_id)
+        o = next(x for x in lots_svc.objets_du_lot(conn, lot_id) if x["id"] == objet_id)
+        return references.preparer_dans(conn, cfg, lot_id, o, style)
 
 
 # --- l'histoire d'un objet ---------------------------------------------------------------------------------

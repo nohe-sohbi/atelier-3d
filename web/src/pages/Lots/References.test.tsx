@@ -286,7 +286,7 @@ describe("Références", () => {
     ).toEqual({ modele_id: perso.id });
   });
 
-  it("une préparation en échec : le motif et Réessayer", async () => {
+  it("une préparation en échec : le motif et Réessayer, avec son prix", async () => {
     const enEchec: References = {
       ...REFERENCES,
       objets: [
@@ -298,6 +298,8 @@ describe("Références", () => {
             tache_id: 77,
             message: "crédits Meshy insuffisants",
             peut_relancer: true,
+            relancer: "Réessayer · 12 crédits",
+            prix: 12,
           },
         },
       ],
@@ -314,7 +316,7 @@ describe("Références", () => {
       "Préparation en échec : crédits Meshy insuffisants",
     );
     await utilisateur.click(
-      within(alerte).getByRole("button", { name: "Réessayer" }),
+      within(alerte).getByRole("button", { name: "Réessayer · 12 crédits" }),
     );
     await waitFor(() =>
       expect(

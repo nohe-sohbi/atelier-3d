@@ -211,7 +211,8 @@ export const ESTIMATION_APPLIQUER = depuis<EstimationAppliquerStyle>(
   "GET /api/lots/{id}/appliquer-style",
 );
 /* Les Références du même lot : en préparation (le worker n'est pas passé), puis les images simulées arrivées ; un
-   choix, une consigne réécrite, « 4 autres » (et son refus pendant la préparation), une image donnée, le lancement. */
+   choix, une consigne réécrite, « 4 autres » (et le même renvoyé pendant la préparation), une image donnée, le
+   lancement. */
 export const REFERENCES_EN_PREPARATION = depuis<References>(
   "GET /api/lots/{id}/references#preparation",
 );
@@ -229,9 +230,11 @@ export const QUATRE_AUTRES = depuis<{
   tache_id: number;
   objet: ObjetReferences;
 }>("POST /api/lots/{id}/objets/{oid}/propositions");
-export const REFUS_QUATRE_AUTRES = depuis<{ erreur: string; detail: unknown }>(
-  "POST /api/lots/{id}/objets/{oid}/propositions#409",
-);
+/** « 4 autres » renvoyé pendant la préparation (deux onglets) : la même série, rien de plus à payer. */
+export const QUATRE_AUTRES_ENCORE = depuis<{
+  tache_id: number;
+  objet: ObjetReferences;
+}>("POST /api/lots/{id}/objets/{oid}/propositions#encore");
 export const OBJET_IMAGE_DONNEE = depuis<ObjetReferences>(
   "POST /api/lots/{id}/objets/{oid}/image",
 );

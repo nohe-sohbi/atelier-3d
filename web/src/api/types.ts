@@ -800,7 +800,14 @@ export interface ObjetReferences {
     pct: number | null;
     texte: string | null;
   } | null;
-  erreur: { tache_id: number; message: string; peut_relancer: boolean } | null;
+  erreur: {
+    tache_id: number;
+    message: string;
+    peut_relancer: boolean;
+    /** « Réessayer · 3 crédits » : ce que le clic recommande à Meshy (une image ratée ne l'est jamais sans lui). */
+    relancer: string;
+    prix: number;
+  } | null;
 }
 
 /** GET /api/lots/{id}/references */

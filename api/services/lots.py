@@ -279,6 +279,11 @@ def _pluriel(n: int, un: str, plusieurs: str) -> str:
     return f"{n} {plusieurs if n > 1 else un}"
 
 
+def prix_texte(credits: int) -> str:
+    """Le prix d'un bouton qui dépense, tel qu'il le dit après « · » : « 24 crédits », « 1 crédit », « gratuit »."""
+    return "gratuit" if not credits else _pluriel(credits, "crédit", "crédits")
+
+
 def action_archiver(lot_id: int) -> dict:
     """« Archiver ce projet » : une action qui envoie une requête (POST), d'un écran ou d'une ligne de Projets."""
     return {"texte": "Archiver ce projet", "post": f"/api/lots/{lot_id}/archiver"}

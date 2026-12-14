@@ -3,6 +3,11 @@
 Sert à la planche d'un style (étape 2) et aux images de référence d'un objet (étape 6). Rien n'est payé deux fois :
 chaque id Meshy lancé est noté dans la tâche de l'app (taches.noter_reprise) ; une reprise (arrêt du worker, coupure,
 relance) relit ceux qui existent et ne lance que les manquants.
+
+Rien n'est recommandé sans clic : une image que Meshy dit ratée (ou annulée) arrête le travail pour de bon, sans
+nouvelle tentative de la file ; elle seule est oubliée, et c'est « Réessayer », qui dit son prix (`a_recommander`),
+qui la recommande. Les nouvelles tentatives de la file ne servent qu'à ce qui est passager, et relisent les mêmes
+commandes.
 """
 
 from __future__ import annotations
@@ -37,6 +42,13 @@ class Image:
 
 def _pluriel(n: int, singulier: str, pluriel: str) -> str:
     return f"{n} {pluriel if n > 1 else singulier}"
+
+
+def a_recommander(conn: sqlite3.Connection, tache: dict, demandees: int) -> int:
+    """Combien d'images « Réessayer » commandera pour ce travail : celles que Meshy n'a pas encore reçues de lui
+    (jamais demandées, ou ratées) ; les autres sont relues sans rien payer."""
+    lances = taches.lire_reprise(conn, tache["id"]).get("meshy") or {}
+    return max(0, demandees - len(lances))
 
 
 def _erreur(etat: dict) -> str:
@@ -108,11 +120,12 @@ def generer(
         echecs = [i for i, e in sorted(etats.items()) if e.get("status") in ("FAILED", "CANCELED")]
         if echecs:
             message = _erreur(etats[echecs[0]])
-            for i in echecs:  # une relance en redemandera une ; les images réussies sont gardées
+            # Les images réussies sont gardées ; les ratées ne se recommandent qu'au clic sur « Réessayer ».
+            for i in echecs:
                 del lances[i]
             noter()
             nom = demandes[echecs[0]].nom or f"image {echecs[0] + 1}"
-            raise RuntimeError(f"{service} a échoué sur « {nom} » : {message}")
+            raise TacheDefinitive(f"{service} a échoué sur « {nom} » : {message}")
         finies = sum(1 for e in etats.values() if e.get("status") == "SUCCEEDED")
         if finies == len(demandes):
             break

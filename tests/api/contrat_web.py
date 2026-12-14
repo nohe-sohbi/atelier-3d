@@ -263,7 +263,8 @@ def _lots(client, contrat: dict, pilote: int) -> None:
     contrat["POST /api/lots/{id}/objets/{oid}/propositions"] = client.post(
         f"/api/lots/{lid}/objets/{premier['id']}/propositions", json={}
     ).json()
-    contrat["POST /api/lots/{id}/objets/{oid}/propositions#409"] = client.post(
+    # Le même geste, renvoyé pendant la préparation (deux onglets) : la même série, rien de plus à payer.
+    contrat["POST /api/lots/{id}/objets/{oid}/propositions#encore"] = client.post(
         f"/api/lots/{lid}/objets/{premier['id']}/propositions", json={}
     ).json()
     if autres:

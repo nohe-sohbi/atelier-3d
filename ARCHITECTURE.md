@@ -84,7 +84,7 @@ api/            API FastAPI. Point d'entrée : api/main.py (app = create_app()).
                 attendent à la Validation : une par projet, qui suit chaque objet prêt et chaque décision),
                 generation.py (écran Fabrication d'un projet, travaux récents de Réglages), references.py (écran
                 Look : propositions, consigne, image donnée, lancement), images_meshy.py (demander des
-                images à Meshy sans jamais payer deux fois), fabrication.py (voie code ; arrêter une fabrication en cours pour de bon ; aucun travail ne part
+                images à Meshy sans jamais payer deux fois, ni recommander sans clic une image ratée), fabrication.py (voie code ; arrêter une fabrication en cours pour de bon ; aucun travail ne part
                 pour un objet retiré), facons.py (la façon de fabriquer un objet et son prix, les choix d'une
                 ligne de la liste, changer de façon après un échec ou un jet, l'histoire des fabrications d'un
                 objet, le prix qu'un bouton affiche et que le clic vérifie, ce que l'app peut commander
@@ -154,6 +154,12 @@ tests/          pytest : tests/api, tests/pipeline. Les tests qui exigent Blende
   ressort, et jamais « Valeurs invalides ».
 - Tout ce qui dure plus d'une seconde devient une tâche (`taches.creer_tache`) ; la route répond 202 avec
   l'id de la tâche, l'interface interroge /api/taches/{id}, et le worker signale la fin par un événement.
+- Un geste qui dépense ou qui change l'étape d'un objet vérifie et crée dans une seule transaction (`db.transaction`,
+  un BEGIN IMMEDIATE) : relire l'état (« déjà demandé ? », « encore à valider ? »), puis créer la tâche
+  (`taches.inserer_tache`), la fabrication ou la décision, ensemble ; le second envoi du même geste (double clic,
+  deux onglets) rend ce qui est déjà demandé, ou le dit en clair, jamais une erreur 500 ni un second paiement. Les
+  lectures de fichiers (le style, les scripts) se font avant la transaction, pour ne pas faire attendre le worker.
+  Une fonction qui sert dans la transaction d'un autre geste a sa variante « dans » (`references.preparer_dans`).
 - Les seuils (budgets, tolérances) viennent du style du lot, jamais du code.
 - Un écran ne lit que l'API ; pas de données inventées ; état vide ou erreur claire. Tout ce qui vient
   d'un adaptateur simulé est marqué « simulé » à l'écran.

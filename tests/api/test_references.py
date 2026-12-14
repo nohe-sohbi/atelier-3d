@@ -120,6 +120,56 @@ def test_references_pretes_une_seule_notification(client, conn, cfg):
     assert e["etape_courante"] == 2 and e["statut"].endswith("à choisir")
 
 
+def _images_commandees(cfg) -> int:
+    return sum(1 for t in get_meshy(cfg).etat.charger()["taches"].values() if t["genre"] == "image")
+
+
+def test_une_image_que_meshy_rate_attend_le_clic_de_reessayer(client, conn, cfg, monkeypatch):
+    """Meshy rate une image d'une série : rien n'est recommandé sans clic ; « Réessayer » dit ce qu'il commande (la
+    seule image ratée, 3 crédits), puis la recommande, et seulement elle."""
+    from api.adapters.meshy.simule import MeshySimule
+
+    vrai_commander, vrai_etat = MeshySimule.image_vers_image, MeshySimule.etat_tache
+    commandes: list[str] = []
+    ratees: set[str] = set()
+
+    def commander(self, *args, **kwargs):
+        tid = vrai_commander(self, *args, **kwargs)
+        commandes.append(tid)
+        if len(commandes) == 2:  # la deuxième image de la première série
+            ratees.add(tid)
+        return tid
+
+    def etat(self, tid):
+        if tid in ratees:
+            return {"id": tid, "status": "FAILED", "task_error": {"message": "contenu refusé"}}
+        return vrai_etat(self, tid)
+
+    monkeypatch.setattr(MeshySimule, "image_vers_image", commander)
+    monkeypatch.setattr(MeshySimule, "etat_tache", etat)
+    lid = _lot_valide(client, cfg, garder_le_code=False)
+    _worker_tourne(cfg)
+
+    ratee = db.une(
+        conn, "SELECT * FROM taches WHERE type = ? AND etat = 'echouee'", (references.TYPE_IMAGES,)
+    )
+    assert ratee is not None and ratee["tentatives"] == 1  # la file ne la retente pas
+    objets = _objets(client, lid)
+    series = sum(1 for o in objets.values() if o["genre"] == "images")
+    assert _images_commandees(cfg) == 4 * series  # aucune image recommandée sans clic
+    o = objets[ratee["objet_id"]]
+    assert o["erreur"]["tache_id"] == ratee["id"]
+    assert (o["erreur"]["relancer"], o["erreur"]["prix"]) == ("Réessayer · 3 crédits", 3)
+
+    # « Réessayer » : Meshy dessine de nouveau ; seule l'image ratée est recommandée.
+    ratees.clear()
+    assert client.post(f"/api/taches/{ratee['id']}/relancer").status_code == 200
+    _worker_tourne(cfg)
+    assert _images_commandees(cfg) == 4 * series + 1
+    o = _objets(client, lid)[ratee["objet_id"]]
+    assert o["erreur"] is None and len(o["propositions"]) == 4
+
+
 def test_quatre_autres_consigne_et_choix(client, conn, cfg):
     lid = _lot_valide(client, cfg, garder_le_code=False)
     _worker_tourne(cfg)
@@ -151,9 +201,17 @@ def test_quatre_autres_consigne_et_choix(client, conn, cfg):
     )
     r = client.post(f"/api/lots/{lid}/objets/{o['id']}/propositions", json={})
     assert r.status_code == 202 and r.json()["objet"]["preparation"]
-    assert (
-        client.post(f"/api/lots/{lid}/objets/{o['id']}/propositions", json={}).status_code == 409
-    )  # déjà en préparation
+    # Le même geste, envoyé une seconde fois pendant la préparation : la même série, rien de plus à payer.
+    encore = client.post(f"/api/lots/{lid}/objets/{o['id']}/propositions", json={})
+    assert encore.status_code == 202 and encore.json()["tache_id"] == r.json()["tache_id"]
+    # Une autre consigne attend que la série en cours arrive.
+    client.put(f"/api/lots/{lid}/objets/{o['id']}/consigne", json={"consigne": "Autre chose"})
+    r2 = client.post(f"/api/lots/{lid}/objets/{o['id']}/propositions", json={})
+    assert r2.status_code == 409 and "déjà en préparation" in r2.json()["erreur"]
+    client.put(
+        f"/api/lots/{lid}/objets/{o['id']}/consigne",
+        json={"consigne": "Tonneau cerclé de fer, bois sombre."},
+    )
     _worker_tourne(cfg)
     meshy = get_meshy(cfg).etat.charger()["taches"]
     apres = _objets(client, lid)[o["id"]]

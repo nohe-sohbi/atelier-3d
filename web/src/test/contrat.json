@@ -4171,9 +4171,70 @@
       "erreur": null
     }
   },
-  "POST /api/lots/{id}/objets/{oid}/propositions#409": {
-    "erreur": "des propositions sont déjà en préparation pour cet objet",
-    "detail": null
+  "POST /api/lots/{id}/objets/{oid}/propositions#encore": {
+    "tache_id": 7,
+    "objet": {
+      "id": 4,
+      "nom": "Objet simulé 1",
+      "voie": "ia",
+      "genre": "images",
+      "etape": "references",
+      "piece_ia": null,
+      "consigne": "Une consigne réécrite à la main.",
+      "consigne_modifiee": true,
+      "peut_changer": true,
+      "choix_id": 1,
+      "propositions": [
+        {
+          "id": 1,
+          "genre": "image",
+          "serie": 1,
+          "rang": 0,
+          "legende": "",
+          "url": "/api/fichiers/references/1",
+          "simule": true,
+          "choisie": true
+        },
+        {
+          "id": 2,
+          "genre": "image",
+          "serie": 1,
+          "rang": 1,
+          "legende": "",
+          "url": "/api/fichiers/references/2",
+          "simule": true,
+          "choisie": false
+        },
+        {
+          "id": 3,
+          "genre": "image",
+          "serie": 1,
+          "rang": 2,
+          "legende": "",
+          "url": "/api/fichiers/references/3",
+          "simule": true,
+          "choisie": false
+        },
+        {
+          "id": 4,
+          "genre": "image",
+          "serie": 1,
+          "rang": 3,
+          "legende": "",
+          "url": "/api/fichiers/references/4",
+          "simule": true,
+          "choisie": false
+        }
+      ],
+      "series": 1,
+      "preparation": {
+        "tache_id": 7,
+        "etat": "en_attente",
+        "pct": null,
+        "texte": null
+      },
+      "erreur": null
+    }
   },
   "POST /api/lots/{id}/objets/{oid}/image": {
     "id": 5,

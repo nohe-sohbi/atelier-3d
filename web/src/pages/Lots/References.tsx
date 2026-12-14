@@ -335,7 +335,7 @@ function CarteObjet({ lotId, o, credits, onObjet, onRecharger }: CarteProps) {
               onClick={() => reessayer(o.erreur!.tache_id)}
               disabled={occupe}
             >
-              Réessayer
+              {o.erreur.relancer}
             </button>
           ) : null}
         </div>
