@@ -307,6 +307,38 @@ def test_quatre_autres_consigne_et_choix(client, conn, cfg):
     assert r.status_code == 404
 
 
+def _photo_jpg() -> bytes:
+    """Une photo .jpg de 128 × 128 px, du bruit : ses données pèsent bien plus que son en-tête."""
+    import random
+
+    im = Image.frombytes("RGB", (128, 128), random.Random(7).randbytes(128 * 128 * 3))
+    tampon = io.BytesIO()
+    im.save(tampon, "JPEG", quality=90)
+    return tampon.getvalue()
+
+
+def test_ton_image_coupee_en_route_est_refusee(client, cfg, atelier):
+    """« Ton image » au Look passe par le même contrôle qu'une image d'inspiration : une photo .jpg coupée à la moitié
+    de ses octets est refusée, et rien ne rejoint les propositions de l'objet. Entière, elle devient « Ton image ».
+    """
+    lid = _lot_valide(client, cfg, garder_le_code=False)
+    _worker_tourne(cfg)
+    o = next(iter(_objets(client, lid).values()))
+    url = f"/api/lots/{lid}/objets/{o['id']}/image"
+    entiere = _photo_jpg()
+    r = client.post(
+        url, files={"fichier": ("photo.jpg", entiere[: len(entiere) // 2], "image/jpeg")}
+    )
+    assert r.status_code == 422
+    assert r.json()["erreur"] == "cette image est abîmée : elle ne s'ouvre pas en entier"
+    assert not [p for p in _objets(client, lid)[o["id"]]["propositions"] if p["genre"] == "perso"]
+    r = client.post(url, files={"fichier": ("photo.jpg", entiere, "image/jpeg")})
+    assert r.status_code == 201
+    assert [p["legende"] for p in r.json()["propositions"] if p["genre"] == "perso"] == [
+        "Ton image"
+    ]
+
+
 def test_ton_image_choisie_puis_modele_de_4_images(client, conn, cfg, atelier):
     lid = _lot_valide(client, cfg, garder_le_code=False)
     _worker_tourne(cfg)

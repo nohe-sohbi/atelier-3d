@@ -487,6 +487,39 @@ def test_une_inspiration_qui_n_est_pas_une_image_est_refusee_avant_rien_d_ecrire
     assert client.get(f"/api/styles/{pilote['id']}").json()["inspirations"] == avant
 
 
+def _photo_jpg() -> bytes:
+    """Une photo .jpg de 128 × 128 px, du bruit : ses données pèsent bien plus que son en-tête."""
+    import random
+
+    im = Image.frombytes("RGB", (128, 128), random.Random(7).randbytes(128 * 128 * 3))
+    tampon = io.BytesIO()
+    im.save(tampon, "JPEG", quality=90)
+    return tampon.getvalue()
+
+
+def test_une_inspiration_coupee_en_route_est_refusee_et_rien_ne_s_ecrit(client, atelier):
+    """Une photo .jpg coupée à la moitié de ses octets s'ouvre (son en-tête est entier) mais ne se décode pas : refusée
+    au dépôt, sous le champ des images, rien n'est écrit dans le dossier du style ; la palette de « Nouveau style » la
+    refuse de même. Entière, la même photo est reçue."""
+    pilote = _pilote(client)
+    avant = client.get(f"/api/styles/{pilote['id']}").json()["inspirations"]
+    entiere = _photo_jpg()
+    coupee = ("fichiers", ("vue-du-port.jpg", entiere[: len(entiere) // 2], "image/jpeg"))
+    abimee = {"fichiers": "Cette image est abîmée : elle ne s'ouvre pas en entier"}
+    r = client.post(f"/api/styles/{pilote['id']}/inspirations", files=[coupee])
+    assert r.status_code == 422
+    assert r.json()["champs"] == abimee and "vue-du-port.jpg" in r.json()["erreur"]
+    assert client.get(f"/api/styles/{pilote['id']}").json()["inspirations"] == avant
+    assert not (styles.dossier_style(pilote["code"]) / "inspiration" / "vue-du-port.jpg").exists()
+    r = client.post("/api/styles/palette", files=[coupee])
+    assert r.status_code == 422 and r.json()["champs"] == abimee
+    r = client.post(
+        f"/api/styles/{pilote['id']}/inspirations",
+        files=[("fichiers", ("vue-du-port.jpg", entiere, "image/jpeg"))],
+    )
+    assert r.status_code == 201 and r.json()["inspirations"] == ["vue-du-port.jpg"]
+
+
 def test_slug_et_codes():
     assert styles.slug("Médiéval stylisé !") == "medieval-stylise"
     assert styles.code_depuis_nom("Science-fiction propre") == "science-fiction-propre-v0"

@@ -1012,11 +1012,13 @@ def valider(conn: sqlite3.Connection, style_id: int) -> dict:
 # Le champ des images d'inspiration, tel que l'écran l'envoie : un refus s'y dit.
 CHAMP_IMAGES = "fichiers"
 PAS_UNE_IMAGE = "Ce fichier n'est pas une image"
+IMAGE_ABIMEE = "Cette image est abîmée : elle ne s'ouvre pas en entier"
 
 
 def verifier_inspiration(nom_fichier: str, contenu: bytes) -> None:
-    """Une image d'inspiration est ouverte et vérifiée avant que rien ne s'écrive (son extension ne suffit pas : un
-    texte renommé « vue-du-port.png » est refusé) ; Meshy la reçoit comme image de référence, 32 × 32 px au moins.
+    """Une image d'inspiration est ouverte, vérifiée et décodée avant que rien ne s'écrive (son extension ne suffit
+    pas : un texte renommé « vue-du-port.png » est refusé ; une photo coupée en route aussi, « Cette image est
+    abîmée ») ; Meshy la reçoit comme image de référence, 32 × 32 px au moins.
     Refusée sous le champ des images (refus.Refus)."""
     nom = Path(nom_fichier or "image").name
     if Path(nom).suffix.lower() not in EXTENSIONS_IMAGE:
@@ -1026,6 +1028,10 @@ def verifier_inspiration(nom_fichier: str, contenu: bytes) -> None:
         )
     try:
         largeur, hauteur = images_meshy.mesurer(contenu)
+    except images_meshy.ImageAbimee as e:
+        raise refus.Refus(
+            {CHAMP_IMAGES: IMAGE_ABIMEE}, f"« {nom} » est abîmée : elle ne s'ouvre pas en entier"
+        ) from e
     except images_meshy.ImageIllisible as e:
         raise refus.Refus(
             {CHAMP_IMAGES: PAS_UNE_IMAGE},

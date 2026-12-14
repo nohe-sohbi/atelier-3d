@@ -30,20 +30,32 @@ MIN_IMAGE_PX = 32  # Meshy refuse une image de référence sous 32 × 32 px
 
 
 class ImageIllisible(ValueError):
-    """Le fichier n'est pas une image que Pillow sait ouvrir (un texte renommé en .png, une image coupée)."""
+    """Le fichier n'est pas une image que Pillow sait ouvrir (un texte renommé en .png)."""
+
+
+class ImageAbimee(ImageIllisible):
+    """Une image qui s'ouvre (son en-tête est entier) mais ne se décode pas jusqu'au bout : coupée en route, abîmée."""
 
 
 def mesurer(contenu: bytes) -> tuple[int, int]:
-    """La taille d'une image donnée (largeur, hauteur), une fois ouverte et vérifiée par Pillow : son extension ne
-    suffit pas. ImageIllisible si ce n'est pas une image."""
+    """La taille d'une image donnée (largeur, hauteur), une fois ouverte, vérifiée, puis décodée en entier par Pillow :
+    son extension ne suffit pas, ni son en-tête (un .jpg coupé en route s'ouvre, mais ne se décode pas jusqu'au bout).
+    ImageIllisible si ce n'est pas une image, ImageAbimee si elle ne se décode pas en entier."""
     from PIL import Image, UnidentifiedImageError
 
+    erreurs = (UnidentifiedImageError, OSError, SyntaxError, ValueError)
     try:
         with Image.open(io.BytesIO(contenu)) as im:
             largeur, hauteur = im.size
             im.verify()
-    except (UnidentifiedImageError, OSError, SyntaxError, ValueError) as e:
+    except erreurs as e:
         raise ImageIllisible("ce fichier n'est pas une image") from e
+    try:
+        # verify() ne lit pas les données d'un .jpg : l'image est rouverte (verify la ferme) et décodée en entier.
+        with Image.open(io.BytesIO(contenu)) as im:
+            im.load()
+    except erreurs as e:
+        raise ImageAbimee("cette image ne se décode pas en entier") from e
     return largeur, hauteur
 
 
