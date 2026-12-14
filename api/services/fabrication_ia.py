@@ -187,11 +187,10 @@ def copier_l_objet_recu(conn: sqlite3.Connection, o: dict) -> tuple[int, Path] |
     repris = _a_reprendre(conn, o["id"], _reference(conn, o))
     if repris is None or not repris["recu"]:
         return None
-    ancien = fabrication.dossier_essai(repris["essai"]) / repris["source"]["glb"]
-    copie = (
-        ancien.parent.parent.parent
-        / f".repris-{repris['essai']['id']}-{uuid.uuid4().hex}{ancien.suffix}"
-    )
+    dossier = fabrication.dossier_essai(repris["essai"])
+    ancien = dossier / repris["source"]["glb"]
+    # À côté des fabrications de l'objet : la copie se range ensuite dans la nouvelle, d'un simple renommage.
+    copie = dossier.parent / f".repris-{repris['essai']['id']}-{uuid.uuid4().hex}{ancien.suffix}"
     shutil.copy2(ancien, copie)
     return repris["essai"]["id"], copie
 
