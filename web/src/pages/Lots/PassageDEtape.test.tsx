@@ -148,6 +148,9 @@ describe("Passer d'une étape à l'autre", () => {
     expect(
       encart.compareDocumentPosition(retour) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
+    // Au téléphone, ils restent en bas de l'écran, au-dessus des onglets, comme aux autres étapes : dans la barre de
+    // l'étape, pas au bout de la page.
+    expect(retour.closest(".barre-etape")).toContainElement(grise);
     unmount();
 
     g = { ...GENERATION, tuiles: { ...GENERATION.tuiles, prets_revue: 1 } };

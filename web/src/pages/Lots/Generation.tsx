@@ -418,8 +418,9 @@ export function Generation({ lotId, onChangement }: Props) {
           </ul>
         </aside>
 
-        {/* Les gestes de l'étape viennent en dernier, après l'encart : l'ordre du clavier suit la lecture. */}
-        <div className="generation__pied">
+        {/* Les gestes de l'étape viennent en dernier, après l'encart : l'ordre du clavier suit la lecture. Au téléphone,
+            ils restent visibles en bas, au-dessus des onglets, comme aux autres étapes. */}
+        <div className="generation__pied barre-etape">
           <Link to={adresseProjet(lotId, "references")} className="bouton">
             ← Retour au Look
           </Link>
