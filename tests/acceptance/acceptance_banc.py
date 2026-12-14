@@ -14,8 +14,9 @@ Chargé par le lanceur (acceptance_lanceur.py) comme greffon pytest, à la place
 - Meshy simulé est observé sans être changé : pour un objet 3D, l'image envoyée et l'objet livré sont notés avec
   l'empreinte de leur contenu, dans le journal des doublures. Un scénario peut le faire dessiner lentement
   (retenir_images) : il rend les premières images commandées et garde les suivantes « en cours de dessin », le temps
-  de regarder l'app et d'y cliquer pendant le dessin (pendant_le_dessin), puis les rend (rendre_images). Ses réponses
-  ne changent pas autrement, ni ce qu'il débite.
+  de regarder l'app et d'y cliquer pendant le dessin (pendant_le_dessin), puis les rend (rendre_images). Il peut
+  aussi refuser les prochains objets 3D commandés (refuser_objets), comme le vrai Meshy refuse une demande qu'il juge
+  invalide : rien n'est commandé ni débité. Ses réponses ne changent pas autrement, ni ce qu'il débite.
 - Deux envois au même instant (en_meme_temps) : le même geste parti deux fois ensemble, comme un double clic ou deux
   onglets, que l'API sert en parallèle comme le serveur de l'app. Pendant ces envois, la base est lente comme sur un
   disque occupé (chaque instruction SQL attend un peu avant de partir) : les envois se croisent dans l'app, quel que
@@ -224,6 +225,29 @@ class _Retenue:
             self.atteinte.clear()
 
 
+class _Refus:
+    """Les objets 3D que Meshy simulé refuse (Atelier.refuser_objets) : les `restants` prochains commandés sont refusés
+    à la commande, comme le vrai Meshy refuse une demande qu'il juge invalide (« demande refusée par Meshy ») ; rien
+    n'est commandé ni débité. Partagé par le banc et l'adaptateur simulé, que le travail de fond appelle depuis ses
+    fils."""
+
+    def __init__(self) -> None:
+        self.verrou = threading.Lock()
+        self.restants = 0
+
+    def programmer(self, nombre: int) -> None:
+        with self.verrou:
+            self.restants = max(0, int(nombre))
+
+    def prendre(self) -> bool:
+        """Vrai si la commande qui arrive est refusée ; elle compte alors parmi les refus programmés."""
+        with self.verrou:
+            if self.restants <= 0:
+                return False
+            self.restants -= 1
+            return True
+
+
 class _Horloge:
     """Le jour et l'heure de l'app d'un scénario (Atelier.nous_sommes_le). Tant que le scénario ne dit rien, l'heure
     réelle, sans rien remplacer. Ensuite, time-machine remplace l'heure que Python donne (datetime.now, date.today,
@@ -282,6 +306,7 @@ class Atelier:
         retenue: _Retenue | None = None,
         disque_lent: threading.Event | None = None,
         horloge: _Horloge | None = None,
+        refus: _Refus | None = None,
     ) -> None:
         self.dossier = dossier
         self.client = client
@@ -290,6 +315,7 @@ class Atelier:
         self._retenue = retenue or _Retenue()
         self._disque_lent = disque_lent or threading.Event()
         self._horloge = horloge or _Horloge()
+        self._refus = refus or _Refus()
 
     # --- appels à l'API, comme l'interface -----------------------------------------------------------
     def appeler(
@@ -554,6 +580,13 @@ class Atelier:
         """Meshy simulé rend les images qu'il retenait, et toutes les suivantes, comme d'habitude."""
         self._retenue.reprendre(None)
 
+    # --- Meshy qui refuse une commande ---------------------------------------------------------------
+    def refuser_objets(self, nombre: int = 1) -> None:
+        """Meshy simulé refuse les `nombre` prochains objets 3D que l'app lui commande, comme le vrai Meshy refuse une
+        demande qu'il juge invalide (« demande refusée par Meshy ») : la commande ne passe pas, rien n'est débité, et
+        l'app reçoit le même refus que du vrai. Les commandes suivantes passent comme d'habitude."""
+        self._refus.programmer(nombre)
+
     # --- Créer -------------------------------------------------------------------------------------
     def creer_projet(
         self, besoin: str, theme: str = "", nom: str = "", style_id: int | None = None
@@ -657,13 +690,15 @@ class Atelier:
         return lot_id, self.validation(lot_id)["objets"]
 
 
-def _espionner_meshy(monkeypatch, retenue: _Retenue) -> None:
+def _espionner_meshy(monkeypatch, retenue: _Retenue, refus: _Refus) -> None:
     """Note, sans rien changer à ses réponses, ce que Meshy simulé reçoit et livre pour un objet 3D : l'image
     envoyée et l'objet téléchargé, avec l'empreinte de leur contenu (journal des doublures, outil « meshy »).
-    Quand un scénario le fait dessiner lentement (`retenue`), il dit « en cours de dessin » des images qu'il retient,
-    et rien d'autre ne change. L'app et le worker tournent dans ce processus : l'adaptateur simulé qu'ils créent est
-    celui-ci.
+    Quand un scénario le fait dessiner lentement (`retenue`), il dit « en cours de dessin » des images qu'il retient ;
+    quand il lui fait refuser des objets 3D (`refus`), la commande est refusée avant de passer, comme un refus du vrai
+    Meshy (RefusMeshy) ; rien d'autre ne change. L'app et le worker tournent dans ce processus : l'adaptateur simulé
+    qu'ils créent est celui-ci.
     """
+    from api.adapters.meshy.base import RefusMeshy
     from api.adapters.meshy.simule import MeshySimule
     from tests.acceptance.acceptance_doublures import empreinte, noter
 
@@ -697,6 +732,10 @@ def _espionner_meshy(monkeypatch, retenue: _Retenue) -> None:
         return {**en_cours, "status": "IN_PROGRESS", "progress": mi_chemin}
 
     def image_vers_3d(self, image, options=None):
+        if refus.prendre():
+            # Un refus programmé (Atelier.refuser_objets) : le message que le vrai Meshy donne à une demande refusée
+            # (HTTP 400), avant que rien ne soit commandé ni débité.
+            raise RefusMeshy("demande refusée par Meshy (refus programmé par le banc d'essai)")
         task_id = vrai_image_vers_3d(self, image, options)
         noter(
             "meshy",
@@ -823,8 +862,8 @@ def atelier(tmp_path, monkeypatch):
     monkeypatch.setenv("ATELIER_STYLES", str(tmp_path / "style"))
     monkeypatch.setenv("ATELIER_GENERATEURS", str(tmp_path / "generators"))
     monkeypatch.chdir(tmp_path)
-    retenue, disque_lent, horloge = _Retenue(), threading.Event(), _Horloge()
-    _espionner_meshy(monkeypatch, retenue)
+    retenue, disque_lent, horloge, refus = _Retenue(), threading.Event(), _Horloge(), _Refus()
+    _espionner_meshy(monkeypatch, retenue, refus)
     _espionner_claude(monkeypatch)
     _ralentir_la_base(monkeypatch, disque_lent)
 
@@ -834,7 +873,7 @@ def atelier(tmp_path, monkeypatch):
 
     try:
         with TestClient(create_app()) as client:
-            app = Atelier(tmp_path, client, retenue, disque_lent, horloge)
+            app = Atelier(tmp_path, client, retenue, disque_lent, horloge, refus)
             try:
                 yield app
             finally:
