@@ -65,7 +65,9 @@ api/            API FastAPI. Point d'entrée : api/main.py (app = create_app()).
                 aussi son NNN_nom.py : sa fonction `migrer` passe juste après le .sql, dans la même transaction
                 et le même flux (copie de la base avant, verrou, table `migrations`) ; un .py sans son .sql est
                 refusé au démarrage. Le plus simple et le plus sûr : le code de l'app sert tel qu'il est, sans
-                être redit en SQL, et le .sql reste lisible seul.
+                être redit en SQL, et le .sql reste lisible seul. La 024 rejoue la part en Python de la 022 telle
+                quelle (son .sql ne fait rien) : une base qui a reçu une 22 d'essai, consignée, prend la règle
+                d'aujourd'hui ; ailleurs, elle ne change rien.
   routes/       Un module par écran ou domaine ; chaque module expose `router = APIRouter(...)`.
                 api/main.py découvre et monte automatiquement tous les modules de api/routes/ sous /api.
   services/     Logique métier réutilisée par les routes et le worker : taches.py (file ; une fabrication

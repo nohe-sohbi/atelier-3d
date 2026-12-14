@@ -2,7 +2,7 @@
 
 Ses textes, ses liens et les noms que Claude simulé donnait d'office sont réécrits, le texte d'une tâche en échec se
 dit en clair ; ce que l'app d'aujourd'hui écrit, et un nom choisi au crayon, ne bougent pas. Elle se rejoue sans rien
-changer de plus.
+changer de plus. La 024 rejoue sa part en Python sur une base qui a reçu une 22 d'essai, et ne change rien ailleurs.
 """
 
 from __future__ import annotations
@@ -16,6 +16,8 @@ from api.services import lots as lots_svc
 from api.services import pack, taches
 
 MIGRATION = 22
+# La 22 rejouée telle quelle, pour une base qui a reçu une 22 d'essai : la sienne est consignée, et ne repasse jamais.
+REJOUEE = 24
 DEMANDE = "Des contenants et un peu de décor pour un port romain."
 DEBUT = lots_svc.nom_provisoire(DEMANDE)
 LONGUE = "Des tonneaux, des caisses et une lanterne pour un petit port de pêche, avec des filets"
@@ -726,3 +728,98 @@ def test_une_base_s_ouvre_sans_le_code_de_la_fabrication(tmp_path):
         assert MIGRATION in db.versions_appliquees(conn)
     finally:
         conn.close()
+
+
+# --- La 024 : la règle de la 22 rejouée, pour une base qui a reçu une 22 d'essai ------------------------------------
+
+
+def _rejouer_la_024(conn) -> list[int]:
+    """La 024 repasse, comme sur une base qui ne l'a pas encore reçue ; la 22 reste consignée."""
+    conn.execute("DELETE FROM migrations WHERE version = ?", (REJOUEE,))
+    return db.appliquer_migrations(conn)
+
+
+def test_une_base_qui_a_recu_une_22_d_essai_prend_la_regle_d_aujourd_hui(conn, client):
+    """Une 22 d'essai, consignée, ne repasse jamais : la 024 donne la règle d'aujourd'hui aux textes qu'elle a laissés,
+    quelle que soit la version poussée qui les a écrits."""
+    # Reproposé puis renommé au crayon : une 22 d'essai a effacé son nom proposé, et laissé ses textes d'avant le crayon
+    # au nom de sa première liste.
+    entrepot = _lot(conn, "Entrepôt du port", "", besoin=LONGUE)
+    # Reproposé : une 22 d'essai plus ancienne ne connaissait que le nom proposé, et lui a laissé pour nom celui de sa
+    # première liste.
+    repropose = _lot(conn, "Lot simulé 8ea4", "")
+    # Renommé au crayon d'un morceau de la forme : la 22 qui découpait les textes sur le nom y laissait la forme.
+    morceau = _lot(conn, "Lot", "")
+    choisir = "1 objet : choisis son look"
+    textes = {
+        (entrepot, "references_pretes", "Looks prêts · Lot simulé aed9", choisir): (
+            "Looks prêts · Entrepôt du port",
+            choisir,
+        ),
+        (entrepot, "brief_valide", "Liste validée : Lot simulé aed9", "1 objet retenu."): (
+            "Liste validée : Entrepôt du port",
+            "1 objet retenu.",
+        ),
+        (
+            entrepot,
+            "pack_pret",
+            "Pack prêt · Lot simulé aed9",
+            "Je ne sais pas encore · lot-simule-aed9.zip · 16 Ko",
+        ): (
+            "Pack prêt · Entrepôt du port",
+            "Je ne sais pas encore · entrepot-du-port.zip · 16 Ko",
+        ),
+        (repropose, "references_pretes", "Looks prêts · Lot simulé 8ea4", choisir): (
+            f"Looks prêts · {DEBUT}",
+            choisir,
+        ),
+        (morceau, "references_pretes", "Looks prêts · Lot simulé aed9", choisir): (
+            "Looks prêts · Lot",
+            choisir,
+        ),
+    }
+    ids = {cle: _notification(conn, *cle) for cle in textes}
+    assert MIGRATION in db.versions_appliquees(conn)
+
+    assert _rejouer_la_024(conn) == [REJOUEE]
+    for cle, attendu in textes.items():
+        lu = _evt(conn, ids[cle])
+        assert (lu["titre"], lu["texte"]) == attendu, cle
+    assert [_nom(client, i) for i in (entrepot, repropose, morceau)] == [
+        "Entrepôt du port",
+        DEBUT,
+        "Lot",
+    ]
+
+
+def test_la_024_ne_change_rien_a_une_base_neuve_ni_a_une_base_passee_par_la_22_d_aujourd_hui(conn):
+    # Neuve : toutes ses migrations viennent de passer, la 024 comprise.
+    assert REJOUEE in db.versions_appliquees(conn)
+    neuve = _instantane(conn)
+    assert _rejouer_la_024(conn) == [REJOUEE]
+    assert _instantane(conn) == neuve
+    # Une base d'avant, chaque forme de nom avec ses textes, passée par la 22 d'aujourd'hui : aucune cellule ne change.
+    for nom, propose, demande in NOMS:
+        lot_id = _lot(conn, nom, propose, demande)
+        for d_avant in {nom, propose} - {""}:
+            _notification(
+                conn,
+                lot_id,
+                "references_pretes",
+                f"Références prêtes · {d_avant}",
+                "1 objet : choisis une référence pour chacun",
+            )
+            _notification(
+                conn,
+                lot_id,
+                "pack_pret",
+                f"Pack prêt · {d_avant}",
+                f"Godot · {pack.nom_de_dossier(d_avant)}.zip · 1 Ko",
+            )
+        _notification(
+            conn, lot_id, "tache_echec_final", "Tâche generer_ia impossible", "MeshyEnRetard: lent"
+        )
+    _rejouer(conn)
+    migree = _instantane(conn)
+    assert _rejouer_la_024(conn) == [REJOUEE]
+    assert _instantane(conn) == migree

@@ -1,0 +1,6 @@
+-- 024 · La 022 rejouée, pour une base qui a reçu une 22 d'essai (jalon 3, « Les mêmes mots partout »).
+--
+-- Aucune instruction ici : tout passe juste après, dans 024_mots_d_aujourdhui_rejoues.py, qui appelle la part en
+-- Python de la 022 d'aujourd'hui, telle quelle. Une base qui a reçu une version antérieure de la 022, essayée avant
+-- d'être fusionnée, a la version 22 consignée et ne la rejouerait jamais : la 024 lui donne la règle d'aujourd'hui.
+-- Sur une base neuve ou passée par la 22 d'aujourd'hui, elle ne change rien.
