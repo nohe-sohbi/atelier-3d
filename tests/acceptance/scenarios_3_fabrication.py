@@ -1271,13 +1271,6 @@ def _commandes(atelier) -> int:
     return len(atelier.appels("meshy", "image_vers_3d"))
 
 
-def _regler_credits_meshy(atelier, credits_du_mois: int) -> None:
-    """Réglages · Meshy : les crédits du mois changés et enregistrés, les autres réglages tels quels."""
-    reglages = atelier.lire("/reglages")
-    reglages["services"]["meshy"]["credits_mensuels"] = credits_du_mois
-    atelier.appeler("PUT", "/reglages", 200, json=reglages)
-
-
 def _toujours_retire(atelier, lot_id: int, objet: dict, quand: str) -> dict:
     """La carte de l'objet dit « Retiré » et propose « Remettre dans le projet », sans bouton pour le faire repartir,
     à sa fabrication n° 1 : il n'a pas bougé. Renvoie sa carte."""
@@ -1374,15 +1367,12 @@ def test_la_tache_echouee_d_une_fabrication_ne_se_relance_pas(atelier):
     premier, script, ia = _script_et_ia_au_look(atelier)
     atelier.appeler("POST", f"/lots/{premier}/lancer", 202)
     atelier.travailler()
-    # Un second projet : Meshy refuse la commande de son objet, faute de crédits (les crédits du mois ramenés à ce
-    # qui est déjà dépensé). Puis le compte est rechargé : relancée, la commande passerait, pour 30 crédits.
+    # Un second projet : Meshy refuse la commande de son objet, une demande qu'il juge invalide ; rien n'est commandé
+    # ni débité. Il ne refuse que celle-là : relancée, la commande passerait, pour 30 crédits.
     second, commande = _ia_au_look(atelier)
-    depense = ((atelier.lire("/reglages").get("etat") or {}).get("meshy_solde") or {}).get("utilises")
-    attendu(isinstance(depense, int), f"Réglages devrait dire les crédits Meshy déjà dépensés : {depense!r}")
-    _regler_credits_meshy(atelier, depense)
+    atelier.refuser_objets(1)
     atelier.appeler("POST", f"/lots/{second}/lancer", 202)
     atelier.travailler()
-    _regler_credits_meshy(atelier, 1000)
 
     echouees = []
     for lot_id, objet, type_, quoi in (
