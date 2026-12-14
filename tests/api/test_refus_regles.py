@@ -86,10 +86,11 @@ def test_un_nom_de_style_pris_se_dit_sous_le_nom_et_un_code_tire_du_nom_ne_bloqu
     assert _refus(r, 409) == {"nom": "Ce nom est déjà pris"}
     assert r.json()["erreur"] == "Ce nom est déjà pris : choisis-en un autre"
 
-    # Un nom libre dont le code tiré du nom est pris (sans accent, ou un style renommé depuis) : l'app le rend libre.
-    r = client.post("/api/styles", json={**corps, "nom": "Cote bretonne"})
+    # Un nom libre dont le code tiré du nom est pris (un nom qui ne diffère que par sa ponctuation, ou un style renommé
+    # depuis) : l'app le rend libre.
+    r = client.post("/api/styles", json={**corps, "nom": "Côte bretonne !"})
     assert r.status_code == 201, r.text
-    assert r.json()["code"] != premier["code"] and r.json()["libelle"] == "Cote bretonne · v1"
+    assert r.json()["code"] != premier["code"] and r.json()["libelle"] == "Côte bretonne ! · v1"
     r = client.put(f"/api/styles/{premier['id']}", json={"nom": "Bretagne"})
     assert r.status_code == 200, r.text
     r = client.post("/api/styles", json=corps)
@@ -100,6 +101,32 @@ def test_un_nom_de_style_pris_se_dit_sous_le_nom_et_un_code_tire_du_nom_ne_bloqu
     # Un code tapé et pris reste refusé sous « Code ».
     r = client.post("/api/styles", json={**corps, "nom": "Bretagne nord", "code": premier["code"]})
     assert _refus(r, 409) == {"code": "Ce code est déjà pris"}
+
+
+def test_deux_noms_qui_ne_different_que_par_la_casse_les_accents_ou_les_espaces_sont_le_meme_nom(
+    client,
+):
+    pilote = _pilote(client)
+    corps = {"nom": "Côte bretonne", "palette": PALETTE, "budgets_depuis": pilote["id"]}
+    r = client.post("/api/styles", json=corps)
+    assert r.status_code == 201, r.text
+    premier = r.json()
+    # À la création : la casse, les accents, les espaces et les traits d'union ne font pas un autre nom.
+    for nom in ("Cote bretonne", "côte  bretonne", "Côte-Bretonne", " CÔTE BRETONNE "):
+        r = client.post("/api/styles", json={**corps, "nom": nom})
+        assert _refus(r, 409) == {"nom": "Ce nom est déjà pris"}, nom
+        assert r.json()["erreur"] == "Ce nom est déjà pris : choisis-en un autre"
+    # Au renommage de même, sauf pour le style lui-même, qui peut changer la casse de son nom.
+    r = client.post("/api/styles", json={**corps, "nom": "Bretagne nord"})
+    assert r.status_code == 201, r.text
+    autre = r.json()
+    r = client.put(f"/api/styles/{autre['id']}", json={"nom": "cote-bretonne"})
+    assert _refus(r, 409) == {"nom": "Ce nom est déjà pris"}
+    r = client.put(f"/api/styles/{premier['id']}", json={"nom": "Côte Bretonne"})
+    assert r.status_code == 200, r.text
+    # Rien d'autre n'a été créé.
+    noms = sorted(s["nom"] for s in client.get("/api/styles").json()["styles"])
+    assert noms == sorted([pilote["nom"], "Côte Bretonne", "Bretagne nord"])
 
 
 def test_modifier_un_style_chaque_regle_sous_son_champ(client):

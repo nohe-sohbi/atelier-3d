@@ -198,17 +198,28 @@ def _inserer(
     return _ligne(conn, sid)
 
 
+def _nom_compare(nom: str) -> str:
+    """Le nom d'un style tel que deux noms se comparent : sans casse, sans accents, sans espaces ni traits d'union.
+    « Cote bretonne », « côte  bretonne » et « Côte-Bretonne » sont le même nom que « Côte bretonne ».
+    """
+    sans_accents = "".join(
+        c for c in unicodedata.normalize("NFKD", nom) if not unicodedata.combining(c)
+    )
+    return re.sub(r"[\s\-\u2010\u2011]+", "", sans_accents.casefold())
+
+
 def _verifier_nom_libre(
     conn: sqlite3.Connection, nom: str, version: int, sauf_id: int | None = None
 ) -> None:
-    """Un nom ne sert qu'à un style par version : pris, il est refusé sous son champ (409), sans répéter la valeur
-    envoyée."""
-    autre = db.une(
+    """Un nom ne sert qu'à un style par version, à la casse, aux accents, aux espaces et aux traits d'union près
+    (`_nom_compare`) : pris, il est refusé sous son champ (409), sans répéter la valeur envoyée."""
+    cle = _nom_compare(nom)
+    autres = db.toutes(
         conn,
-        "SELECT code FROM styles WHERE nom = ? AND version = ? AND id != ?",
-        (nom, version, sauf_id or 0),
+        "SELECT nom FROM styles WHERE version = ? AND id != ?",
+        (version, sauf_id or 0),
     )
-    if autre:
+    if any(_nom_compare(a["nom"] or "") == cle for a in autres):
         raise refus.Refus({"nom": NOM_PRIS}, f"{NOM_PRIS} : choisis-en un autre", code=409)
 
 
