@@ -175,6 +175,8 @@ tests/          pytest : tests/api, tests/pipeline. Les tests qui exigent Blende
   deux onglets) rend ce qui est déjà demandé, ou le dit en clair, jamais une erreur 500 ni un second paiement. Les
   lectures de fichiers (le style, les scripts) se font avant la transaction, pour ne pas faire attendre le worker.
   Une fonction qui sert dans la transaction d'un autre geste a sa variante « dans » (`references.preparer_dans`).
+- Le texte d'un prix en crédits (« 24 crédits », « 1 crédit », « gratuit ») ne s'écrit qu'à un endroit,
+  `lots.prix_texte`, pour chaque bouton, question, refus « Le prix a changé » et avertissement qui en dit un.
 - Les seuils (budgets, tolérances) viennent du style du lot, jamais du code.
 - Un écran ne lit que l'API ; pas de données inventées ; état vide ou erreur claire. Tout ce qui vient
   d'un adaptateur simulé est marqué « simulé » à l'écran.

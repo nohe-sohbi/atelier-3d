@@ -281,7 +281,9 @@ def _pluriel(n: int, un: str, plusieurs: str) -> str:
 
 
 def prix_texte(credits: int) -> str:
-    """Le prix d'un bouton qui dépense, tel qu'il le dit après « · » : « 24 crédits », « 1 crédit », « gratuit »."""
+    """Le texte d'un prix en crédits, partout où l'app en écrit un (un bouton après « · », une question, un refus « Le
+    prix a changé », ce que l'app peut commander ensuite) : « 24 crédits », « 1 crédit », « gratuit ». La seule
+    fonction qui l'écrit."""
     return "gratuit" if not credits else _pluriel(credits, "crédit", "crédits")
 
 

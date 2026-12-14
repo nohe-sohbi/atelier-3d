@@ -49,10 +49,6 @@ class PrixChange(RuntimeError):
     """Le prix que portait le bouton cliqué n'est plus celui du geste (409) : rien n'est lancé."""
 
 
-def _credits(n: int) -> str:
-    return "gratuit" if not n else f"{n} crédit{'s' if n > 1 else ''}"
-
-
 def verifier_prix(
     affiche: int | None, prix: int, relire: str = "Relis la carte avant de recommencer."
 ) -> None:
@@ -62,9 +58,11 @@ def verifier_prix(
     (PrixChange) avant que rien ne parte. `relire` : ce qu'il faut relire, sur l'écran du bouton."""
     if affiche is None or affiche == prix:
         return
-    maintenant = f"coûterait maintenant {_credits(prix)}" if prix else "serait maintenant gratuit"
+    maintenant = (
+        f"coûterait maintenant {lots_svc.prix_texte(prix)}" if prix else "serait maintenant gratuit"
+    )
     raise PrixChange(
-        f"Le prix a changé : ce geste {maintenant}, pas « {_credits(affiche)} ». {relire}"
+        f"Le prix a changé : ce geste {maintenant}, pas « {lots_svc.prix_texte(affiche)} ». {relire}"
     )
 
 
@@ -92,7 +90,7 @@ def ensuite(cfg: dict, par_objet: bool = False) -> str | None:
         return None
     return (
         "Ensuite, si les contrôles ratent, l'app commande seule un nouvel objet : "
-        f"{lots_svc._pluriel(prix_ia(cfg)[1], 'crédit', 'crédits')}, {relances} fois au plus"
+        f"{lots_svc.prix_texte(prix_ia(cfg)[1])}, {relances} fois au plus"
         f"{' par objet' if par_objet else ''}."
     )
 
@@ -100,7 +98,7 @@ def ensuite(cfg: dict, par_objet: bool = False) -> str | None:
 def texte(voie: str, cfg: dict) -> str | None:
     """« Par IA · 42 crédits », « Par script · gratuit » ; None pour une voie qui n'est pas une façon de fabriquer."""
     if voie == IA:
-        return f"Par IA · {_credits(prix_de(IA, cfg))}"
+        return f"Par IA · {lots_svc.prix_texte(prix_de(IA, cfg))}"
     if voie == SCRIPT:
         return "Par script · gratuit"
     return None
@@ -185,8 +183,8 @@ def question(o: dict, voie: str, cfg: dict, essai_a_refaire: bool = False) -> st
         images, objet = prix_ia(cfg)
         apres = ensuite(cfg)
         return (
-            f"« {o['nom']} » repart par IA : {n} images maintenant ({_credits(images)}), puis l'objet "
-            f"({_credits(objet)}) quand tu lances sa fabrication. {suite}"
+            f"« {o['nom']} » repart par IA : {n} images maintenant ({lots_svc.prix_texte(images)}), puis l'objet "
+            f"({lots_svc.prix_texte(objet)}) quand tu lances sa fabrication. {suite}"
             f"{' ' + apres if apres else ''}"
         )
     return f"« {o['nom']} » repart par script : Blender dessine {n} versions, sans crédit. {suite}"
@@ -212,7 +210,7 @@ def actions(
         prix = prix_de(voie, cfg)
         boutons.append(
             {
-                "texte": f"Refaire {NOMS[voie]} · {_credits(prix)}",
+                "texte": f"Refaire {NOMS[voie]} · {lots_svc.prix_texte(prix)}",
                 "post": f"/api/lots/{lot_id}/objets/{o['id']}/facon",
                 "corps": {"voie": voie, "prix": prix},
                 "confirmation": question(o, voie, cfg, essai_a_refaire),

@@ -139,3 +139,30 @@ def test_refaire_par_ia_refuse_quand_son_prix_a_change(client, conn, cfg, monkey
     assert par_ia["corps"] == {"voie": "ia", "prix": 52}
     r = client.post(par_ia["post"], json={**par_ia["corps"], "confirme": True})
     assert r.status_code == 202
+
+
+def test_une_seule_fonction_ecrit_le_texte_d_un_prix(client, conn, cfg, monkeypatch):
+    """Chaque prix en crédits que l'app écrit (un bouton après « · », la question de « Refaire par IA », un refus « Le
+    prix a changé », ce que l'app peut commander ensuite, l'aide de la Fabrication) vient de `lots.prix_texte` :
+    remplacée par une marque, la marque est partout."""
+    from api.services import facons, generation
+    from api.services import lots as lots_svc
+
+    monkeypatch.setattr(lots_svc, "prix_texte", lambda credits: f"<{credits}>")
+    assert lots_svc.prix_texte(0) == "<0>"
+    assert facons.texte("ia", cfg) == "Par IA · <42>"
+    o = {"nom": "Amphore"}
+    assert "maintenant (<12>), puis l'objet (<30>)" in facons.question(o, "ia", cfg)
+    assert "<30>, 3 fois au plus" in facons.ensuite(cfg)
+    try:
+        facons.verifier_prix(0, 30)
+    except facons.PrixChange as e:
+        assert str(e).startswith(
+            "Le prix a changé : ce geste coûterait maintenant <30>, pas « <0> »"
+        )
+    else:
+        raise AssertionError("le prix changé devait être refusé")
+    lid, oid = _en_panne_de_blender(client, conn, cfg, monkeypatch)
+    vue = generation.vue(conn, cfg, lid)
+    assert "Refaire · <0>" in [a["texte"] for a in _carte(client, lid, oid)["actions"]]
+    assert "<30> par nouvel objet commandé à Meshy" in vue["aide"]

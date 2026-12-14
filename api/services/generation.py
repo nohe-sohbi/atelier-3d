@@ -214,10 +214,6 @@ def _en_attente_ia(conn: sqlite3.Connection, o: dict) -> bool:
     )
 
 
-def _prix(credits: int) -> str:
-    return "gratuit" if not credits else lots_svc._pluriel(credits, "crédit", "crédits")
-
-
 def prix_refaire(conn: sqlite3.Connection, o: dict, credits_3d: int) -> int:
     """Ce que coûte « Refaire » sur cet objet, en crédits : rien pour un objet fait par script, ni quand il reprend
     l'objet déjà reçu de Meshy ou la commande déjà passée (`fabrication_ia.reprend_sans_commander`, la règle que
@@ -279,7 +275,7 @@ def _actions(
         prix = prix_refaire(conn, o, credits_3d)
         reprises.append(
             {
-                "texte": f"Refaire · {_prix(prix)}",
+                "texte": f"Refaire · {lots_svc.prix_texte(prix)}",
                 "post": f"/api/lots/{lot_id}/fabriquer",
                 # Le prix affiché part avec le clic : il est refusé si ce n'est plus celui du geste.
                 "corps": {"objet_id": o["id"], "prix": prix},
@@ -288,9 +284,9 @@ def _actions(
     if peut_rechoisir:
         autre = {
             "texte": (
-                f"Choisir une autre image · {_prix(credits_3d)}"
+                f"Choisir une autre image · {lots_svc.prix_texte(credits_3d)}"
                 if ia
-                else f"Choisir une autre version · {_prix(0)}"
+                else f"Choisir une autre version · {lots_svc.prix_texte(0)}"
             ),
             "post": f"{objet}/rouvrir",
             "puis": adresses.projet(lot_id, "references"),
@@ -346,7 +342,7 @@ def _aide(cfg: dict, credits_3d: int) -> str:
     relances = cfgmod.relances_max(cfg)
     if not relances:
         return "Si un objet échoue, il t'attend ici avec « Refaire »."
-    prix = lots_svc._pluriel(credits_3d, "crédit", "crédits")
+    prix = lots_svc.prix_texte(credits_3d)
     return (
         "Si un objet échoue, l'app réessaie seule quand une nouvelle fabrication peut réussir "
         f"({relances} fois au plus, {prix} par nouvel objet commandé à Meshy) ; "
@@ -403,7 +399,7 @@ def generateurs_branches(cfg: dict) -> list[dict]:
         },
         {
             "nom": "Meshy",
-            "detail": f"Par IA · {lots_svc._pluriel(meshy.credits_3d, 'crédit', 'crédits')} par objet",
+            "detail": f"Par IA · {lots_svc.prix_texte(meshy.credits_3d)} par objet",
             "etat": "Simulé" if meshy.mode == "simule" else "Réel",
             "ton": "idle" if meshy.mode == "simule" else "good",
         },
