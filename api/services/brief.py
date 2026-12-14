@@ -235,7 +235,11 @@ def bouton(conn: sqlite3.Connection, cfg: dict, lot: dict, objets: list[dict]) -
         return f"{geste} · simulé, gratuit"
     if lot["style_id"] is None or not (lot["besoin"] or "").strip():
         return geste
-    prix = prix_au_plus(conn, cfg, lot)
+    try:
+        prix = prix_au_plus(conn, cfg, lot)
+    except (TypeError, OSError, ValueError):
+        # Le style du projet n'existe plus, ou son fichier ne se lit pas : la demande le dira au clic.
+        return geste
     if prix is None:
         return f"{geste} · prix inconnu (tarif du modèle absent)"
     return f"{geste} · {avis.dollars(prix)} au plus"
