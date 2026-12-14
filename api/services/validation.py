@@ -56,6 +56,8 @@ PRECISION_M = (
     0.003  # posé au sol à 3 mm près ; deux objets de l'Essai se chevauchent au-delà de 3 mm
 )
 CONFIRMER_RETOUR = "L'essai accepté sera à refaire. Revenir dessus ?"
+# Ce que la consigne de l'app ajoute avant les remarques de « Corriger ».
+CORRECTIONS = " Corrections demandées : "
 
 # Les mots de l'écran pour chaque contrôle du rapport. « Dimensions » n'a pas de ligne à lui : il juge la ligne de
 # taille. « Critique IA » n'est jamais une vérification : l'avis de l'IA a son onglet.
@@ -498,6 +500,32 @@ def _exiger(o: dict, *etapes: str, action: str) -> None:
         raise DecisionImpossible(f"{action} : cet objet n'est pas à valider")
 
 
+def _remarques_trop_longues(place: int, notes: list[str] | None, texte: str | None) -> refus.Refus:
+    """Le refus de « Corriger » quand la consigne dépasserait sa limite : la règle vraie pour le champ qui la dit. Les
+    défauts pointés passent avant tes remarques (« 1. … 2. … », un espace entre chacun) : sous « Tes remarques », la
+    place qu'ils laissent, et ce que le champ compte (comme son compteur) ; quand ils dépassent seuls, sous les défauts
+    pointés, ce qu'ils peuvent compter."""
+    defauts = [
+        (i, " ".join(n.split())) for i, n in enumerate(notes or [], start=1) if n and n.strip()
+    ]
+    pointes = " ".join(f"{i}. {n}" for i, n in defauts)
+    if len(pointes) > place:
+        ecrits = sum(len(n) for _, n in defauts)
+        maximum = refus.nombre(max(0, place - (len(pointes) - ecrits)))
+        return refus.Refus(
+            {
+                "notes": f"Les défauts pointés comptent {maximum} caractères au plus "
+                f"({refus.nombre(ecrits)} aujourd'hui)"
+            },
+            f"Tes défauts pointés sont trop longs : {maximum} caractères au plus",
+        )
+    maximum = refus.nombre(max(0, place - len(pointes) - (1 if pointes else 0)))
+    return refus.Refus(
+        {"texte": f"{maximum} caractères au plus ({refus.nombre(len(texte or ''))} aujourd'hui)"},
+        f"Tes remarques sont trop longues : {maximum} caractères au plus",
+    )
+
+
 def decider(
     conn: sqlite3.Connection,
     cfg: dict,
@@ -631,18 +659,12 @@ def decider(
                     "Corriger : dis ce qui ne va pas (pointe un défaut ou écris une phrase)"
                 )
             _, style = references._style_du_lot(conn, lot)
-            consigne = (
-                f"{references.consigne_par_defaut(style, o)} Corrections demandées : {remarques}"
-            )
+            defaut = references.consigne_par_defaut(style, o)
+            consigne = f"{defaut}{CORRECTIONS}{remarques}"
             if len(consigne) > references.MAX_CONSIGNE:
-                # La consigne de l'app passe d'abord : la place qui reste est celle des remarques.
-                place = references.MAX_CONSIGNE - len(references.consigne_par_defaut(style, o)) - 30
-                raise refus.Refus(
-                    {
-                        "texte": f"{refus.nombre(place)} caractères au plus "
-                        f"({refus.nombre(len(remarques))} aujourd'hui)"
-                    },
-                    f"Tes remarques sont trop longues : {refus.nombre(place)} caractères au plus",
+                # La consigne de l'app passe d'abord ; la place qui reste va aux défauts pointés, puis à tes remarques.
+                raise _remarques_trop_longues(
+                    references.MAX_CONSIGNE - len(defaut) - len(CORRECTIONS), notes, texte
                 )
             conn.execute("UPDATE objets SET consigne = ? WHERE id = ?", (consigne, objet_id))
         with db.transaction(conn):

@@ -187,6 +187,11 @@ def test_une_consigne_trop_longue_dit_sa_regle(client, cfg):
     assert _refus(r, 422) == {"consigne": "1 000 caractères au plus"}
 
 
+def _maximum(phrase: str) -> int:
+    """Le nombre de « N caractères au plus » dans la phrase d'un refus."""
+    return int(phrase.split(" caractères au plus")[0].rsplit(" ", 1)[-1])
+
+
 def test_des_remarques_trop_longues_disent_leur_regle(client, conn, atelier):
     lid, oid, _ = _projet(client, conn, atelier)
     # Les remarques s'ajoutent à la consigne de l'app : la place qui reste est la règle, dite avec ce qui est tapé.
@@ -199,3 +204,32 @@ def test_des_remarques_trop_longues_disent_leur_regle(client, conn, atelier):
     assert _refus(r, 422) == {"notes": "20 défauts pointés au plus (21 aujourd'hui)"}
     # Refusé, l'objet attend toujours sa décision.
     assert client.get(f"/api/lots/{lid}/validation").json()["objets"][0]["etat"] == "a_valider"
+
+
+def test_la_regle_dite_sous_les_remarques_est_la_vraie(client, conn, atelier):
+    # Sous « Tes remarques » : la place que laissent la consigne de l'app et les défauts pointés, et ce que le champ
+    # compte, lui seul, comme son compteur.
+    lid, oid, _ = _projet(client, conn, atelier)
+    notes = ["y" * 300]
+    champs = _refus(_decider(client, lid, oid, "corriger", texte="x" * 600, notes=notes), 422)
+    maximum = _maximum(champs["texte"])
+    assert champs == {"texte": f"{maximum} caractères au plus (600 aujourd'hui)"}
+    assert 0 < maximum < 600
+    r = _decider(client, lid, oid, "corriger", texte="x" * (maximum + 1), notes=notes)
+    assert _refus(r, 422) == {"texte": f"{maximum} caractères au plus ({maximum + 1} aujourd'hui)"}
+    r = _decider(client, lid, oid, "corriger", texte="x" * maximum, notes=notes)
+    assert r.status_code == 200, r.text
+
+
+def test_des_defauts_pointes_qui_depassent_seuls_disent_leur_regle(client, conn, atelier):
+    # La règle se dit sous eux : ce qu'ils peuvent compter, eux seuls.
+    lid, oid, _ = _projet(client, conn, atelier)
+    r = _decider(client, lid, oid, "corriger", texte="Plus clair", notes=["y" * 990])
+    champs = _refus(r, 422)
+    maximum = _maximum(champs["notes"])
+    assert champs == {
+        "notes": f"Les défauts pointés comptent {maximum} caractères au plus (990 aujourd'hui)"
+    }
+    assert _refus(_decider(client, lid, oid, "corriger", notes=["y" * (maximum + 1)]), 422)
+    r = _decider(client, lid, oid, "corriger", notes=["y" * maximum])
+    assert r.status_code == 200, r.text
