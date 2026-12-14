@@ -464,6 +464,8 @@ def detail(conn: sqlite3.Connection, style_id: int) -> dict:
         "objets_planche": s.objets_planche,
         "prompts_reference": s.prompts_reference,
         "planche": images,
+        # « Planche en cours · 3 images sur 6 » tant qu'elle se dessine : aucun bouton ne la repaie.
+        "planche_en_cours": planche_en_cours(conn, style_id),
         "credits_planche": int(
             db.une(
                 conn,
@@ -741,27 +743,73 @@ def dupliquer(conn: sqlite3.Connection, style_id: int, note: str = "") -> dict:
 # --- planche de référence ---------------------------------------------------------
 
 
+class PlancheEnCours(RuntimeError):
+    """La planche du style se dessine déjà autrement (toute la planche, ou une image refaite) : le geste attend (409)."""
+
+
+def _planche_active(conn: sqlite3.Connection, style_id: int) -> dict | None:
+    """Le travail qui dessine la planche de ce style (ou en refait une image), en file ou en cours."""
+    r = db.une(
+        conn,
+        "SELECT * FROM taches WHERE type = ? AND etat IN ('en_attente', 'en_cours') "
+        "AND json_extract(params_json, '$.style_id') = ? ORDER BY id DESC LIMIT 1",
+        (TYPE_TACHE_PLANCHE, style_id),
+    )
+    return taches._charger(r) if r else None
+
+
+def planche_en_cours(conn: sqlite3.Connection, style_id: int) -> dict | None:
+    """La planche qui se dessine pour ce style, telle que la page et « Nouveau style » la disent, même rechargées :
+    son travail, les images que Meshy a rendues sur celles demandées, et « Planche en cours · 3 images sur 6 ».
+    """
+    t = _planche_active(conn, style_id)
+    if t is None:
+        return None
+    demandees = len(t["params"].get("objets") or [])
+    images = (t["resultat"] or {}).get("images") if isinstance(t["resultat"], dict) else None
+    recues = int((images or {}).get("recues") or 0)
+    return {
+        "tache_id": t["id"],
+        "recues": recues,
+        "demandees": demandees,
+        "texte": f"Planche en cours · {recues} image{'s' if recues > 1 else ''} sur {demandees}",
+    }
+
+
 def demander_planche(
     conn: sqlite3.Connection, cfg: dict, style_id: int, image_id: int | None = None
 ) -> tuple[int, int]:
     """Crée la tâche Meshy (file meshy) : une image par objet à dessiner, ou 1 pour « Refaire » une image.
-    Renvoie (id de la tâche, nombre d'images demandées)."""
+    Renvoie (id de la tâche, nombre d'images demandées).
+
+    Rien n'est payé deux fois : la planche en cours se relit et la tâche se crée dans une seule transaction. Redemandée
+    pendant son dessin (une fenêtre rouverte, deux clics), elle rend la planche en cours ; une autre demande pendant
+    ce dessin (une image à refaire pendant toute la planche) attend qu'il finisse (PlancheEnCours).
+    """
     r = _ligne(conn, style_id)
     params: dict[str, Any] = {"style_id": style_id, "code": r["code"]}
-    if image_id is not None:
-        i = db.une(
-            conn,
-            "SELECT * FROM planche_images WHERE id = ? AND style_id = ? AND remplacee = 0",
-            (image_id, style_id),
-        )
-        if i is None:
-            raise StyleIntrouvable(f"image {image_id} introuvable")
-        params.update({"image_id": image_id, "objets": [i["objet_generique"]]})
-    else:
+    if image_id is None:
+        # Le fichier du style se lit avant de prendre la main sur la base.
         params["objets"] = objets_a_dessiner(charger_style(r["code"]))
-    return taches.creer_tache(conn, TYPE_TACHE_PLANCHE, "meshy", params, cfg=cfg), len(
-        params["objets"]
-    )
+    with db.transaction(conn):
+        if image_id is not None:
+            i = db.une(
+                conn,
+                "SELECT * FROM planche_images WHERE id = ? AND style_id = ? AND remplacee = 0",
+                (image_id, style_id),
+            )
+            if i is None:
+                raise StyleIntrouvable(f"image {image_id} introuvable")
+            params.update({"image_id": image_id, "objets": [i["objet_generique"]]})
+        active = _planche_active(conn, style_id)
+        if active is not None:
+            if active["params"].get("image_id") == image_id:
+                return int(active["id"]), len(active["params"].get("objets") or [])
+            raise PlancheEnCours(
+                "la planche de ce style se dessine déjà : attends qu'elle arrive pour la redemander"
+            )
+        tache_id = taches.inserer_tache(conn, TYPE_TACHE_PLANCHE, "meshy", params, cfg=cfg)
+    return tache_id, len(params["objets"])
 
 
 def prompt_planche(s: style_yaml.Style, objet: str) -> str:
@@ -928,13 +976,44 @@ def valider(conn: sqlite3.Connection, style_id: int) -> dict:
     return detail(conn, style_id)
 
 
+# Le champ des images d'inspiration, tel que l'écran l'envoie : un refus s'y dit.
+CHAMP_IMAGES = "fichiers"
+PAS_UNE_IMAGE = "Ce fichier n'est pas une image"
+
+
+def verifier_inspiration(nom_fichier: str, contenu: bytes) -> None:
+    """Une image d'inspiration est ouverte et vérifiée avant que rien ne s'écrive (son extension ne suffit pas : un
+    texte renommé « vue-du-port.png » est refusé) ; Meshy la reçoit comme image de référence, 32 × 32 px au moins.
+    Refusée sous le champ des images (refus.Refus)."""
+    nom = Path(nom_fichier or "image").name
+    if Path(nom).suffix.lower() not in EXTENSIONS_IMAGE:
+        raise refus.Refus(
+            {CHAMP_IMAGES: "Une image .png, .jpg ou .webp"},
+            f"« {nom} » n'est pas une image .png, .jpg ou .webp",
+        )
+    try:
+        largeur, hauteur = images_meshy.mesurer(contenu)
+    except images_meshy.ImageIllisible as e:
+        raise refus.Refus(
+            {CHAMP_IMAGES: PAS_UNE_IMAGE},
+            f"« {nom} » n'est pas une image : choisis une photo ou un dessin (.png, .jpg, .webp)",
+        ) from e
+    if min(largeur, hauteur) < images_meshy.MIN_IMAGE_PX:
+        cote = images_meshy.MIN_IMAGE_PX
+        raise refus.Refus(
+            {
+                CHAMP_IMAGES: f"Une image de {cote} × {cote} px au moins ({largeur} × {hauteur} aujourd'hui)"
+            },
+            f"« {nom} » est trop petite : {cote} × {cote} px au moins",
+        )
+
+
 def ajouter_inspiration(
     conn: sqlite3.Connection, style_id: int, nom_fichier: str, contenu: bytes
 ) -> list[str]:
     r = _ligne(conn, style_id)
+    verifier_inspiration(nom_fichier, contenu)
     nom = re.sub(r"[^A-Za-z0-9._-]+", "-", Path(nom_fichier or "image").name).strip("-.") or "image"
-    if Path(nom).suffix.lower() not in (".png", ".jpg", ".jpeg", ".webp"):
-        raise ValueError("image attendue (.png, .jpg, .webp)")
     dossier = dossier_style(r["code"]) / "inspiration"
     dossier.mkdir(parents=True, exist_ok=True)
     cible = dossier / nom

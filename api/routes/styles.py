@@ -106,7 +106,12 @@ def _erreurs(fn, *args, creation: bool = False):
         return fn(*args)
     except styles.StyleIntrouvable as e:
         raise HTTPException(404, str(e)) from e
-    except (styles.ConflitCode, styles.StyleUtilise, styles.AucuneImageGardee) as e:
+    except (
+        styles.ConflitCode,
+        styles.StyleUtilise,
+        styles.AucuneImageGardee,
+        styles.PlancheEnCours,
+    ) as e:
         raise HTTPException(409, str(e)) from e
     except style_yaml.StyleInvalide as e:
         # Une règle d'un champ se dit sous lui, avec sa valeur ; les autres défauts du fichier restent en une phrase.
@@ -156,6 +161,8 @@ def dupliquer(style_id: int, corps: VersionIn, conn: Db) -> dict:
 
 @router.post("/{style_id}/planche", status_code=202)
 def planche(style_id: int, conn: Db, cfg: Config) -> dict:
+    """« Dessiner la planche » : 202 avec son travail ; redemandée pendant son dessin, la planche en cours, sans rien
+    commander de plus."""
     tache_id, n = _erreurs(styles.demander_planche, conn, cfg, style_id)
     return {"tache_id": tache_id, "credits_estimes": n * get_meshy(cfg).credits_image}
 
@@ -195,10 +202,17 @@ async def palette_depuis_images(fichiers: Annotated[list[UploadFile], File()]) -
 async def inspirations(
     style_id: int, conn: Db, fichiers: Annotated[list[UploadFile], File()]
 ) -> dict:
-    noms: list[str] = []
+    """Les images d'inspiration d'un style : chacune est ouverte et vérifiée avant qu'aucune ne s'écrive ; un fichier
+    qui n'est pas une image est refusé sous le champ des images (« Ce fichier n'est pas une image »).
+    """
+    recus: list[tuple[str, bytes]] = []
     for f in fichiers:
         contenu = await f.read()
         if len(contenu) > 20 * 1024 * 1024:
             raise HTTPException(413, f"{f.filename} dépasse 20 Mo")
-        noms = _erreurs(styles.ajouter_inspiration, conn, style_id, f.filename or "image", contenu)
+        styles.verifier_inspiration(f.filename or "image", contenu)
+        recus.append((f.filename or "image", contenu))
+    noms: list[str] = []
+    for nom, contenu in recus:
+        noms = _erreurs(styles.ajouter_inspiration, conn, style_id, nom, contenu)
     return {"inspirations": noms}

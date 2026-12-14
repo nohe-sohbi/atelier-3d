@@ -212,6 +212,94 @@ describe("Styles", () => {
     );
   });
 
+  it("Nouveau style : un fichier que la palette refuse n'est pas déposé avec le style ; le refus se dit sous le champ des images", async () => {
+    const { appels } = mockApi({
+      ...BASE,
+      "POST /api/styles/palette": reponseErreur(
+        422,
+        "une des images n'est pas lisible (.png, .jpg, .webp attendus)",
+      ),
+      "POST /api/styles": STYLE_CREE,
+      [`POST /api/styles/${STYLE_CREE.id}/planche`]: PLANCHE_LANCEE,
+      [`GET /api/taches/${PLANCHE_LANCEE.tache_id}`]: TACHE_TERMINEE,
+      [`GET /api/styles/${STYLE_CREE.id}`]: STYLE_PLANCHE,
+    });
+    const utilisateur = userEvent.setup();
+    rendreApp("/styles");
+    await screen.findByRole("button", { name: /Rome antique stylisée/ });
+    await utilisateur.click(
+      screen.getByRole("button", { name: "Nouveau style" }),
+    );
+    const fenetre = screen.getByRole("dialog", { name: "Nouveau style" });
+    await utilisateur.type(within(fenetre).getByLabelText("Nom"), "Forêt");
+    const texte = new File(["un texte"], "vue-du-port.png", {
+      type: "image/png",
+    });
+    await utilisateur.upload(
+      within(fenetre).getByLabelText("Choisir des images d'inspiration"),
+      texte,
+    );
+    expect(
+      await within(fenetre).findByText(
+        "une des images n'est pas lisible (.png, .jpg, .webp attendus)",
+      ),
+    ).toBeInTheDocument();
+    expect(within(fenetre).queryByText(/vue-du-port\.png/)).toBeNull();
+    await utilisateur.click(
+      within(fenetre).getByRole("button", {
+        name: /Dessiner la première planche/,
+      }),
+    );
+    await waitFor(() =>
+      expect(appels.some((a) => a.chemin === "/api/styles")).toBe(true),
+    );
+    expect(appels.some((a) => a.chemin.endsWith("/inspirations"))).toBe(false);
+  });
+
+  it("une planche qui se dessine : la page et la fenêtre disent « Planche en cours · 3 images sur 6 », sans bouton qui la repaie", async () => {
+    const enCours: StyleDetail = {
+      ...STYLE_PLANCHE,
+      planche: [],
+      planche_en_cours: {
+        tache_id: PLANCHE_LANCEE.tache_id,
+        recues: 3,
+        demandees: 6,
+        texte: "Planche en cours · 3 images sur 6",
+      },
+    };
+    const { appels } = mockApi({
+      ...AVEC_PLANCHE,
+      [`GET /api/styles/${SID}`]: enCours,
+      [`GET /api/taches/${PLANCHE_LANCEE.tache_id}`]: {
+        ...TACHE_TERMINEE,
+        id: PLANCHE_LANCEE.tache_id,
+        etat: "en_cours",
+      } satisfies Tache,
+    });
+    const utilisateur = userEvent.setup();
+    rendreApp(`/styles?style=${STYLE_PLANCHE.code}`);
+    expect(
+      await screen.findByText("Planche en cours · 3 images sur 6"),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: /Dessiner la planche/ }),
+    ).not.toBeInTheDocument();
+    await utilisateur.click(screen.getByRole("button", { name: "La suivre" }));
+    const fenetre = await screen.findByRole("dialog");
+    expect(
+      within(fenetre).queryByRole("button", { name: /Dessiner la planche/ }),
+    ).not.toBeInTheDocument();
+    // La fenêtre suit le travail déjà demandé : rien n'est recommandé.
+    await waitFor(() =>
+      expect(
+        appels.some(
+          (a) => a.chemin === `/api/taches/${PLANCHE_LANCEE.tache_id}`,
+        ),
+      ).toBe(true),
+    );
+    expect(appels.some((a) => a.methode === "POST")).toBe(false);
+  });
+
   it("Nouveau style : code depuis le nom, palette reprise du style de référence, création, planche simulée, garder, valider", async () => {
     const appels: Array<{ cle: string; corps: unknown }> = [];
     let cree: StyleDetail = STYLE_CREE;
@@ -382,13 +470,15 @@ describe("Styles", () => {
     );
     const fenetre = screen.getByRole("dialog");
     expect(
-      within(fenetre).getAllByRole("button", { name: "Refaire" }),
+      within(fenetre).getAllByRole("button", { name: "Refaire · 3 crédits" }),
     ).toHaveLength(IMAGES.length);
     const lectures = () =>
       appels.filter((a) => a.chemin === `/api/styles/${SID}`).length;
     const avant = lectures();
     await utilisateur.click(
-      within(fenetre).getAllByRole("button", { name: "Refaire" })[1]!,
+      within(fenetre).getAllByRole("button", {
+        name: "Refaire · 3 crédits",
+      })[1]!,
     );
     await waitFor(() => expect(lectures()).toBeGreaterThan(avant));
     expect(

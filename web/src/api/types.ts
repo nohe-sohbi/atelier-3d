@@ -320,6 +320,13 @@ export interface StyleDetail extends StyleResume {
   objets_planche: string[];
   prompts_reference: Record<string, string>;
   planche: ImagePlanche[];
+  /** La planche qui se dessine (« Planche en cours · 3 images sur 6 ») : aucun bouton ne la repaie. */
+  planche_en_cours: {
+    tache_id: number;
+    recues: number;
+    demandees: number;
+    texte: string;
+  } | null;
   credits_planche: number;
   inspirations: string[];
   versions: VersionStyle[];

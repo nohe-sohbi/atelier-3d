@@ -1,10 +1,12 @@
 """Relecture indépendante de l'étape 2 (PASSATION.md §4.1) : un test par constat, écrit avant le correctif."""
 
+import io
 import logging
 
 import httpx
 import pytest
 import yaml
+from PIL import Image
 
 from api import db
 from api.adapters import _commun, get_meshy
@@ -31,6 +33,13 @@ def _pilote(client):
     return next(
         s for s in client.get("/api/styles").json()["styles"] if s["code"] == "rome-stylise-v0"
     )
+
+
+def _png(cote: int = 64) -> bytes:
+    """Une vraie image PNG : une image d'inspiration est ouverte et vérifiée au dépôt."""
+    tampon = io.BytesIO()
+    Image.new("RGB", (cote, cote), (181, 88, 46)).save(tampon, "PNG")
+    return tampon.getvalue()
 
 
 def _nouveau(client, nom="Médiéval stylisé", **extra):
@@ -200,7 +209,7 @@ def test_i3_les_images_d_inspiration_partent_a_meshy(client, conn, cfg, atelier)
     d = _nouveau(client)
     client.post(
         f"/api/styles/{d['id']}/inspirations",
-        files=[("fichiers", ("ref.png", b"\x89PNG\r\n", "image/png"))],
+        files=[("fichiers", ("ref.png", _png(), "image/png"))],
     )
     tid = client.post(f"/api/styles/{d['id']}/planche").json()["tache_id"]
     meshy = MeshyEspion(cfg)
@@ -456,11 +465,14 @@ def test_i9_meshy_reel_texte_vers_image_puis_image_vers_image(client, conn, monk
     )
     detail = client.get(f"/api/styles/{d['id']}").json()
     assert detail["credits_planche"] == 18 and not any(i["simule"] for i in detail["planche"])
+    # La planche dessinée hors du travail de fond : il l'aurait close (une image se refait une fois la planche finie).
+    conn.execute("UPDATE taches SET etat = 'terminee' WHERE id = ?", (tid,))
+    conn.commit()
 
     vus.clear()
     client.post(
         f"/api/styles/{d['id']}/inspirations",
-        files=[("fichiers", ("ref.png", b"\x89PNG\r\n", "image/png"))],
+        files=[("fichiers", ("ref.png", _png(), "image/png"))],
     )
     image = detail["planche"][0]
     tid = client.post(f"/api/styles/{d['id']}/planche/{image['id']}/refaire").json()["tache_id"]

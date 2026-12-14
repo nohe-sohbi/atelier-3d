@@ -137,6 +137,9 @@ export function NouveauStyle({
     if (styleExistant) {
       setCree(styleExistant);
       setEtape(2);
+      // Sa planche se dessine déjà (la fenêtre avait été fermée) : on la suit, rien ne se recommande.
+      if (styleExistant.planche_en_cours)
+        void suivre(styleExistant.id, styleExistant.planche_en_cours.tache_id);
       return;
     }
     const premier = styles[0] ?? null;
@@ -186,6 +189,7 @@ export function NouveauStyle({
   /** Tes images d'inspiration proposent la palette : leurs couleurs dominantes, nommées, à retoucher. */
   const choisirImages = async (choisies: File[]) => {
     setFichiers(choisies);
+    retape("fichiers");
     if (choisies.length === 0) return;
     setErreur(null);
     setLecture(true);
@@ -200,7 +204,9 @@ export function NouveauStyle({
       setPaletteTouchee(true); // changer de style de référence ne l'écrase plus
       setPaletteDesImages(r.images);
     } catch (e) {
-      setErreur(`Palette non tirée des images : ${messageErreur(e)}`);
+      // Une image refusée ne sera pas déposée avec le style : le choix repart de zéro, et le refus se dit sous le champ.
+      setFichiers([]);
+      setChamps((c) => ({ ...c, fichiers: messageErreur(e) }));
     } finally {
       setLecture(false);
     }
@@ -270,11 +276,24 @@ export function NouveauStyle({
   const lancer = async (styleId: number, chemin: string) => {
     setErreur(null);
     setOccupe(true);
+    try {
+      // Redemandée pendant son dessin (un autre onglet), la planche en cours revient : rien de plus n'est commandé.
+      const { tache_id } = await api<TacheLancee>(chemin, { method: "POST" });
+      await suivre(styleId, tache_id);
+    } catch (e) {
+      setErreur(messageErreur(e));
+      setOccupe(false);
+    }
+  };
+
+  /** Suit la planche qui se dessine jusqu'au bout, puis relit le style. */
+  const suivre = async (styleId: number, tache_id: number) => {
+    setErreur(null);
+    setOccupe(true);
     attente.current?.abort();
     const controle = new AbortController();
     attente.current = controle;
     try {
-      const { tache_id } = await api<TacheLancee>(chemin, { method: "POST" });
       const t = await attendreTache(
         tache_id,
         (lue, ms) => {
@@ -449,6 +468,9 @@ export function NouveauStyle({
                   ? "Choisis des images sur ta machine · elles donnent la palette et guident la planche, elles ne sont pas publiées"
                   : `${pluriel(fichiers.length, "image choisie", "images choisies")} : ${fichiers.map((f) => f.name).join(", ")}`}
               </button>
+              {champs.fichiers ? (
+                <p className="champ-bloc__erreur">{champs.fichiers}</p>
+              ) : null}
             </div>
             <div className="fenetre-style__champ">
               <span className="fenetre-style__legende-champ" id="ns-palette">
@@ -698,7 +720,15 @@ export function NouveauStyle({
                   : ""}
               </p>
             ) : null}
-            {cree && cree.planche.length === 0 && !tache ? (
+            {cree?.planche_en_cours && !tache ? (
+              <p role="status" className="fenetre-style__progression">
+                {cree.planche_en_cours.texte}
+              </p>
+            ) : null}
+            {cree &&
+            cree.planche.length === 0 &&
+            !tache &&
+            !cree.planche_en_cours ? (
               <div className="fenetre-style__progression">
                 Aucune image pour l'instant.{" "}
                 <button
@@ -754,7 +784,14 @@ export function NouveauStyle({
                         }
                         disabled={occupe}
                       >
-                        Refaire
+                        Refaire ·{" "}
+                        {estimation
+                          ? pluriel(
+                              estimation.credits_par_image,
+                              "crédit",
+                              "crédits",
+                            )
+                          : "1 image"}
                       </button>
                     </div>
                   </li>

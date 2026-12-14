@@ -13,7 +13,6 @@ envoie l'image des objets IA à Meshy, puis la même chaîne. Un objet sans réf
 
 from __future__ import annotations
 
-import io
 import json
 import os
 import random
@@ -54,7 +53,7 @@ MAX_MODELES_STYLE = (
 )
 MAX_CONSIGNE = 1000
 MAX_IMAGE_OCTETS = 20 * 1024 * 1024  # limite de Meshy pour une image
-MIN_IMAGE_PX = 32  # Meshy refuse une image de référence sous 32 × 32 px
+MIN_IMAGE_PX = images_meshy.MIN_IMAGE_PX
 TAILLE_APERCU_PX = 384
 # Deux aperçus sont « la même image » quand moins de 0,4 % de leurs pixels changent nettement (réglage invisible : la
 # profondeur des cannelures d'une colonne lisse). Mesuré : 0 à 0,33 % pour ces cas, 0,53 % pour un chapiteau en moins.
@@ -841,8 +840,6 @@ def ajouter_image(
     contenu: bytes,
 ) -> dict:
     """Ton image pour cet objet : elle rejoint ses propositions et devient la référence choisie."""
-    from PIL import Image, UnidentifiedImageError
-
     o = _objet(conn, lot_id, objet_id)
     if genre_de(o) != "images":
         raise ReferenceImpossible(PAR_SES_VERSIONS)
@@ -854,10 +851,8 @@ def ajouter_image(
     if len(contenu) > MAX_IMAGE_OCTETS:
         raise ValueError("image trop lourde (20 Mo au plus)")
     try:
-        with Image.open(io.BytesIO(contenu)) as im:
-            largeur, hauteur = im.size
-            im.verify()
-    except (UnidentifiedImageError, OSError, SyntaxError) as e:
+        largeur, hauteur = images_meshy.mesurer(contenu)
+    except images_meshy.ImageIllisible as e:
         raise ValueError("ce fichier n'est pas une image lisible") from e
     if min(largeur, hauteur) < MIN_IMAGE_PX:  # Meshy refuse une image de référence plus petite
         raise ValueError(

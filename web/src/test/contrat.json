@@ -659,6 +659,7 @@
       "archi": "{objet}, module d'architecture romaine stylisée, jeu vidéo, proportions nettes, couleurs {palette}, fond neutre uni, vue trois-quarts, sans texte"
     },
     "planche": [],
+    "planche_en_cours": null,
     "credits_planche": 0,
     "inspirations": [],
     "versions": [
@@ -1205,6 +1206,7 @@
       "archi": "{objet}, module d'architecture, Formes simples, jeu vidéo, proportions nettes, couleurs {palette}, fond neutre uni, vue trois-quarts, sans texte"
     },
     "planche": [],
+    "planche_en_cours": null,
     "credits_planche": 0,
     "inspirations": [],
     "versions": [
@@ -1610,6 +1612,7 @@
         "url": "/api/fichiers/styles/medieval-stylise-v0/board/table-96b7736a.png"
       }
     ],
+    "planche_en_cours": null,
     "credits_planche": 18,
     "inspirations": [],
     "versions": [

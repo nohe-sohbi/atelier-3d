@@ -215,3 +215,42 @@ def test_corriger_deux_fois_ne_commande_qu_une_serie(client, conn, cfg, atelier,
     assert _compte(conn, series, (oid,)) == 1
     _worker_tourne(cfg)
     assert _images_commandees(cfg) == images + 4
+
+
+# --- La planche d'un style ---------------------------------------------------------------------------------------
+
+
+def test_dessiner_la_planche_deux_fois_ne_dessine_qu_une_planche(client, conn, cfg, en_meme_temps):
+    from tests.api.test_styles_relecture import _nouveau
+
+    style = _nouveau(client)
+
+    reponses = en_meme_temps(client, "POST", f"/api/styles/{style['id']}/planche")
+
+    assert [code for code, _ in reponses] == [202, 202], reponses
+    assert len({corps["tache_id"] for _, corps in reponses}) == 1
+    planches = "SELECT COUNT(*) AS n FROM taches WHERE type = 'planche_style'"
+    assert _compte(conn, planches) == 1
+    _worker_tourne(cfg)
+    assert _images_commandees(cfg) == len(style["objets_planche"][:6])
+
+
+def test_refaire_une_image_de_la_planche_deux_fois_ne_la_commande_qu_une_fois(
+    client, conn, cfg, en_meme_temps
+):
+    from tests.api.test_styles_relecture import _nouveau
+
+    style = _nouveau(client)
+    client.post(f"/api/styles/{style['id']}/planche")
+    _worker_tourne(cfg)
+    image = client.get(f"/api/styles/{style['id']}").json()["planche"][0]
+    images = _images_commandees(cfg)
+
+    reponses = en_meme_temps(
+        client, "POST", f"/api/styles/{style['id']}/planche/{image['id']}/refaire"
+    )
+
+    assert [code for code, _ in reponses] == [202, 202], reponses
+    assert len({corps["tache_id"] for _, corps in reponses}) == 1
+    _worker_tourne(cfg)
+    assert _images_commandees(cfg) == images + 1

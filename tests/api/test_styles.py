@@ -1,9 +1,11 @@
 """Écran Styles : lister, créer, modifier, dupliquer, planche simulée, valider, fichiers."""
 
 import copy
+import io
 
 import pytest
 import yaml
+from PIL import Image
 
 from api import config as cfgmod
 from api.adapters import get_meshy
@@ -427,13 +429,19 @@ def test_fichiers_refusent_la_traversee(client):
     assert client.get("/api/fichiers/styles/rome-stylise-v0/board/absent.png").status_code == 404
 
 
+def _png(cote: int = 64) -> bytes:
+    tampon = io.BytesIO()
+    Image.new("RGB", (cote, cote), (181, 88, 46)).save(tampon, "PNG")
+    return tampon.getvalue()
+
+
 def test_inspirations(client, atelier):
     pilote = _pilote(client)
     r = client.post(
         f"/api/styles/{pilote['id']}/inspirations",
         files=[
-            ("fichiers", ("ref 1.png", b"\x89PNG\r\n", "image/png")),
-            ("fichiers", ("ref 1.png", b"\x89PNG\r\n", "image/png")),
+            ("fichiers", ("ref 1.png", _png(), "image/png")),
+            ("fichiers", ("ref 1.png", _png(), "image/png")),
         ],
     )
     assert r.status_code == 201 and r.json()["inspirations"] == [
@@ -450,6 +458,33 @@ def test_inspirations(client, atelier):
         files=[("fichiers", ("x.txt", b"non", "text/plain"))],
     )
     assert r.status_code == 422
+
+
+def test_une_inspiration_qui_n_est_pas_une_image_est_refusee_avant_rien_d_ecrire(client, atelier):
+    """L'extension ne suffit pas : l'image est ouverte. Un envoi qui en porte une fausse n'écrit aucune des autres ;
+    une image trop petite pour Meshy est refusée aussi, sous le champ des images."""
+    pilote = _pilote(client)
+    avant = client.get(f"/api/styles/{pilote['id']}").json()["inspirations"]
+    r = client.post(
+        f"/api/styles/{pilote['id']}/inspirations",
+        files=[
+            ("fichiers", ("bonne.png", _png(), "image/png")),
+            ("fichiers", ("vue-du-port.png", b"un texte renomme en .png", "image/png")),
+        ],
+    )
+    assert r.status_code == 422
+    assert r.json()["champs"] == {"fichiers": "Ce fichier n'est pas une image"}
+    assert "vue-du-port.png" in r.json()["erreur"]
+    assert client.get(f"/api/styles/{pilote['id']}").json()["inspirations"] == avant
+    r = client.post(
+        f"/api/styles/{pilote['id']}/inspirations",
+        files=[("fichiers", ("minuscule.png", _png(16), "image/png"))],
+    )
+    assert r.status_code == 422
+    assert r.json()["champs"] == {
+        "fichiers": "Une image de 32 × 32 px au moins (16 × 16 aujourd'hui)"
+    }
+    assert client.get(f"/api/styles/{pilote['id']}").json()["inspirations"] == avant
 
 
 def test_slug_et_codes():

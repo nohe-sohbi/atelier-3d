@@ -88,6 +88,13 @@ export function Styles() {
     chargerDetail(selection);
   }, [selection, chargerDetail]);
 
+  // Tant que sa planche se dessine, la fiche du style se relit : « Planche en cours · 3 images sur 6 » avance.
+  useEffect(() => {
+    if (!detail?.planche_en_cours || fenetre !== "aucune") return;
+    const minuteur = window.setTimeout(() => chargerDetail(detail.id), 2000);
+    return () => window.clearTimeout(minuteur);
+  }, [detail, fenetre, chargerDetail]);
+
   const choisir = (s: StyleResume) => {
     setSelection(s.id);
     setParams({ style: s.code }, { replace: true });
@@ -269,7 +276,20 @@ export function Styles() {
 
                 <div>
                   <h3 className="styles__h3">Planche du style</h3>
-                  {planche.length === 0 ? (
+                  {detail.planche_en_cours ? (
+                    // Elle se dessine : la page le dit, rechargée ou non, et ne propose rien qui la repaie.
+                    <p role="status" className="styles__legende">
+                      {detail.planche_en_cours.texte}{" "}
+                      <button
+                        type="button"
+                        className="bouton bouton--petit"
+                        onClick={() => setFenetre("planche")}
+                      >
+                        La suivre
+                      </button>
+                    </p>
+                  ) : null}
+                  {planche.length === 0 && !detail.planche_en_cours ? (
                     <EtatVide
                       titre="Aucune image validée pour ce style"
                       texte="La planche est faite d'images dessinées dans ce style (Meshy, simulé par défaut) que tu gardes ou refais."
@@ -284,7 +304,7 @@ export function Styles() {
                         </button>
                       }
                     />
-                  ) : (
+                  ) : planche.length === 0 ? null : (
                     <>
                       <ul
                         role="list"
@@ -309,7 +329,8 @@ export function Styles() {
                         Images validées à la main : elles guident les objets
                         faits par IA et servent de modèle aux objets faits par
                         script.
-                        {detail.etat === "brouillon" ? (
+                        {detail.etat === "brouillon" &&
+                        !detail.planche_en_cours ? (
                           <>
                             {" "}
                             <button

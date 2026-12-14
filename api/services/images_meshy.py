@@ -12,17 +12,39 @@ commandes.
 
 from __future__ import annotations
 
+import io
+import json
 import sqlite3
 import time
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
+from api import db
 from api.adapters.meshy.base import RefusMeshy
 from api.services import taches
 from api.services.taches import TacheDefinitive
 
 EXTENSIONS_IMAGE = (".png", ".jpg", ".jpeg", ".webp")
+MIN_IMAGE_PX = 32  # Meshy refuse une image de référence sous 32 × 32 px
+
+
+class ImageIllisible(ValueError):
+    """Le fichier n'est pas une image que Pillow sait ouvrir (un texte renommé en .png, une image coupée)."""
+
+
+def mesurer(contenu: bytes) -> tuple[int, int]:
+    """La taille d'une image donnée (largeur, hauteur), une fois ouverte et vérifiée par Pillow : son extension ne
+    suffit pas. ImageIllisible si ce n'est pas une image."""
+    from PIL import Image, UnidentifiedImageError
+
+    try:
+        with Image.open(io.BytesIO(contenu)) as im:
+            largeur, hauteur = im.size
+            im.verify()
+    except (UnidentifiedImageError, OSError, SyntaxError, ValueError) as e:
+        raise ImageIllisible("ce fichier n'est pas une image") from e
+    return largeur, hauteur
 
 
 @dataclass(frozen=True)
@@ -42,6 +64,19 @@ class Image:
 
 def _pluriel(n: int, singulier: str, pluriel: str) -> str:
     return f"{n} {pluriel if n > 1 else singulier}"
+
+
+def _noter_recues(conn: sqlite3.Connection, tache_id: int, recues: int, demandees: int) -> None:
+    """Combien d'images Meshy a rendues sur celles demandées, gardé avec le travail : une page rechargée dit encore
+    « Planche en cours · 3 images sur 6 »."""
+    with db.transaction(conn):
+        t = taches.lire_tache(conn, tache_id)
+        resultat = t["resultat"] if isinstance(t["resultat"], dict) else {}
+        resultat["images"] = {"recues": recues, "demandees": demandees}
+        conn.execute(
+            "UPDATE taches SET resultat_json = ? WHERE id = ?",
+            (json.dumps(resultat, ensure_ascii=False), tache_id),
+        )
 
 
 def a_recommander(conn: sqlite3.Connection, tache: dict, demandees: int) -> int:
@@ -111,6 +146,7 @@ def generer(
     avancer(10, _pluriel(len(demandes), "image demandée", "images demandées"))
 
     etats: dict[int, dict] = {}
+    recues_notees = -1
     for _ in range(max_lectures):
         if arret is not None and arret():
             raise InterruptedError(f"arrêt du travail de fond pendant l'attente de {service}")
@@ -127,6 +163,9 @@ def generer(
             nom = demandes[echecs[0]].nom or f"image {echecs[0] + 1}"
             raise TacheDefinitive(f"{service} a échoué sur « {nom} » : {message}")
         finies = sum(1 for e in etats.values() if e.get("status") == "SUCCEEDED")
+        if tache_id is not None and finies != recues_notees:
+            _noter_recues(conn, tache_id, finies, len(demandes))
+            recues_notees = finies
         if finies == len(demandes):
             break
         pct = sum(float(e.get("progress") or 0) for e in etats.values()) / len(demandes)
