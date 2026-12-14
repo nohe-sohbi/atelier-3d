@@ -380,6 +380,90 @@ def test_un_nom_choisi_au_crayon_reste_tel_quel_meme_quand_il_commence_par_le_no
     assert _evt(conn, du_sans_nom)["titre"] == f"Looks prêts · {DEBUT}"
 
 
+def test_un_nom_de_la_forme_du_simule_vient_toujours_de_lui(conn, client):
+    # « Reproposer la liste » : l'app d'avant ne nommait qu'un projet sans nom ; il gardait le nom de sa première liste,
+    # et son nom proposé était celui de la seconde. Sa copie prenait ce nom suivi de « (copie) », et le même nom
+    # proposé ; une copie dont la demande a changé ensuite reçoit le nom proposé d'une autre liste.
+    repropose = _lot(conn, "Lot simulé 8ea4", "Lot simulé 8b87", besoin=LONGUE)
+    copie = _lot(conn, "Lot simulé 8ea4 (copie)", "Lot simulé 8b87", besoin=LONGUE)
+    copie_changee = _lot(
+        conn, "Lot simulé 8ea4 (copie)", "Lot simulé 8af5", besoin="Trois amphores et un étal"
+    )
+    for i in (copie, copie_changee):
+        conn.execute("UPDATE lots SET duplique_de_id = ? WHERE id = ?", (repropose, i))
+    # Le nom de la première liste, gardé quand la suivante est venue du vrai Claude.
+    reel = _lot(conn, "Lot simulé 4444", "Jarres du port", besoin="Des jarres")
+    # Ce qui n'est pas exactement la forme du simulé, quelqu'un l'a tapé : cela reste.
+    tapes = ["Lot simulé 44444", "Lot simulé ABCD", "Lot simulé 4444 bis"]
+    au_crayon = [_lot(conn, nom, "", besoin="Des jarres") for nom in tapes]
+    textes = {
+        "looks": _notification(
+            conn, repropose, "references_pretes", "Looks prêts · Lot simulé 8ea4"
+        ),
+        "liste": _evenement(
+            conn,
+            "liste_proposee",
+            "Liste proposée (simulée) : Lot simulé 8ea4",
+            "6 objets classés et routés.",
+            None,
+            repropose,
+        ),
+        "looks de la copie": _notification(
+            conn, copie, "references_pretes", "Looks prêts · Lot simulé 8ea4 (copie)"
+        ),
+        "copie faite": _evenement(
+            conn, "lot_duplique", "Lot Lot simulé 8ea4 dupliqué", "", None, copie
+        ),
+        "pack de la copie": _notification(
+            conn,
+            copie,
+            "pack_pret",
+            "Pack prêt · Lot simulé 8ea4 (copie)",
+            "Godot · lot-simule-8ea4-copie.zip · 16 Ko",
+        ),
+        "liste de la copie changée": _evenement(
+            conn,
+            "liste_proposee",
+            "Liste proposée (simulée) : Lot simulé 8ea4 (copie)",
+            "",
+            None,
+            copie_changee,
+        ),
+        "looks du réel": _notification(
+            conn, reel, "references_pretes", "Looks prêts · Lot simulé 4444"
+        ),
+        "tapé": _notification(
+            conn, au_crayon[0], "references_pretes", "Looks prêts · Lot simulé 44444"
+        ),
+    }
+    _rejouer(conn)
+
+    debut = lots_svc.nom_provisoire(LONGUE)
+    assert _nom(client, repropose) == debut
+    assert _nom(client, copie) == f"{debut} (copie)"
+    assert _nom(client, copie_changee) == "Trois amphores et un étal (copie)"
+    assert _nom(client, reel) == "Des jarres"
+    assert [_nom(client, i) for i in au_crayon] == tapes
+    # Ses notifications et son journal le nomment comme il se nomme aujourd'hui, une fois, mot pour mot.
+    assert {quoi: _evt(conn, i)["titre"] for quoi, i in textes.items()} == {
+        "looks": f"Looks prêts · {debut}",
+        "liste": f"Liste proposée (simulée) : {debut}",
+        "looks de la copie": f"Looks prêts · {debut} (copie)",
+        "copie faite": f"Projet dupliqué : {debut}",
+        "pack de la copie": f"Pack prêt · {debut} (copie)",
+        "liste de la copie changée": "Liste proposée (simulée) : Trois amphores et un étal (copie)",
+        "looks du réel": "Looks prêts · Des jarres",
+        "tapé": "Looks prêts · Lot simulé 44444",
+    }
+    assert _evt(conn, textes["pack de la copie"])["texte"] == (
+        f"Godot · {pack.nom_de_dossier(f'{debut} (copie)')}.zip · 16 Ko"
+    )
+    # Rejouée, elle ne change rien de plus.
+    premier = _instantane(conn)
+    _rejouer(conn)
+    assert _instantane(conn) == premier
+
+
 def test_aucune_notification_ne_double_un_nom(conn, client):
     # Un nom choisi au crayon qui reprend le nom proposé au milieu : ce qui le porte déjà ne change pas.
     choisi = "Mon Lot simulé 2222 à moi"

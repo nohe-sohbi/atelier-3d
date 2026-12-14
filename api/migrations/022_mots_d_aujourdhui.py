@@ -3,8 +3,10 @@
 
 1. Les projets que Claude simulé avait nommés d'office (« Lot simulé 9cb4 ») se nomment par le début de leur demande,
    calculé comme l'en-tête le montre (`lots.nom_ou_numero`). Seul un nom donné par le simulé change : le nom proposé
-   lui-même, ce nom suivi de « (copie) » (une copie, à l'app d'avant), ou un nom vide ; un nom choisi au crayon reste
-   tel quel, même quand il reprend le nom proposé. Les notifications et le journal d'un projet le nomment comme il se
+   lui-même, ce nom suivi de « (copie) » (une copie, à l'app d'avant), un nom vide, ou un nom de la forme exacte du
+   simulé, « Lot simulé » et 4 caractères hexadécimaux, suivi ou non de « (copie) », que personne ne tape : celui
+   d'une première liste, qu'un projet gardait après « Reproposer la liste », l'app d'avant ne nommant qu'un projet
+   sans nom. Un nom choisi au crayon reste tel quel, même quand il reprend le nom proposé. Les notifications et le journal d'un projet le nomment comme il se
    nomme aujourd'hui, une fois : un texte qui porte déjà ce nom ne change pas. Le .zip qu'un pack d'avant tirait du
    nom proposé (« lot-simule-9cb4.zip ») prend le nom que le pack portera une fois refait (`pack.nom_de_dossier`).
 2. Le texte d'une tâche en échec, et celui de ses tentatives au journal, se dit comme aujourd'hui (`taches.en_clair`) :
@@ -25,6 +27,8 @@ from api.services import evenements, lots, pack, taches
 
 # Le nom d'une copie à l'app d'avant : « <nom> (copie) », une fois par copie.
 COPIES = r"(?: \(copie\))*"
+# Le nom que Claude simulé donnait d'office à un projet (« Lot simulé 9cb4 ») : personne ne le tape.
+D_OFFICE = r"Lot simulé [0-9a-f]{4}"
 # Ce qu'un pack écrit au journal, avec son .zip : « Je ne sais pas encore · lot-simule-9cb4.zip · 16 Ko ».
 TYPES_PACK = ("pack_pret", "pack_telecharge")
 # Une tentative échouée, au journal de sa tâche : « Tentative 1 échouée : <erreur>. Nouvelle tentative dans 5 s. »
@@ -70,46 +74,57 @@ def _noms_donnes_d_office(conn: sqlite3.Connection) -> None:
     projets = {
         p["id"]: p
         for p in conn.execute(
-            "SELECT id, nom, nom_propose, besoin, duplique_de_id FROM lots "
-            "WHERE nom_propose LIKE 'Lot simulé %'"
+            "SELECT id, nom, nom_propose, besoin, duplique_de_id, "
+            "nom_propose LIKE 'Lot simulé %' AS propose_d_office FROM lots "
+            "WHERE nom_propose LIKE 'Lot simulé %' OR nom LIKE 'Lot simulé %'"
         ).fetchall()
     }
-    # Pour chaque projet : le nom donné d'office tel que ses textes le disent, ce qu'il devient, et son .zip d'avant.
+    # Pour chaque projet : les noms donnés d'office tels que ses textes les disent, ce qu'ils deviennent, et son .zip
+    # d'avant.
+    donnes: dict[int, list[str]] = {}
     noms: dict[int, tuple[re.Pattern, str]] = {}
     zips: dict[int, tuple[re.Pattern, str]] = {}
     # Les noms choisis au crayon qui reprennent un nom proposé (le projet, ses copies, qui ont le même nom proposé).
     gardes: dict[str, list[str]] = {}
     for p in projets.values():
         propose, nom = p["nom_propose"], p["nom"] or ""
-        if not nom.strip() or re.fullmatch(re.escape(propose) + COPIES, nom):
+        # Les noms que le simulé lui a donnés : celui qu'il propose, et celui d'une première liste, gardé pour nom.
+        d_office = [propose] if p["propose_d_office"] else []
+        if (premier := re.fullmatch(f"({D_OFFICE}){COPIES}", nom)) and premier[1] not in d_office:
+            d_office.append(premier[1])
+        if not d_office:
+            continue  # un nom choisi au crayon, sans nom donné par le simulé : rien ne change
+        donnes[p["id"]] = d_office
+        donne = re.fullmatch("(" + "|".join(map(re.escape, d_office)) + ")" + COPIES, nom)
+        if not nom.strip() or donne:
             # Donné par le simulé : le début de la demande prend sa place ; une copie garde ses « (copie) ».
             debut = lots.nom_ou_numero({"id": p["id"], "nom": "", "besoin": p["besoin"]})
-            nom = "" if nom.strip() in ("", propose) else debut + nom[len(propose) :]
+            nom = debut + nom[len(donne[1]) :] if donne and nom != donne[1] else ""
             if nom != p["nom"]:
                 conn.execute("UPDATE lots SET nom = ? WHERE id = ?", (nom, p["id"]))
-            noms[p["id"]] = (re.compile(re.escape(propose)), debut)
+            noms[p["id"]] = (re.compile("|".join(map(re.escape, d_office))), debut)
         else:
             noms[p["id"]] = (re.compile(re.escape(propose) + COPIES), nom)
             if propose in nom:
                 gardes.setdefault(propose, []).append(nom)
         aujourd_hui = lots.nom_ou_numero({"id": p["id"], "nom": nom, "besoin": p["besoin"]})
+        dossiers = "|".join(re.escape(pack.nom_de_dossier(n)) for n in d_office)
         zips[p["id"]] = (
-            re.compile(
-                rf"(?<= · ){re.escape(pack.nom_de_dossier(propose))}(?:-copie)*\.zip(?= · |$)"
-            ),
+            re.compile(rf"(?<= · )(?:{dossiers})(?:-copie)*\.zip(?= · |$)"),
             f"{pack.nom_de_dossier(aujourd_hui)}.zip",
         )
 
     for e in conn.execute(
-        "SELECT id, type, titre, texte, lot_id FROM evenements "
-        "WHERE lot_id IN (SELECT id FROM lots WHERE nom_propose LIKE 'Lot simulé %')"
+        "SELECT id, type, titre, texte, lot_id FROM evenements WHERE lot_id IN "
+        f"({', '.join('?' * len(noms))})",
+        tuple(noms),
     ).fetchall():
         nomme = e["lot_id"]
         # « Projet dupliqué : … » nomme le projet copié, pas sa copie.
-        if e["type"] == "lot_duplique" and projets[nomme]["duplique_de_id"] in projets:
+        if e["type"] == "lot_duplique" and projets[nomme]["duplique_de_id"] in noms:
             nomme = projets[nomme]["duplique_de_id"]
         ancien, nouveau = noms[nomme]
-        a_garder = gardes.get(projets[nomme]["nom_propose"], [])
+        a_garder = [g for n in donnes[nomme] for g in gardes.get(n, [])]
         titre = _nommer(e["titre"], ancien, nouveau, a_garder)
         texte = _nommer(e["texte"], ancien, nouveau, a_garder)
         if e["type"] in TYPES_PACK and texte:
