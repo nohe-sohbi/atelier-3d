@@ -17,6 +17,7 @@ from api.services import (
     facons,
     pack,
     references,
+    refus,
     validation,
 )
 from api.services import generation as generation_svc
@@ -55,7 +56,13 @@ class FabricationIn(_Modele):
 class DecisionIn(_Modele):
     decision: Literal["garder", "jeter", "refaire", "corriger", "annuler"]
     motif: str | None = Field(None, max_length=40)
-    notes: list[str] = Field(default_factory=list, max_length=20)
+    notes: list[str] = Field(
+        default_factory=list,
+        max_length=20,
+        json_schema_extra=refus.phrases(
+            too_long="{max_length} défauts pointés au plus ({actual_length} aujourd'hui)"
+        ),
+    )
     texte: str | None = Field(None, max_length=600)
     # « Revenir dessus » sur un projet dont l'essai est accepté : la confirmation de la question de l'écran.
     confirme: bool = False

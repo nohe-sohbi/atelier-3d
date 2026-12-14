@@ -129,7 +129,10 @@ def test_creer_refuse_palette_trop_courte_et_code_pris(client):
             "budgets_depuis": pilote["id"],
         },
     )
-    assert r.status_code == 422 and "Style invalide" in r.json()["erreur"]
+    # La couleur mal écrite, sous son champ, avec la règle ; jamais un nom interne.
+    assert r.status_code == 422 and r.json()["champs"] == {
+        "palette.mauvais": "Une couleur s'écrit #RRGGBB, par exemple #8A6A45"
+    }
     r = client.post(
         "/api/styles",
         json={
@@ -141,7 +144,9 @@ def test_creer_refuse_palette_trop_courte_et_code_pris(client):
     )
     assert r.status_code == 409
     r = client.post("/api/styles", json={"nom": "Sans référence", "palette": PALETTE})
-    assert r.status_code == 422 and "dimensions_m" in r.json()["erreur"]
+    assert r.status_code == 422 and r.json()["champs"] == {
+        "dimensions_m": "Saisis les tailles de référence, ou reprends celles d'un style"
+    }
 
 
 def test_creer_a_la_main(client):
@@ -206,7 +211,10 @@ def test_un_style_d_apres_un_ancien_style_recoit_les_tolerances_de_couleur(clien
             "tolerances": {"dimensions_pct": 3},
         },
     )
-    assert r.status_code >= 400 and "texel_pct manquant" in r.text
+    assert r.status_code == 422 and r.json()["champs"] == {
+        "tolerances.texel_pct": "Indique un nombre"
+    }
+    assert r.json()["erreur"] == "Tolérances : indique un nombre"
 
 
 def test_modifier_puis_refus_si_un_lot_utilise(client, conn):

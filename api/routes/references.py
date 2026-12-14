@@ -8,7 +8,7 @@ from fastapi import APIRouter, File, HTTPException, UploadFile
 from pydantic import BaseModel, ConfigDict, Field
 
 from api.dependances import Config, Db
-from api.services import fabrication, references
+from api.services import fabrication, references, refus
 from api.services import lots as lots_svc
 
 router = APIRouter(prefix="/lots", tags=["references"])
@@ -27,7 +27,14 @@ class ChoixIn(_Modele):
 
 
 class ConsigneIn(_Modele):
-    consigne: str = Field("", max_length=references.MAX_CONSIGNE * 2)
+    # Les espaces en trop sont ôtés avant de compter : le service dit la règle sur la consigne gardée.
+    consigne: str = Field(
+        "",
+        max_length=references.MAX_CONSIGNE * 2,
+        json_schema_extra=refus.phrases(
+            string_too_long=f"{refus.nombre(references.MAX_CONSIGNE)} caractères au plus"
+        ),
+    )
 
 
 def _erreurs(fn, *args, **kwargs):

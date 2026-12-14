@@ -9,7 +9,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from api.adapters import get_meshy
 from api.dependances import Config, Db
-from api.services import palette, style_yaml, styles
+from api.services import palette, refus, style_yaml, styles
 
 router = APIRouter(prefix="/styles", tags=["styles"])
 
@@ -18,30 +18,50 @@ class _Modele(BaseModel):
     model_config = ConfigDict(extra="ignore")
 
 
+# Les règles d'un style, dites sous leur champ avec leur valeur (api/services/refus.py) : celles du style.yaml
+# (api/services/style_yaml.py, `valider`), vérifiées dès la requête.
+NOM = refus.phrases(string_too_short=styles.NOM_VIDE)
+PALETTE = refus.phrases(
+    too_short="La palette compte {min_length} couleurs au moins ({actual_length} aujourd'hui)",
+    too_long="La palette compte {max_length} couleurs au plus ({actual_length} aujourd'hui)",
+)
+Positif = Annotated[int, Field(gt=0)]
+PositifOuNul = Annotated[float, Field(ge=0)]
+
+
 class StyleIn(_Modele):
-    nom: str = Field(min_length=1, max_length=120)
+    nom: str = Field(min_length=1, max_length=120, json_schema_extra=NOM)
     code: str | None = Field(None, max_length=80)
     description: str = Field("", max_length=2000)
     direction: Literal["stylise", "semi_realiste"] | None = None
     theme: str | None = Field(None, max_length=12)
-    palette: dict[str, str] = Field(min_length=8, max_length=12)
+    palette: dict[str, str] = Field(
+        min_length=style_yaml.PALETTE_MIN,
+        max_length=style_yaml.PALETTE_MAX,
+        json_schema_extra=PALETTE,
+    )
     budgets_depuis: int | None = None
-    budgets: dict[str, int] | None = None
-    textures_px: dict[str, int] | None = None
+    budgets: dict[str, Positif] | None = None
+    textures_px: dict[str, Positif] | None = None
     texel_density: float | None = Field(None, gt=0)
-    tolerances: dict[str, float] | None = None
+    tolerances: dict[str, PositifOuNul] | None = None
     dimensions_m: dict[str, list[float]] | None = None
 
 
 class ModifIn(_Modele):
-    nom: str | None = Field(None, min_length=1, max_length=120)
+    nom: str | None = Field(None, min_length=1, max_length=120, json_schema_extra=NOM)
     description: str | None = Field(None, max_length=2000)
-    palette: dict[str, str] | None = None
+    palette: dict[str, str] | None = Field(
+        None,
+        min_length=style_yaml.PALETTE_MIN,
+        max_length=style_yaml.PALETTE_MAX,
+        json_schema_extra=PALETTE,
+    )
     materiaux: dict[str, dict] | None = None
-    budgets_tris: dict[str, int] | None = None
-    textures_px: dict[str, int] | None = None
+    budgets_tris: dict[str, Positif] | None = None
+    textures_px: dict[str, Positif] | None = None
     texel_density_px_per_m: float | None = Field(None, gt=0)
-    tolerances: dict[str, float] | None = None
+    tolerances: dict[str, PositifOuNul] | None = None
     dimensions_m: dict[str, list[float]] | None = None
     objets_planche: list[str] | None = None
     prompts_reference: dict[str, str] | None = None
@@ -55,14 +75,45 @@ class ImageIn(_Modele):
     gardee: bool
 
 
-def _erreurs(fn, *args):
+# Une clé du style.yaml qui porte un autre nom dans le corps de « Nouveau style ».
+CHAMPS_DE_CREATION = {"budgets_tris": "budgets", "texel_density_px_per_m": "texel_density"}
+# Le nom à l'écran des réglages d'un style que les fenêtres ne montrent pas tous : le refus en une phrase les nomme.
+LIBELLES = {
+    "budgets_tris": "Budgets",
+    "textures_px": "Textures",
+    "tolerances": "Tolérances",
+    "dimensions_m": "Tailles de référence",
+    "materiaux": "Matériaux",
+    "texel_density_px_per_m": "Densité de texels",
+}
+
+
+def _phrase_du_refus(e: style_yaml.StyleInvalide) -> str:
+    """Le refus en une phrase : celle du champ, précédée du nom du réglage quand la phrase ne le dit pas."""
+    libelle = LIBELLES.get(str(e.champ).partition(".")[0])
+    phrase = str(e.phrase)
+    return f"{libelle} : {phrase[:1].lower()}{phrase[1:]}" if libelle else phrase
+
+
+def _champ_refuse(e: style_yaml.StyleInvalide, creation: bool) -> str:
+    """Le chemin du champ en cause dans la requête : celui du style.yaml, sauf à la création (`CHAMPS_DE_CREATION`)."""
+    tete, point, reste = str(e.champ).partition(".")
+    return (CHAMPS_DE_CREATION.get(tete, tete) if creation else tete) + point + reste
+
+
+def _erreurs(fn, *args, creation: bool = False):
     try:
         return fn(*args)
     except styles.StyleIntrouvable as e:
         raise HTTPException(404, str(e)) from e
     except (styles.ConflitCode, styles.StyleUtilise, styles.AucuneImageGardee) as e:
         raise HTTPException(409, str(e)) from e
-    except (style_yaml.StyleInvalide, ValueError) as e:
+    except style_yaml.StyleInvalide as e:
+        # Une règle d'un champ se dit sous lui, avec sa valeur ; les autres défauts du fichier restent en une phrase.
+        if e.champ and e.phrase:
+            raise refus.Refus({_champ_refuse(e, creation): e.phrase}, _phrase_du_refus(e)) from e
+        raise HTTPException(422, f"Style invalide : {e}") from e
+    except ValueError as e:
         raise HTTPException(422, f"Style invalide : {e}") from e
 
 
@@ -89,7 +140,7 @@ def lire(style_id: int, conn: Db) -> dict:
 
 @router.post("", status_code=201)
 def creer(style: StyleIn, conn: Db) -> dict:
-    r = _erreurs(styles.creer, conn, style.model_dump())
+    r = _erreurs(styles.creer, conn, style.model_dump(), creation=True)
     return styles.detail(conn, r["id"])
 
 

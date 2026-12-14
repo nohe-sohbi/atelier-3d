@@ -249,6 +249,8 @@ def test_i5_retirer_une_couleur_utilisee_dit_quel_materiau(client):
     palette = {c["nom"]: c["hex"] for c in d["palette"] if c["nom"] != "fer"}
     r = client.put(f"/api/styles/{pilote['id']}", json={"palette": palette})
     assert r.status_code == 422 and "fer" in r.json()["erreur"]
+    # Sous la palette, en mots de l'écran : la couleur et le matériau qui la prend pour base.
+    assert set(r.json()["champs"]) == {"palette"} and "fer" in r.json()["champs"]["palette"]
 
 
 # --- I6 · dupliquer --------------------------------------------------------------------------------

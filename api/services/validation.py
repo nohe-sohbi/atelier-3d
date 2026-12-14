@@ -36,6 +36,7 @@ from api.services import (
     fabrication,
     facons,
     references,
+    refus,
 )
 from api.services import lots as lots_svc
 from pipeline import validate
@@ -628,8 +629,14 @@ def decider(
                 f"{references.consigne_par_defaut(style, o)} Corrections demandées : {remarques}"
             )
             if len(consigne) > references.MAX_CONSIGNE:
-                raise ValueError(
-                    f"Corriger : tes remarques sont trop longues (reste sous {references.MAX_CONSIGNE - len(references.consigne_par_defaut(style, o)) - 30} caractères)"
+                # La consigne de l'app passe d'abord : la place qui reste est celle des remarques.
+                place = references.MAX_CONSIGNE - len(references.consigne_par_defaut(style, o)) - 30
+                raise refus.Refus(
+                    {
+                        "texte": f"{refus.nombre(place)} caractères au plus "
+                        f"({refus.nombre(len(remarques))} aujourd'hui)"
+                    },
+                    f"Tes remarques sont trop longues : {refus.nombre(place)} caractères au plus",
                 )
             conn.execute("UPDATE objets SET consigne = ? WHERE id = ?", (consigne, objet_id))
         with db.transaction(conn):

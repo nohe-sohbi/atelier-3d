@@ -827,11 +827,15 @@ def modifier(conn: sqlite3.Connection, lot_id: int, champs: dict) -> dict:
     _ligne(conn, lot_id)
     if "nom" in champs and champs["nom"] is not None and not str(champs["nom"]).strip():
         raise refus.Refus({"nom": NOM_VIDE})
+    style_id = champs.get("style_id")
+    if (
+        style_id is not None
+        and db.une(conn, "SELECT 1 FROM styles WHERE id = ?", (style_id,)) is None
+    ):
+        raise refus.Refus({"style_id": "Ce style n'existe plus : choisis-en un autre"})
     for k, v in champs.items():
         if k not in CHAMPS_MODIFIABLES or v is None:
             continue
-        if k == "style_id" and db.une(conn, "SELECT 1 FROM styles WHERE id = ?", (v,)) is None:
-            raise ValueError(f"style {v} introuvable")
         conn.execute(
             f"UPDATE lots SET {k} = ? WHERE id = ?",
             (v.strip() if isinstance(v, str) else v, lot_id),

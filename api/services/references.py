@@ -35,6 +35,7 @@ from api.services import (
     fabrication,
     generateurs_registre,
     images_meshy,
+    refus,
     taches,
 )
 from api.services import lots as lots_svc
@@ -158,7 +159,12 @@ def modifier_consigne(
         raise ReferenceImpossible("seuls les objets faits par IA ont une consigne d'image")
     texte = " ".join((texte or "").split())
     if len(texte) > MAX_CONSIGNE:
-        raise ValueError(f"consigne trop longue ({len(texte)} caractères, {MAX_CONSIGNE} au plus)")
+        raise refus.Refus(
+            {
+                "consigne": f"{refus.nombre(MAX_CONSIGNE)} caractères au plus "
+                f"({refus.nombre(len(texte))} aujourd'hui)"
+            }
+        )
     conn.execute("UPDATE objets SET consigne = ? WHERE id = ?", (texte or None, objet_id))
     conn.commit()
     return objet_vue(conn, lot_id, objet_id)

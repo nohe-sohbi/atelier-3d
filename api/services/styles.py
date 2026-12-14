@@ -25,11 +25,17 @@ from typing import Any
 import yaml
 
 from api import chemins, db
-from api.services import couts, images_meshy, style_yaml, taches
+from api.services import couts, images_meshy, refus, style_yaml, taches
 
 log = logging.getLogger("api.styles")
 
 TYPE_TACHE_PLANCHE = "planche_style"
+# Ce qu'un nom ou un code de style déjà pris dit sous son champ, et le refus en une phrase.
+NOM_PRIS, CODE_PRIS = "Ce nom est déjà pris", "Ce code est déjà pris"
+NOM_VIDE = "Donne un nom au style"
+CODE_MAL_FORME = (
+    "Des lettres sans accent, des chiffres et des tirets, puis -v et un numéro (medieval-v0)"
+)
 NB_IMAGES_PLANCHE = 6  # au plus : un style qui connaît moins de types d'objets en dessine moins
 MAX_INSPIRATIONS = 5  # images de référence envoyées à Meshy (limite de l'API)
 EXTENSIONS_IMAGE = images_meshy.EXTENSIONS_IMAGE
@@ -195,14 +201,15 @@ def _inserer(
 def _verifier_nom_libre(
     conn: sqlite3.Connection, nom: str, version: int, sauf_id: int | None = None
 ) -> None:
+    """Un nom ne sert qu'à un style par version : pris, il est refusé sous son champ (409)."""
     autre = db.une(
         conn,
         "SELECT code FROM styles WHERE nom = ? AND version = ? AND id != ?",
         (nom, version, sauf_id or 0),
     )
     if autre:
-        raise ConflitCode(
-            f"un style nommé « {nom} » existe déjà en v{version} ({autre['code']}) : choisis un autre nom"
+        raise refus.Refus(
+            {"nom": NOM_PRIS}, f"Le nom « {nom} » est déjà pris : choisis-en un autre", code=409
         )
 
 
@@ -527,10 +534,13 @@ def creer(conn: sqlite3.Connection, donnees: dict) -> dict:
     """
     nom = str(donnees.get("nom", "")).strip()
     if not nom:
-        raise style_yaml.StyleInvalide("le nom est obligatoire")
-    code = valider_code(str(donnees.get("code") or code_depuis_nom(nom)))
+        raise refus.Refus({"nom": NOM_VIDE})
+    try:
+        code = valider_code(str(donnees.get("code") or code_depuis_nom(nom)))
+    except ValueError as e:
+        raise refus.Refus({"code": CODE_MAL_FORME}) from e
     if par_code(conn, code) or dossier_style(code).exists():
-        raise ConflitCode(f"le code {code} existe déjà")
+        raise refus.Refus({"code": CODE_PRIS}, f"{CODE_PRIS} : choisis-en un autre", code=409)
     reference = None
     if donnees.get("budgets_depuis") is not None:
         reference = charger_style(_ligne(conn, int(donnees["budgets_depuis"]))["code"]).brut
@@ -572,7 +582,9 @@ def creer(conn: sqlite3.Connection, donnees: dict) -> dict:
     brut = {k: v for k, v in brut.items() if v is not None}
     if brut.get("dimensions_m") is None:
         raise style_yaml.StyleInvalide(
-            "dimensions_m manquant : choisis un style de référence ou saisis les budgets et dimensions"
+            "dimensions_m manquant : choisis un style de référence ou saisis les budgets et dimensions",
+            "dimensions_m",
+            "Saisis les tailles de référence, ou reprends celles d'un style",
         )
     style_yaml.valider(brut)
     _verifier_nom_libre(conn, nom, int(brut["version"]))
