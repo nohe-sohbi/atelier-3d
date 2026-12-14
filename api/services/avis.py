@@ -113,7 +113,8 @@ def prix_au_plus(cfg: dict, modele: str, images: list[Path], contexte: str) -> f
     return None if usd is None else math.ceil(round(usd * 100, 6)) / 100
 
 
-def _dollars(usd: float) -> str:
+def dollars(usd: float) -> str:
+    """Un prix en dollars comme l'écran l'écrit : « 0,12 $ »."""
     return f"{usd:.2f}".replace(".", ",") + " $"
 
 
@@ -202,7 +203,7 @@ def vue(conn: sqlite3.Connection, cfg: dict | None, essai: dict) -> dict[str, An
                 else (
                     "prix inconnu (tarif du modèle absent)"
                     if usd is None
-                    else ("moins de 0,01 $" if 0 < usd < 0.005 else _dollars(float(usd)))
+                    else ("moins de 0,01 $" if 0 < usd < 0.005 else dollars(float(usd)))
                 )
             ),
         }
@@ -223,7 +224,7 @@ def vue(conn: sqlite3.Connection, cfg: dict | None, essai: dict) -> dict[str, An
         if prix is None:
             base["erreur"] = _sans_tarif(claude.modele)
         else:
-            prix_texte = f"{_dollars(prix)} au plus"
+            prix_texte = f"{dollars(prix)} au plus"
     if prix_texte:
         base["bouton"] = f"{RELANCE if echec else BOUTON} · {prix_texte}"
     if echec:
@@ -421,7 +422,7 @@ def _noter_estimation(
             "objet_id": essai["objet_id"],
         },
     )
-    return f" ; faute de réponse, son prix au plus ({_dollars(float(prix))}) compte dans la dépense du mois"
+    return f" ; faute de réponse, son prix au plus ({dollars(float(prix))}) compte dans la dépense du mois"
 
 
 def _appel_coupe(

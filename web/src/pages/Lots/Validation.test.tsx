@@ -274,7 +274,7 @@ describe("Validation", () => {
     for (const [decision, confirmation] of [
       ["Jeter", "Jeter l'objet"],
       ["Refaire", "Revenir au Look"],
-      ["Corriger", "Redessiner les looks"],
+      ["Corriger", "Redessiner les looks · 12 crédits"],
     ] as const) {
       defiler.mockClear();
       await u.click(barre.getByRole("button", { name: decision }));
@@ -702,7 +702,11 @@ describe("Validation", () => {
     expect(
       screen.getByText(/4 nouveaux looks en tenant compte de tes remarques/),
     ).toHaveTextContent("12 crédits");
-    await u.click(screen.getByRole("button", { name: "Redessiner les looks" }));
+    await u.click(
+      screen.getByRole("button", {
+        name: "Redessiner les looks · 12 crédits",
+      }),
+    );
     expect(await screen.findByRole("status")).toHaveTextContent(
       "4 nouveaux looks arrivent, avec tes remarques",
     );
@@ -735,7 +739,11 @@ describe("Validation", () => {
     expect(remarques).toHaveAttribute("maxlength", "600");
     await u.type(remarques, "terre cuite plus claire");
     expect(screen.getByText("23/600")).toBeInTheDocument();
-    await u.click(screen.getByRole("button", { name: "Redessiner les looks" }));
+    await u.click(
+      screen.getByRole("button", {
+        name: "Redessiner les looks · 12 crédits",
+      }),
+    );
     const refus = await screen.findByText(
       "412 caractères au plus (450 aujourd'hui)",
     );
@@ -790,7 +798,9 @@ describe("Validation", () => {
           "anses plus épaisses",
         );
         await u.click(
-          fiche.getByRole("button", { name: "Redessiner les looks" }),
+          fiche.getByRole("button", {
+            name: "Redessiner les looks · 12 crédits",
+          }),
         );
       },
     },
@@ -868,7 +878,7 @@ describe("Validation", () => {
     );
     expect(screen.getByText(/se règle par ses versions/)).toBeInTheDocument();
     expect(
-      screen.queryByRole("button", { name: "Redessiner les looks" }),
+      screen.queryByRole("button", { name: /^Redessiner les looks/ }),
     ).not.toBeInTheDocument();
   });
 

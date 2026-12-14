@@ -608,6 +608,9 @@ export interface ObjetsLot {
     corps?: { prix: number };
     vers?: string;
   };
+  /** Le bouton de la demande de liste, avec son prix : « Proposer la liste · simulé, gratuit », en réel « Proposer la
+   *  liste · 0,12 $ au plus » (« Reproposer la liste » quand une liste est là). */
+  proposer: string;
 }
 
 /** GET/POST /api/lots/{id}/objets/{oid}/demande : la fenêtre « Demande pour Claude Code ». */

@@ -64,7 +64,9 @@ describe("Objets · en attendant Claude", () => {
       screen.queryByRole("heading", { name: "Liste proposée" }),
     ).not.toBeInTheDocument();
     expect(
-      screen.getByRole("button", { name: "Proposer la liste" }),
+      screen.getByRole("button", {
+        name: "Proposer la liste · simulé, gratuit",
+      }),
     ).toBeDisabled();
   });
 });

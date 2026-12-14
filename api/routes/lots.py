@@ -222,6 +222,8 @@ def _objets(conn, cfg: dict, lot_id: int) -> dict:
         "simule": bool(simule) and bool(objets),
         # « Choisir les looks · 24 crédits », ou « Looks déjà demandés · Les voir » une fois tout demandé.
         "looks": references.bouton_looks(conn, cfg, lot_id, objets),
+        # « Proposer la liste · simulé, gratuit » ; en réel, son prix au plus (« · 0,12 $ au plus »).
+        "proposer": brief.bouton(conn, cfg, lot, objets),
     }
 
 

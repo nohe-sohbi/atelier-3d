@@ -9,14 +9,17 @@ paramètres suggérés) et un nom de lot. La voie n'est jamais demandée à Clau
 from __future__ import annotations
 
 import json
+import math
 import sqlite3
 from typing import Any
 
 from api import config as cfgmod
 from api import db
+from api.adapters.claude.reel import MAX_TOKENS
 from api.services import (
     accords,
     adresses,
+    avis,
     couts,
     evenements,
     generateurs_registre,
@@ -194,38 +197,84 @@ def texte_attente(etat_tache: str) -> str | None:
     return CLAUDE_ECRIT if etat_tache in ("en_attente", "en_cours") else None
 
 
+def _demande(conn: sqlite3.Connection, lot: dict) -> tuple[str, str]:
+    """Ce que la demande de liste envoie à Claude : son message système (le style, les types connus, les objets
+    jetés avec un motif dans ce style) et le message de l'utilisateur."""
+    style = styles_svc.charger_style(
+        db.une(conn, "SELECT code FROM styles WHERE id = ?", (lot["style_id"],))["code"]
+    )
+    generateurs, _ = generateurs_registre.manifestes()
+    types = generateurs_registre.types_connus(generateurs)
+    types += [
+        generateurs_registre.normaliser_type(t)
+        for t in style.dimensions_m
+        if generateurs_registre.normaliser_type(t) not in types
+    ]
+    jetes = validation.jetes_avec_motif(conn, lot["style_id"])
+    return prompt_systeme(style, types, jetes), prompt_utilisateur(lot)
+
+
+def prix_au_plus(conn: sqlite3.Connection, cfg: dict, lot: dict) -> float | None:
+    """Ce que la demande de liste peut coûter au plus en réel, en dollars arrondis au centime supérieur : ses messages
+    comptés large, la réponse au plus long, au tarif du modèle réglé (comme l'avis de l'IA) ; None quand le modèle n'a
+    pas de tarif connu (jamais un prix inventé)."""
+    systeme, utilisateur = _demande(conn, lot)
+    texte = systeme + utilisateur + json.dumps(SCHEMA, ensure_ascii=False)
+    entree = math.ceil(len(texte) / avis.CARACTERES_PAR_JETON)
+    modele = str(cfgmod.service(cfg, "claude").get("modele") or "")
+    usd = couts.usd_claude(cfg, modele, entree, MAX_TOKENS)
+    return None if usd is None else math.ceil(round(usd * 100, 6)) / 100
+
+
+def bouton(conn: sqlite3.Connection, cfg: dict, lot: dict, objets: list[dict]) -> str:
+    """Le bouton de la demande de liste, avec son prix avant le clic : « Proposer la liste · simulé, gratuit » quand
+    Claude est simulé ; en réel, son prix au plus (« Proposer la liste · 0,12 $ au plus »). « Reproposer la liste »
+    quand une liste est déjà là."""
+    geste = "Reproposer la liste" if objets else "Proposer la liste"
+    if cfgmod.mode(cfg, "claude") != "reel":
+        return f"{geste} · simulé, gratuit"
+    if lot["style_id"] is None or not (lot["besoin"] or "").strip():
+        return geste
+    prix = prix_au_plus(conn, cfg, lot)
+    if prix is None:
+        return f"{geste} · prix inconnu (tarif du modèle absent)"
+    return f"{geste} · {avis.dollars(prix)} au plus"
+
+
 def proposer(conn: sqlite3.Connection, cfg: dict, lot_id: int) -> int:
     """Crée la tâche `proposer_liste` (file api) et la rattache au lot ; renvoie son id. La liste validée, refusé : elle
-    ne se repropose plus."""
-    lot = lots_svc._ligne(conn, lot_id)
-    if lots_svc.liste_validee(lots_svc.objets_du_lot(conn, lot_id)):
-        raise lots_svc.BriefIncomplet(lots_svc.NE_SE_REPROPOSE_PLUS)
-    if not (lot["besoin"] or "").strip():
-        raise lots_svc.BriefIncomplet(
-            "écris ce que tu veux (une phrase suffit) avant de demander une liste"
+    ne se repropose plus. La liste déjà demandée (en file ou en cours) se relit et la tâche se crée dans une seule
+    transaction : le geste envoyé deux fois rend la même demande, Claude n'est appelé qu'une fois.
+    """
+    with db.transaction(conn):
+        lot = lots_svc._ligne(conn, lot_id)
+        if lots_svc.liste_validee(lots_svc.objets_du_lot(conn, lot_id)):
+            raise lots_svc.BriefIncomplet(lots_svc.NE_SE_REPROPOSE_PLUS)
+        if not (lot["besoin"] or "").strip():
+            raise lots_svc.BriefIncomplet(
+                "écris ce que tu veux (une phrase suffit) avant de demander une liste"
+            )
+        if (
+            lot["style_id"] is None
+            or db.une(conn, "SELECT 1 FROM styles WHERE id = ?", (lot["style_id"],)) is None
+        ):
+            raise lots_svc.BriefIncomplet(
+                "choisis un style : il fixe la palette, les matériaux et les budgets du projet"
+            )
+        en_cours = lot["proposition_tache_id"] and db.une(
+            conn,
+            "SELECT 1 FROM taches WHERE id = ? AND etat IN ('en_attente', 'en_cours')",
+            (lot["proposition_tache_id"],),
         )
-    if (
-        lot["style_id"] is None
-        or db.une(conn, "SELECT 1 FROM styles WHERE id = ?", (lot["style_id"],)) is None
-    ):
-        raise lots_svc.BriefIncomplet(
-            "choisis un style : il fixe la palette, les matériaux et les budgets du projet"
+        if en_cours:
+            return int(lot["proposition_tache_id"])
+        tache_id = taches.inserer_tache(
+            conn, TYPE_TACHE_PROPOSITION, "api", {"lot_id": lot_id}, lot_id=lot_id, cfg=cfg
         )
-    en_cours = lot["proposition_tache_id"] and db.une(
-        conn,
-        "SELECT 1 FROM taches WHERE id = ? AND etat IN ('en_attente', 'en_cours')",
-        (lot["proposition_tache_id"],),
-    )
-    if en_cours:
-        return int(lot["proposition_tache_id"])
-    tache_id = taches.creer_tache(
-        conn, TYPE_TACHE_PROPOSITION, "api", {"lot_id": lot_id}, lot_id=lot_id, cfg=cfg
-    )
-    conn.execute(
-        "UPDATE lots SET proposition_tache_id = ?, maj_le = ? WHERE id = ?",
-        (tache_id, db.maintenant(), lot_id),
-    )
-    conn.commit()
+        conn.execute(
+            "UPDATE lots SET proposition_tache_id = ?, maj_le = ? WHERE id = ?",
+            (tache_id, db.maintenant(), lot_id),
+        )
     return tache_id
 
 
@@ -475,27 +524,14 @@ def executer_proposition(
         raise TacheDefinitive(lots_svc.NE_SE_REPROPOSE_PLUS)
     if lot["style_id"] is None:
         raise TacheDefinitive("le projet n'a pas de style : choisis-en un à l'étape Objets")
-    style = styles_svc.charger_style(
-        db.une(conn, "SELECT code FROM styles WHERE id = ?", (lot["style_id"],))["code"]
-    )
-    generateurs, _ = generateurs_registre.manifestes()
-    types = generateurs_registre.types_connus(generateurs)
-    types += [
-        generateurs_registre.normaliser_type(t)
-        for t in style.dimensions_m
-        if generateurs_registre.normaliser_type(t) not in types
-    ]
+    systeme, utilisateur = _demande(conn, lot)
     if getattr(claude, "mode", "") == "reel":
         try:
             couts.verifier_plafond_claude(conn, cfg)
         except couts.PlafondAtteint as e:
             raise TacheDefinitive(str(e)) from e
     try:
-        reponse, usage = claude.completer_json(
-            prompt_systeme(style, types, validation.jetes_avec_motif(conn, lot["style_id"])),
-            prompt_utilisateur(lot),
-            SCHEMA,
-        )
+        reponse, usage = claude.completer_json(systeme, utilisateur, SCHEMA)
     except RuntimeError as e:
         if "clé" in str(e) or "plafond" in str(e):
             raise TacheDefinitive(str(e)) from e

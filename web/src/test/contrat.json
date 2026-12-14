@@ -1988,7 +1988,8 @@
       "corps": {
         "prix": 0
       }
-    }
+    },
+    "proposer": "Proposer la liste · simulé, gratuit"
   },
   "POST /api/lots/{id}/proposition": {
     "tache_id": 3
@@ -2019,7 +2020,8 @@
       "corps": {
         "prix": 0
       }
-    }
+    },
+    "proposer": "Proposer la liste · simulé, gratuit"
   },
   "GET /api/lots/{id}#attente": {
     "id": 5,
@@ -2619,7 +2621,8 @@
       "corps": {
         "prix": 12
       }
-    }
+    },
+    "proposer": "Reproposer la liste · simulé, gratuit"
   },
   "GET /api/lots/{id}#propose": {
     "id": 5,
@@ -3159,7 +3162,8 @@
       "corps": {
         "prix": 0
       }
-    }
+    },
+    "proposer": "Reproposer la liste · simulé, gratuit"
   },
   "GET /api/routage/regles": {
     "regles": [
@@ -3508,7 +3512,8 @@
       "corps": {
         "prix": 36
       }
-    }
+    },
+    "proposer": "Reproposer la liste · simulé, gratuit"
   },
   "POST /api/lots/{id}/valider-brief": {
     "id": 5,

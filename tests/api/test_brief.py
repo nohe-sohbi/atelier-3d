@@ -369,3 +369,34 @@ def test_claude_simule_nomme_le_projet_par_les_premiers_mots_de_sa_demande():
     )
     nom_lot = brief.valider_reponse(reponse)["nom_lot"]
     assert len(nom_lot) <= 120 and longue.startswith(nom_lot) and not nom_lot.endswith(" ")
+
+
+def test_proposer_la_liste_dit_son_prix_avant_le_clic(client, conn, atelier):
+    """En simulé : « Proposer la liste · simulé, gratuit ». En réel, le prix au plus d'un appel à Claude (ses messages
+    comptés large, la réponse au plus long, au tarif du modèle réglé), comme l'avis de l'IA ; sans tarif connu pour le
+    modèle, le bouton le dit. Rien n'est appelé pour le dire."""
+    from api import config as cfgmod
+    from api.services import couts
+    from tests.conftest import ecrire_config
+
+    lot = _lot(client)
+    assert (
+        client.get(f"/api/lots/{lot['id']}/objets").json()["proposer"]
+        == "Proposer la liste · simulé, gratuit"
+    )
+    modele = next(iter(couts.TARIFS_CLAUDE))
+    ecrire_config(
+        atelier.config,
+        lambda c: c["services"]["claude"].update(
+            {"mode": "reel", "cle_api": "k-secret", "modele": modele}
+        ),
+    )
+    prix = brief.prix_au_plus(conn, cfgmod.charger(), lot | {"style_id": lot["style"]["id"]})
+    assert prix is not None and prix > 0
+    texte = client.get(f"/api/lots/{lot['id']}/objets").json()["proposer"]
+    assert texte == f"Proposer la liste · {prix:.2f}".replace(".", ",") + " $ au plus"
+    ecrire_config(atelier.config, lambda c: c["services"]["claude"].update({"modele": "inconnu"}))
+    assert (
+        client.get(f"/api/lots/{lot['id']}/objets").json()["proposer"]
+        == "Proposer la liste · prix inconnu (tarif du modèle absent)"
+    )

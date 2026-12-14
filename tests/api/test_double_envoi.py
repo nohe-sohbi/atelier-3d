@@ -254,3 +254,17 @@ def test_refaire_une_image_de_la_planche_deux_fois_ne_la_commande_qu_une_fois(
     assert len({corps["tache_id"] for _, corps in reponses}) == 1
     _worker_tourne(cfg)
     assert _images_commandees(cfg) == images + 1
+
+
+# --- « Proposer la liste » ---------------------------------------------------------------------------------------
+
+
+def test_proposer_la_liste_deux_fois_n_appelle_claude_qu_une_fois(client, conn, en_meme_temps):
+    lid = client.post("/api/lots", json={"theme": "Thème", "besoin": "Des amphores."}).json()["id"]
+
+    reponses = en_meme_temps(client, "POST", f"/api/lots/{lid}/proposition")
+
+    assert [code for code, _ in reponses] == [202, 202], reponses
+    assert len({corps["tache_id"] for _, corps in reponses}) == 1
+    demandes = "SELECT COUNT(*) AS n FROM taches WHERE type = 'proposer_liste' AND lot_id = ?"
+    assert _compte(conn, demandes, (lid,)) == 1

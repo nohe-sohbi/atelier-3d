@@ -394,7 +394,7 @@ export function Brief({ lotId, onChangement }: Props) {
                 }}
               />
             </svg>
-            {aDesObjets ? "Reproposer la liste" : "Proposer la liste"}
+            {objets.proposer}
           </button>
         )}
         {refusDemande ? (

@@ -760,8 +760,11 @@ describe("Brief", () => {
     const besoin = await screen.findByLabelText("Ta demande");
     await utilisateur.clear(besoin);
     await utilisateur.type(besoin, "Des tonneaux et des caisses.");
+    // Le bouton dit son prix, donné par l'API : en simulé, rien n'est payé.
     await utilisateur.click(
-      screen.getByRole("button", { name: "Proposer la liste" }),
+      screen.getByRole("button", {
+        name: "Proposer la liste · simulé, gratuit",
+      }),
     );
     expect(
       await screen.findByRole("list", { name: "Objets proposés" }),
@@ -777,7 +780,9 @@ describe("Brief", () => {
       besoin: "Des tonneaux et des caisses.",
     });
     expect(
-      screen.getByRole("button", { name: "Reproposer la liste" }),
+      screen.getByRole("button", {
+        name: "Reproposer la liste · simulé, gratuit",
+      }),
     ).toBeEnabled();
   });
 });
@@ -792,7 +797,9 @@ describe("Objets · la demande et le style de Créer", () => {
     expect(screen.getByLabelText("Style")).toBeEnabled();
     expect(screen.queryByLabelText("Thème")).not.toBeInTheDocument();
     expect(
-      screen.getByRole("button", { name: "Reproposer la liste" }),
+      screen.getByRole("button", {
+        name: "Reproposer la liste · simulé, gratuit",
+      }),
     ).toBeEnabled();
     unmount();
 

@@ -1173,7 +1173,14 @@ function FicheObjet({
                           })
                         }
                       >
-                        Redessiner les looks
+                        Redessiner les looks ·{" "}
+                        {objet.credits_correction
+                          ? pluriel(
+                              objet.credits_correction,
+                              "crédit",
+                              "crédits",
+                            )
+                          : "gratuit"}
                       </button>
                     </>
                   ) : (
