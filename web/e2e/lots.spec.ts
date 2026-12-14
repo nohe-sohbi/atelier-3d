@@ -5,7 +5,7 @@ test.describe("Étape 3 · Projets et Objets", () => {
     page,
   }) => {
     // D'autres scénarios ont pu créer des projets avant : celui-ci ne suppose pas une liste vide.
-    await page.goto("/lots");
+    await page.goto("/projets");
     await expect(
       page.getByRole("heading", { level: 1, name: "Projets" }),
     ).toBeVisible();
@@ -25,7 +25,7 @@ test.describe("Étape 3 · Projets et Objets", () => {
     await page.getByRole("button", { name: /Proposer les objets/ }).click();
 
     // Le projet est créé et s'ouvre sur Objets ; les étapes suivantes sont verrouillées.
-    await expect(page).toHaveURL(/\/lots\/\d+\/brief$/);
+    await expect(page).toHaveURL(/\/projets\/\d+\/objets$/);
     const etapes = page.getByRole("list", { name: "Étapes du projet" });
     await expect(
       etapes.getByRole("listitem").filter({ hasText: "Objets" }),
@@ -103,7 +103,7 @@ test.describe("Étape 3 · Projets et Objets", () => {
     ).toBeHidden();
 
     await page.getByRole("button", { name: "Choisir les looks →" }).click();
-    await expect(page).toHaveURL(/\/lots\/\d+\/references$/);
+    await expect(page).toHaveURL(/\/projets\/\d+\/look$/);
     await expect(
       page.getByRole("heading", { name: "Choisis un look par objet" }),
     ).toBeVisible();

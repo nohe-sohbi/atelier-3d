@@ -26,7 +26,7 @@ test.describe("Étape 4 · File de tâches et Génération", () => {
       )
       .toBe("terminee");
 
-    await page.goto(`/lots/${lot.id}/generation`);
+    await page.goto(`/projets/${lot.id}/fabrication`);
     await expect(page.getByText(/Worker actif/)).toBeVisible();
     await expect(
       page.getByRole("heading", { name: "File du projet" }),

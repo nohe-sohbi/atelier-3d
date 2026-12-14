@@ -88,7 +88,10 @@ test.describe("Étape 2 · Styles", () => {
     await expect(nouveau).toHaveAttribute("aria-pressed", "true");
     await expect(nouveau.getByText("Actif")).toBeVisible();
     await expect(
-      page.getByRole("heading", { level: 2, name: "Style de bout en bout" }),
+      page.getByRole("heading", {
+        level: 2,
+        name: "Style de bout en bout · v1",
+      }),
     ).toBeVisible();
     await expect(
       page.getByRole("list", { name: "Images de la planche" }).getByRole("img"),
@@ -97,15 +100,17 @@ test.describe("Étape 2 · Styles", () => {
       page.getByRole("progressbar", { name: "Crédits Meshy utilisés" }),
     ).toHaveAttribute("aria-valuenow", String(avant + 18));
 
-    // Dupliquer en v1 : nouvelle version ouverte, l'ancienne reste dans la liste.
-    await page.getByRole("button", { name: "Dupliquer en v1" }).click();
+    // Dupliquer en v2 (les versions se comptent à partir de 1) : nouvelle version ouverte, l'ancienne reste dans la
+    // liste ; chacune se nomme par son nom et sa version, jamais par son code.
+    await page.getByRole("button", { name: "Dupliquer en v2" }).click();
     await expect(
-      page.getByRole("button", { name: /style-de-bout-en-bout-v1/ }),
+      page.getByRole("button", { name: /Style de bout en bout · v2/ }),
     ).toHaveAttribute("aria-pressed", "true");
     await expect(
-      page.getByRole("button", { name: /style-de-bout-en-bout-v0/ }),
+      page.getByRole("button", { name: /Style de bout en bout · v1/ }),
     ).toBeVisible();
-    await expect(page.getByText("Dupliquer en v2")).toBeVisible();
+    await expect(page.getByText("Dupliquer en v3")).toBeVisible();
+    await expect(page.getByText(/style-de-bout-en-bout-v/)).toHaveCount(0);
   });
 
   test("Modifier change la description et le budget, et l'écran le montre", async ({
@@ -133,7 +138,7 @@ test.describe("Étape 2 · Styles", () => {
       `/styles?style=${((await r.json()) as { code: string }).code}`,
     );
     await expect(
-      page.getByRole("heading", { level: 2, name: "Style à modifier" }),
+      page.getByRole("heading", { level: 2, name: "Style à modifier · v1" }),
     ).toBeVisible();
     await page.getByRole("button", { name: "Modifier", exact: true }).click();
     const fenetre = page.getByRole("dialog");

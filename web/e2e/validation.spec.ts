@@ -16,7 +16,7 @@ test.describe("Validation · décisions sur de vrais objets", () => {
           await request.get(`/api/lots/${p.lot_id}/validation`)
         ).json()) as { objets: Array<{ nom: string; etat: string }> }
       ).objets.map((o) => `${o.nom}:${o.etat}`);
-    await page.goto(`/lots/${p.lot_id}/revue`);
+    await page.goto(`/projets/${p.lot_id}/validation`);
 
     // L'en-tête a ses six étapes, la Validation est ouverte alors que la lanterne se fabrique encore.
     const etapes = page.getByRole("list", { name: "Étapes du projet" });
@@ -136,7 +136,7 @@ test.describe("Validation · décisions sur de vrais objets", () => {
       .getByRole("status")
       .getByRole("link", { name: "Ouvrir le Look" })
       .click();
-    await expect(page).toHaveURL(new RegExp(`/lots/${p.lot_id}/references$`));
+    await expect(page).toHaveURL(new RegExp(`/projets/${p.lot_id}/look$`));
   });
 
   test("corriger : les remarques partent, de nouveaux looks sont demandés au worker (Meshy simulé)", async ({
@@ -144,7 +144,7 @@ test.describe("Validation · décisions sur de vrais objets", () => {
     request,
   }) => {
     const p = semerValidation("Correction e2e");
-    await page.goto(`/lots/${p.lot_id}/revue`);
+    await page.goto(`/projets/${p.lot_id}/validation`);
     const amphore = page.getByRole("region", { name: "Amphore" });
     await amphore.getByRole("button", { name: "Corriger" }).click();
     await expect(
