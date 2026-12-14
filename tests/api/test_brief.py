@@ -74,9 +74,10 @@ def test_proposition_simulee_classee_et_routee(client, conn, cfg, atelier):
     assert r["simule"] is True and r["proposition"]["etat"] == "terminee"
     assert 6 <= len(objets) <= 8 and all(o["nom"].startswith("Objet simulé") for o in objets)
     # Des noms simples, « Objet simulé 4 » : la nature de chaque objet est une donnée, que ni son nom ni sa
-    # description ne redisent ; « mixte » n'est plus une façon de fabriquer et ne s'écrit nulle part.
+    # description ne redisent ; « mixte » n'est plus une façon de fabriquer et ne s'écrit nulle part, et l'objet en
+    # deux pièces ne parle pas de ses pièces (passé par IA, il n'en a plus).
     assert [o["nom"] for o in objets] == [f"Objet simulé {i}" for i in range(1, len(objets) + 1)]
-    assert not any("mixte" in o["description"] for o in objets)
+    assert not any(mot in o["description"] for o in objets for mot in ("mixte", "pièce", "(", ")"))
     natures = {o["nature"] for o in objets}
     assert natures == {"geometrique", "ornemental", "mixte", "personnage"}
     par_nature = {}

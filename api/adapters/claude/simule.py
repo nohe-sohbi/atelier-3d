@@ -114,7 +114,7 @@ def proposition_brief_simulee(system: str, user: str) -> dict:
     objets = []
 
     def ajouter(
-        exemple,
+        quoi,
         type_objet,
         nature,
         categorie,
@@ -129,7 +129,7 @@ def proposition_brief_simulee(system: str, user: str) -> dict:
                 "nom": f"Objet simulé {len(objets) + 1}",
                 "genre": "m",  # « Objet simulé 3 » : les messages s'accordent au masculin
                 "type_objet": type_objet,
-                "description": f"Réponse simulée de l'API Claude : objet {exemple} d'exemple, {categorie.replace('_', ' ')}. "
+                "description": f"Réponse simulée de l'API Claude : {quoi} d'exemple, {categorie.replace('_', ' ')}. "
                 "En mode réel, Claude décrit ici l'objet demandé.",
                 "categorie": categorie,
                 "nature": nature,
@@ -144,7 +144,7 @@ def proposition_brief_simulee(system: str, user: str) -> dict:
 
     for i, t in enumerate(types_connus[:n_connus]):
         ajouter(
-            "géométrique, type connu",
+            "objet géométrique, type connu",
             t,
             "geometrique",
             "prop_moyen" if i == 0 else "petit_prop",
@@ -152,7 +152,7 @@ def proposition_brief_simulee(system: str, user: str) -> dict:
             params=("largeur", "hauteur", "usure"),
         )
     ajouter(
-        "géométrique, type inconnu",
+        "objet géométrique, type inconnu",
         f"objet simule {graine % 97}",
         "geometrique",
         "grand_prop",
@@ -161,7 +161,7 @@ def proposition_brief_simulee(system: str, user: str) -> dict:
         params=("emplacements", "hauteur", "usure"),
     )
     ajouter(
-        "ornemental",
+        "objet ornemental",
         f"ornement simule {graine % 89}",
         "ornemental",
         "prop_moyen",
@@ -170,7 +170,7 @@ def proposition_brief_simulee(system: str, user: str) -> dict:
         famille="contenants",
     )
     ajouter(
-        "en deux pièces",
+        "objet",
         f"mixte simule {graine % 83}",
         "mixte",
         "module_archi",
@@ -192,7 +192,7 @@ def proposition_brief_simulee(system: str, user: str) -> dict:
     )
     if graine % 3:
         ajouter(
-            "ornemental",
+            "objet ornemental",
             f"decor simule {graine % 79}",
             "ornemental",
             "petit_prop",
@@ -200,7 +200,7 @@ def proposition_brief_simulee(system: str, user: str) -> dict:
             sym=None,
         )
     ajouter(
-        "personnage",
+        "objet personnage",
         f"personnage simule {graine % 73}",
         "personnage",
         "prop_moyen",
