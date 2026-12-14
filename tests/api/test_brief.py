@@ -443,3 +443,42 @@ def test_creer_dit_le_prix_de_proposer_les_objets_avant_le_clic(client, conn, at
         db.une(conn, "SELECT COUNT(*) AS n FROM lots")["n"] == projets + 1
     )  # le seul créé ici, par le test
     assert not db.une(conn, "SELECT 1 FROM taches WHERE type = 'proposer_liste'")
+
+
+def test_relancer_une_demande_de_liste_dit_son_prix_et_le_verifie(client, conn, atelier):
+    """Relancer une demande de liste rappelle Claude : la liste des travaux dit son prix, « Relancer · simulé, gratuit »
+    en simulé, son prix au plus en réel (celui de « Proposer la liste »), et le clic le porte ; un écran resté sur
+    l'ancien prix est refusé, rien ne part."""
+    from api import config as cfgmod
+    from api.services import avis, couts
+    from api.services import lots as lots_svc
+    from tests.conftest import ecrire_config
+
+    lot = _lot(client)
+    tid = client.post(f"/api/lots/{lot['id']}/proposition").json()["tache_id"]
+    conn.execute("UPDATE taches SET etat = 'echouee' WHERE id = ?", (tid,))
+    conn.commit()
+
+    def bouton() -> dict:
+        lignes = {t["id"]: t for t in client.get("/api/worker/taches").json()["taches"]}
+        return lignes[tid]["relancer"]
+
+    assert bouton() == {"texte": "Relancer · simulé, gratuit", "corps": {"prix": 0}}
+    modele = next(iter(couts.TARIFS_CLAUDE))
+    ecrire_config(
+        atelier.config,
+        lambda c: c["services"]["claude"].update(
+            {"mode": "reel", "cle_api": "k-secret", "modele": modele}
+        ),
+    )
+    prix = brief.prix_au_plus(conn, cfgmod.charger(), lots_svc._ligne(conn, lot["id"]))
+    assert bouton() == {"texte": f"Relancer · {avis.au_plus(prix)}", "corps": {"prix": prix}}
+    # L'écran d'avant disait « simulé, gratuit » : Claude est passé en réel entre-temps.
+    r = client.post(f"/api/taches/{tid}/relancer", json={"prix": 0})
+    assert r.status_code == 409
+    assert r.json()["erreur"] == (
+        f"Le prix a changé : ce geste coûterait maintenant {avis.au_plus(prix)}, pas « simulé, gratuit ». "
+        "Relis l'écran avant de recommencer."
+    )
+    assert taches.lire_tache(conn, tid)["etat"] == "echouee"
+    assert client.post(f"/api/taches/{tid}/relancer", json={"prix": prix}).status_code == 200

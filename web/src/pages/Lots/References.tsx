@@ -189,10 +189,18 @@ function CarteObjet({ lotId, o, credits, onObjet, onRecharger }: CarteProps) {
       signalerChangement();
     });
 
-  const reessayer = (tacheId: number) =>
+  // « Réessayer » porte le prix qu'il affiche : l'app le refuse s'il a changé (« Le prix a changé »), et le Look se
+  // relit dans les deux cas.
+  const reessayer = (tacheId: number, prix: number) =>
     agir(async () => {
-      await api(`/taches/${tacheId}/relancer`, { method: "POST" });
-      onRecharger();
+      try {
+        await api(`/taches/${tacheId}/relancer`, {
+          method: "POST",
+          body: JSON.stringify({ prix }),
+        });
+      } finally {
+        onRecharger();
+      }
     });
 
   // Pendant une préparation, la série en cours remplace la précédente ; ton image et le choix restent visibles.
@@ -332,7 +340,7 @@ function CarteObjet({ lotId, o, credits, onObjet, onRecharger }: CarteProps) {
             <button
               type="button"
               className="bouton bouton--petit"
-              onClick={() => reessayer(o.erreur!.tache_id)}
+              onClick={() => reessayer(o.erreur!.tache_id, o.erreur!.prix)}
               disabled={occupe}
             >
               {o.erreur.relancer}

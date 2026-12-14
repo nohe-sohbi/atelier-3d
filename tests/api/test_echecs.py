@@ -1540,10 +1540,9 @@ def test_le_travail_d_un_objet_retire_ne_se_relance_pas(client, conn, cfg):
     lid, oid = _objet_recu(client, conn, cfg)
     _second_objet(conn, lid)
     _worker_tourne(cfg)
-    # Un travail de l'objet qui n'est pas sa fabrication (les images de son Look), en échec.
-    tache = taches.creer_tache(
-        conn, "references_images", "meshy", lot_id=lid, objet_id=oid, cfg=cfg
-    )
+    # Un travail de l'objet qui n'est pas sa fabrication, en échec. (Pas une série de son Look : l'objet est à la
+    # Fabrication, et une série du Look d'un objet parti du Look ne se relance jamais, retiré ou non.)
+    tache = taches.creer_tache(conn, "echec", "api", lot_id=lid, objet_id=oid, cfg=cfg)
     conn.execute("UPDATE taches SET etat = 'echouee' WHERE id = ?", (tache,))
     assert _peut_relancer(client, lid, tache) == [True, True]
     commandes = _commandes_meshy(cfg)

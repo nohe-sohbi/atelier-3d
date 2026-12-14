@@ -136,6 +136,15 @@ def _sans_tarif(modele: str) -> str:
     )
 
 
+def prix_d_un_avis(conn: sqlite3.Connection, cfg: dict, essai_id: int) -> float | None:
+    """Ce qu'une demande d'avis sur cette fabrication peut coûter au plus, en réel (`prix_au_plus`) ; None quand la
+    fabrication n'est plus là ou que le modèle n'a pas de tarif connu."""
+    essai = db.une(conn, "SELECT * FROM essais WHERE id = ?", (essai_id,))
+    if essai is None:
+        return None
+    return prix_au_plus(cfg, get_claude(cfg).modele, _images(essai), _contexte(conn, essai))
+
+
 def _prix_reel(cfg: dict, modele: str, images: list[Path], contexte: str) -> float:
     """Le prix au plus d'une demande réelle ; AvisImpossible sans tarif, ou quand il ferait franchir le plafond."""
     prix = prix_au_plus(cfg, modele, images, contexte)

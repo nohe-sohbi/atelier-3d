@@ -24,12 +24,15 @@ from api.adapters import get_meshy
 from api.adapters.meshy.base import IMAGES_REFERENCE_PAR_OBJET
 from api.services import (
     adresses,
+    avis,
+    brief,
     couts,
     echecs,
     fabrication,
     fabrication_ia,
     facons,
     generateurs_registre,
+    images_meshy,
     styles,
     taches,
     workers,
@@ -350,7 +353,89 @@ def _aide(cfg: dict, credits_3d: int) -> str:
     )
 
 
-def tache_vue(conn: sqlite3.Connection, t: dict) -> dict:
+# Les travaux dont la relance commande à Meshy (des images qu'il n'a pas encore rendues) ou à Claude (un appel).
+TRAVAUX_MESHY = (TYPE_IMAGES_DE_LOOK, styles.TYPE_TACHE_PLANCHE)
+TRAVAUX_CLAUDE = ("proposer_liste", "avis_ia")
+RELIRE = "Relis l'écran avant de recommencer."
+
+
+def prix_de_la_relance(conn: sqlite3.Connection, cfg: dict, t: dict) -> dict | None:
+    """Ce que « Relancer » ce travail commanderait, tel que son bouton le dit après « · » (`texte`), et le prix que son
+    clic porte (`prix`) : pour des images, celles que Meshy n'a pas encore rendues pour lui, en crédits (« 3 crédits »,
+    « gratuit » quand il reprend ce qui est déjà reçu) ; pour un appel à Claude (la liste, l'avis de l'IA), « simulé,
+    gratuit » en simulé, son prix au plus en réel, en dollars. None pour un travail qui ne commande rien à Meshy ni à
+    Claude (Blender, la file) : son bouton dit « Relancer » tout court."""
+    params = t["params"] if isinstance(t.get("params"), dict) else {}
+    if t["type"] in TRAVAUX_MESHY:
+        demandees = (
+            len(params.get("objets") or [])
+            if t["type"] == styles.TYPE_TACHE_PLANCHE
+            else IMAGES_REFERENCE_PAR_OBJET
+        )
+        credits = images_meshy.a_recommander(conn, t, demandees) * get_meshy(cfg).credits_image
+        return {"monnaie": "credits", "prix": credits, "texte": lots_svc.prix_texte(credits)}
+    if t["type"] not in TRAVAUX_CLAUDE:
+        return None
+    if cfgmod.mode(cfg, "claude") != "reel":
+        return {"monnaie": "usd", "prix": 0, "texte": avis.SIMULE_GRATUIT}
+    usd = None
+    try:
+        if t["type"] == "proposer_liste" and t["lot_id"]:
+            usd = brief.prix_au_plus(conn, cfg, lots_svc._ligne(conn, t["lot_id"]))
+        elif t["type"] == "avis_ia" and (t.get("essai_id") or params.get("essai_id")):
+            usd = avis.prix_d_un_avis(conn, cfg, int(t.get("essai_id") or params["essai_id"]))
+    except (LookupError, TypeError, OSError, ValueError):
+        usd = None  # le projet, son style ou la fabrication ne se lisent plus : pas de prix inventé
+    if usd is None:
+        return {"monnaie": "usd", "prix": None, "texte": avis.PRIX_INCONNU}
+    return {"monnaie": "usd", "prix": usd, "texte": avis.au_plus(usd)}
+
+
+def bouton_relancer(conn: sqlite3.Connection, cfg: dict, t: dict) -> dict | None:
+    """Le bouton « Relancer » d'un travail échoué ou annulé, tel que la liste des travaux le montre : avec son prix
+    quand il commande à Meshy ou à Claude (« Relancer · 3 crédits », « Relancer · simulé, gratuit »), et le prix que
+    son clic porte (`corps.prix`, vérifié par `relancer`) ; « Relancer » tout court sinon. None quand le travail ne
+    se relance pas."""
+    if not taches.peut_relancer(conn, t):
+        return None
+    prix = prix_de_la_relance(conn, cfg, t)
+    if prix is None:
+        return {"texte": "Relancer"}
+    bouton = {"texte": f"Relancer · {prix['texte']}"}
+    if prix["prix"] is not None:
+        bouton["corps"] = {"prix": prix["prix"]}
+    return bouton
+
+
+def relancer(conn: sqlite3.Connection, cfg: dict, tache_id: int, prix: float | None = None) -> dict:
+    """« Relancer » un travail échoué ou annulé, au prix que son bouton affichait (`prix` ; sans lui, rien n'est
+    vérifié). S'il n'est plus celui de la relance (une autre fenêtre l'a relancé et il a reçu ses images, le mode de
+    Claude a changé), rien ne part (`facons.PrixChange`, « Le prix a changé »). Le prix se lit avant la relance : un
+    travail échoué ou annulé ne bouge pas entre les deux, et la relance elle-même se décide dans sa transaction (un
+    double clic ne relance qu'une fois)."""
+    t = taches.lire_tache(conn, tache_id)
+    if prix is not None and taches.peut_relancer(conn, t):
+        _verifier_le_prix(prix, prix_de_la_relance(conn, cfg, t))
+    return taches.relancer_tache(conn, tache_id)
+
+
+def _verifier_le_prix(affiche: float, actuel: dict | None) -> None:
+    """Le prix que portait le bouton cliqué, comparé à celui de la relance : en crédits comme les autres boutons
+    (`facons.verifier_prix`), en dollars au centime près pour un appel à Claude."""
+    if actuel is None:
+        return  # rien à payer : le clic part
+    if actuel["monnaie"] == "credits":
+        facons.verifier_prix(round(affiche), actuel["prix"], relire=RELIRE)
+        return
+    if actuel["prix"] is not None and round(affiche, 2) == round(float(actuel["prix"]), 2):
+        return
+    lu = avis.au_plus(affiche) if affiche else avis.SIMULE_GRATUIT
+    raise facons.PrixChange(
+        f"Le prix a changé : ce geste coûterait maintenant {actuel['texte']}, pas « {lu} ». {RELIRE}"
+    )
+
+
+def tache_vue(conn: sqlite3.Connection, cfg: dict, t: dict) -> dict:
     progression = (
         (t["resultat"] or {}).get("progression") if isinstance(t["resultat"], dict) else None
     )
@@ -374,6 +459,8 @@ def tache_vue(conn: sqlite3.Connection, t: dict) -> dict:
         "objet_id": t["objet_id"],
         # Pas « Relancer » sur la tâche d'une fabrication remplacée (taches.fabrication_remplacee).
         "peut_relancer": taches.peut_relancer(conn, t),
+        # « Relancer · 3 crédits » quand il commande à Meshy ou à Claude ; son clic porte ce prix.
+        "relancer": bouton_relancer(conn, cfg, t),
         "peut_annuler": t["etat"] in ("en_attente", "en_cours"),
     }
 
@@ -562,7 +649,7 @@ def vue(conn: sqlite3.Connection, cfg: dict, lot_id: int) -> dict:
         },
         "objets": lignes,
         "reutilises": [o["nom"] for o in objets if o["voie"] == "reutilise"],
-        "taches": [tache_vue(conn, t) for t in liste],
+        "taches": [tache_vue(conn, cfg, t) for t in liste],
         "generateurs": generateurs_branches(cfg),
         "worker": workers.etat(conn),
         "limites_files": {f: int(v) for f, v in cfgmod.limites_files(cfg).items()},
@@ -591,7 +678,7 @@ def lien_du_travail(tache: dict) -> str | None:
     return adresses.projet(tache["lot_id"], ecran)
 
 
-def taches_recentes(conn: sqlite3.Connection, limite: int = 20) -> list[dict]:
+def taches_recentes(conn: sqlite3.Connection, cfg: dict, limite: int = 20) -> list[dict]:
     """Pour Réglages · File de tâches : les tâches actives d'abord, puis les plus récentes."""
     rows = db.toutes(
         conn,
@@ -602,7 +689,7 @@ def taches_recentes(conn: sqlite3.Connection, limite: int = 20) -> list[dict]:
     out = []
     for r in rows:
         t = taches._charger(r)
-        vue_t = tache_vue(conn, t)
+        vue_t = tache_vue(conn, cfg, t)
         if t["lot_id"]:
             lot = db.une(conn, "SELECT nom, besoin FROM lots WHERE id = ?", (t["lot_id"],))
             # Le nom du projet tel qu'il s'affiche partout : le début de sa demande tant que Claude écrit sa liste.

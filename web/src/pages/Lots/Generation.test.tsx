@@ -671,8 +671,8 @@ describe("Génération · un objet en échec", () => {
     const utilisateur = userEvent.setup();
     rendreApp(`/projets/${EID}/fabrication`);
     await screen.findByRole("list", { name: "Objets du projet" });
-    // Les tâches échouées des deux fabrications sont listées, sans « Relancer » : l'API ne le propose pas. Un autre
-    // travail du projet (des images du Look, annulées) garde le sien.
+    // Les tâches échouées des deux fabrications sont listées, sans « Relancer » : l'API ne le propose pas. Les images
+    // du Look annulées au lancement non plus : leur objet a quitté le Look, elles ne serviraient plus.
     const fabrications = (x: Generation) =>
       x.taches.filter((t) =>
         ["fabriquer_code", "generer_ia", "finir_ia"].includes(t.type),
@@ -685,10 +685,10 @@ describe("Génération · un objet en échec", () => {
     expect(fabrications(GENERATION_ECHECS).some((t) => t.peut_relancer)).toBe(
       false,
     );
-    expect(relancables(GENERATION_ECHECS).map((t) => t.type)).toEqual([
-      "references_images",
-    ]);
-    expect(screen.getAllByRole("button", { name: "Relancer" })).toHaveLength(1);
+    expect(relancables(GENERATION_ECHECS)).toEqual([]);
+    expect(
+      screen.queryAllByRole("button", { name: /^Relancer( · .+)?$/ }),
+    ).toHaveLength(0);
     const refait = GENERATION_REFAIT.objets.find((o) => !o.en_echec)!;
     const bouton = action(
       GENERATION_ECHECS.objets.find((o) => o.id === refait.id)!,
@@ -716,10 +716,10 @@ describe("Génération · un objet en échec", () => {
     expect(fabrications(GENERATION_REFAIT).some((t) => t.peut_relancer)).toBe(
       false,
     );
-    expect(screen.getAllByRole("button", { name: "Relancer" })).toHaveLength(
-      relancables(GENERATION_REFAIT).length,
-    );
-    expect(relancables(GENERATION_REFAIT)).toHaveLength(1);
+    expect(relancables(GENERATION_REFAIT)).toEqual([]);
+    expect(
+      screen.queryAllByRole("button", { name: /^Relancer( · .+)?$/ }),
+    ).toHaveLength(0);
     expect(
       screen.getByText(GENERATION_REFAIT.annonce!.texte),
     ).toHaveTextContent("1 objet a échoué : il t'attend");

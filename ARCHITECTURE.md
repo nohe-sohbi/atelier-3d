@@ -83,7 +83,8 @@ api/            API FastAPI. Point d'entrée : api/main.py (app = create_app()).
   routes/       Un module par écran ou domaine ; chaque module expose `router = APIRouter(...)`.
                 api/main.py découvre et monte automatiquement tous les modules de api/routes/ sous /api.
   services/     Logique métier réutilisée par les routes et le worker : taches.py (file ; une fabrication
-                ne se relance pas depuis sa tâche : elle repart depuis la carte de son objet), evenements.py
+                ne se relance pas depuis sa tâche : elle repart depuis la carte de son objet ; une série du Look ne se
+                relance plus une fois son objet parti du Look), evenements.py
                 (journal et notifications), credits.py (solde Meshy, une seule source), outils.py (Blender,
                 glTF-Validator, butler, Git LFS), style_yaml.py (chargeur de style.yaml), styles.py (écran Styles ; la
                 planche en cours, `styles.planche_en_cours`, payée une fois ; les images d'inspiration ouvertes et
@@ -94,7 +95,8 @@ api/            API FastAPI. Point d'entrée : api/main.py (app = create_app()).
                 l'enregistrer), reprises.py (« Relancer les N travaux en échec » d'un outil réparé : refait
                 chaque objet comme « Refaire », jamais en commandant), bandeaux.py (les bandeaux de l'accueil), a_valider.py (la notification d'un projet dont des objets
                 attendent à la Validation : une par projet, qui suit chaque objet prêt et chaque décision),
-                generation.py (écran Fabrication d'un projet, travaux récents de Réglages), references.py (écran
+                generation.py (écran Fabrication d'un projet, travaux récents de Réglages, le prix de
+                « Relancer » un travail qui commande à Meshy ou à Claude), references.py (écran
                 Look : propositions, consigne, image donnée, lancement avec son prix, « Déjà lancé » ; le bouton
                 « Choisir les looks » de l'étape Objets, avec son prix, qui valide la liste et demande ses séries), images_meshy.py (demander des
                 images à Meshy sans jamais payer deux fois, ni recommander sans clic une image ratée), fabrication.py (voie code ; arrêter une fabrication en cours pour de bon ; aucun travail ne part

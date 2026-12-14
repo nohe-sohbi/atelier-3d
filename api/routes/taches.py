@@ -3,9 +3,10 @@ from __future__ import annotations
 from typing import Literal
 
 from fastapi import APIRouter, HTTPException, Query
+from pydantic import BaseModel, ConfigDict, Field
 
-from api.dependances import Db
-from api.services import fabrication, taches
+from api.dependances import Config, Db
+from api.services import fabrication, facons, generation, taches
 
 router = APIRouter(prefix="/taches", tags=["taches"])
 Etat = Literal["en_attente", "en_cours", "terminee", "echouee", "annulee"]
@@ -56,13 +57,23 @@ def journal(tache_id: int, conn: Db) -> dict:
     return {"tache_id": tache_id, "evenements": list(reversed(rows))}
 
 
+class RelanceIn(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    # Le prix que le bouton cliqué affichait (en crédits, ou en dollars pour un appel à Claude) : la relance est
+    # refusée si ce n'est plus le sien.
+    prix: float | None = Field(None, ge=0)
+
+
 @router.post("/{tache_id}/relancer")
-def relancer(tache_id: int, conn: Db) -> dict:
+def relancer(tache_id: int, conn: Db, cfg: Config, corps: RelanceIn | None = None) -> dict:
+    """« Relancer » un travail échoué ou annulé ; 409 quand il ne se relance pas, et quand le bouton cliqué affichait
+    un autre prix (`prix`) que celui de la relance (« Le prix a changé ») : rien ne part. Sans prix, rien n'est
+    vérifié."""
     try:
-        return taches.relancer_tache(conn, tache_id)
+        return generation.relancer(conn, cfg, tache_id, corps.prix if corps else None)
     except taches.TacheIntrouvable as e:
         raise HTTPException(404, str(e)) from e
-    except taches.TransitionInterdite as e:
+    except (taches.TransitionInterdite, facons.PrixChange) as e:
         raise HTTPException(409, str(e)) from e
 
 

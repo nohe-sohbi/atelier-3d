@@ -574,15 +574,30 @@ def objet_retire(conn: sqlite3.Connection, t: dict) -> bool:
     return bool(o and o["retire"])
 
 
+# Les travaux qui préparent les looks d'un objet (`references.TYPE_IMAGES`, `references.TYPE_VARIANTES`).
+TYPES_DU_LOOK = ("references_images", "references_variantes")
+
+
+def look_depasse(conn: sqlite3.Connection, t: dict) -> bool:
+    """La tâche prépare des looks pour un objet qui n'est plus au Look (lancé depuis, ou revenu à l'étape Objets) :
+    la relancer ne servirait à rien, et son bouton dirait un prix qui ne se paierait pas."""
+    if t["type"] not in TYPES_DU_LOOK or not t.get("objet_id"):
+        return False
+    o = db.une(conn, "SELECT etape FROM objets WHERE id = ?", (t["objet_id"],))
+    return bool(o and o["etape"] != "references")
+
+
 def peut_relancer(conn: sqlite3.Connection, t: dict) -> bool:
     """« Relancer » : une tâche échouée ou annulée qui n'est pas celle d'une fabrication (son objet repart depuis sa
-    carte, au prix affiché), dont la fabrication n'a pas été remplacée et dont l'objet est toujours dans le projet.
+    carte, au prix affiché), dont la fabrication n'a pas été remplacée, dont l'objet est toujours dans le projet, et
+    qui ne prépare pas les looks d'un objet parti du Look.
     """
     return (
         t["etat"] in ("echouee", "annulee")
         and t["type"] not in TYPES_FABRICATION
         and not fabrication_remplacee(conn, t)
         and not objet_retire(conn, t)
+        and not look_depasse(conn, t)
     )
 
 
@@ -606,6 +621,10 @@ def relancer_tache(conn: sqlite3.Connection, tache_id: int) -> dict:
         if objet_retire(conn, t):
             raise TransitionInterdite(
                 "cet objet a été retiré du projet : remets-le dans le projet pour relancer son travail"
+            )
+        if look_depasse(conn, t):
+            raise TransitionInterdite(
+                "cet objet n'est plus au Look : ces looks ne serviraient plus, rien n'est relancé"
             )
         reprise = (t["resultat"] or {}).get("reprise") if isinstance(t["resultat"], dict) else None
         conn.execute(

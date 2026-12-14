@@ -1161,8 +1161,11 @@ def _proposition_vue(p: dict, choix_id: int | None, m: dict | None = None) -> di
 
 def _erreur_recente(conn: sqlite3.Connection, objet_id: int) -> dict | None:
     """La dernière préparation échouée, si aucune série n'est arrivée après elle, et son bouton « Réessayer », avec
-    son prix : les images que Meshy n'a pas encore rendues pour elle (une image ratée n'est jamais recommandée sans
-    ce clic), au tarif de Meshy ; les versions d'un script sont gratuites."""
+    son prix : celui de la relance de son travail (`generation.prix_de_la_relance`) : les images que Meshy n'a pas
+    encore rendues pour elle (une image ratée n'est jamais recommandée sans ce clic) ; les versions d'un script sont
+    gratuites. Son clic porte ce prix."""
+    from api.services import generation  # la Fabrication lit le Look, pas l'inverse
+
     t = db.une(
         conn,
         "SELECT * FROM taches WHERE objet_id = ? AND type IN (?, ?) ORDER BY id DESC LIMIT 1",
@@ -1170,12 +1173,8 @@ def _erreur_recente(conn: sqlite3.Connection, objet_id: int) -> dict | None:
     )
     if t is None or t["etat"] not in ("echouee", "annulee"):
         return None
-    prix = 0
-    if t["type"] == TYPE_IMAGES:
-        prix = (
-            images_meshy.a_recommander(conn, t, PAR_SERIE)
-            * get_meshy(cfgmod.charger()).credits_image
-        )
+    relance = generation.prix_de_la_relance(conn, cfgmod.charger(), taches._charger(t))
+    prix = relance["prix"] if relance else 0
     return {
         "tache_id": t["id"],
         "message": taches.en_clair(t["erreur"])

@@ -1,9 +1,12 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
-import { describe, expect, it } from "vitest";
-import type { EtatWorker } from "../api/types";
-import { WORKER_ARRETE } from "../test/api-mock";
-import { EtatDuWorker } from "./Taches";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type { EtatWorker, TacheVue } from "../api/types";
+import { TACHES_RECENTES, WORKER_ARRETE, mockApi } from "../test/api-mock";
+import { EtatDuWorker, ListeTaches } from "./Taches";
+
+afterEach(() => vi.unstubAllGlobals());
 
 function monter(worker: EtatWorker) {
   return render(
@@ -67,5 +70,52 @@ describe("L'état du travail de fond", () => {
     expect(
       screen.queryByText("L'app ne fabrique plus"),
     ).not.toBeInTheDocument();
+  });
+});
+
+describe("La liste des travaux", () => {
+  it("« Relancer » dit son prix quand il commande à Meshy ou à Claude, et son clic le porte ; sinon « Relancer » tout court", async () => {
+    // Le travail qui échoue exprès ne commande rien : l'API le dit « Relancer », sans prix à porter.
+    const libre = TACHES_RECENTES.taches.find(
+      (t) => t.relancer && !t.relancer.corps,
+    )!;
+    expect(libre.relancer).toEqual({ texte: "Relancer" });
+    const payante: TacheVue = {
+      ...libre,
+      id: 9001,
+      libelle: "Images du look (Meshy)",
+      relancer: { texte: "Relancer · 3 crédits", corps: { prix: 3 } },
+    };
+    const { appels } = mockApi({
+      [`POST /api/taches/${payante.id}/relancer`]: {},
+      [`POST /api/taches/${libre.id}/relancer`]: {},
+    });
+    const u = userEvent.setup();
+    render(
+      <MemoryRouter>
+        <ListeTaches
+          taches={[payante, libre]}
+          onChangement={() => undefined}
+          vide="Aucun travail"
+        />
+      </MemoryRouter>,
+    );
+    await u.click(screen.getByRole("button", { name: "Relancer · 3 crédits" }));
+    await waitFor(() =>
+      expect(
+        appels.find((a) => a.chemin === `/api/taches/${payante.id}/relancer`)
+          ?.corps,
+      ).toEqual({ prix: 3 }),
+    );
+    await u.click(screen.getByRole("button", { name: "Relancer" }));
+    await waitFor(() =>
+      expect(
+        appels.some((a) => a.chemin === `/api/taches/${libre.id}/relancer`),
+      ).toBe(true),
+    );
+    expect(
+      appels.find((a) => a.chemin === `/api/taches/${libre.id}/relancer`)
+        ?.corps,
+    ).toBeUndefined();
   });
 });

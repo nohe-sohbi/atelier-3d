@@ -691,6 +691,10 @@ export interface TacheVue {
   lot_id: number | null;
   objet_id: number | null;
   peut_relancer: boolean;
+  /** Le bouton « Relancer », donné par l'API : avec son prix quand il commande à Meshy ou à Claude (« Relancer · 3
+   *  crédits », « Relancer · simulé, gratuit »), et le prix que son clic porte, refusé s'il a changé ; « Relancer »
+   *  tout court sinon. null quand le travail ne se relance pas. */
+  relancer: { texte: string; corps?: { prix: number } } | null;
   peut_annuler: boolean;
   /** Réglages · File de tâches : le lot ou le style de la tâche. */
   contexte?: { libelle: string; lien: string } | null;

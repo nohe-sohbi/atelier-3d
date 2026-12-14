@@ -380,12 +380,13 @@ describe("Références", () => {
     await utilisateur.click(
       within(alerte).getByRole("button", { name: "Réessayer · 12 crédits" }),
     );
+    // Le prix affiché part avec le clic : l'app le refuse s'il a changé.
     await waitFor(() =>
       expect(
-        appels.some(
+        appels.find(
           (a) => a.methode === "POST" && a.chemin === "/api/taches/77/relancer",
-        ),
-      ).toBe(true),
+        )?.corps,
+      ).toEqual({ prix: 12 }),
     );
   });
 });

@@ -124,9 +124,10 @@ def _images_commandees(cfg) -> int:
     return sum(1 for t in get_meshy(cfg).etat.charger()["taches"].values() if t["genre"] == "image")
 
 
-def test_une_image_que_meshy_rate_attend_le_clic_de_reessayer(client, conn, cfg, monkeypatch):
-    """Meshy rate une image d'une série : rien n'est recommandé sans clic ; « Réessayer » dit ce qu'il commande (la
-    seule image ratée, 3 crédits), puis la recommande, et seulement elle."""
+def _une_image_ratee(client, conn, cfg, monkeypatch) -> tuple[int, dict, set]:
+    """Une liste validée dont Meshy rate la deuxième image de la première série : son travail est échoué. Renvoie le
+    projet, ce travail, et les images que Meshy dit ratées (vider l'ensemble le fait dessiner de nouveau).
+    """
     from api.adapters.meshy.simule import MeshySimule
 
     vrai_commander, vrai_etat = MeshySimule.image_vers_image, MeshySimule.etat_tache
@@ -149,10 +150,16 @@ def test_une_image_que_meshy_rate_attend_le_clic_de_reessayer(client, conn, cfg,
     monkeypatch.setattr(MeshySimule, "etat_tache", etat)
     lid = _lot_valide(client, cfg, garder_le_code=False)
     _worker_tourne(cfg)
-
     ratee = db.une(
         conn, "SELECT * FROM taches WHERE type = ? AND etat = 'echouee'", (references.TYPE_IMAGES,)
     )
+    return lid, ratee, ratees
+
+
+def test_une_image_que_meshy_rate_attend_le_clic_de_reessayer(client, conn, cfg, monkeypatch):
+    """Meshy rate une image d'une série : rien n'est recommandé sans clic ; « Réessayer » dit ce qu'il commande (la
+    seule image ratée, 3 crédits), puis la recommande, et seulement elle."""
+    lid, ratee, ratees = _une_image_ratee(client, conn, cfg, monkeypatch)
     assert ratee is not None and ratee["tentatives"] == 1  # la file ne la retente pas
     objets = _objets(client, lid)
     series = sum(1 for o in objets.values() if o["genre"] == "images")
@@ -168,6 +175,57 @@ def test_une_image_que_meshy_rate_attend_le_clic_de_reessayer(client, conn, cfg,
     assert _images_commandees(cfg) == 4 * series + 1
     o = _objets(client, lid)[ratee["objet_id"]]
     assert o["erreur"] is None and len(o["propositions"]) == 4
+
+
+def test_relancer_une_serie_ratee_dit_son_prix_et_le_verifie(client, conn, cfg, monkeypatch):
+    """La liste des travaux, comme « Réessayer » au Look, dit ce que la relance commande (« Relancer · 3 crédits ») et
+    son clic porte ce prix ; un écran qui affichait un autre prix est refusé, rien ne part. Un travail qui ne commande
+    rien à Meshy ni à Claude garde « Relancer »."""
+    lid, ratee, ratees = _une_image_ratee(client, conn, cfg, monkeypatch)
+    lignes = {t["id"]: t for t in client.get("/api/worker/taches").json()["taches"]}
+    assert lignes[ratee["id"]]["relancer"] == {
+        "texte": "Relancer · 3 crédits",
+        "corps": {"prix": 3},
+    }
+    erreur = _objets(client, lid)[ratee["objet_id"]]["erreur"]
+    assert (erreur["relancer"], erreur["prix"]) == ("Réessayer · 3 crédits", 3)
+
+    r = client.post(f"/api/taches/{ratee['id']}/relancer", json={"prix": 12})
+    assert r.status_code == 409
+    assert r.json()["erreur"] == (
+        "Le prix a changé : ce geste coûterait maintenant 3 crédits, pas « 12 crédits ». "
+        "Relis l'écran avant de recommencer."
+    )
+    assert taches.lire_tache(conn, ratee["id"])["etat"] == "echouee"
+    ratees.clear()
+    assert client.post(f"/api/taches/{ratee['id']}/relancer", json={"prix": 3}).status_code == 200
+    _worker_tourne(cfg)
+    assert _objets(client, lid)[ratee["objet_id"]]["erreur"] is None
+
+    # Une série dont l'objet a quitté le Look (lancé depuis) ne servirait plus : pas de « Relancer », ni de prix.
+    annulee = taches.creer_tache(
+        conn,
+        references.TYPE_IMAGES,
+        "meshy",
+        {"objet_id": ratee["objet_id"], "serie": 9, "consigne": "x"},
+        lot_id=lid,
+        objet_id=ratee["objet_id"],
+        cfg=cfg,
+    )
+    taches.annuler_tache(conn, annulee)
+    conn.execute("UPDATE objets SET etape = 'generation' WHERE id = ?", (ratee["objet_id"],))
+    conn.commit()
+    lignes = {t["id"]: t for t in client.get("/api/worker/taches").json()["taches"]}
+    assert lignes[annulee]["relancer"] is None and lignes[annulee]["peut_relancer"] is False
+    r = client.post(f"/api/taches/{annulee}/relancer", json={"prix": 12})
+    assert r.status_code == 409 and "n'est plus au Look" in r.json()["erreur"]
+
+    # Un travail qui ne commande rien (ici, celui qui échoue exprès) : « Relancer », sans prix à porter.
+    libre = taches.creer_tache(conn, "echec", "api", cfg=cfg)
+    conn.execute("UPDATE taches SET etat = 'echouee' WHERE id = ?", (libre,))
+    conn.commit()
+    lignes = {t["id"]: t for t in client.get("/api/worker/taches").json()["taches"]}
+    assert lignes[libre]["relancer"] == {"texte": "Relancer"}
 
 
 def test_quatre_autres_consigne_et_choix(client, conn, cfg):
@@ -370,16 +428,16 @@ def test_lancer_la_generation(client, conn, cfg, avec_scutum):
     assert g["tuiles"]["en_cours"] == 2  # le scutum par Blender, l'objet IA par Meshy
     etapes = {e["cle"]: e["atteinte"] for e in client.get(f"/api/lots/{lid}").json()["etapes"]}
     assert etapes["generation"] is True
-    # Lancé : le choix ne change plus, et une préparation relancée ne dépense rien.
+    # Lancé : le choix ne change plus, et sa préparation annulée ne se relance plus : elle ne servirait à rien, et
+    # rien n'est dépensé.
     r = client.put(
         f"/api/lots/{lid}/objets/{ia[0]['id']}/reference",
         json={"proposition_id": ia[0]["propositions"][0]["id"]},
     )
     assert r.status_code == 409 and "déjà lancé" in r.json()["erreur"]
-    taches.relancer_tache(conn, en_file)
-    _worker_tourne(cfg)
-    t = taches.lire_tache(conn, en_file)
-    assert t["etat"] == "echouee" and "ne serviraient plus" in t["erreur"]
+    with pytest.raises(taches.TransitionInterdite, match="ne serviraient plus"):
+        taches.relancer_tache(conn, en_file)
+    assert taches.lire_tache(conn, en_file)["etat"] == "annulee"
 
 
 def test_rouvrir_un_objet_code_en_echec(client, conn, cfg, avec_scutum):

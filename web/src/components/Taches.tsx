@@ -105,11 +105,18 @@ function LigneTache({
     setOccupe(true);
     setErreur(null);
     try {
-      await api(`/taches/${t.id}/${action}`, { method: "POST" });
+      // « Relancer » porte le prix qu'il affiche : l'app le refuse s'il a changé (« Le prix a changé »).
+      const corps = action === "relancer" ? t.relancer?.corps : undefined;
+      await api(`/taches/${t.id}/${action}`, {
+        method: "POST",
+        ...(corps ? { body: JSON.stringify(corps) } : {}),
+      });
       signalerChangement();
       onChangement();
     } catch (e) {
       setErreur(messageErreur(e));
+      // Refusée (un prix qui a changé, un travail déjà relancé ailleurs) : la liste se relit.
+      onChangement();
     } finally {
       setOccupe(false);
     }
@@ -174,7 +181,7 @@ function LigneTache({
               onClick={() => agir("relancer")}
               disabled={occupe}
             >
-              Relancer
+              {t.relancer?.texte ?? "Relancer"}
             </button>
           ) : null}
           {t.peut_annuler ? (
