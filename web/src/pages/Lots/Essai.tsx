@@ -145,11 +145,11 @@ export function Essai({ lotId, onChangement }: Props) {
         texte={
           pasPret
             ? "Décide chaque objet à la Validation : les objets gardés s'essaient ici."
-            : "Garde au moins un objet à la validation pour l'essayer ici."
+            : "Garde au moins un objet à la Validation pour l'essayer ici."
         }
         enfants={
           <Link to={pasPret?.lien.vers ?? versValidation} className="bouton">
-            {pasPret ? retour(pasPret.lien.texte) : "← Revenir à la validation"}
+            {pasPret ? retour(pasPret.lien.texte) : "← Retour à la Validation"}
           </Link>
         }
       />
@@ -282,7 +282,7 @@ export function Essai({ lotId, onChangement }: Props) {
                   "Les tailles se tiennent bien entre elles ?",
                   "Passer en vue du joueur",
                   () => setVue("joueur"),
-                  "Corrige la taille de l'objet concerné depuis la validation.",
+                  "Corrige la taille de l'objet concerné depuis la Validation.",
                   "Revoir un objet",
                 ],
                 [
@@ -290,7 +290,7 @@ export function Essai({ lotId, onChangement }: Props) {
                   "L'ambiance te plaît ?",
                   "Voir la scène le soir",
                   () => setLumiere("soir"),
-                  "Essaie un autre éclairage, ou change le look des objets : reviens sur l'objet à la validation, puis refais-le.",
+                  "Essaie un autre éclairage, ou change le look des objets : reviens sur l'objet à la Validation, puis refais-le.",
                   "Changer les looks",
                 ],
               ] as Array<[Question, string, string, () => void, string, string]>
@@ -382,7 +382,7 @@ export function Essai({ lotId, onChangement }: Props) {
           </div>
           {/* Revenir : un bouton simple, hors de la barre de l'étape qui reste sous le pouce. */}
           <Link to={versValidation} className="bouton essai__retour">
-            ← Revenir à la validation
+            ← Retour à la Validation
           </Link>
         </section>
       </div>

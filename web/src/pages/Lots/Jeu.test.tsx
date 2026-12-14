@@ -237,14 +237,14 @@ describe("Jeu", () => {
     ).toHaveAttribute("href", "/");
   });
 
-  it("sans objet gardé : pas de pack, retour à la validation", async () => {
+  it("sans objet gardé : pas de pack, retour à la Validation", async () => {
     servir([{ ...JEU, objets: 0 }]);
     rendreApp(`/projets/${LID}/jeu`);
     expect(
       await screen.findByText("Aucun objet gardé : pas de pack à récupérer"),
     ).toBeInTheDocument();
     expect(
-      screen.getByRole("link", { name: "← Revenir à la validation" }),
+      screen.getByRole("link", { name: "← Retour à la Validation" }),
     ).toHaveAttribute("href", `/projets/${LID}/validation`);
   });
 });

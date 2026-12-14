@@ -195,7 +195,7 @@ describe("Passer d'une étape à l'autre", () => {
     expect(ecartsDesRoles()).toEqual([]);
   });
 
-  it("Essai : « Récupérer pour mon jeu → », puis « Aller au Jeu → » ; « ← Revenir à la validation » toujours en bouton simple", async () => {
+  it("Essai : « Récupérer pour mon jeu → », puis « Aller au Jeu → » ; « ← Retour à la Validation » toujours en bouton simple", async () => {
     const id = LOT_ENTETE_ESSAI.id;
     let e = ESSAI;
     mockApi({
@@ -207,7 +207,7 @@ describe("Passer d'une étape à l'autre", () => {
     avancer(
       await screen.findByRole("button", { name: "Récupérer pour mon jeu →" }),
     );
-    revenir(screen.getByRole("link", { name: "← Revenir à la validation" }));
+    revenir(screen.getByRole("link", { name: "← Retour à la Validation" }));
     expect(ecartsDesRoles()).toEqual([]);
     essai.unmount();
 
@@ -228,7 +228,7 @@ describe("Passer d'une étape à l'autre", () => {
     };
     const vide = rendreApp(`/projets/${id}/essai`);
     revenir(
-      await screen.findByRole("link", { name: "← Revenir à la validation" }),
+      await screen.findByRole("link", { name: "← Retour à la Validation" }),
     );
     expect(ecartsDesRoles()).toEqual([]);
     vide.unmount();
@@ -251,7 +251,7 @@ describe("Passer d'une étape à l'autre", () => {
     expect(ecartsDesRoles()).toEqual([]);
   });
 
-  it("Jeu sans objet gardé : « ← Revenir à la validation » en bouton simple", async () => {
+  it("Jeu sans objet gardé : « ← Retour à la Validation » en bouton simple", async () => {
     const id = LOT_ENTETE_JEU.id;
     mockApi({
       ...COMMUN,
@@ -260,7 +260,7 @@ describe("Passer d'une étape à l'autre", () => {
     });
     rendreApp(`/projets/${id}/jeu`);
     revenir(
-      await screen.findByRole("link", { name: "← Revenir à la validation" }),
+      await screen.findByRole("link", { name: "← Retour à la Validation" }),
     );
     expect(ecartsDesRoles()).toEqual([]);
   });

@@ -226,7 +226,7 @@ describe("Essai", () => {
     expect(s.lumiere).toHaveBeenLastCalledWith("soir");
   });
 
-  it("un « Non » montre la suggestion et le chemin vers la validation ; deux « Oui » font le bilan", async () => {
+  it("un « Non » montre la suggestion et le chemin vers la Validation ; deux « Oui » font le bilan", async () => {
     servir();
     rendreApp(`/projets/${LID}/essai`);
     const tailles = within(
@@ -237,7 +237,7 @@ describe("Essai", () => {
     await userEvent.click(tailles.getByRole("button", { name: "Non" }));
     expect(
       screen.getByText(
-        "Corrige la taille de l'objet concerné depuis la validation.",
+        "Corrige la taille de l'objet concerné depuis la Validation.",
       ),
     ).toBeInTheDocument();
     expect(
@@ -409,7 +409,7 @@ describe("Essai", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("sans objet gardé : pas de scène, le chemin vers la validation", async () => {
+  it("sans objet gardé : pas de scène, le chemin vers la Validation", async () => {
     servir({
       ...ESSAI,
       objets: [],
@@ -425,11 +425,11 @@ describe("Essai", () => {
     ).toBeInTheDocument();
     expect(
       screen.getByText(
-        "Garde au moins un objet à la validation pour l'essayer ici.",
+        "Garde au moins un objet à la Validation pour l'essayer ici.",
       ),
     ).toBeInTheDocument();
     expect(
-      screen.getByRole("link", { name: "← Revenir à la validation" }),
+      screen.getByRole("link", { name: "← Retour à la Validation" }),
     ).toHaveAttribute("href", `/projets/${LID}/validation`);
     expect(mocks.instances).toHaveLength(0);
   });

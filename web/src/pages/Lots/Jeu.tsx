@@ -102,10 +102,10 @@ export function Jeu({ lotId, onChangement }: Props) {
     return (
       <EtatVide
         titre="Aucun objet gardé : pas de pack à récupérer"
-        texte="Garde au moins un objet à la validation : il entrera dans le pack."
+        texte="Garde au moins un objet à la Validation : il entrera dans le pack."
         enfants={
           <Link to={adresseProjet(lotId, "revue")} className="bouton">
-            ← Revenir à la validation
+            ← Retour à la Validation
           </Link>
         }
       />
