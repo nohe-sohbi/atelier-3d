@@ -7,8 +7,8 @@ from tests.api.test_validation import _decider, _projet
 
 
 def test_un_message_s_accorde_avec_le_genre_du_nom():
-    assert accords.dit("Amphore", "f", "gardé", "gardée", " dans Port de pêche") == (
-        "Amphore gardée dans Port de pêche"
+    assert accords.dit("Amphore", "f", "gardé", "gardée", " dans « Port de pêche »") == (
+        "Amphore gardée dans « Port de pêche »"
     )
     assert accords.dit("Caisse ferrée", "f", "jeté", "jetée") == "Caisse ferrée jetée"
     assert accords.dit("Tonneau", "m", "jeté", "jetée") == "Tonneau jeté"
@@ -45,7 +45,8 @@ def test_garder_et_jeter_s_accordent_avec_l_objet(client, conn, atelier):
     lid, oid, _essai = _projet(client, conn, atelier)
     _genre(conn, oid, "f")
     r = _decider(client, lid, oid, "garder")
-    assert r.status_code == 200 and r.json()["annonce"] == "Amphore gardée dans Camp"
+    # Le nom du projet se cite entre guillemets dans la phrase.
+    assert r.status_code == 200 and r.json()["annonce"] == "Amphore gardée dans « Camp »"
     journal = conn.execute(
         "SELECT titre, texte FROM evenements WHERE type = 'objet_garde'"
     ).fetchone()
@@ -58,7 +59,7 @@ def test_garder_et_jeter_s_accordent_avec_l_objet(client, conn, atelier):
 def test_sans_genre_connu_le_message_se_dit_sans_accord(client, conn, atelier):
     lid, oid, _essai = _projet(client, conn, atelier)
     r = _decider(client, lid, oid, "garder")
-    assert r.json()["annonce"] == "« Amphore » : objet gardé dans Camp"
+    assert r.json()["annonce"] == "« Amphore » : objet gardé dans « Camp »"
     assert _decider(client, lid, oid, "annuler").json()["annonce"] is None
     assert _decider(client, lid, oid, "jeter").json()["annonce"] == "« Amphore » : objet jeté"
 

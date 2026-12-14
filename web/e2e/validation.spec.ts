@@ -54,10 +54,10 @@ test.describe("Validation · décisions sur de vrais objets", () => {
     // Garder : le serveur range l'objet, une notification propose d'annuler, l'objet suivant s'ouvre.
     await page
       .getByRole("region", { name: "Amphore" })
-      .getByRole("button", { name: /^✓ Garder dans/ })
+      .getByRole("button", { name: "✓ Garder", exact: true })
       .click();
     await expect(page.getByRole("status")).toContainText(
-      "« Amphore » : objet gardé dans Validation e2e",
+      "« Amphore » : objet gardé dans « Validation e2e »",
     );
     await expect(
       page.getByRole("heading", { level: 2, name: "Caisse ferrée" }),
@@ -111,7 +111,7 @@ test.describe("Validation · décisions sur de vrais objets", () => {
     ).toBeVisible();
     await page
       .getByRole("region", { name: "Amphore" })
-      .getByRole("button", { name: /^✓ Garder dans/ })
+      .getByRole("button", { name: "✓ Garder", exact: true })
       .click();
     await expect.poll(etat).toContain("Amphore:garde");
     await page.getByRole("button", { name: "Amphore : Gardé" }).click();

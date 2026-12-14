@@ -212,13 +212,13 @@ export function Validation({ lotId, onChangement }: Props) {
         setNotification(null);
       } else {
         setCourantId(prochain?.id ?? objet.id);
-        // Le message vient du serveur, accordé avec l'objet (« Amphore gardée dans Port de pêche ») ; sans lui, une
-        // tournure sans accord.
+        // Le message vient du serveur, accordé avec l'objet (« Amphore gardée dans « Port de pêche » ») ; sans lui,
+        // une tournure sans accord. Le nom du projet se cite entre guillemets.
         if (decision === "garder")
           annoncer({
             texte:
               decide.annonce ??
-              `« ${objet.nom} » : objet gardé dans ${v.collection}`,
+              `« ${objet.nom} » : objet gardé dans « ${v.collection} »`,
             annuler: () => void decider(objet, "annuler"),
           });
         else if (decision === "jeter")
@@ -402,7 +402,6 @@ export function Validation({ lotId, onChangement }: Props) {
         key={courant.id}
         lotId={lotId}
         objet={courant}
-        collection={donnees.collection}
         occupe={occupe}
         alerte={alerte}
         champs={champsDecision}
@@ -546,7 +545,6 @@ function FinValidation({
 interface FicheProps {
   lotId: number;
   objet: ObjetValidation;
-  collection: string;
   occupe: boolean;
   alerte: string | null;
   /** Ce que le refus d'une décision dit sous ses champs. */
@@ -560,7 +558,6 @@ interface FicheProps {
 function FicheObjet({
   lotId,
   objet,
-  collection,
   occupe,
   alerte,
   champs,
@@ -1032,16 +1029,18 @@ function FicheObjet({
               </dl>
             </details>
 
+            {/* Les décisions : sur téléphone et tablette, la barre « Décider » les porte, et la fiche ne les répète pas
+                (validation__declencheur) ; leurs panneaux s'ouvrent ici, depuis l'une ou l'autre. */}
             <div className="validation__boutons">
               <button
                 type="button"
-                className={`bouton bouton--primaire validation__garder${tousOui ? " est-conseille" : ""}`}
+                className={`bouton bouton--primaire validation__garder validation__declencheur${tousOui ? " est-conseille" : ""}`}
                 disabled={occupe}
                 onClick={() => onDecider("garder")}
               >
-                ✓ Garder dans {collection}
+                ✓ Garder
               </button>
-              <div className="validation__deux">
+              <div className="validation__deux validation__declencheur">
                 <button
                   type="button"
                   className="bouton"
@@ -1173,7 +1172,7 @@ function FicheObjet({
 
               <button
                 type="button"
-                className="bouton validation__jeter"
+                className="bouton validation__jeter validation__declencheur"
                 aria-expanded={panneau === "jeter"}
                 onClick={() => ouvrir(panneau === "jeter" ? null : "jeter")}
               >

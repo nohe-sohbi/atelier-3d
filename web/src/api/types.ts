@@ -944,7 +944,7 @@ export interface ObjetValidation {
   /** Ses fabrications, de la n° 1 à la dernière : leur façon (« par Meshy », « par script ») et ce qu'elles sont
    *  devenues (« jetée · Proportions », « en échec · … », « remplacée », « à valider », « gardée »). */
   histoire: Array<{ numero: number; facon: string; devenue: string }>;
-  /** Après une décision : ce que l'écran en dit, accordé avec l'objet (« Amphore gardée dans Port de pêche »,
+  /** Après une décision : ce que l'écran en dit, accordé avec l'objet (« Amphore gardée dans « Port de pêche » »,
    *  « « Amphore » : objet gardé » quand le genre de son nom est inconnu). */
   annonce?: string | null;
 }

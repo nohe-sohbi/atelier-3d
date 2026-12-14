@@ -1,6 +1,6 @@
-"""Les messages qui nomment un objet s'accordent avec lui : « Amphore gardée dans Port de pêche », « Caisse ferrée
-jetée ». Claude donne le genre de chaque nom avec la liste (`objets.genre_nom`, « f » ou « m ») ; quand il est inconnu
-(objets d'avant, objets ajoutés à la main), le message se tourne sans accord : « « Amphore » : objet gardé ».
+"""Les messages qui nomment un objet s'accordent avec lui : « Amphore gardée dans « Port de pêche » », « Caisse
+ferrée jetée ». Claude donne le genre de chaque nom avec la liste (`objets.genre_nom`, « f » ou « m ») ; quand il est
+inconnu (objets d'avant, objets ajoutés à la main), le message se tourne sans accord : « « Amphore » : objet gardé ».
 
 Les étiquettes d'état (« Gardé », « Jeté », « Retiré ») ne passent pas par ici : elles disent l'état de l'objet.
 """
@@ -22,7 +22,8 @@ def accorde(g: str | None, masculin: str, feminin: str) -> str:
 
 
 def dit(nom: str, g: str | None, masculin: str, feminin: str, suite: str = "") -> str:
-    """« Amphore gardée dans Port de pêche » ; sans genre connu, « « Amphore » : objet gardé dans Port de pêche »."""
+    """« Amphore gardée dans « Port de pêche » » ; sans genre connu, « « Amphore » : objet gardé dans « Port de
+    pêche » ». `suite` : la fin de la phrase, telle quelle (« dans « Port de pêche » »)."""
     if g in GENRES:
         return f"{nom} {accorde(g, masculin, feminin)}{suite}"
     return f"« {nom} » : objet {masculin}{suite}"

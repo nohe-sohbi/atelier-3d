@@ -5999,7 +5999,7 @@
         "devenue": "gardée"
       }
     ],
-    "annonce": "« Amphore nette » : objet gardé dans Projet validé"
+    "annonce": "« Amphore nette » : objet gardé dans « Projet validé »"
   },
   "POST /api/lots/{id}/objets/{oid}/decision#409": {
     "erreur": "Garder : cet objet n'est pas à valider",

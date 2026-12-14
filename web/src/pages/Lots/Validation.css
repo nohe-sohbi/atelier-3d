@@ -1046,6 +1046,10 @@
     font-size: 14px;
     white-space: nowrap;
   }
+  /* La barre porte les décisions : la fiche ne les répète pas ; leurs panneaux s'y ouvrent toujours. */
+  .validation__boutons .validation__declencheur {
+    display: none;
+  }
   .validation__toast {
     bottom: calc(150px + env(safe-area-inset-bottom));
   }

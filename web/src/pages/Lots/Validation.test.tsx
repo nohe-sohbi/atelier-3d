@@ -221,14 +221,45 @@ describe("Validation", () => {
     await u.click(reponse("Ressemble-t-il à ton image ?", "Oui"));
     await u.click(reponse("La taille te paraît juste ?", "Oui"));
     expect(guide.getByText(/Suis la suggestion en orange/)).toBeInTheDocument();
-    expect(
-      screen.getByRole("button", { name: /^✓ Garder dans/ }),
-    ).not.toHaveClass("est-conseille");
+    // « ✓ Garder », sans le nom du projet : les mêmes mots que la barre du téléphone.
+    const garder = within(panneau(NET.nom)).getByRole("button", {
+      name: "✓ Garder",
+    });
+    expect(garder).not.toHaveClass("est-conseille");
 
     await u.click(reponse("Tourne-le : tout est bien de chaque côté ?", "Oui"));
     expect(guide.getByText(/Tout te paraît bon/)).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /^✓ Garder dans/ })).toHaveClass(
-      "est-conseille",
+    expect(garder).toHaveClass("est-conseille");
+  });
+
+  it("les décisions ne s'affichent qu'une fois : là où la barre « Décider » existe (téléphone, tablette), la fiche ne les répète pas, et leurs panneaux s'ouvrent depuis la barre", async () => {
+    servir();
+    const u = userEvent.setup();
+    await ouvrir();
+    const barre = within(screen.getByRole("group", { name: "Décider" }));
+    expect(barre.getAllByRole("button").map((b) => b.textContent)).toEqual([
+      "Jeter",
+      "Refaire",
+      "Corriger",
+      "✓ Garder",
+    ]);
+    // Chaque décision de la fiche que la barre porte se retire là où la barre s'affiche (Validation.css, jusqu'à
+    // 1 000 px de large) ; « Garder », « Corriger » et « Refaire » s'y disent avec les mêmes mots.
+    const fiche = within(panneau(NET.nom));
+    for (const [nom, declencheur] of [
+      ["✓ Garder", (b: HTMLElement) => b],
+      ["Corriger", (b: HTMLElement) => b.parentElement!],
+      ["Refaire", (b: HTMLElement) => b.parentElement!],
+      ["Jeter cet objet", (b: HTMLElement) => b],
+    ] as const)
+      expect(declencheur(fiche.getByRole("button", { name: nom }))).toHaveClass(
+        "validation__declencheur",
+      );
+    // « Jeter » de la barre ouvre le panneau de la fiche, qui reste là, avec ses motifs.
+    await u.click(barre.getByRole("button", { name: "Jeter" }));
+    const jeter = within(fiche.getByRole("group", { name: "Jeter" }));
+    expect(jeter.getByRole("button", { name: "Jeter l'objet" })).not.toHaveClass(
+      "validation__declencheur",
     );
   });
 
@@ -265,15 +296,17 @@ describe("Validation", () => {
           ? { ...appliquer(NET.id, "a_valider"), annonce: null }
           : {
               ...appliquer(NET.id, "garde"),
-              annonce: `${NET.nom} gardée dans ${VALIDATION.collection}`,
+              annonce: `${NET.nom} gardée dans « ${VALIDATION.collection} »`,
             };
       },
     });
     const u = userEvent.setup();
     await ouvrir();
-    await u.click(screen.getByRole("button", { name: /^✓ Garder dans/ }));
+    await u.click(
+      within(panneau(NET.nom)).getByRole("button", { name: "✓ Garder" }),
+    );
     expect(await screen.findByRole("status")).toHaveTextContent(
-      `${NET.nom} gardée dans ${VALIDATION.collection}`,
+      `${NET.nom} gardée dans « ${VALIDATION.collection} »`,
     );
     expect(appels.find((a) => a.methode === "POST")?.corps).toEqual({
       decision: "garder",
@@ -309,7 +342,9 @@ describe("Validation", () => {
         appliquer(A_REGARDER.id, "jete"),
     });
     await ouvrir();
-    await u.click(screen.getByRole("button", { name: /^✓ Garder dans/ }));
+    await u.click(
+      within(panneau(NET.nom)).getByRole("button", { name: "✓ Garder" }),
+    );
     await screen.findByRole("heading", { level: 2, name: A_REGARDER.nom });
     await u.click(screen.getByRole("button", { name: "Jeter cet objet" }));
     const jeter = within(screen.getByRole("group", { name: "Jeter" }));
@@ -355,7 +390,9 @@ describe("Validation", () => {
       await screen.findByRole("heading", { level: 2, name: A_REGARDER.nom }),
     ).toBeInTheDocument();
     expect(
-      await screen.findByRole("button", { name: /^✓ Garder dans/ }),
+      await within(panneau(A_REGARDER.nom)).findByRole("button", {
+        name: "✓ Garder",
+      }),
     ).toBeInTheDocument();
   });
 
@@ -404,7 +441,9 @@ describe("Validation", () => {
     // L'objet repart à valider : l'écran reste sur lui, avec ses décisions (dont refaire son look), et la file reprend
     // tous les objets.
     expect(
-      await screen.findByRole("button", { name: /^✓ Garder dans/ }),
+      await within(panneau(A_REGARDER.nom)).findByRole("button", {
+        name: "✓ Garder",
+      }),
     ).toBeInTheDocument();
     expect(
       screen.getByRole("heading", { level: 2, name: A_REGARDER.nom }),
@@ -678,7 +717,9 @@ describe("Validation", () => {
       { decision: "annuler", confirme: true },
     ]);
     expect(
-      await screen.findByRole("button", { name: /^✓ Garder dans/ }),
+      await within(panneau(garde.nom)).findByRole("button", {
+        name: "✓ Garder",
+      }),
     ).toBeInTheDocument();
   });
 

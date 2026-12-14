@@ -282,10 +282,11 @@ test.describe("Au doigt · des cibles de 44 px sur téléphone", () => {
       timeout: 30_000,
     });
     await relever(page, "Validation", fautives);
-    const fiche = page.getByRole("region", { name: "Amphore", exact: true });
-    await fiche.getByRole("button", { name: "Jeter cet objet" }).click();
+    // Au téléphone, les décisions sont dans la barre « Décider » ; la fiche ne les répète pas, elle ouvre leurs panneaux.
+    const decider = page.getByRole("group", { name: "Décider" });
+    await decider.getByRole("button", { name: "Jeter", exact: true }).click();
     await relever(page, "Validation, « Jeter » ouvert", fautives);
-    await fiche.getByRole("button", { name: "Corriger", exact: true }).click();
+    await decider.getByRole("button", { name: "Corriger", exact: true }).click();
     await relever(page, "Validation, « Corriger » ouvert", fautives);
 
     await ouvrir(page, `/projets/${essai.lot_id}/essai`, "Tes objets ensemble");

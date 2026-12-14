@@ -564,8 +564,9 @@ def decider(
                     "INSERT OR IGNORE INTO collections_assets(collection_id, asset_id) VALUES (?, ?)",
                     (_collection(conn, lot), asset["id"]),
                 )
+            # Le nom du projet se cite entre guillemets : « Amphore gardée dans « Port de pêche » ».
             annonce = accords.dit(
-                o["nom"], o["genre_nom"], "gardé", "gardée", f" dans {_nom_collection(lot)}"
+                o["nom"], o["genre_nom"], "gardé", "gardée", f" dans « {_nom_collection(lot)} »"
             )
             evenements.ecrire(
                 conn,
@@ -689,5 +690,5 @@ def decider(
     # notification du projet (« 2 objets à valider · … ») suit le compte.
     a_valider.suivre(conn, lot_id)
     conn.commit()
-    # Ce que l'écran dit de la décision, accordé avec l'objet : « Amphore gardée dans Port de pêche ».
+    # Ce que l'écran dit de la décision, accordé avec l'objet : « Amphore gardée dans « Port de pêche » ».
     return {**_objet_vue(conn, cfg, _objet(conn, lot_id, objet_id)), "annonce": annonce}
