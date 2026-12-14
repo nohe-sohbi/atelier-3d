@@ -24,6 +24,8 @@ import sqlite3
 from pathlib import Path
 from typing import Any, NoReturn
 
+import httpx
+
 from api import config as cfgmod
 from api import db
 from api.adapters import _commun
@@ -352,9 +354,9 @@ def _noter_cout(
 
 
 def _message(e: Exception) -> str:
-    """Une erreur d'appel lisible (HTTP, réseau), sans jamais la clé."""
-    texte = _commun.erreur_http(e)
-    return str(e) if texte.startswith(f"{type(e).__name__}: ") else texte
+    """Une erreur d'appel lisible (HTTP, réseau), sans jamais la clé ni nom d'erreur ; une erreur que l'app a écrite
+    elle-même se lit telle quelle."""
+    return _commun.erreur_http(e) if isinstance(e, httpx.HTTPError) else str(e)
 
 
 # Un appel en vol se note dans la reprise de la tâche (`appel_parti`), qui survit à un arrêt du worker et à une coupure.

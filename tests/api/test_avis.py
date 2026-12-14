@@ -532,9 +532,9 @@ def test_en_reel_une_requete_partie_sans_reponse_compte_son_prix_au_plus(
 @pytest.mark.parametrize(
     ("erreur", "raison"),
     [
-        (httpx.ConnectError, "injoignable (ConnectError)"),
+        (httpx.ConnectError, "injoignable (la connexion n'aboutit pas)"),
         (httpx.ConnectTimeout, "délai dépassé"),
-        (httpx.ProxyError, "injoignable (ProxyError)"),
+        (httpx.ProxyError, "injoignable (la connexion n'aboutit pas)"),
     ],
 )
 def test_en_reel_une_requete_arretee_avant_l_envoi_ne_coute_rien(

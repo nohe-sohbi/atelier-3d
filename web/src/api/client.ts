@@ -43,7 +43,11 @@ export async function api<T>(chemin: string, init?: RequestInit): Promise<T> {
     reponse = await fetch(PREFIXE + chemin, { ...init, headers: entetes });
   } catch (e) {
     if (init?.signal?.aborted) throw e; // abandon voulu (écran quitté) : pas une panne de l'API
-    throw new ErreurApi(0, "API injoignable", "Le serveur ne répond pas.");
+    throw new ErreurApi(
+      0,
+      "L'app ne répond pas",
+      "vérifie qu'elle tourne toujours sur ton ordinateur.",
+    );
   }
 
   const texte = await reponse.text();
@@ -63,7 +67,9 @@ export async function api<T>(chemin: string, init?: RequestInit): Promise<T> {
       champs?: unknown;
     };
     const erreur =
-      typeof c.erreur === "string" ? c.erreur : `Erreur ${reponse.status}`;
+      typeof c.erreur === "string"
+        ? c.erreur
+        : `L'app a répondu par une erreur (code ${reponse.status})`;
     throw new ErreurApi(reponse.status, erreur, c.detail, lireChamps(c.champs));
   }
   return corps as T;

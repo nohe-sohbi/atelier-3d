@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 import sqlite3
 import threading
 from datetime import datetime
@@ -26,6 +27,7 @@ from api.resultat import resultat_test
 from api.services import lots as lots_svc
 from api.services import outils
 
+log = logging.getLogger("api.derniers_tests")
 SERVICES = ("meshy", "claude", "comfyui", "itchio")
 OUTILS = ("blender", "gltf_validator", "butler", "git_lfs")
 # Gratuits à tester : l'app les teste d'elle-même.
@@ -88,7 +90,9 @@ def tester(cfg: dict, nom: str) -> dict:
         if nom == "git_lfs":
             return outils.tester_git_lfs()
     except Exception as e:  # noqa: BLE001 - un test répond toujours
-        return resultat_test(False, "Erreur", f"{type(e).__name__}: {e}"[:300])
+        # Le test répond toujours, en français : le nom et le détail de l'erreur restent dans le journal de l'app.
+        log.warning("test de %s impossible : %s: %s", nom, type(e).__name__, e)
+        return resultat_test(False, "Erreur", "le test n'a pas pu se faire : une erreur inattendue")
     raise KeyError(nom)
 
 

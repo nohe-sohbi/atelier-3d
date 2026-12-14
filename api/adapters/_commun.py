@@ -157,13 +157,14 @@ def client_http(timeout: float = TIMEOUT_S, **kwargs) -> httpx.Client:
 
 def erreur_http(e: Exception) -> str:
     """Message lisible, sans jamais inclure une clé."""
+    # Ni nom d'erreur ni adresse d'appel : ce que l'écran dit d'un service qui ne répond pas comme prévu.
     if isinstance(e, httpx.HTTPStatusError):
-        return f"HTTP {e.response.status_code} sur {e.request.url.path}"
+        return f"le service répond par une erreur (code {e.response.status_code})"
     if isinstance(e, httpx.TimeoutException):
         return "délai dépassé"
     if isinstance(e, httpx.RequestError):
-        return f"injoignable ({type(e).__name__})"
-    return f"{type(e).__name__}: {e}"
+        return "injoignable (la connexion n'aboutit pas)"
+    return "une erreur inattendue s'est produite"
 
 
 def sans_reponse(e: Exception, service: str) -> str | None:
