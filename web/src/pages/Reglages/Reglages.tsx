@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Link } from "react-router-dom";
 import {
   api,
   champsRefuses,
@@ -110,7 +109,7 @@ const dollars = new Intl.NumberFormat("fr-FR", {
   maximumFractionDigits: 4,
 });
 
-/** « 0,03 $ · 2 briefs, 1 avis » ; les appels simulés sont gratuits et comptés à part. */
+/** « 0,03 $ · 2 listes, 1 avis » ; les appels simulés sont gratuits et comptés à part. */
 function texteDepense(d: DepenseClaude): string {
   const simules =
     d.appels_simules > 0
@@ -119,7 +118,7 @@ function texteDepense(d: DepenseClaude): string {
   if (d.appels === 0)
     return ["Rien dépensé ce mois", simules].filter(Boolean).join(" · ");
   const detail = [
-    pluriel(d.briefs, "brief", "briefs"),
+    pluriel(d.briefs, "liste", "listes"),
     pluriel(d.avis, "avis", "avis"),
   ].join(", ");
   const sansTarif =
@@ -405,7 +404,9 @@ export function Reglages() {
     );
   }
 
-  const { services, outils, bibliotheque, files, notifications } = brouillon;
+  // Les réglages qui ne font encore rien (notifications, bibliothèque, itch.io, carte graphique) ne s'affichent
+  // pas ; leurs valeurs restent dans la configuration et repartent telles quelles à l'enregistrement.
+  const { services, outils, files } = brouillon;
   const { etat } = charge;
   const solde = etat.meshy_solde;
 
@@ -524,7 +525,8 @@ export function Reglages() {
             <h3>Meshy</h3>
             {pastille("meshy")}
             <span className="reglages__description">
-              Voie IA et images de référence
+              Fabrique les objets faits par IA et dessine les images de leur
+              look
             </span>
             <Interrupteur
               nom="meshy"
@@ -562,7 +564,7 @@ export function Reglages() {
                   <span className="secondaire">
                     {solde.mode === "simule"
                       ? "· rien n'est relié à Meshy, rien n'est payé"
-                      : "· lu par l'API à l'ouverture de l'app"}
+                      : "· lu chez Meshy à l'ouverture de l'app"}
                   </span>
                 </span>
               ) : (
@@ -607,7 +609,8 @@ export function Reglages() {
                 <option value={15}>Le 15 de chaque mois</option>
               </select>
               <span className="note">
-                L'API donne le solde, pas la date : elle se règle ici.
+                Meshy donne le solde, pas la date du renouvellement : elle se
+                règle ici.
               </span>
             </Ligne>
             <Ligne libelle="Alerte" htmlFor="meshy-alert">
@@ -637,8 +640,8 @@ export function Reglages() {
             <h3>API Claude</h3>
             {pastille("claude")}
             <span className="reglages__description">
-              Liste du brief et avis IA ; distincte de ton abonnement Claude
-              Code
+              Propose la liste d'objets et donne son avis sur un objet fabriqué
+              ; distincte de ton abonnement Claude Code
             </span>
             <Interrupteur
               nom="claude"
@@ -705,109 +708,12 @@ export function Reglages() {
               />
               <span>$</span>
               <span className="note">
-                Règle le même plafond dans la Console : c'est elle qui bloque
-                vraiment.
+                Règle le même plafond dans la Console Anthropic : c'est elle qui
+                bloque vraiment.
               </span>
             </Ligne>
             <Ligne libelle="Dépensé ce mois">
               <span>{texteDepense(etat.claude_depense_mois)}</span>
-            </Ligne>
-          </dl>
-        </div>
-
-        <div className="reglages__carte">
-          <div className="reglages__entete">
-            <h3>itch.io</h3>
-            {pastille("itchio")}
-            <span className="reglages__description">
-              Publication des packs avec butler
-            </span>
-            <Interrupteur
-              nom="itchio"
-              libelle="Mode itch.io"
-              valeur={services.itchio.mode}
-              onChange={(m) => modifier((b) => (b.services.itchio.mode = m))}
-            />
-            <button
-              type="button"
-              className="bouton bouton--petit"
-              onClick={() => tester("itchio")}
-              disabled={enTest.itchio === true}
-            >
-              Tester butler
-            </button>
-            {messageTest("itchio")}
-          </div>
-          <dl className="reglages__dl">
-            <Ligne libelle="Clé API" htmlFor="itch-key">
-              <ChampCle
-                id="itch-key"
-                definie={services.itchio.cle_api_definie}
-                apercu={services.itchio.cle_api_apercu}
-                valeur={cles.itchio}
-                effacee={effacees.itchio}
-                note="Clé butler, créée sur itch.io"
-                onChange={(v) => setCles((c) => ({ ...c, itchio: v }))}
-                onEffacer={(v) => setEffacees((e) => ({ ...e, itchio: v }))}
-              />
-            </Ligne>
-            <Ligne libelle="Compte itch.io" htmlFor="itch-project">
-              <ChampTexte
-                id="itch-project"
-                className="champ champ--mono champ--large"
-                max={100}
-                valeur={services.itchio.compte}
-                erreur={champs["services.itchio.compte"]}
-                onChange={(v) => {
-                  retape("services.itchio.compte");
-                  modifier((b) => (b.services.itchio.compte = v));
-                }}
-              />
-              <span className="note">
-                Chaque pack a sa propre page :{" "}
-                {services.itchio.compte || "ton-compte"}/nom-du-pack
-              </span>
-            </Ligne>
-            <Ligne libelle="Canal" htmlFor="itch-channel">
-              <ChampTexte
-                id="itch-channel"
-                className="champ champ--mono champ--canal"
-                max={50}
-                valeur={services.itchio.canal}
-                erreur={champs["services.itchio.canal"]}
-                onChange={(v) => {
-                  retape("services.itchio.canal");
-                  modifier((b) => (b.services.itchio.canal = v));
-                }}
-              />
-              <span className="note">
-                Le dossier part sur ce canal à chaque publication
-              </span>
-            </Ligne>
-            <Ligne libelle="butler" htmlFor="butler-path">
-              <input
-                id="butler-path"
-                type="text"
-                className="champ champ--mono champ--large"
-                value={outils.butler.chemin}
-                onChange={(e) =>
-                  modifier((b) => (b.outils.butler.chemin = e.target.value))
-                }
-              />
-              <span className="note">
-                Exécutable butler sur ta machine ·{" "}
-                {etat.outils.butler.present
-                  ? "présent"
-                  : "introuvable (le test en mode réel le dira ; en simulé, butler n'est pas appelé)"}
-              </span>
-            </Ligne>
-            <Ligne libelle="Déclaration IA">
-              <span>
-                Faite à la main sur la page itch.io{" "}
-                <span className="secondaire">
-                  · à revoir si un pack contient un nouveau générateur
-                </span>
-              </span>
             </Ligne>
           </dl>
         </div>
@@ -834,7 +740,7 @@ export function Reglages() {
               {messageTest("blender")}
             </div>
             <label htmlFor="blender-path" className="reglages__etiquette">
-              Exécutable
+              Où est Blender sur ton ordinateur
             </label>
             <input
               id="blender-path"
@@ -853,54 +759,15 @@ export function Reglages() {
             ) : null}
             {boutonsOutil("blender", "Blender")}
             <p className="note">
-              Générateurs code, finition, contrôles, rendus et export FBX.
-              Version figée : tous les projets passent par le même Blender.
+              Construit les objets faits par script, finit chaque objet, le
+              contrôle et dessine ses vues. Tous les projets passent par le même
+              Blender.
             </p>
           </div>
 
           <div className="reglages__carte reglages__carte--outil">
             <div className="reglages__entete reglages__entete--outil">
-              <h3>ComfyUI</h3>
-              {pastille("comfyui")}
-              <Interrupteur
-                nom="comfyui"
-                libelle="Mode ComfyUI"
-                valeur={services.comfyui.mode}
-                onChange={(m) => modifier((b) => (b.services.comfyui.mode = m))}
-              />
-              <button
-                type="button"
-                className="bouton bouton--petit"
-                onClick={() => tester("comfyui")}
-                disabled={enTest.comfyui === true}
-              >
-                Tester
-              </button>
-              {messageTest("comfyui")}
-            </div>
-            <label htmlFor="comfy-url" className="reglages__etiquette">
-              Adresse
-            </label>
-            <ChampTexte
-              id="comfy-url"
-              className="champ champ--mono"
-              large
-              valeur={services.comfyui.url}
-              erreur={champs["services.comfyui.url"]}
-              onChange={(v) => {
-                retape("services.comfyui.url");
-                modifier((b) => (b.services.comfyui.url = v));
-              }}
-            />
-            <p className="note">
-              Les workflows disponibles, la carte graphique et sa mémoire sont
-              lus au test de connexion.
-            </p>
-          </div>
-
-          <div className="reglages__carte reglages__carte--outil">
-            <div className="reglages__entete reglages__entete--outil">
-              <h3>glTF-Validator</h3>
+              <h3>Vérificateur de fichiers</h3>
               {pastille("gltf_validator")}
               <button
                 type="button"
@@ -913,7 +780,7 @@ export function Reglages() {
               {messageTest("gltf_validator")}
             </div>
             <label htmlFor="validator-path" className="reglages__etiquette">
-              Exécutable
+              Où est le vérificateur de fichiers sur ton ordinateur
             </label>
             <input
               id="validator-path"
@@ -928,64 +795,8 @@ export function Reglages() {
             />
             {boutonsOutil("gltf_validator", "glTF-Validator")}
             <p className="note">
-              Vérifie chaque GLB contre la norme glTF 2.0 ; son rapport JSON
-              alimente les contrôles.
-            </p>
-          </div>
-
-          <div className="reglages__carte reglages__carte--outil">
-            <div className="reglages__entete reglages__entete--outil">
-              <h3>Bibliothèque</h3>
-              {pastille("git_lfs")}
-              <button
-                type="button"
-                className="bouton bouton--petit"
-                onClick={() => tester("git_lfs")}
-                disabled={enTest.git_lfs === true}
-              >
-                Tester Git LFS
-              </button>
-              {messageTest("git_lfs")}
-            </div>
-            <label htmlFor="lib-path" className="reglages__etiquette">
-              Dossier
-            </label>
-            <ChampTexte
-              id="lib-path"
-              className="champ champ--mono"
-              large
-              max={200}
-              valeur={bibliotheque.dossier}
-              erreur={champs["bibliotheque.dossier"]}
-              onChange={(v) => {
-                retape("bibliotheque.dossier");
-                modifier((b) => (b.bibliotheque.dossier = v));
-              }}
-            />
-            <label htmlFor="lib-purge" className="reglages__etiquette">
-              Effacer les fichiers des essais rejetés après (jours)
-            </label>
-            <ChampNombre
-              id="lib-purge"
-              valeur={nombre(
-                "bibliotheque.purge_rejets_jours",
-                bibliotheque.purge_rejets_jours,
-              )}
-              erreur={champs["bibliotheque.purge_rejets_jours"]}
-              onChange={(v) =>
-                changerNombre(
-                  "bibliotheque.purge_rejets_jours",
-                  v,
-                  (b, n) => (b.bibliotheque.purge_rejets_jours = n),
-                )
-              }
-            />
-            <p className="note">
-              Relatif au dossier du projet. Seules les versions gardées passent
-              par Git LFS. Les fichiers des essais rejetés restent en local et
-              sont effacés après{" "}
-              {pluriel(bibliotheque.purge_rejets_jours, "jour", "jours")} ; leur
-              motif et leur image sont conservés.
+              Vérifie que chaque objet fini respecte la norme des fichiers 3D
+              (glTF-Validator) ; ce qu'il relève compte dans les contrôles.
             </p>
           </div>
         </div>
@@ -994,25 +805,10 @@ export function Reglages() {
       {/* ---------- File de tâches ---------- */}
       <section aria-labelledby="queue-h" className="reglages__carte">
         <h2 id="queue-h" className="reglages__h2">
-          File de tâches
+          Travaux de l'app
         </h2>
         <dl className="reglages__dl">
-          <Ligne libelle="File carte graphique" htmlFor="q-gpu">
-            <select
-              id="q-gpu"
-              className="champ"
-              value={files.gpu}
-              onChange={(e) =>
-                modifier((b) => (b.files.gpu = Number(e.target.value)))
-              }
-            >
-              {optionsTaches([1], files.gpu)}
-            </select>
-            <span className="note">
-              ComfyUI : ta carte ne fait tourner qu'un modèle à la fois.
-            </span>
-          </Ligne>
-          <Ligne libelle="File Meshy" htmlFor="q-meshy">
+          <Ligne libelle="Objets chez Meshy en même temps" htmlFor="q-meshy">
             <select
               id="q-meshy"
               className="champ"
@@ -1028,7 +824,10 @@ export function Reglages() {
               offre.
             </span>
           </Ligne>
-          <Ligne libelle="File Blender" htmlFor="q-blender">
+          <Ligne
+            libelle="Objets dans Blender en même temps"
+            htmlFor="q-blender"
+          >
             <select
               id="q-blender"
               className="champ"
@@ -1040,8 +839,8 @@ export function Reglages() {
               {optionsTaches([1, 2], files.blender)}
             </select>
             <span className="note">
-              Générateurs code, finition, contrôles et rendus, sur ton
-              processeur.
+              Construction par script, finition, contrôles et vues, sur ton
+              ordinateur.
             </span>
           </Ligne>
           <Ligne libelle="Relances automatiques" htmlFor="q-retries">
@@ -1060,35 +859,6 @@ export function Reglages() {
             <span className="note">
               par objet, seulement quand la finition ne peut pas corriger
             </span>
-          </Ligne>
-          <Ligne libelle="Notifications" colonne>
-            <label className="case">
-              <input
-                type="checkbox"
-                checked={notifications.app}
-                onChange={(e) =>
-                  modifier((b) => (b.notifications.app = e.target.checked))
-                }
-              />
-              Dans l'app : revue prête, échec après{" "}
-              {pluriel(files.relances_max, "relance", "relances")}, banc
-              terminé, crédits à{" "}
-              {services.meshy.alerte_pct > 0
-                ? `${services.meshy.alerte_pct} %`
-                : "l'alerte réglée"}
-            </label>
-            <label className="case">
-              <input
-                type="checkbox"
-                checked={notifications.bureau}
-                onChange={(e) =>
-                  modifier((b) => (b.notifications.bureau = e.target.checked))
-                }
-              />
-              Aussi en notification de l'ordinateur, même onglet fermé : revue
-              prête, échec après{" "}
-              {pluriel(files.relances_max, "relance", "relances")}
-            </label>
           </Ligne>
         </dl>
         <FileDeTaches />
@@ -1162,12 +932,8 @@ function Entete() {
       <h1 className="page-titre">Réglages</h1>
       <p className="page-sous-titre">
         Les clés des services, les outils de ta machine et les limites que l'app
-        respecte. Tout est rangé dans un fichier de configuration local, hors de
-        la bibliothèque et de Git.
-      </p>
-      <p className="page-sous-titre">
-        Les modèles d'objets fabriqués par code :{" "}
-        <Link to="/generateurs">Générateurs</Link>.
+        respecte. Tout est gardé sur ton ordinateur, dans un fichier de réglages
+        à part.
       </p>
     </div>
   );
