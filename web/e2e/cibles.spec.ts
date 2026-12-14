@@ -254,7 +254,7 @@ test.describe("Au doigt · des cibles de 44 px sur téléphone", () => {
     // Créer et Projets.
     await ouvrir(page, "/", "Que veux-tu créer ?");
     await relever(page, "Créer", fautives);
-    await ouvrir(page, "/lots", "Projets");
+    await ouvrir(page, "/projets", "Projets");
     await relever(page, "Projets", fautives);
     await page.getByRole("button", { name: /^Notifications/ }).click();
     await expect(
@@ -264,22 +264,18 @@ test.describe("Au doigt · des cibles de 44 px sur téléphone", () => {
     await page.keyboard.press("Escape");
 
     // Les six étapes d'un projet.
-    await ouvrir(page, `/lots/${objets.id}/brief`, "Liste proposée");
+    await ouvrir(page, `/projets/${objets.id}/objets`, "Liste proposée");
     await relever(page, "Objets", fautives);
-    await ouvrir(
-      page,
-      `/lots/${look.id}/references`,
-      "Choisis un look par objet",
-    );
+    await ouvrir(page, `/projets/${look.id}/look`, "Choisis un look par objet");
     await expect(
       page.getByRole("button", { name: /^Image \d sur 4 pour/ }).first(),
     ).toBeVisible();
     await relever(page, "Look", fautives);
-    await ouvrir(page, `/lots/${echec.id}/generation`, "Fabrication");
+    await ouvrir(page, `/projets/${echec.id}/fabrication`, "Fabrication");
     await expect(page.getByText("En échec").first()).toBeVisible();
     await relever(page, "Fabrication, un objet en échec", fautives);
 
-    await ouvrir(page, `/lots/${validation.lot_id}/revue`, "Amphore");
+    await ouvrir(page, `/projets/${validation.lot_id}/validation`, "Amphore");
     await expect(
       page.getByRole("button", { name: "Recentrer la vue" }),
     ).toBeVisible({
@@ -292,13 +288,13 @@ test.describe("Au doigt · des cibles de 44 px sur téléphone", () => {
     await fiche.getByRole("button", { name: "Corriger", exact: true }).click();
     await relever(page, "Validation, « Corriger » ouvert", fautives);
 
-    await ouvrir(page, `/lots/${essai.lot_id}/essai`, "Tes objets ensemble");
+    await ouvrir(page, `/projets/${essai.lot_id}/essai`, "Tes objets ensemble");
     await expect(page.getByText("Chargement de la scène…")).toHaveCount(0, {
       timeout: 30_000,
     });
     await relever(page, "Essai", fautives);
     await page.getByRole("button", { name: /^Récupérer pour mon jeu/ }).click();
-    await expect(page).toHaveURL(new RegExp(`/lots/${essai.lot_id}/jeu$`));
+    await expect(page).toHaveURL(new RegExp(`/projets/${essai.lot_id}/jeu$`));
     await expect(page.getByText("Pour quel logiciel ?")).toBeVisible();
     await relever(page, "Jeu", fautives);
 
