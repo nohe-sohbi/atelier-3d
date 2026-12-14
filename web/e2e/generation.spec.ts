@@ -27,7 +27,10 @@ test.describe("Étape 4 · File de tâches et Génération", () => {
       .toBe("terminee");
 
     await page.goto(`/projets/${lot.id}/fabrication`);
-    await expect(page.getByText(/L.app fabrique ·/)).toBeVisible();
+    // L'app est prête : elle dit ce qu'elle fabrique, ou que rien ne se fabrique en ce moment.
+    await expect(
+      page.getByText(/L.app fabrique ·|Rien ne se fabrique en ce moment/),
+    ).toBeVisible();
     await expect(
       page.getByRole("heading", { name: "Travaux du projet" }),
     ).toBeVisible();
@@ -54,7 +57,9 @@ test.describe("Étape 4 · File de tâches et Génération", () => {
       page.getByText(/Rien dépensé ce mois · \d+ appels? simulés?, gratuits/),
     ).toBeVisible();
     const file = page.locator(".reglages__file");
-    await expect(file.getByText(/L.app fabrique ·/)).toBeVisible();
+    await expect(
+      file.getByText(/L.app fabrique ·|Rien ne se fabrique en ce moment/),
+    ).toBeVisible();
     await expect(
       file.getByRole("link", { name: "Quelques contenants" }).first(),
     ).toBeVisible();

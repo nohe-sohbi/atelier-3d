@@ -36,6 +36,22 @@ describe("L'état du travail de fond", () => {
     expect(container).toBeEmptyDOMElement();
   });
 
+  it("prête, sans rien en cours ni en attente : « Rien ne se fabrique en ce moment », sans « 0 en cours · 0 en attente »", () => {
+    monter({
+      ...WORKER_ARRETE,
+      actif: true,
+      arrete_le: null,
+      en_cours: 0,
+      en_attente: 0,
+      texte: null,
+      actions: [],
+    });
+    expect(screen.getByRole("status")).toHaveTextContent(
+      /^Rien ne se fabrique en ce moment$/,
+    );
+    expect(screen.queryByText(/L.app fabrique ·/)).not.toBeInTheDocument();
+  });
+
   it("elle fabrique : ce qui tourne et ce qui attend", () => {
     monter({
       ...WORKER_ARRETE,

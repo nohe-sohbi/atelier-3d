@@ -33,7 +33,7 @@ function heure(iso: string | null): string {
 
 /** L'app fabrique-t-elle ? Quand des travaux attendent, ou étaient en cours, et que rien ne les prend, l'API le
  *  dit (« L'app ne fabrique plus ») avec « Relancer » : aucune commande à taper. Arrêtée sans aucun travail, elle
- *  n'a rien à dire. */
+ *  n'a rien à dire ; prête, sans rien en cours ni en attente, elle dit « Rien ne se fabrique en ce moment ». */
 export function EtatDuWorker({
   worker,
   onChangement,
@@ -52,6 +52,12 @@ export function EtatDuWorker({
     );
   }
   if (!worker.actif) return null;
+  if (worker.en_cours + worker.en_attente === 0)
+    return (
+      <p role="status" className="worker">
+        Rien ne se fabrique en ce moment
+      </p>
+    );
   return (
     <p role="status" className="worker worker--actif">
       <span aria-hidden="true" className="worker__point" />
