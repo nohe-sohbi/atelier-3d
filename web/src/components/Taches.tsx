@@ -55,7 +55,8 @@ export function EtatDuWorker({
   return (
     <p role="status" className="worker worker--actif">
       <span aria-hidden="true" className="worker__point" />
-      Worker actif · {worker.en_cours} en cours · {worker.en_attente} en attente
+      L'app fabrique · {worker.en_cours} en cours · {worker.en_attente} en
+      attente
     </p>
   );
 }
@@ -132,8 +133,7 @@ function LigneTache({
                 <Link to={t.contexte.lien}>{t.contexte.libelle}</Link> ·{" "}
               </>
             ) : null}
-            file {t.libelle_file} · tentative {t.tentatives} sur{" "}
-            {t.max_tentatives}
+            tentative {t.tentatives} sur {t.max_tentatives}
             {t.reprise_le && t.etat === "en_attente"
               ? ` · nouvelle tentative à ${heure(t.reprise_le)}`
               : ""}

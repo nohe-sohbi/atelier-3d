@@ -259,14 +259,20 @@ describe("Validation", () => {
         init: RequestInit | undefined,
       ) => {
         const d = JSON.parse(String(init?.body)).decision as string;
-        return appliquer(NET.id, d === "annuler" ? "a_valider" : "garde");
+        // Le serveur dit la décision, accordée avec l'objet.
+        return d === "annuler"
+          ? { ...appliquer(NET.id, "a_valider"), annonce: null }
+          : {
+              ...appliquer(NET.id, "garde"),
+              annonce: `${NET.nom} gardée dans ${VALIDATION.collection}`,
+            };
       },
     });
     const u = userEvent.setup();
     await ouvrir();
     await u.click(screen.getByRole("button", { name: /^✓ Garder dans/ }));
     expect(await screen.findByRole("status")).toHaveTextContent(
-      `${NET.nom} est dans ta collection « ${VALIDATION.collection} »`,
+      `${NET.nom} gardée dans ${VALIDATION.collection}`,
     );
     expect(appels.find((a) => a.methode === "POST")?.corps).toEqual({
       decision: "garder",

@@ -23,7 +23,7 @@ describe("L'état du travail de fond", () => {
     expect(
       screen.getByRole("button", { name: "Relancer la fabrication" }),
     ).toHaveTextContent("Relancer");
-    expect(screen.queryByText(/Worker actif/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/L.app fabrique ·/)).not.toBeInTheDocument();
   });
 
   it("arrêté sans rien en attente : l'écran n'a rien à dire, ni commande à taper", () => {
@@ -46,7 +46,7 @@ describe("L'état du travail de fond", () => {
       actions: [],
     });
     expect(screen.getByRole("status")).toHaveTextContent(
-      `Worker actif · 1 en cours · ${WORKER_ARRETE.en_attente} en attente`,
+      `L'app fabrique · 1 en cours · ${WORKER_ARRETE.en_attente} en attente`,
     );
     expect(
       screen.queryByText("L'app ne fabrique plus"),

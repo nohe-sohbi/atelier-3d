@@ -129,7 +129,8 @@ describe("Références", () => {
       await screen.findByText(`1 sur ${REFERENCES.a_choisir} choisies`),
     ).toBeInTheDocument();
     expect(
-      screen.getByText(/sans look : .* seront mis de côté/),
+      // Sans accord avec les noms : « objets sans look seront mis de côté : Amphore, Caisse ».
+      screen.getByText(/objets sans look seront mis de côté : ./),
     ).toBeInTheDocument();
 
     await utilisateur.click(

@@ -216,14 +216,13 @@ export function Generation({ lotId, onChangement }: Props) {
 
           <section aria-labelledby="file-lot-h" className="generation__carte">
             <h2 id="file-lot-h" className="generation__h">
-              File du projet
+              Les travaux du projet
             </h2>
             <p className="generation__texte">
-              Trois files tournent en parallèle : Blender (
-              {g.limites_files.blender ?? "?"} à la fois), Meshy (
-              {g.limites_files.meshy ?? "?"}) et ta carte graphique (
-              {g.limites_files.gpu ?? "?"}). Les tâches sont enregistrées : si
-              l'ordinateur s'éteint, elles reprennent au redémarrage.
+              Blender travaille sur {g.limites_files.blender ?? "?"} objet(s) à
+              la fois, Meshy sur {g.limites_files.meshy ?? "?"}. Les travaux
+              sont gardés : si l'ordinateur s'éteint, ils reprennent au
+              redémarrage.
               {g.reutilises.length > 0
                 ? ` Réutilisés depuis ta bibliothèque, rien à fabriquer : ${g.reutilises.join(", ")}.`
                 : ""}
@@ -399,11 +398,11 @@ export function Generation({ lotId, onChangement }: Props) {
         >
           <div>
             <h2 id="generateurs-h" className="generation__h">
-              Générateurs branchés
+              Ce qui fabrique tes objets
             </h2>
             <p className="generation__texte">
-              Chacun est un adaptateur interchangeable. Tu en changes sans
-              toucher au style, aux tests ni à la bibliothèque.
+              Un script construit l'objet dans Blender, sans crédit ; sinon
+              Meshy le fabrique par IA, à son prix.
             </p>
           </div>
           <ul role="list" className="generation__generateurs">
@@ -417,15 +416,12 @@ export function Generation({ lotId, onChangement }: Props) {
               </li>
             ))}
           </ul>
-          <Link to="/generateurs" className="bouton">
-            Gérer les générateurs
-          </Link>
         </aside>
 
         {/* Les gestes de l'étape viennent en dernier, après l'encart : l'ordre du clavier suit la lecture. */}
         <div className="generation__pied">
           <Link to={adresseProjet(lotId, "references")} className="bouton">
-            ← Retour aux références
+            ← Retour au Look
           </Link>
           {t.prets_revue > 0 ? (
             <Link

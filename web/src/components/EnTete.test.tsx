@@ -33,9 +33,6 @@ describe("En-tête", () => {
     expect(
       within(menu.getByRole("link", { name: /Projets/ })).getByText("3"),
     ).toBeInTheDocument();
-    expect(
-      within(menu.getByRole("link", { name: /Bibliothèque/ })).getByText("2"),
-    ).toBeInTheDocument();
     // La barre d'onglets du téléphone porte les mêmes badges.
     const onglets = within(
       screen.getByRole("navigation", { name: "Menu du téléphone" }),
@@ -154,7 +151,6 @@ describe("En-tête", () => {
     ["/lots/nouveau", "Créer"],
     ["/projets", "Projets"],
     ["/projets/12/objets", "Projets"],
-    ["/bibliotheque", "Bibliothèque"],
     ["/styles", "Styles"],
   ])("%s : seul « %s » est l'entrée en cours", async (chemin, libelle) => {
     mockApi({
@@ -175,7 +171,7 @@ describe("En-tête", () => {
     await screen.findByText(/Renouvelés le 1er novembre/);
   });
 
-  it("le menu du téléphone propose les mêmes quatre entrées que l'ordinateur", async () => {
+  it("le menu du téléphone propose les mêmes trois entrées que l'ordinateur", async () => {
     mockApi({
       "GET /api/menu": MENU_VIDE,
       "GET /api/notifications": NOTIFICATIONS_VIDES,
@@ -186,12 +182,7 @@ describe("En-tête", () => {
         .getAllByRole("link")
         .map((l) => l.textContent);
     expect(noms("Menu du téléphone")).toEqual(noms("Menu principal"));
-    expect(noms("Menu principal")).toEqual([
-      "Créer",
-      "Projets",
-      "Bibliothèque",
-      "Styles",
-    ]);
+    expect(noms("Menu principal")).toEqual(["Créer", "Projets", "Styles"]);
     await screen.findByText(/Renouvelés le 1er novembre/);
   });
 

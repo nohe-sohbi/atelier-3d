@@ -190,10 +190,13 @@ export function Validation({ lotId, onChangement }: Props) {
     setAlerte(null);
     setChampsDecision({});
     try {
-      await api<ObjetValidation>(`/lots/${lotId}/objets/${objet.id}/decision`, {
-        method: "POST",
-        body: JSON.stringify({ decision, ...corps }),
-      });
+      const decide = await api<ObjetValidation>(
+        `/lots/${lotId}/objets/${objet.id}/decision`,
+        {
+          method: "POST",
+          body: JSON.stringify({ decision, ...corps }),
+        },
+      );
       signalerChangement();
       onChangement();
       const v = await api<ValidationVue>(`/lots/${lotId}/validation`);
@@ -209,14 +212,18 @@ export function Validation({ lotId, onChangement }: Props) {
         setNotification(null);
       } else {
         setCourantId(prochain?.id ?? objet.id);
+        // Le message vient du serveur, accordé avec l'objet (« Amphore gardée dans Port de pêche ») ; sans lui, une
+        // tournure sans accord.
         if (decision === "garder")
           annoncer({
-            texte: `${objet.nom} est dans ta collection « ${v.collection} »`,
+            texte:
+              decide.annonce ??
+              `« ${objet.nom} » : objet gardé dans ${v.collection}`,
             annuler: () => void decider(objet, "annuler"),
           });
         else if (decision === "jeter")
           annoncer({
-            texte: `Objet jeté : ${objet.nom}`,
+            texte: decide.annonce ?? `« ${objet.nom} » : objet jeté`,
             annuler: () => void decider(objet, "annuler"),
           });
         else

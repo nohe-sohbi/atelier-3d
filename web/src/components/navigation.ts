@@ -11,7 +11,8 @@ export interface EntreeMenu {
   badge?: CleBadge;
 }
 
-/* Les quatre entrées de la maquette (docs/maquette). « Créer » est la page d'accueil. */
+/* Les entrées de la maquette (docs/maquette) qui mènent à une page qui existe : la Bibliothèque reviendra avec elle
+   (jalon 5). « Créer » est la page d'accueil. */
 export const ENTREES: EntreeMenu[] = [
   { libelle: "Créer", chemin: "/", icone: "M12 5v14M5 12h14" },
   {
@@ -20,12 +21,6 @@ export const ENTREES: EntreeMenu[] = [
     icone:
       "M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z",
     badge: "lots",
-  },
-  {
-    libelle: "Bibliothèque",
-    chemin: "/bibliotheque",
-    icone: "M12 3 4 7v10l8 4 8-4V7zM4 7l8 4 8-4M12 11v10",
-    badge: "bibliotheque",
   },
   {
     libelle: "Styles",

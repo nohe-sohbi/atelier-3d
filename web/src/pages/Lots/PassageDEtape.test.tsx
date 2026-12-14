@@ -106,7 +106,7 @@ describe("Passer d'une étape à l'autre", () => {
     expect(ecartsDesRoles()).toEqual([]);
   });
 
-  it("Look : « Lancer la fabrication 3D → » sans icône de flèche, et « ← Retour au brief » en bouton simple", async () => {
+  it("Look : « Lancer la fabrication 3D → » sans icône de flèche, et « ← Retour aux Objets » en bouton simple", async () => {
     const id = REFERENCES.lot_id;
     mockApi({
       ...COMMUN,
@@ -117,11 +117,11 @@ describe("Passer d'une étape à l'autre", () => {
     avancer(
       await screen.findByRole("button", { name: "Lancer la fabrication 3D →" }),
     );
-    revenir(screen.getByRole("link", { name: "← Retour au brief" }));
+    revenir(screen.getByRole("link", { name: "← Retour aux Objets" }));
     expect(ecartsDesRoles()).toEqual([]);
   });
 
-  it("Fabrication : « Valider les objets · 1 prêt → », grisé tant que rien n'est prêt, et « ← Retour aux références »", async () => {
+  it("Fabrication : « Valider les objets · 1 prêt → », grisé tant que rien n'est prêt, et « ← Retour au Look »", async () => {
     const id = GENERATION.lot_id;
     let g = GENERATION;
     mockApi({
@@ -136,13 +136,15 @@ describe("Passer d'une étape à l'autre", () => {
     expect(grise).toBeDisabled();
     avancer(grise);
     const retour = screen.getByRole("link", {
-      name: "← Retour aux références",
+      name: "← Retour au Look",
     });
     revenir(retour);
     expect(ecartsDesRoles()).toEqual([]);
-    // Les gestes de l'étape viennent après l'encart des générateurs, comme on lit la page : le clavier les atteint en
-    // dernier.
-    const encart = screen.getByRole("link", { name: "Gérer les générateurs" });
+    // Les gestes de l'étape viennent après l'encart « Ce qui fabrique tes objets », comme on lit la page : le clavier
+    // les atteint en dernier.
+    const encart = screen.getByRole("heading", {
+      name: "Ce qui fabrique tes objets",
+    });
     expect(
       encart.compareDocumentPosition(retour) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();

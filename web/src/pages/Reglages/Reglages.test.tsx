@@ -721,7 +721,7 @@ describe("Réglages", () => {
         screen.queryByText("L'app ne fabrique plus"),
       ).not.toBeInTheDocument(),
     );
-    expect(screen.getByText(/Worker actif/)).toBeInTheDocument();
+    expect(screen.getByText(/L.app fabrique ·/)).toBeInTheDocument();
   });
 
   it("Tester Git LFS appelle /api/reglages/tester/git_lfs et affiche le résultat", async () => {

@@ -1,7 +1,6 @@
 import type { ReactElement } from "react";
 import { MOTS_DES_ETAPES, PROJETS } from "./adresses";
 import type { CleEtapeLot } from "./api/types";
-import { PageAVenir } from "./components/PageAVenir";
 import { AncienneAdresse } from "./components/AncienneAdresse";
 import { Creer } from "./pages/Creer/Creer";
 import { Lots } from "./pages/Lots/Lots";
@@ -17,26 +16,13 @@ export interface Route {
   element: ReactElement;
 }
 
-/* Table des routes (docs/maquette/README.md). Les étapes suivantes remplacent PageAVenir par le vrai écran. */
+/* Table des routes (docs/maquette/README.md). */
 export const ROUTES: Route[] = [
   { chemin: "/", titre: "Créer", element: <Creer /> },
   { chemin: PROJETS, titre: "Projets", element: <Lots /> },
   { chemin: `${PROJETS}/:id`, element: <OuvrirLot /> },
-  {
-    chemin: "/bibliotheque",
-    titre: "Bibliothèque",
-    element: <PageAVenir titre="Bibliothèque" etape={9} />,
-  },
-  {
-    chemin: "/assets/:id",
-    titre: "Fiche asset",
-    element: <PageAVenir titre="Fiche asset" etape={9} />,
-  },
-  {
-    chemin: "/generateurs",
-    titre: "Générateurs",
-    element: <PageAVenir titre="Générateurs" etape={11} />,
-  },
+  // La Bibliothèque, la fiche d'un objet et les Générateurs n'existent pas encore : leurs adresses (/bibliotheque,
+  // /assets/…, /generateurs) n'ont pas de route, et mènent à « Cette page n'existe pas ».
   { chemin: "/styles", titre: "Styles", element: <Styles /> },
   { chemin: "/reglages", titre: "Réglages", element: <Reglages /> },
   // Les six écrans d'un projet : l'en-tête commun, puis l'écran de l'étape, à l'adresse dite avec son mot.
