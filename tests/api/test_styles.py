@@ -520,6 +520,48 @@ def test_une_inspiration_coupee_en_route_est_refusee_et_rien_ne_s_ecrit(client, 
     assert r.status_code == 201 and r.json()["inspirations"] == ["vue-du-port.jpg"]
 
 
+def png_qui_annonce(largeur: int, hauteur: int) -> bytes:
+    """Un .png dont l'en-tête annonce largeur × hauteur pixels, sans leurs données : une centaine d'octets."""
+    import struct
+    import zlib
+
+    def bloc(genre: bytes, donnees: bytes) -> bytes:
+        crc = zlib.crc32(genre + donnees) & 0xFFFFFFFF
+        return struct.pack(">I", len(donnees)) + genre + donnees + struct.pack(">I", crc)
+
+    en_tete = struct.pack(">IIBBBBB", largeur, hauteur, 8, 2, 0, 0, 0)  # 8 bits, RVB
+    return (
+        b"\x89PNG\r\n\x1a\n"
+        + bloc(b"IHDR", en_tete)
+        + bloc(b"IDAT", zlib.compress(b""))
+        + bloc(b"IEND", b"")
+    )
+
+
+# Au-delà de 89 millions de pixels (`Image.MAX_IMAGE_PIXELS` de Pillow) : 100 millions, que Pillow ouvre en avertissant,
+# et 400 millions, qu'il refuse d'ouvrir.
+GEANTES = [(10_000, 10_000), (20_000, 20_000)]
+TROP_GRANDE = "Cette image est trop grande : 89 millions de pixels au plus"
+
+
+def test_une_inspiration_geante_est_refusee_avant_d_etre_decodee(client, atelier):
+    """Une image dont l'en-tête annonce plus de 89 millions de pixels est refusée sous le champ des images, au dépôt
+    comme à la palette de « Nouveau style », avant d'être décodée : rien n'est écrit, jamais d'erreur inattendue.
+    """
+    pilote = _pilote(client)
+    avant = client.get(f"/api/styles/{pilote['id']}").json()["inspirations"]
+    for largeur, hauteur in GEANTES:
+        geante = ("fichiers", ("panorama.png", png_qui_annonce(largeur, hauteur), "image/png"))
+        r = client.post(f"/api/styles/{pilote['id']}/inspirations", files=[geante])
+        assert r.status_code == 422, (largeur, hauteur, r.status_code)
+        assert r.json()["champs"] == {"fichiers": TROP_GRANDE}
+        assert "panorama.png" in r.json()["erreur"]
+        r = client.post("/api/styles/palette", files=[geante])
+        assert r.status_code == 422 and r.json()["champs"] == {"fichiers": TROP_GRANDE}
+    assert client.get(f"/api/styles/{pilote['id']}").json()["inspirations"] == avant
+    assert not (styles.dossier_style(pilote["code"]) / "inspiration" / "panorama.png").exists()
+
+
 def test_slug_et_codes():
     assert styles.slug("Médiéval stylisé !") == "medieval-stylise"
     assert styles.code_depuis_nom("Science-fiction propre") == "science-fiction-propre-v0"

@@ -852,6 +852,8 @@ def ajouter_image(
         raise ValueError("image trop lourde (20 Mo au plus)")
     try:
         largeur, hauteur = images_meshy.mesurer(contenu)
+    except images_meshy.ImageTropGrande as e:
+        raise ValueError(f"cette image est trop grande : {e.texte}") from e
     except images_meshy.ImageAbimee as e:
         raise ValueError("cette image est abîmée : elle ne s'ouvre pas en entier") from e
     except images_meshy.ImageIllisible as e:

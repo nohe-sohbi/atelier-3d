@@ -1018,7 +1018,8 @@ IMAGE_ABIMEE = "Cette image est abîmée : elle ne s'ouvre pas en entier"
 def verifier_inspiration(nom_fichier: str, contenu: bytes) -> None:
     """Une image d'inspiration est ouverte, vérifiée et décodée avant que rien ne s'écrive (son extension ne suffit
     pas : un texte renommé « vue-du-port.png » est refusé ; une photo coupée en route aussi, « Cette image est
-    abîmée ») ; Meshy la reçoit comme image de référence, 32 × 32 px au moins.
+    abîmée » ; une image de plus de 89 millions de pixels l'est avant d'être décodée, « Cette image est trop
+    grande ») ; Meshy la reçoit comme image de référence, 32 × 32 px au moins.
     Refusée sous le champ des images (refus.Refus)."""
     nom = Path(nom_fichier or "image").name
     if Path(nom).suffix.lower() not in EXTENSIONS_IMAGE:
@@ -1028,6 +1029,11 @@ def verifier_inspiration(nom_fichier: str, contenu: bytes) -> None:
         )
     try:
         largeur, hauteur = images_meshy.mesurer(contenu)
+    except images_meshy.ImageTropGrande as e:
+        raise refus.Refus(
+            {CHAMP_IMAGES: f"Cette image est trop grande : {e.texte}"},
+            f"« {nom} » est trop grande : {e.texte}",
+        ) from e
     except images_meshy.ImageAbimee as e:
         raise refus.Refus(
             {CHAMP_IMAGES: IMAGE_ABIMEE}, f"« {nom} » est abîmée : elle ne s'ouvre pas en entier"

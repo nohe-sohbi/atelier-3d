@@ -339,6 +339,24 @@ def test_ton_image_coupee_en_route_est_refusee(client, cfg, atelier):
     ]
 
 
+def test_ton_image_geante_est_refusee_avant_d_etre_decodee(client, cfg, atelier):
+    """« Ton image » au Look : une image dont l'en-tête annonce plus de 89 millions de pixels est refusée avant d'être
+    décodée, et rien ne rejoint les propositions de l'objet ; jamais d'erreur inattendue."""
+    from tests.api.test_styles import GEANTES, png_qui_annonce
+
+    lid = _lot_valide(client, cfg, garder_le_code=False)
+    _worker_tourne(cfg)
+    o = next(iter(_objets(client, lid).values()))
+    for largeur, hauteur in GEANTES:
+        r = client.post(
+            f"/api/lots/{lid}/objets/{o['id']}/image",
+            files={"fichier": ("panorama.png", png_qui_annonce(largeur, hauteur), "image/png")},
+        )
+        assert r.status_code == 422, (largeur, hauteur, r.status_code)
+        assert r.json()["erreur"] == "cette image est trop grande : 89 millions de pixels au plus"
+    assert not [p for p in _objets(client, lid)[o["id"]]["propositions"] if p["genre"] == "perso"]
+
+
 def test_ton_image_choisie_puis_modele_de_4_images(client, conn, cfg, atelier):
     lid = _lot_valide(client, cfg, garder_le_code=False)
     _worker_tourne(cfg)

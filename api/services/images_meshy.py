@@ -37,19 +37,38 @@ class ImageAbimee(ImageIllisible):
     """Une image qui s'ouvre (son en-tête est entier) mais ne se décode pas jusqu'au bout : coupée en route, abîmée."""
 
 
+class ImageTropGrande(ImageIllisible):
+    """Une image de plus de pixels que Pillow n'en décode sans risque (`Image.MAX_IMAGE_PIXELS`, 89 millions) : refusée
+    avant d'être décodée. `texte` : sa limite en mots de l'app, « 89 millions de pixels au plus ».
+    """
+
+    def __init__(self, limite: int) -> None:
+        self.texte = f"{limite // 1_000_000} millions de pixels au plus"
+        super().__init__(f"image de plus de {limite} pixels")
+
+
 def mesurer(contenu: bytes) -> tuple[int, int]:
     """La taille d'une image donnée (largeur, hauteur), une fois ouverte, vérifiée, puis décodée en entier par Pillow :
     son extension ne suffit pas, ni son en-tête (un .jpg coupé en route s'ouvre, mais ne se décode pas jusqu'au bout).
-    ImageIllisible si ce n'est pas une image, ImageAbimee si elle ne se décode pas en entier."""
+    ImageIllisible si ce n'est pas une image, ImageAbimee si elle ne se décode pas en entier, ImageTropGrande si son
+    en-tête annonce plus de `Image.MAX_IMAGE_PIXELS` pixels : elle n'est alors jamais décodée."""
     from PIL import Image, UnidentifiedImageError
 
     erreurs = (UnidentifiedImageError, OSError, SyntaxError, ValueError)
+    limite = Image.MAX_IMAGE_PIXELS
     try:
         with Image.open(io.BytesIO(contenu)) as im:
             largeur, hauteur = im.size
-            im.verify()
+            trop_grande = limite is not None and largeur * hauteur > limite
+            if not trop_grande:
+                im.verify()
+    except (Image.DecompressionBombError, Image.DecompressionBombWarning) as e:
+        # Au double de sa limite, Pillow refuse de l'ouvrir ; au-delà, son avertissement peut se lever en erreur.
+        raise ImageTropGrande(int(limite or 0)) from e
     except erreurs as e:
         raise ImageIllisible("ce fichier n'est pas une image") from e
+    if trop_grande:
+        raise ImageTropGrande(int(limite or 0))
     try:
         # verify() ne lit pas les données d'un .jpg : l'image est rouverte (verify la ferme) et décodée en entier.
         with Image.open(io.BytesIO(contenu)) as im:
