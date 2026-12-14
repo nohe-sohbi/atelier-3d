@@ -707,6 +707,87 @@ describe("Validation", () => {
     expect(appels.filter((a) => a.methode === "POST")).toHaveLength(2);
   });
 
+  it.each([
+    {
+      cas: "des remarques refusées, sous leur champ",
+      refus: "593 caractères au plus (594 aujourd'hui)",
+      reponse: () =>
+        reponseRefus(422, {
+          texte: "593 caractères au plus (594 aujourd'hui)",
+        }),
+      decider: async (
+        u: ReturnType<typeof userEvent.setup>,
+        fiche: ReturnType<typeof within>,
+      ) => {
+        await u.click(fiche.getByRole("button", { name: "Corriger" }));
+        await u.type(
+          fiche.getByLabelText("Tes remarques"),
+          "anses plus épaisses",
+        );
+        await u.click(
+          fiche.getByRole("button", { name: "Redessiner les looks" }),
+        );
+      },
+    },
+    {
+      cas: "un refus sous les décisions",
+      refus: "Refaire : cet objet n'est pas à valider",
+      reponse: () =>
+        reponseErreur(409, "Refaire : cet objet n'est pas à valider"),
+      decider: async (
+        u: ReturnType<typeof userEvent.setup>,
+        fiche: ReturnType<typeof within>,
+      ) => {
+        await u.click(fiche.getByRole("button", { name: "Refaire" }));
+        await u.click(fiche.getByRole("button", { name: "Revenir au Look" }));
+      },
+    },
+  ])(
+    "le refus d'une décision ne se dit que sur la fiche de son objet ($cas) : ni sur celle d'un objet choisi pendant qu'elle partait, ni sur la sienne rouverte",
+    async ({ refus, reponse, decider }) => {
+      const { fetchMock } = servir({
+        [`POST /api/lots/${LID}/objets/${NET.id}/decision`]: reponse,
+      });
+      // La décision attend le serveur tant que le test ne la libère pas.
+      const repondre = fetchMock.getMockImplementation()!;
+      let liberer = () => {};
+      const retenue = new Promise<void>((r) => (liberer = r));
+      fetchMock.mockImplementation(async (entree, init) => {
+        if (init?.method === "POST") await retenue;
+        return repondre(entree, init);
+      });
+      const u = userEvent.setup();
+      await ouvrir();
+      await decider(u, within(panneau(NET.nom)));
+      // Pendant qu'elle part, l'utilisateur choisit un autre objet dans la file, et ouvre ses remarques.
+      await u.click(screen.getByRole("button", { name: A_REGARDER.nom }));
+      await screen.findByRole("heading", { level: 2, name: A_REGARDER.nom });
+      const autre = within(panneau(A_REGARDER.nom));
+      await u.click(autre.getByRole("button", { name: "Corriger" }));
+      liberer();
+      // La décision refusée, rien ne s'en dit sur la fiche de l'objet choisi entre-temps.
+      await waitFor(() =>
+        expect(autre.getByRole("button", { name: "✓ Garder" })).toBeEnabled(),
+      );
+      expect(screen.queryByText(refus)).not.toBeInTheDocument();
+      expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+      expect(autre.getByLabelText("Tes remarques")).not.toHaveAttribute(
+        "aria-invalid",
+      );
+      // Rouverte, la fiche de l'objet décidé repart de zéro : ses remarques sont vides, sans refus.
+      await u.click(screen.getByRole("button", { name: NET.nom }));
+      await screen.findByRole("heading", { level: 2, name: NET.nom });
+      const sienne = within(panneau(NET.nom));
+      await u.click(sienne.getByRole("button", { name: "Corriger" }));
+      expect(sienne.getByLabelText("Tes remarques")).toHaveValue("");
+      expect(sienne.getByLabelText("Tes remarques")).not.toHaveAttribute(
+        "aria-invalid",
+      );
+      expect(screen.queryByText(refus)).not.toBeInTheDocument();
+      expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    },
+  );
+
   it("un objet fait par script ne se corrige pas : l'écran renvoie vers « Refaire »", async () => {
     servir();
     etat.objets[0] = {

@@ -33,6 +33,8 @@ import "./Validation.css";
 
 /** Tes remarques pour « Corriger » : 600 caractères au plus (la règle de l'API). */
 const REMARQUES_MAX = 600;
+/** Aucun champ refusé, le même d'un rendu à l'autre : la fiche ne descend jusqu'à un champ que quand son refus change. */
+const SANS_REFUS: ChampsRefuses = {};
 
 interface Props {
   lotId: number;
@@ -112,18 +114,26 @@ export function Validation({ lotId, onChangement }: Props) {
   const [donnees, setDonnees] = useState<ValidationVue | null>(null);
   const [erreur, setErreur] = useState<string | null>(null);
   const [courantId, setCourantId] = useState<number | null>(null);
-  // Les objets choisis dans la file (un clic, « Précédent », « Suivant ») : une décision qui finit après ne reprend
-  // pas l'écran à l'utilisateur.
-  const choix = useRef(0);
-  const choisir = (id: number) => {
-    choix.current += 1;
-    setCourantId(id);
-  };
   const [notification, setNotification] = useState<Notification | null>(null);
   const [occupe, setOccupe] = useState(false);
   const [alerte, setAlerte] = useState<string | null>(null);
   // Ce que le refus d'une décision dit sous ses champs (« texte » : tes remarques, « notes » : les défauts pointés).
   const [champsDecision, setChampsDecision] = useState<ChampsRefuses>({});
+  // L'objet dont la décision a été refusée : seule sa fiche dit le refus, jamais celle d'un objet choisi pendant que la
+  // décision partait.
+  const [refusPour, setRefusPour] = useState<number | null>(null);
+  // Les objets choisis dans la file (un clic, « Précédent », « Suivant ») : une décision qui finit après ne reprend
+  // pas l'écran à l'utilisateur. Un autre objet choisi, le refus d'une décision s'efface : une fiche rouverte repart de
+  // zéro.
+  const choix = useRef(0);
+  const choisir = (id: number) => {
+    choix.current += 1;
+    if (id !== courantId) {
+      setAlerte(null);
+      setChampsDecision({});
+    }
+    setCourantId(id);
+  };
   // « Revenir dessus » sur un projet dont l'essai est accepté : l'objet attend la confirmation.
   const [retour, setRetour] = useState<ObjetValidation | null>(null);
   const fermerRetour = useCallback(() => setRetour(null), []);
@@ -249,8 +259,9 @@ export function Validation({ lotId, onChangement }: Props) {
           });
       }
     } catch (e) {
-      // Une remarque refusée se dit sous son champ ; un autre refus, sous les décisions.
+      // Une remarque refusée se dit sous son champ ; un autre refus, sous les décisions : sur la fiche de cet objet.
       const sousLesChamps = champsRefuses(e);
+      setRefusPour(objet.id);
       setChampsDecision(sousLesChamps);
       setAlerte(
         Object.keys(sousLesChamps).length > 0 ? null : messageErreur(e),
@@ -311,6 +322,8 @@ export function Validation({ lotId, onChangement }: Props) {
   const montres = gardesSeuls ? gardes : donnees.objets;
   const courant = montres.find((o) => o.id === courantId) ?? montres[0]!;
   const dansLaFile = montres.filter((o) => !PAS_PRETS.has(o.etat));
+  // Le refus d'une décision ne se dit que sur la fiche de l'objet décidé.
+  const refusIci = refusPour === courant.id;
 
   if (donnees.fin && objetDemande === null && !gardesSeuls) {
     return (
@@ -411,8 +424,8 @@ export function Validation({ lotId, onChangement }: Props) {
         lotId={lotId}
         objet={courant}
         occupe={occupe}
-        alerte={alerte}
-        champs={champsDecision}
+        alerte={refusIci ? alerte : null}
+        champs={refusIci ? champsDecision : SANS_REFUS}
         onDecider={(d, c) => decider(courant, d, c)}
         onRelire={charger}
       />
