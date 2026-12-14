@@ -289,11 +289,14 @@ describe("Réglages", () => {
     expect(credits).toHaveAttribute("aria-invalid", "true");
     expect(credits.getAttribute("aria-describedby")).toContain(sousLeChamp.id);
     await waitFor(() => expect(credits).toHaveFocus());
-    // Le refus en une phrase, dans la barre d'« Enregistrer », jamais « Valeurs invalides ».
+    // Le refus en une phrase, dans la barre d'« Enregistrer » : quel réglage, sa règle, et que rien n'est enregistré ;
+    // jamais « Valeurs invalides ».
     const barre = screen
       .getByRole("button", { name: "Enregistrer" })
       .closest(".reglages__barre") as HTMLElement;
-    expect(within(barre).getByRole("alert")).toHaveTextContent(lu);
+    expect(within(barre).getByRole("alert")).toHaveTextContent(
+      "Crédits mensuels de Meshy : un nombre entre 0 et 1 000 000. Rien n'est enregistré.",
+    );
     expect(screen.queryByText(/Valeurs invalides/)).not.toBeInTheDocument();
     // Retapé, le champ n'est plus refusé.
     await utilisateur.clear(credits);
@@ -320,6 +323,13 @@ describe("Réglages", () => {
     ).toBeInTheDocument();
     await waitFor(() => expect(relances).toHaveFocus());
     expect(appels.some((a) => a.methode === "PUT")).toBe(false);
+    // Près d'« Enregistrer », le refus dit lequel, et que rien n'est enregistré.
+    const barre = screen
+      .getByRole("button", { name: "Enregistrer" })
+      .closest(".reglages__barre") as HTMLElement;
+    expect(within(barre).getByRole("alert")).toHaveTextContent(
+      /^Relances automatiques : indique un nombre\. Rien n'est enregistré\.$/,
+    );
     // « Annuler » remet la valeur enregistrée.
     await utilisateur.click(screen.getByRole("button", { name: "Annuler" }));
     await waitFor(() => expect(relances).toHaveValue("3"));

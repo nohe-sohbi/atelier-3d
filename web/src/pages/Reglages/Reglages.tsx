@@ -130,6 +130,28 @@ function texteDepense(d: DepenseClaude): string {
     .join(" · ");
 }
 
+/** Le nom de chaque réglage qu'« Enregistrer » peut refuser, tel que l'écran le montre : le refus dit lequel. */
+const NOMS_DES_REGLAGES: Record<string, string> = {
+  "services.meshy.credits_mensuels": "Crédits mensuels de Meshy",
+  "services.claude.plafond_mensuel_usd": "Plafond mensuel de l'API Claude",
+  "files.relances_max": "Relances automatiques",
+};
+
+/** Le refus d'« Enregistrer », près du bouton : quel réglage, sa règle, et que rien n'est enregistré (« Crédits
+ *  mensuels de Meshy : un nombre entre 0 et 1 000 000. Rien n'est enregistré. »). Plusieurs réglages : leurs noms,
+ *  chacun dit sa règle sous son champ. `phrase` : ce que dit le refus quand un réglage n'a pas de nom connu. */
+function refusDEnregistrement(champs: ChampsRefuses, phrase: string): string {
+  const refuses = Object.entries(champs);
+  const noms = refuses.map(([chemin]) => NOMS_DES_REGLAGES[chemin]);
+  const debut =
+    refuses.length === 1 && noms[0]
+      ? `${noms[0]} : ${refuses[0]![1].charAt(0).toLowerCase()}${refuses[0]![1].slice(1)}`
+      : refuses.length > 1 && noms.every(Boolean)
+        ? `${refuses.length} réglages à revoir : ${noms.join(", ")}`
+        : phrase;
+  return `${debut.replace(/\.$/, "")}. Rien n'est enregistré.`;
+}
+
 function optionsTaches(valeurs: number[], courante: number) {
   const liste = valeurs.includes(courante) ? valeurs : [courante, ...valeurs];
   return liste.map((v) => (
@@ -245,13 +267,17 @@ export function Reglages() {
     // Un nombre vidé ou mal tapé : refusé sous son champ, rien ne part.
     const sansNombre = Object.keys(vides).filter((k) => vides[k]);
     if (sansNombre.length > 0) {
-      setChamps(
-        Object.fromEntries(sansNombre.map((k) => [k, INDIQUE_UN_NOMBRE])),
+      const champsVides = Object.fromEntries(
+        sansNombre.map((k) => [k, INDIQUE_UN_NOMBRE]),
       );
+      setChamps(champsVides);
       setErreurEnregistrement(
-        sansNombre.length > 1
-          ? `${sansNombre.length} réglages attendent un nombre : rien n'est enregistré`
-          : "Un réglage attend un nombre : rien n'est enregistré",
+        refusDEnregistrement(
+          champsVides,
+          sansNombre.length > 1
+            ? `${sansNombre.length} réglages attendent un nombre`
+            : "Un réglage attend un nombre",
+        ),
       );
       setRefusVu((n) => n + 1);
       return;
@@ -288,9 +314,15 @@ export function Reglages() {
         DUREE_CONFIRMATION_MS,
       );
     } catch (e) {
-      // Chaque valeur refusée se dit sous son champ ; le refus, en une phrase, près d'« Enregistrer ».
-      setChamps(champsRefuses(e));
-      setErreurEnregistrement(messageErreur(e));
+      // Chaque valeur refusée se dit sous son champ ; le refus, en une phrase, près d'« Enregistrer » : quel réglage,
+      // et que rien n'est enregistré.
+      const refuses = champsRefuses(e);
+      setChamps(refuses);
+      setErreurEnregistrement(
+        Object.keys(refuses).length > 0
+          ? refusDEnregistrement(refuses, messageErreur(e))
+          : messageErreur(e),
+      );
       setRefusVu((n) => n + 1);
     } finally {
       setEnregistrement(false);
