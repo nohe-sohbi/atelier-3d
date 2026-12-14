@@ -15,6 +15,7 @@ import {
   REFERENCES,
   REFERENCES_EN_PREPARATION,
   mockApi,
+  reponseRefus,
 } from "../../test/api-mock";
 import { rendreApp } from "../../test/rendre";
 
@@ -187,6 +188,47 @@ describe("Références", () => {
       ["POST", {}],
     ]);
     expect(carte.queryByRole("textbox")).not.toBeInTheDocument();
+  });
+
+  it("une consigne refusée se dit sous son champ, avec sa règle ; le champ s'arrête à 1 000 caractères et les compte", async () => {
+    const { appels } = mockApi({
+      ...BASE,
+      [`GET /api/lots/${LID}/references`]: REFERENCES,
+      [`PUT /api/lots/${LID}/objets/${PREMIER!.id}/consigne`]: () =>
+        reponseRefus(422, {
+          consigne: "1 000 caractères au plus (1 004 aujourd'hui)",
+        }),
+    });
+    const utilisateur = userEvent.setup();
+    rendreApp(`/projets/${LID}/look`);
+    const carte = within(
+      await screen.findByRole("region", { name: PREMIER!.nom }),
+    );
+    await utilisateur.click(
+      carte.getByRole("button", {
+        name: `Modifier la consigne de ${PREMIER!.nom}`,
+      }),
+    );
+    const champ = carte.getByRole("textbox", {
+      name: "Consigne envoyée à l'IA",
+    });
+    expect(champ).toHaveAttribute("maxlength", "1000");
+    await utilisateur.clear(champ);
+    await utilisateur.type(champ, "Une amphore haute.");
+    expect(carte.getByText(/^18\/1[\s\u202f]000$/)).toBeInTheDocument();
+    await utilisateur.click(
+      carte.getByRole("button", {
+        name: /Refaire 4 images avec cette consigne/,
+      }),
+    );
+    const refus = await carte.findByText(
+      "1 000 caractères au plus (1 004 aujourd'hui)",
+    );
+    expect(champ).toHaveAttribute("aria-invalid", "true");
+    expect(champ.getAttribute("aria-describedby")).toContain(refus.id);
+    await waitFor(() => expect(champ).toHaveFocus());
+    // Refusée, la consigne ne demande pas d'images.
+    expect(appels.some((a) => a.chemin.endsWith("/propositions"))).toBe(false);
   });
 
   it("ta propre image : envoyée, elle devient le choix ; « 4 images d'après ton image » part avec elle comme modèle", async () => {

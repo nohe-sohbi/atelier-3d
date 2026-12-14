@@ -670,13 +670,20 @@ describe("Brief", () => {
       [`GET /api/lots/${LID}/references`]: REFERENCES_EN_PREPARATION,
     });
     const utilisateur = userEvent.setup();
+    // jsdom ne fait pas défiler la page : on note seulement vers quoi elle descend.
+    const defiler = vi.fn();
+    Element.prototype.scrollIntoView = defiler;
     rendreApp(`/projets/${LID}/objets`);
     await utilisateur.click(
       await screen.findByRole("button", { name: "Choisir les looks →" }),
     );
-    expect(await screen.findByRole("alert")).toHaveTextContent(
-      REFUS_VALIDATION.erreur,
-    );
+    const refus = await screen.findByRole("alert");
+    await waitFor(() => expect(defiler.mock.contexts).toContain(refus));
+    delete (Element.prototype as Partial<Element>).scrollIntoView;
+    expect(refus).toHaveTextContent(REFUS_VALIDATION.erreur);
+    // Le refus se dit près du bouton qui l'a provoqué, dans sa barre, pas en haut de la liste ; la page y descend.
+    const bouton = screen.getByRole("button", { name: "Choisir les looks →" });
+    expect(refus.parentElement).toBe(bouton.parentElement);
     accepte = true;
     await utilisateur.click(
       screen.getByRole("button", { name: "Choisir les looks →" }),

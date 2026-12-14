@@ -16,6 +16,7 @@ import {
   TEST_CONNEXION,
   mockApi,
   reponseErreur,
+  reponseRefus,
 } from "../../test/api-mock";
 import { rendreApp } from "../../test/rendre";
 
@@ -246,25 +247,62 @@ describe("Réglages", () => {
     expect(appels.some((a) => a.methode === "PUT")).toBe(false);
   });
 
-  it("affiche l'erreur 422 renvoyée par le PUT", async () => {
+  it("une valeur que l'API refuse se dit sous son champ, avec sa règle ; le refus, près d'« Enregistrer » ; le focus va au champ", async () => {
+    const regle = "Un nombre entre 0 et 1\u202f000\u202f000";
     monter({
       "PUT /api/reglages": () =>
-        reponseErreur(
-          422,
-          "Réglages invalides",
-          "plafond_mensuel_usd doit être positif",
-        ),
+        reponseRefus(422, { "services.meshy.credits_mensuels": regle }),
     });
     const utilisateur = userEvent.setup();
     rendreApp("/reglages");
-    await screen.findByLabelText("Canal");
+    const credits = await screen.findByLabelText("Crédits mensuels");
+    await utilisateur.clear(credits);
+    await utilisateur.type(credits, "2000000");
     await utilisateur.click(
       screen.getByRole("button", { name: "Enregistrer" }),
     );
-    const refus = await screen.findByText(
-      "Réglages invalides : plafond_mensuel_usd doit être positif",
+    // Le texte d'un nœud se lit avec des espaces ordinaires (les espaces fines du nombre aussi).
+    const lu = regle.replace(/\u202f/g, " ");
+    const sousLeChamp = await screen.findByText(lu, {
+      selector: ".champ-bloc__erreur",
+    });
+    expect(credits).toHaveAttribute("aria-invalid", "true");
+    expect(credits.getAttribute("aria-describedby")).toContain(sousLeChamp.id);
+    await waitFor(() => expect(credits).toHaveFocus());
+    // Le refus en une phrase, dans la barre d'« Enregistrer », jamais « Valeurs invalides ».
+    const barre = screen
+      .getByRole("button", { name: "Enregistrer" })
+      .closest(".reglages__barre") as HTMLElement;
+    expect(within(barre).getByRole("alert")).toHaveTextContent(lu);
+    expect(screen.queryByText(/Valeurs invalides/)).not.toBeInTheDocument();
+    // Retapé, le champ n'est plus refusé.
+    await utilisateur.clear(credits);
+    await utilisateur.type(credits, "500");
+    expect(credits).not.toHaveAttribute("aria-invalid");
+    expect(credits).toHaveValue("500");
+  });
+
+  it("un nombre vidé reste vide et refuse l'enregistrement sous son champ, sans rien envoyer", async () => {
+    const { appels } = monter();
+    const utilisateur = userEvent.setup();
+    rendreApp("/reglages");
+    const relances = await screen.findByLabelText("Relances automatiques");
+    await utilisateur.clear(relances);
+    await utilisateur.click(
+      screen.getByRole("button", { name: "Enregistrer" }),
     );
-    expect(refus.closest('[role="alert"]')).not.toBeNull();
+    expect(relances).toHaveValue("");
+    expect(relances).toHaveAttribute("aria-invalid", "true");
+    expect(
+      screen.getByText("Indique un nombre", {
+        selector: ".champ-bloc__erreur",
+      }),
+    ).toBeInTheDocument();
+    await waitFor(() => expect(relances).toHaveFocus());
+    expect(appels.some((a) => a.methode === "PUT")).toBe(false);
+    // « Annuler » remet la valeur enregistrée.
+    await utilisateur.click(screen.getByRole("button", { name: "Annuler" }));
+    await waitFor(() => expect(relances).toHaveValue("3"));
   });
 
   it("« Tester » la valeur enregistrée : la pastille dit le résultat et son heure, que le serveur garde", async () => {

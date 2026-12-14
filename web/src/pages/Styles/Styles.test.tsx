@@ -21,6 +21,7 @@ import {
   TACHE_TERMINEE,
   mockApi,
   reponseErreur,
+  reponseRefus,
 } from "../../test/api-mock";
 import { rendreApp } from "../../test/rendre";
 import { lireDimensions, slug } from "./commun";
@@ -546,9 +547,10 @@ describe("Styles", () => {
       ...BASE,
       "POST /api/styles": (init: RequestInit | undefined) => {
         corps.push(JSON.parse(String(init?.body)) as StyleEnvoye);
-        return reponseErreur(
+        return reponseRefus(
           409,
-          "un style nommé « Sci-fi » existe déjà en v0 (sci-fi-v0) : choisis un autre nom",
+          { nom: "Ce nom est déjà pris" },
+          "Ce nom est déjà pris : choisis-en un autre",
         );
       },
     });
@@ -603,9 +605,55 @@ describe("Styles", () => {
       texel_density: 1024,
       dimensions_m: { caisse: [0.6, 0.4, 0.4], lampe: [0.1, 0.1, 0.3] },
     });
-    expect(await within(fenetre).findByRole("alert")).toHaveTextContent(
-      "existe déjà en v0",
+    // Le nom pris se dit sous le champ du nom, qui reçoit le focus.
+    const nom = within(fenetre).getByLabelText("Nom");
+    expect(
+      await within(fenetre).findByText("Ce nom est déjà pris"),
+    ).toBeInTheDocument();
+    expect(nom).toHaveAttribute("aria-invalid", "true");
+    await waitFor(() => expect(nom).toHaveFocus());
+  });
+
+  it("Nouveau style : une palette trop courte se dit sous la palette, avec la règle ; jamais « Valeurs invalides »", async () => {
+    mockApi({
+      ...BASE,
+      "POST /api/styles": () =>
+        reponseRefus(422, {
+          palette: "La palette compte 8 couleurs au moins (5 aujourd'hui)",
+        }),
+    });
+    const utilisateur = userEvent.setup();
+    rendreApp("/styles");
+    await screen.findByRole("button", { name: /Rome antique stylisée/ });
+    await utilisateur.click(
+      screen.getByRole("button", { name: "Nouveau style" }),
     );
+    const fenetre = screen.getByRole("dialog", { name: "Nouveau style" });
+    await utilisateur.type(within(fenetre).getByLabelText("Nom"), "Médiéval");
+    await utilisateur.click(
+      within(fenetre).getByRole("button", {
+        name: /^Générer la première planche/,
+      }),
+    );
+    const refus = await within(fenetre).findByText(
+      "La palette compte 8 couleurs au moins (5 aujourd'hui)",
+    );
+    // La palette refusée : la liste des couleurs nomme le refus, qui est juste sous elle.
+    expect(
+      within(fenetre)
+        .getAllByRole("list")
+        .some((l) => l.getAttribute("aria-describedby") === refus.id),
+    ).toBe(true);
+    expect(within(fenetre).queryByText(/Valeurs invalides/)).toBeNull();
+    // Retoucher la palette efface le refus.
+    await utilisateur.click(
+      within(fenetre).getByRole("button", { name: "Ajouter une couleur" }),
+    );
+    expect(
+      within(fenetre).queryByText(
+        "La palette compte 8 couleurs au moins (5 aujourd'hui)",
+      ),
+    ).toBeNull();
   });
 
   it("Échap ferme la fenêtre et rend le focus au bouton Nouveau style", async () => {
