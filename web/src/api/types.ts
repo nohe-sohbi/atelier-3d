@@ -593,6 +593,14 @@ export interface ObjetsLot {
     texte: string | null;
   } | null;
   simule: boolean;
+  /** Le bouton de l'étape, donné par l'API : « Choisir les looks · 24 crédits » (son clic porte `corps.prix`, refusé
+   *  s'il a changé), ou « Looks déjà demandés · Les voir » une fois tout demandé (`vers`). */
+  looks: {
+    texte: string;
+    prix?: number;
+    corps?: { prix: number };
+    vers?: string;
+  };
 }
 
 /** GET/POST /api/lots/{id}/objets/{oid}/demande : la fenêtre « Demande pour Claude Code ». */

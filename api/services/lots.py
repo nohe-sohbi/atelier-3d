@@ -1204,12 +1204,10 @@ def remettre_objet(
     return _objet(conn, lot_id, objet_id)
 
 
-def valider_brief(conn: sqlite3.Connection, lot_id: int) -> dict:
-    """« Générer les références » : les objets retenus passent à l'étape Références ; les réutilisés sont
-    déjà faits ; les hors périmètre sont retirés. Refus s'il reste un objet « À créer ».
+def verifier_la_liste(objets: list[dict]) -> None:
+    """« Choisir les looks » est refusé (BriefIncomplet) sans objet retenu, et tant qu'un objet coché n'a aucun moyen
+    d'être fabriqué (« À créer »), ou porte une façon que l'app ne sait pas fabriquer (une liste d'avant).
     """
-    lot = _ligne(conn, lot_id)
-    objets = objets_du_lot(conn, lot_id)
     retenus = [o for o in objets if not o["retire"]]
     if not retenus:
         raise BriefIncomplet(
@@ -1230,33 +1228,44 @@ def valider_brief(conn: sqlite3.Connection, lot_id: int) -> dict:
             + ", ".join(a_choisir)
             + " (par IA ou par script, sur sa ligne)"
         )
-    with db.transaction(conn):
-        for o in retenus:
-            if o["voie"] == "hors_perimetre":
-                conn.execute("UPDATE objets SET retire = 1 WHERE id = ?", (o["id"],))
-            elif o["voie"] == "reutilise":
-                conn.execute("UPDATE objets SET etape = 'garde' WHERE id = ?", (o["id"],))
-            elif o["etape"] == "brief":
-                conn.execute("UPDATE objets SET etape = 'references' WHERE id = ?", (o["id"],))
-                conn.execute(
-                    "UPDATE pieces SET etape = 'references' WHERE objet_id = ?",
-                    (o["id"],),
-                )
-        conn.execute(
-            "UPDATE lots SET credits_prevus = ? WHERE id = ?",
-            (estimation_credits(objets), lot_id),
-        )
-        _touch(conn, lot_id)
-        evenements.ecrire(
-            conn,
-            "brief_valide",
-            f"Liste validée : {nom_ou_numero(lot)}",
-            f"{len(retenus)} objets retenus.",
-            niveau="info",
-            lot_id=lot_id,
-        )
-    synchroniser_etat(conn, lot_id)
-    return en_tete(conn, lot_id, "references")
+
+
+def a_l_etape_objets(objets: list[dict]) -> list[dict]:
+    """Les objets retenus encore à l'étape Objets : « Choisir les looks » les fait avancer (au Look, repris de la
+    Bibliothèque, ou retirés s'ils sont hors périmètre)."""
+    return [o for o in objets if not o["retire"] and o["etape"] == "brief"]
+
+
+def valider_la_liste(conn: sqlite3.Connection, lot: dict, objets: list[dict]) -> None:
+    """« Choisir les looks », dans la transaction de l'appelant, la liste vérifiée (`verifier_la_liste`) : les objets
+    retenus de l'étape Objets passent au Look ; les réutilisés sont déjà faits ; les hors périmètre sont retirés. Rien
+    n'est réécrit qui ne change pas : recliqué une fois tout passé, ni « Liste validée » ni prévision de nouveau.
+    """
+    passes = a_l_etape_objets(objets)
+    if not passes:
+        return
+    for o in passes:
+        if o["voie"] == "hors_perimetre":
+            conn.execute("UPDATE objets SET retire = 1 WHERE id = ?", (o["id"],))
+        elif o["voie"] == "reutilise":
+            conn.execute("UPDATE objets SET etape = 'garde' WHERE id = ?", (o["id"],))
+        else:
+            conn.execute("UPDATE objets SET etape = 'references' WHERE id = ?", (o["id"],))
+            conn.execute("UPDATE pieces SET etape = 'references' WHERE objet_id = ?", (o["id"],))
+    conn.execute(
+        "UPDATE lots SET credits_prevus = ? WHERE id = ?",
+        (estimation_credits(objets), lot["id"]),
+    )
+    _touch(conn, lot["id"])
+    evenements.ecrire(
+        conn,
+        "brief_valide",
+        f"Liste validée : {nom_ou_numero(lot)}",
+        f"{len([o for o in objets if not o['retire']])} objets retenus.",
+        niveau="info",
+        lot_id=lot["id"],
+    )
+    synchroniser_etat(conn, lot["id"])
 
 
 def estimation_appliquer_style(conn: sqlite3.Connection, lot_id: int, style_id: int) -> dict:

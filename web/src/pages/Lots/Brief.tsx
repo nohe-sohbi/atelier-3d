@@ -45,7 +45,7 @@ export function Brief({ lotId, onChangement }: Props) {
   const [erreur, setErreur] = useState<string | null>(null);
   const [alerte, setAlerte] = useState<string | null>(null);
   // Un refus se dit là où l'on a agi : sous le champ en cause (« besoin »), près de « Proposer la liste »,
-  // de « Choisir les looks → », ou sous la ligne de l'objet ; la page y descend.
+  // de « Choisir les looks », ou sous la ligne de l'objet ; la page y descend.
   const [champs, setChamps] = useState<ChampsRefuses>({});
   const [refusDemande, setRefusDemande] = useState<string | null>(null);
   const [refusValider, setRefusValider] = useState<string | null>(null);
@@ -262,17 +262,28 @@ export function Brief({ lotId, onChangement }: Props) {
   };
 
   const valider = async () => {
+    if (!objets) return;
     setAlerte(null);
     setRefusValider(null);
     setOccupe(true);
     try {
-      await api<EnTeteLot>(`/lots/${lotId}/valider-brief`, { method: "POST" });
+      // Le prix affiché part avec le clic : l'app refuse le geste s'il a changé (« Le prix a changé »).
+      await api<EnTeteLot>(`/lots/${lotId}/valider-brief`, {
+        method: "POST",
+        body: JSON.stringify(objets.looks.corps ?? {}),
+      });
       signalerChangement();
       naviguer(adresseProjet(lotId, "references"));
     } catch (e) {
-      // Refusé (un objet coché « à créer »…) : dit près de « Choisir les looks → », et la page y descend.
+      // Refusé (un objet coché « à créer », un prix qui a changé…) : dit près du bouton, et la page y descend ; la
+      // liste se relit, avec le prix d'aujourd'hui.
       setRefusValider(messageErreur(e));
       setRefusVu((n) => n + 1);
+      try {
+        setObjets(await api<ObjetsLot>(`/lots/${lotId}/objets`));
+      } catch {
+        // la liste affichée reste celle d'avant
+      }
     } finally {
       setOccupe(false);
     }
@@ -548,14 +559,23 @@ export function Brief({ lotId, onChangement }: Props) {
                   {refusValider}
                 </p>
               ) : null}
-              <button
-                type="button"
-                className="bouton bouton--primaire"
-                onClick={valider}
-                disabled={occupe || resume.retenus === 0}
-              >
-                Choisir les looks →
-              </button>
+              {objets.looks.vers ? (
+                <Link
+                  to={objets.looks.vers}
+                  className="bouton bouton--primaire"
+                >
+                  {objets.looks.texte} →
+                </Link>
+              ) : (
+                <button
+                  type="button"
+                  className="bouton bouton--primaire"
+                  onClick={valider}
+                  disabled={occupe || resume.retenus === 0}
+                >
+                  {objets.looks.texte} →
+                </button>
+              )}
             </div>
           ) : null}
         </section>

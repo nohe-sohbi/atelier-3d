@@ -523,3 +523,58 @@ def test_le_look_dit_que_rien_n_est_paye_en_simule_et_rien_en_reel(client, ateli
     vue = client.get(f"/api/lots/{lot['id']}/references").json()
     assert vue["meshy_simule"] is False and vue["credits_note"] is None
     assert "imulé" not in json.dumps(vue, ensure_ascii=False)
+
+
+def test_choisir_les_looks_dit_son_prix_le_verifie_et_ne_repaie_rien(client, conn, cfg):
+    """« Choisir les looks · N crédits » : 12 par objet fait par IA qui n'a pas encore ses images ; le clic porte son
+    prix, refusé s'il a changé ; recliqué une fois les looks demandés, rien ne se réécrit ni ne se paie.
+    """
+    lot = client.post("/api/lots", json={"theme": "Thème", "besoin": BESOIN}).json()
+    lid = lot["id"]
+    client.post(f"/api/lots/{lid}/proposition")
+    _worker_tourne(cfg)
+    objets = client.get(f"/api/lots/{lid}/objets").json()["objets"]
+    for o in objets:
+        if o["voie"] == "a_creer":
+            client.patch(f"/api/lots/{lid}/objets/{o['id']}", json={"voie": "ia"})
+    vue = client.get(f"/api/lots/{lid}/objets").json()
+    ia = [o for o in vue["objets"] if not o["retire"] and o["voie"] == "ia"]
+    assert vue["looks"] == {
+        "texte": f"Choisir les looks · {12 * len(ia)} crédits",
+        "prix": 12 * len(ia),
+        "corps": {"prix": 12 * len(ia)},
+    }
+
+    # Un objet de plus retiré dans un autre onglet : le prix lu n'est plus le bon, rien ne part.
+    client.patch(f"/api/lots/{lid}/objets/{ia[0]['id']}", json={"retenu": False})
+    r = client.post(f"/api/lots/{lid}/valider-brief", json=vue["looks"]["corps"])
+    assert r.status_code == 409 and r.json()["erreur"].startswith("Le prix a changé")
+    assert not db.une(conn, "SELECT 1 FROM objets WHERE lot_id = ? AND etape != 'brief'", (lid,))
+    assert not db.une(conn, "SELECT 1 FROM taches WHERE type = ?", (references.TYPE_IMAGES,))
+
+    # Au bon prix : la liste se valide et les séries partent ; l'étape Objets dit ensuite qu'ils sont demandés.
+    corps = client.get(f"/api/lots/{lid}/objets").json()["looks"]["corps"]
+    assert client.post(f"/api/lots/{lid}/valider-brief", json=corps).status_code == 200
+    _worker_tourne(cfg)
+    assert client.get(f"/api/lots/{lid}/objets").json()["looks"] == {
+        "texte": "Looks déjà demandés · Les voir",
+        "vers": f"/projets/{lid}/look",
+    }
+    prevus = db.une(conn, "SELECT credits_prevus FROM lots WHERE id = ?", (lid,))["credits_prevus"]
+    series = db.une(conn, "SELECT COUNT(*) AS n FROM taches WHERE lot_id = ?", (lid,))["n"]
+
+    # Recliqué (un écran resté ouvert, sans prix) : rien ne change, rien ne se demande, rien ne s'écrit.
+    assert client.post(f"/api/lots/{lid}/valider-brief").status_code == 200
+    assert db.une(conn, "SELECT COUNT(*) AS n FROM taches WHERE lot_id = ?", (lid,))["n"] == series
+    assert (
+        db.une(
+            conn,
+            "SELECT COUNT(*) AS n FROM evenements WHERE type = 'brief_valide' AND lot_id = ?",
+            (lid,),
+        )["n"]
+        == 1
+    )
+    assert (
+        db.une(conn, "SELECT credits_prevus FROM lots WHERE id = ?", (lid,))["credits_prevus"]
+        == prevus
+    )

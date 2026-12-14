@@ -37,6 +37,9 @@ import {
 import { rendreApp } from "../../test/rendre";
 import { ilYA, texteDimensions, texteResume } from "./commun";
 
+/** « Choisir les looks · 12 crédits → » : le libellé et le prix viennent de l'API. */
+const CHOISIR_LES_LOOKS = /^Choisir les looks · .+ →$/;
+
 afterEach(() => vi.unstubAllGlobals());
 
 const LID = LOT_ENTETE_PROPOSE.id;
@@ -668,9 +671,9 @@ describe("Brief", () => {
     );
   });
 
-  it("Choisir les looks : un 409 s'affiche tel quel ; accepté, l'écran Look s'ouvre", async () => {
+  it("Choisir les looks : son prix vient de l'API et part avec le clic ; un 409 s'affiche tel quel ; accepté, l'écran Look s'ouvre", async () => {
     let accepte = false;
-    mockApi({
+    const { appels } = mockApi({
       ...BRIEF,
       [`POST /api/lots/${LID}/valider-brief`]: () =>
         accepte ? LOT_VALIDE : reponseErreur(409, REFUS_VALIDATION.erreur),
@@ -682,23 +685,49 @@ describe("Brief", () => {
     Element.prototype.scrollIntoView = defiler;
     rendreApp(`/projets/${LID}/objets`);
     await utilisateur.click(
-      await screen.findByRole("button", { name: "Choisir les looks →" }),
+      await screen.findByRole("button", { name: CHOISIR_LES_LOOKS }),
     );
+    // Le prix que le bouton affiche part avec le clic : l'app le refuse s'il a changé.
+    expect(
+      appels.find((a) => a.chemin === `/api/lots/${LID}/valider-brief`)?.corps,
+    ).toEqual({ prix: OBJETS.looks.prix });
     const refus = await screen.findByRole("alert");
     await waitFor(() => expect(defiler.mock.contexts).toContain(refus));
     delete (Element.prototype as Partial<Element>).scrollIntoView;
     expect(refus).toHaveTextContent(REFUS_VALIDATION.erreur);
     // Le refus se dit près du bouton qui l'a provoqué, dans sa barre, pas en haut de la liste ; la page y descend.
-    const bouton = screen.getByRole("button", { name: "Choisir les looks →" });
+    const bouton = screen.getByRole("button", { name: CHOISIR_LES_LOOKS });
     expect(refus.parentElement).toBe(bouton.parentElement);
     accepte = true;
     await utilisateur.click(
-      screen.getByRole("button", { name: "Choisir les looks →" }),
+      screen.getByRole("button", { name: CHOISIR_LES_LOOKS }),
     );
     expect(
       await screen.findByRole("heading", { name: "Choisis un look par objet" }),
     ).toBeInTheDocument();
     expect(screen.getAllByText(/En attente/).length).toBeGreaterThan(0); // les 4 propositions se préparent
+  });
+
+  it("Les looks déjà demandés : l'étape Objets propose « Looks déjà demandés · Les voir », plus « Choisir les looks »", async () => {
+    mockApi({
+      ...BRIEF,
+      [`GET /api/lots/${LID}/objets`]: {
+        ...OBJETS,
+        looks: {
+          texte: "Looks déjà demandés · Les voir",
+          vers: `/projets/${LID}/look`,
+        },
+      },
+    });
+    rendreApp(`/projets/${LID}/objets`);
+    expect(
+      await screen.findByRole("link", {
+        name: "Looks déjà demandés · Les voir →",
+      }),
+    ).toHaveAttribute("href", `/projets/${LID}/look`);
+    expect(
+      screen.queryByRole("button", { name: /Choisir les looks/ }),
+    ).not.toBeInTheDocument();
   });
 
   it("Proposer la liste : enregistre le besoin tapé, lance la tâche, suit la tâche, recharge la liste", async () => {

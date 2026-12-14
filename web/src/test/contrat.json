@@ -1978,7 +1978,14 @@
       "credits_par_objet_ia": 42
     },
     "proposition": null,
-    "simule": false
+    "simule": false,
+    "looks": {
+      "texte": "Choisir les looks · gratuit",
+      "prix": 0,
+      "corps": {
+        "prix": 0
+      }
+    }
   },
   "POST /api/lots/{id}/proposition": {
     "tache_id": 3
@@ -2002,7 +2009,14 @@
       "erreur": null,
       "texte": "Claude écrit ta liste…"
     },
-    "simule": false
+    "simule": false,
+    "looks": {
+      "texte": "Choisir les looks · gratuit",
+      "prix": 0,
+      "corps": {
+        "prix": 0
+      }
+    }
   },
   "GET /api/lots/{id}#attente": {
     "id": 5,
@@ -2590,7 +2604,14 @@
       "erreur": null,
       "texte": null
     },
-    "simule": true
+    "simule": true,
+    "looks": {
+      "texte": "Choisir les looks · 12 crédits",
+      "prix": 12,
+      "corps": {
+        "prix": 12
+      }
+    }
   },
   "GET /api/lots/{id}#propose": {
     "id": 5,
@@ -3118,7 +3139,14 @@
       "erreur": null,
       "texte": null
     },
-    "simule": true
+    "simule": true,
+    "looks": {
+      "texte": "Choisir les looks · gratuit",
+      "prix": 0,
+      "corps": {
+        "prix": 0
+      }
+    }
   },
   "GET /api/routage/regles": {
     "regles": [
@@ -3455,7 +3483,14 @@
       "erreur": null,
       "texte": null
     },
-    "simule": true
+    "simule": true,
+    "looks": {
+      "texte": "Choisir les looks · 36 crédits",
+      "prix": 36,
+      "corps": {
+        "prix": 36
+      }
+    }
   },
   "POST /api/lots/{id}/valider-brief": {
     "id": 5,

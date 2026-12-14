@@ -102,7 +102,11 @@ describe("Passer d'une étape à l'autre", () => {
       [`GET /api/lots/${id}/objets`]: OBJETS,
     });
     rendreApp(`/projets/${id}/objets`);
-    avancer(await screen.findByRole("button", { name: "Choisir les looks →" }));
+    avancer(
+      await screen.findByRole("button", {
+        name: /^Choisir les looks · .+ →$/,
+      }),
+    );
     expect(ecartsDesRoles()).toEqual([]);
   });
 

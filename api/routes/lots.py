@@ -55,6 +55,11 @@ class FabricationIn(_Modele):
     prix: int | None = Field(None, ge=0)
 
 
+class PrixIn(_Modele):
+    # Le prix que le bouton cliqué affichait, en crédits : le geste est refusé si ce n'est plus le sien.
+    prix: int | None = Field(None, ge=0)
+
+
 class DecisionIn(_Modele):
     decision: Literal["garder", "jeter", "refaire", "corriger", "annuler"]
     motif: str | None = Field(None, max_length=40)
@@ -208,6 +213,8 @@ def _objets(conn, cfg: dict, lot_id: int) -> dict:
         "resume": lots_svc.resume_brief(objets),
         "proposition": tache,
         "simule": bool(simule) and bool(objets),
+        # « Choisir les looks · 24 crédits », ou « Looks déjà demandés · Les voir » une fois tout demandé.
+        "looks": references.bouton_looks(conn, cfg, lot_id, objets),
     }
 
 
@@ -286,11 +293,13 @@ def ecrire_demande(lot_id: int, objet_id: int, conn: Db) -> dict:
 
 
 @router.post("/{lot_id}/valider-brief")
-def valider_brief(lot_id: int, conn: Db, cfg: Config) -> dict:
-    """« Générer les références » : les objets passent aux Références et leurs 4 premières propositions se préparent."""
-    en_tete = _erreurs(lots_svc.valider_brief, conn, lot_id)
-    references.preparer_lot(conn, cfg, lot_id)
-    return en_tete
+def valider_brief(lot_id: int, conn: Db, cfg: Config, corps: PrixIn | None = None) -> dict:
+    """« Choisir les looks » : les objets passent au Look et leurs 4 premières propositions se préparent ; renvoie
+    l'en-tête du projet. Le prix du bouton part avec le clic (`prix`) : 409 « Le prix a changé » s'il n'est plus le
+    sien ; sans prix, rien n'est vérifié. Recliqué une fois les looks demandés, rien ne change ni ne se paie.
+    """
+    _erreurs(references.choisir_les_looks, conn, cfg, lot_id, corps.prix if corps else None)
+    return _erreurs(lots_svc.en_tete, conn, lot_id, "references")
 
 
 @router.post("/{lot_id}/fabriquer", status_code=202)

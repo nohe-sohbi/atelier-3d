@@ -376,36 +376,100 @@ def preparer_dans(
 
 
 def a_demander(conn: sqlite3.Connection, o: dict) -> bool:
-    """L'objet attend sa première série de looks : au Look, rien en préparation, aucune série reçue. C'est ce que
-    « Choisir les looks » demande pour lui (`preparer_lot`), et ce que son bouton compte."""
+    """L'objet attend sa première série de looks : retenu, pas encore lancé, aucune série reçue ni demandée. C'est ce
+    que « Choisir les looks » demande pour lui (`preparer_lot_dans`), et ce que son bouton compte. Une série déjà
+    demandée qui a échoué n'en fait pas partie : elle repart par « Réessayer », qui dit son prix, au Look.
+    """
     return (
-        o["etape"] in ("brief", "references")
+        not o["retire"]
+        and o["etape"] in ("brief", "references")
         and genre_de(o) is not None
-        and _tache_active(conn, o["id"]) is None
+        and not db.une(
+            conn,
+            "SELECT 1 FROM taches WHERE objet_id = ? AND type IN (?, ?)",
+            (o["id"], TYPE_IMAGES, TYPE_VARIANTES),
+        )
         and not db.une(
             conn, "SELECT 1 FROM propositions WHERE objet_id = ? AND serie > 0", (o["id"],)
         )
     )
 
 
-def preparer_lot(conn: sqlite3.Connection, cfg: dict, lot_id: int) -> list[int]:
-    """Après « Choisir les looks » : une première série pour chaque objet qui n'en a pas encore, ni en préparation.
-    Relu et demandé dans une seule transaction : le geste envoyé deux fois ne demande rien de plus.
-    """
-    try:
-        _, style = _style_du_lot(conn, lots_svc._ligne(conn, lot_id))
-    except ReferenceImpossible:
-        return []
+def preparer_lot_dans(conn: sqlite3.Connection, cfg: dict, lot_id: int, style) -> list[int]:
+    """Après « Choisir les looks », dans sa transaction : une première série pour chaque objet du Look qui n'en a
+    encore ni reçu ni demandé (`a_demander`)."""
     ids = []
-    with db.transaction(conn):
-        for o in lots_svc.objets_du_lot(conn, lot_id):
-            if o["etape"] != "references" or not a_demander(conn, o):
-                continue
-            try:
-                ids.append(preparer_dans(conn, cfg, lot_id, o, style))
-            except ReferenceImpossible:
-                continue
+    for o in lots_svc.objets_du_lot(conn, lot_id):
+        if o["etape"] != "references" or not a_demander(conn, o):
+            continue
+        try:
+            ids.append(preparer_dans(conn, cfg, lot_id, o, style))
+        except ReferenceImpossible:
+            continue
     return ids
+
+
+CHOISIR_LES_LOOKS = "Choisir les looks"
+# Ce que l'étape Objets propose à la place de « Choisir les looks » une fois les looks demandés : rien ne se repaie.
+LOOKS_DEMANDES = "Looks déjà demandés · Les voir"
+
+
+def prix_des_looks(conn: sqlite3.Connection, objets: list[dict], credits_image: int) -> int:
+    """Ce que coûte « Choisir les looks », en crédits : une série de 4 images au tarif de Meshy pour chaque objet
+    fait par IA qui n'a pas encore ses images (`a_demander`) ; les versions d'un script sont gratuites.
+    """
+    return sum(
+        credits_image * PAR_SERIE for o in objets if genre_de(o) == "images" and a_demander(conn, o)
+    )
+
+
+def bouton_looks(conn: sqlite3.Connection, cfg: dict, lot_id: int, objets: list[dict]) -> dict:
+    """Le bouton de l'étape Objets, tel que l'API le donne : « Choisir les looks · 24 crédits » (« · gratuit » quand
+    rien n'est payé), avec le prix que son clic porte (`corps.prix`, vérifié par `choisir_les_looks`) ; une fois la
+    liste validée et rien de plus à demander, « Looks déjà demandés · Les voir », vers le Look."""
+    if (
+        lots_svc.liste_validee(objets)
+        and not lots_svc.a_l_etape_objets(objets)
+        and not any(a_demander(conn, o) for o in objets)
+    ):
+        return {"texte": LOOKS_DEMANDES, "vers": adresses.projet(lot_id, "references")}
+    prix = prix_des_looks(conn, objets, get_meshy(cfg).credits_image)
+    return {
+        "texte": f"{CHOISIR_LES_LOOKS} · {lots_svc.prix_texte(prix)}",
+        "prix": prix,
+        "corps": {"prix": prix},
+    }
+
+
+def choisir_les_looks(
+    conn: sqlite3.Connection, cfg: dict, lot_id: int, prix: int | None = None
+) -> list[int]:
+    """« Choisir les looks » : la liste vérifiée et validée (les objets retenus passent au Look), puis une première
+    série pour chaque objet qui n'en a pas encore ; renvoie les travaux demandés.
+
+    Rien n'est payé deux fois : la liste se relit, le prix du clic se vérifie (`prix`, celui que le bouton
+    affichait ; sans lui, rien n'est vérifié), et la liste se valide avec ses séries, dans une seule transaction. Le
+    geste envoyé deux fois, ou recliqué une fois les looks demandés, ne change rien et ne demande rien.
+    """
+    lot = lots_svc._ligne(conn, lot_id)
+    try:
+        # Le fichier du style se lit avant de prendre la main sur la base.
+        _, style = _style_du_lot(conn, lot)
+    except ReferenceImpossible:
+        style = None  # sans style, la liste se valide, et ses looks attendront un style
+    credits_image = get_meshy(cfg).credits_image
+    with db.transaction(conn):
+        objets = lots_svc.objets_du_lot(conn, lot_id)
+        lots_svc.verifier_la_liste(objets)
+        if not lots_svc.a_l_etape_objets(objets) and not any(a_demander(conn, o) for o in objets):
+            return []  # tout est déjà demandé : rien ne change, rien ne se paie
+        facons.verifier_prix(
+            prix,
+            prix_des_looks(conn, objets, credits_image),
+            relire="Relis l'étape Objets avant de recommencer.",
+        )
+        lots_svc.valider_la_liste(conn, lot, objets)
+        return [] if style is None else preparer_lot_dans(conn, cfg, lot_id, style)
 
 
 # --- exécuter (worker) -------------------------------------------------------------------------------------

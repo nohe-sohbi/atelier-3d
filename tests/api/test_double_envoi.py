@@ -22,7 +22,7 @@ from tests.api.test_derniers_tests import (
     _regler,
     outils_factices,  # noqa: F401 - la fixture des outils
 )
-from tests.api.test_fabrication import _worker_tourne
+from tests.api.test_references import _worker_tourne
 from tests.api.test_validation import _projet
 
 LENT_S = 0.005  # avant chaque instruction SQL, pendant les envois
@@ -130,3 +130,48 @@ def test_refaire_par_ia_deux_fois_ne_prepare_qu_une_serie(
     assert _compte(conn, series, (oid,)) == 1
     _worker_tourne(cfg)
     assert _images_commandees(cfg) == images + 4
+
+
+# --- « Choisir les looks » ---------------------------------------------------------------------------------------
+
+
+def _liste_proposee(client, cfg) -> int:
+    """Un projet et sa liste proposée par Claude simulé, les objets « à créer » passés par IA."""
+    lid = client.post(
+        "/api/lots", json={"theme": "Thème", "besoin": "Des amphores et des caisses."}
+    ).json()["id"]
+    client.post(f"/api/lots/{lid}/proposition")
+    _worker_tourne(cfg)
+    for o in client.get(f"/api/lots/{lid}/objets").json()["objets"]:
+        if o["voie"] == "a_creer":
+            client.patch(f"/api/lots/{lid}/objets/{o['id']}", json={"voie": "ia"})
+    return lid
+
+
+def test_choisir_les_looks_deux_fois_ne_demande_qu_une_serie_par_objet(
+    client, conn, cfg, en_meme_temps
+):
+    lid = _liste_proposee(client, cfg)
+    bouton = client.get(f"/api/lots/{lid}/objets").json()["looks"]
+
+    reponses = en_meme_temps(client, "POST", f"/api/lots/{lid}/valider-brief", json=bouton["corps"])
+
+    _sans_erreur(reponses)
+    assert [code for code, _ in reponses] == [200, 200], reponses
+    series = db.toutes(
+        conn,
+        "SELECT objet_id, COUNT(*) AS n FROM taches WHERE lot_id = ? AND type IN "
+        "('references_images', 'references_variantes') GROUP BY objet_id",
+        (lid,),
+    )
+    assert series and all(s["n"] == 1 for s in series), series
+    validee = "SELECT COUNT(*) AS n FROM evenements WHERE type = 'brief_valide' AND lot_id = ?"
+    assert _compte(conn, validee, (lid,)) == 1
+    _worker_tourne(cfg)
+    ia = sum(
+        1
+        for o in client.get(f"/api/lots/{lid}/references").json()["objets"]
+        if o["genre"] == "images"
+    )
+    assert _images_commandees(cfg) == 4 * ia
+

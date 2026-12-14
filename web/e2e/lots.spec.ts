@@ -102,7 +102,9 @@ test.describe("Étape 3 · Projets et Objets", () => {
       page.getByText(/objets? à créer avant de lancer/),
     ).toBeHidden();
 
-    await page.getByRole("button", { name: "Choisir les looks →" }).click();
+    await page
+      .getByRole("button", { name: /^Choisir les looks · .+ →$/ })
+      .click();
     await expect(page).toHaveURL(/\/projets\/\d+\/look$/);
     await expect(
       page.getByRole("heading", { name: "Choisis un look par objet" }),

@@ -56,7 +56,9 @@ test.describe("Étape 6 · Références", () => {
 
     // Brief → « Choisir les looks » : l'onglet Références s'ouvre, les images arrivent seules.
     await page.goto(`/projets/${lot.id}/objets`);
-    await page.getByRole("button", { name: "Choisir les looks →" }).click();
+    await page
+      .getByRole("button", { name: /^Choisir les looks · .+ →$/ })
+      .click();
     await expect(page).toHaveURL(new RegExp(`/projets/${lot.id}/look$`));
     await expect(
       page.getByRole("heading", { name: "Choisis un look par objet" }),
@@ -105,13 +107,11 @@ test.describe("Étape 6 · Références", () => {
 
     // Objet 2 : ton image, choisie d'office.
     const deux = cartes.nth(1);
-    await deux
-      .getByLabel(/^Choisir ton image pour /)
-      .setInputFiles({
-        name: "croquis.png",
-        mimeType: "image/png",
-        buffer: PNG,
-      });
+    await deux.getByLabel(/^Choisir ton image pour /).setInputFiles({
+      name: "croquis.png",
+      mimeType: "image/png",
+      buffer: PNG,
+    });
     await expect(
       deux.getByRole("button", { name: /^Ton image pour / }),
     ).toHaveAttribute("aria-pressed", "true");
