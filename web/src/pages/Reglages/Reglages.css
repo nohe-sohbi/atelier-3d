@@ -171,6 +171,13 @@
   padding: 12px 0;
   background: var(--fond);
 }
+/* Téléphone et tablette : « Annuler » et « Enregistrer » restent au-dessus de la barre d'onglets du bas, comme les
+   barres d'étape, même quand un refus fait grandir la barre. */
+@media (max-width: 1000px) {
+  .reglages__barre {
+    bottom: calc(62px + env(safe-area-inset-bottom));
+  }
+}
 .reglages__confirmation {
   margin-right: auto;
   font-size: 13.5px;
