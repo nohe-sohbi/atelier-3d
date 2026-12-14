@@ -348,7 +348,7 @@ describe("En-tête de projet", () => {
   });
 
   it("renommer envoie PATCH {nom} ; Dupliquer ouvre la copie", async () => {
-    const { appels } = mockApi({
+    const { appels, fetchMock } = mockApi({
       ...BRIEF,
       [`PATCH /api/lots/${LID}`]: { ...LOT_ENTETE_PROPOSE, nom: "Mon lot" },
       [`POST /api/lots/${LID}/dupliquer`]: LOT_DUPLIQUE,
@@ -378,6 +378,15 @@ describe("En-tête de projet", () => {
     expect(
       await screen.findByRole("heading", { level: 1, name: LOT_DUPLIQUE.nom }),
     ).toBeInTheDocument();
+    // Le clic porte sa clé : le même clic envoyé deux fois ne fait qu'une copie.
+    const envoi = fetchMock.mock.calls.find(
+      ([url, init]) =>
+        String(url).endsWith(`/lots/${LID}/dupliquer`) &&
+        init?.method === "POST",
+    );
+    expect(new Headers(envoi?.[1]?.headers).get("Idempotency-Key")).toMatch(
+      /^[0-9a-f-]{32,36}$/,
+    );
   });
 
   it("renommer : 120 caractères au plus, comptés ; un nom vide se refuse sous le champ sans rien envoyer, comme le refus de l'API", async () => {

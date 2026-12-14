@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-from typing import Literal
+from typing import Annotated, Literal
 
-from fastapi import APIRouter, HTTPException, Query, Response
+from fastapi import APIRouter, Header, HTTPException, Query, Response
 from pydantic import BaseModel, ConfigDict, Field
 
 from api.dependances import Config, Db
@@ -142,8 +142,15 @@ def modifier(lot_id: int, champs: LotModif, conn: Db) -> dict:
 
 
 @router.post("/{lot_id}/dupliquer", status_code=201)
-def dupliquer(lot_id: int, conn: Db) -> dict:
-    return _erreurs(lots_svc.dupliquer, conn, lot_id)
+def dupliquer(
+    lot_id: int,
+    conn: Db,
+    cle: Annotated[str | None, Header(alias="Idempotency-Key")] = None,
+) -> dict:
+    """« Dupliquer le projet » : la copie (« Taverne (copie) », puis « Taverne (copie 2) »…). La clé du clic, tirée par
+    l'écran, part dans l'en-tête Idempotency-Key : le même clic envoyé deux fois rend la même copie, faite une fois ;
+    sans clé, chaque envoi fait sa copie."""
+    return _erreurs(lots_svc.dupliquer, conn, lot_id, cle)
 
 
 @router.post("/{lot_id}/archiver")

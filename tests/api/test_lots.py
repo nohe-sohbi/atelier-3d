@@ -693,6 +693,36 @@ def test_la_copie_d_un_projet_garde_un_nom_de_120_caracteres_au_plus(client):
     assert client.get("/api/lots").json()["lots"][0]["nom"] == copie["nom"]
 
 
+def test_une_copie_par_clic_et_les_noms_des_copies_suivent_les_copies(client, conn):
+    lot = _creer(client, nom="Taverne", besoin="Des tonneaux.")
+    lid = lot["id"]
+    clic = {"Idempotency-Key": "clic-1"}
+    # Le même clic, envoyé deux fois : une copie, rendue aux deux envois.
+    a = client.post(f"/api/lots/{lid}/dupliquer", headers=clic)
+    b = client.post(f"/api/lots/{lid}/dupliquer", headers=clic)
+    assert (a.status_code, b.status_code) == (201, 201)
+    assert a.json()["id"] == b.json()["id"] and a.json()["nom"] == "Taverne (copie)"
+    # Sans clé (un écran d'avant), chaque envoi fait sa copie ; la suivante prend le numéro d'après.
+    sans_cle = client.post(f"/api/lots/{lid}/dupliquer").json()
+    assert sans_cle["nom"] == "Taverne (copie 2)"
+    # La copie d'une copie suit la même suite.
+    copie_de_copie = client.post(
+        f"/api/lots/{a.json()['id']}/dupliquer", headers={"Idempotency-Key": "clic-2"}
+    ).json()
+    assert copie_de_copie["nom"] == "Taverne (copie 3)"
+    # Une clé de plus de quelques minutes est oubliée : ce n'est plus un double clic.
+    conn.execute("UPDATE gestes SET cree_le = '2026-01-01T00:00:00Z'")
+    conn.commit()
+    plus_tard = client.post(f"/api/lots/{lid}/dupliquer", headers=clic).json()
+    assert plus_tard["id"] != a.json()["id"] and plus_tard["nom"] == "Taverne (copie 4)"
+    # Un nom de 118 caractères : sa deuxième copie garde 120 caractères au plus, coupée avant son suffixe.
+    long = _creer(client, nom=_nom_de(118), besoin="Des armes.")
+    client.post(f"/api/lots/{long['id']}/dupliquer")
+    deuxieme = client.post(f"/api/lots/{long['id']}/dupliquer").json()["nom"]
+    assert len(deuxieme) <= lots_svc.NOM_MAX and deuxieme.endswith(" (copie 2)")
+    assert _nom_de(118).startswith(deuxieme.removesuffix(" (copie 2)"))
+
+
 def test_un_nom_trop_long_est_coupe_entre_deux_mots():
     c = lots_svc.couper_nom
     assert c("Port de pêche") == "Port de pêche" and c("  Port de pêche.  ") == "Port de pêche"

@@ -103,3 +103,12 @@ export function messageErreur(e: unknown): string {
   if (e instanceof Error) return e.message;
   return "Erreur inconnue";
 }
+
+/** La clé d'un clic, envoyée avec un geste qui ne laisse pas d'état à relire (« Dupliquer le projet ») dans l'en-tête
+ *  Idempotency-Key : l'app reconnaît le même clic envoyé deux fois, et ne fait le geste qu'une fois. Tirée au hasard ;
+ *  sur le réseau local (une adresse en http, pour le téléphone), le navigateur n'offre pas `randomUUID`. */
+export function cleDuClic(): string {
+  if (typeof crypto.randomUUID === "function") return crypto.randomUUID();
+  const octets = crypto.getRandomValues(new Uint8Array(16));
+  return Array.from(octets, (o) => o.toString(16).padStart(2, "0")).join("");
+}

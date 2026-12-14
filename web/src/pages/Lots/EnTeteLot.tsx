@@ -10,6 +10,7 @@ import { PROJETS, adresseProjet } from "../../adresses";
 import {
   api,
   champsRefuses,
+  cleDuClic,
   estIntrouvable,
   messageErreur,
 } from "../../api/client";
@@ -62,6 +63,8 @@ export function EnTeteLot({
   const [nomRefuse, setNomRefuse] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [appliquer, setAppliquer] = useState(false);
+  /** « Dupliquer le projet » est parti : le bouton attend sa réponse. */
+  const [duplication, setDuplication] = useState(false);
   const fermerAppliquer = useCallback(() => setAppliquer(false), []);
   const formulaireNom = useRef<HTMLFormElement>(null);
   useTitreOnglet(
@@ -122,14 +125,19 @@ export function EnTeteLot({
   };
 
   const dupliquer = async () => {
+    // Une clé par clic : le même clic envoyé deux fois ne fait qu'une copie. Le bouton attend la réponse.
+    setDuplication(true);
     try {
       const copie = await api<EnTeteApi>(`/lots/${lotId}/dupliquer`, {
         method: "POST",
+        headers: { "Idempotency-Key": cleDuClic() },
       });
       signalerChangement();
       naviguer(adresseProjet(copie.id, "brief"));
     } catch (e) {
       setMessage(messageErreur(e));
+    } finally {
+      setDuplication(false);
     }
   };
 
@@ -259,6 +267,7 @@ export function EnTeteLot({
             type="button"
             className="bouton bouton--petit"
             onClick={dupliquer}
+            disabled={duplication}
           >
             Dupliquer le projet
           </button>

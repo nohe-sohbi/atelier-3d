@@ -25,6 +25,7 @@ sa ligne dit « Tous ses objets sont retirés », avec « Reprendre ».
 from __future__ import annotations
 
 import json
+import re
 import sqlite3
 from datetime import datetime
 
@@ -34,7 +35,7 @@ from api.adapters.meshy.base import (
     CREDITS_IMAGE,
     IMAGES_REFERENCE_PAR_OBJET,
 )
-from api.services import accords, adresses, evenements, refus, styles
+from api.services import accords, adresses, evenements, gestes, refus, styles
 from api.services.routage import (
     RAISONS_A_LA_MAIN,
     VOIES_PAS_CONSTRUITES,
@@ -900,86 +901,116 @@ def modifier(conn: sqlite3.Connection, lot_id: int, champs: dict) -> dict:
     return en_tete(conn, lot_id)
 
 
-def dupliquer(conn: sqlite3.Connection, lot_id: int) -> dict:
-    """Copie le brief et les choix (objets retenus, voies forcées), sans essai ni tâche."""
+_NOM_DE_COPIE = re.compile(r"^(?P<nom>.*?) \(copie(?: \d+)?\)$")
+
+
+def nom_de_copie(conn: sqlite3.Connection, nom: str) -> str:
+    """Le nom d'une copie, d'après les copies existantes : « Taverne (copie) », puis « Taverne (copie 2) », « (copie
+    3) »… ; la copie d'une copie suit la même suite. 120 caractères au plus : le nom est coupé avant son suffixe.
+    """
+    m = _NOM_DE_COPIE.match(nom.strip())
+    base = m.group("nom") if m else nom.strip()
+    pris = {r["nom"] for r in db.toutes(conn, "SELECT nom FROM lots WHERE nom IS NOT NULL")}
+    n = 1
+    while True:
+        suffixe = COPIE if n == 1 else f" (copie {n})"
+        candidat = f"{couper_nom(base, NOM_MAX - len(suffixe))}{suffixe}"
+        if candidat not in pris:
+            return candidat
+        n += 1
+
+
+def dupliquer(conn: sqlite3.Connection, lot_id: int, cle: str | None = None) -> dict:
+    """Copie le brief et les choix (objets retenus, voies forcées), sans essai ni tâche ; renvoie l'en-tête de la
+    copie. `cle` : la clé du clic (`gestes`) ; le même clic envoyé deux fois rend la même copie, faite une fois.
+    """
+    with db.transaction(conn):
+        deja = gestes.deja_fait(conn, cle, "dupliquer")
+        if deja is not None:
+            nouveau = int(deja["lot_id"])
+        else:
+            nouveau = _dupliquer_dans(conn, lot_id)
+            gestes.noter(conn, cle, "dupliquer", {"lot_id": nouveau})
+    return en_tete(conn, nouveau)
+
+
+def _dupliquer_dans(conn: sqlite3.Connection, lot_id: int) -> int:
+    """La copie du projet, dans la transaction de l'appelant ; renvoie son id."""
     lot = _ligne(conn, lot_id)
     objets = objets_du_lot(conn, lot_id)
     maintenant = db.maintenant()
-    with db.transaction(conn):
-        nouveau = db.inserer(
+    nouveau = db.inserer(
+        conn,
+        "lots",
+        {
+            # Le nom suit les copies existantes, 120 caractères au plus (« Taverne (copie 2) »).
+            "nom": nom_de_copie(conn, lot["nom"]) if lot["nom"] else "",
+            "theme": lot["theme"],
+            "besoin": lot["besoin"],
+            "direction": lot["direction"],
+            "style_id": lot["style_id"],
+            "etat": "brouillon",
+            "cree_le": maintenant,
+            "maj_le": maintenant,
+            "dossier": "",
+            "duplique_de_id": lot_id,
+            "nom_propose": lot["nom_propose"],
+        },
+    )
+    (chemins.dossier_lots() / str(nouveau)).mkdir(parents=True, exist_ok=True)
+    conn.execute("UPDATE lots SET dossier = ? WHERE id = ?", (f"lots/{nouveau}", nouveau))
+    for o in objets:
+        oid = db.inserer(
             conn,
-            "lots",
+            "objets",
             {
-                # La copie garde un nom de 120 caractères au plus : le nom est coupé avant « (copie) ».
-                "nom": (
-                    f"{couper_nom(lot['nom'], NOM_MAX - len(COPIE))}{COPIE}" if lot["nom"] else ""
-                ),
-                "theme": lot["theme"],
-                "besoin": lot["besoin"],
-                "direction": lot["direction"],
-                "style_id": lot["style_id"],
-                "etat": "brouillon",
-                "cree_le": maintenant,
-                "maj_le": maintenant,
-                "dossier": "",
-                "duplique_de_id": lot_id,
-                "nom_propose": lot["nom_propose"],
+                "lot_id": nouveau,
+                "nom": o["nom"],
+                "genre_nom": o["genre_nom"],
+                "type_objet": o["type_objet"],
+                "description": o["description"],
+                "categorie": o["categorie"],
+                "nature": o["nature"],
+                "dimensions_json": json.dumps(o["dimensions"]),
+                "voie": o["voie"],
+                "voie_forcee": 1 if o["voie_forcee"] else 0,
+                "raison_voie": o["raison_voie"],
+                "regle_id": o["regle_id"],
+                "generateur": o["generateur"],
+                "etape": "brief",
+                "retire": 1 if o["retire"] else 0,
+                "reutilise_asset_id": o["reutilise_asset_id"],
+                "symetrique": o["symetrique"],
+                "famille": o["famille"],
+                "materiaux_json": json.dumps(o["materiaux"], ensure_ascii=False),
+                "parametres_json": json.dumps(o["parametres"], ensure_ascii=False),
+                "cc0_ref": o["cc0_ref"],
+                "ordre": o["ordre"],
             },
         )
-        (chemins.dossier_lots() / str(nouveau)).mkdir(parents=True, exist_ok=True)
-        conn.execute("UPDATE lots SET dossier = ? WHERE id = ?", (f"lots/{nouveau}", nouveau))
-        for o in objets:
-            oid = db.inserer(
+        for p in o["pieces"]:
+            db.inserer(
                 conn,
-                "objets",
+                "pieces",
                 {
-                    "lot_id": nouveau,
-                    "nom": o["nom"],
-                    "genre_nom": o["genre_nom"],
-                    "type_objet": o["type_objet"],
-                    "description": o["description"],
-                    "categorie": o["categorie"],
-                    "nature": o["nature"],
-                    "dimensions_json": json.dumps(o["dimensions"]),
-                    "voie": o["voie"],
-                    "voie_forcee": 1 if o["voie_forcee"] else 0,
-                    "raison_voie": o["raison_voie"],
-                    "regle_id": o["regle_id"],
-                    "generateur": o["generateur"],
+                    "objet_id": oid,
+                    "ordre": p["ordre"],
+                    "nom": p["nom"],
+                    "nature": p["nature"],
+                    "type_objet": p["type_objet"],
+                    "voie": p["voie"],
+                    "generateur": p["generateur"],
                     "etape": "brief",
-                    "retire": 1 if o["retire"] else 0,
-                    "reutilise_asset_id": o["reutilise_asset_id"],
-                    "symetrique": o["symetrique"],
-                    "famille": o["famille"],
-                    "materiaux_json": json.dumps(o["materiaux"], ensure_ascii=False),
-                    "parametres_json": json.dumps(o["parametres"], ensure_ascii=False),
-                    "cc0_ref": o["cc0_ref"],
-                    "ordre": o["ordre"],
                 },
             )
-            for p in o["pieces"]:
-                db.inserer(
-                    conn,
-                    "pieces",
-                    {
-                        "objet_id": oid,
-                        "ordre": p["ordre"],
-                        "nom": p["nom"],
-                        "nature": p["nature"],
-                        "type_objet": p["type_objet"],
-                        "voie": p["voie"],
-                        "generateur": p["generateur"],
-                        "etape": "brief",
-                    },
-                )
-        evenements.ecrire(
-            conn,
-            "lot_duplique",
-            f"Projet dupliqué : {nom_ou_numero(lot)}",
-            niveau="info",
-            lot_id=nouveau,
-        )
-    return en_tete(conn, nouveau)
+    evenements.ecrire(
+        conn,
+        "lot_duplique",
+        f"Projet dupliqué : {nom_ou_numero(lot)}",
+        niveau="info",
+        lot_id=nouveau,
+    )
+    return nouveau
 
 
 def estimation_credits(objets: list[dict]) -> int:

@@ -49,6 +49,9 @@ La base se décrit par ses migrations (`api/migrations`) ; ce qui y sert aux rè
 
 - `objets.decide_le` (073) : l'heure de la décision prise sur un objet, gardé ou jeté (« Déjà gardé à 10 h 12 » pour un
   second onglet) ; « Revenir dessus » l'efface.
+- `gestes` (025) : la clé tirée au clic par l'écran pour un geste qui ne laisse pas d'état à relire (« Dupliquer le
+  projet », en-tête Idempotency-Key) et ce qu'il a rendu, gardés 10 minutes (`gestes.GARDEE_MIN`) : le même clic envoyé
+  deux fois rend la même chose.
 
 ## Les contournements
 
@@ -107,7 +110,8 @@ api/            API FastAPI. Point d'entrée : api/main.py (app = create_app()).
                 fabrication, son prix au plus et le plafond), essai.py (écran Essai : la scène, ses
                 chevauchements, l'essai accepté), pack.py (écran Jeu : le
                 pack selon le logiciel, sa vérification finale, son .zip, et « Terminé » à son téléchargement),
-                noms_de_fichiers.py (le nom de dossier et de .zip qu'un nom de projet donne, `nom_de_dossier`,
+                gestes.py (la clé d'un clic : un geste sans état à relire, envoyé deux fois, ne se fait qu'une
+                fois), noms_de_fichiers.py (le nom de dossier et de .zip qu'un nom de projet donne, `nom_de_dossier`,
                 sans dépendance : la migration 22 s'en sert, et une base s'ouvre sans `pipeline`),
                 adresses.py (les adresses des pages que le serveur écrit, /projets/{id}/{mot de l'étape} : une
                 seule table des mots des étapes), refus.py (le format des refus et la traduction des règles des
