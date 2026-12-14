@@ -924,13 +924,14 @@ def dupliquer(conn: sqlite3.Connection, lot_id: int, cle: str | None = None) -> 
     """Copie le brief et les choix (objets retenus, voies forcées), sans essai ni tâche ; renvoie l'en-tête de la
     copie. `cle` : la clé du clic (`gestes`) ; le même clic envoyé deux fois rend la même copie, faite une fois.
     """
+    geste = f"dupliquer:{lot_id}"  # la clé d'un clic ne vaut que pour le projet dupliqué
     with db.transaction(conn):
-        deja = gestes.deja_fait(conn, cle, "dupliquer")
+        deja = gestes.deja_fait(conn, cle, geste)
         if deja is not None:
             nouveau = int(deja["lot_id"])
         else:
             nouveau = _dupliquer_dans(conn, lot_id)
-            gestes.noter(conn, cle, "dupliquer", {"lot_id": nouveau})
+            gestes.noter(conn, cle, geste, {"lot_id": nouveau})
     return en_tete(conn, nouveau)
 
 

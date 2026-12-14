@@ -702,6 +702,11 @@ def test_une_copie_par_clic_et_les_noms_des_copies_suivent_les_copies(client, co
     b = client.post(f"/api/lots/{lid}/dupliquer", headers=clic)
     assert (a.status_code, b.status_code) == (201, 201)
     assert a.json()["id"] == b.json()["id"] and a.json()["nom"] == "Taverne (copie)"
+    # La clé d'un clic ne vaut que pour son projet : la même, sur un autre projet, en fait la copie.
+    forge = _creer(client, nom="Forge", besoin="Des enclumes.")
+    assert client.post(f"/api/lots/{forge['id']}/dupliquer", headers=clic).json()["nom"] == (
+        "Forge (copie)"
+    )
     # Sans clé (un écran d'avant), chaque envoi fait sa copie ; la suivante prend le numéro d'après.
     sans_cle = client.post(f"/api/lots/{lid}/dupliquer").json()
     assert sans_cle["nom"] == "Taverne (copie 2)"
