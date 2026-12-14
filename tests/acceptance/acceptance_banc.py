@@ -33,6 +33,10 @@ Chargé par le lanceur (acceptance_lanceur.py) comme greffon pytest, à la place
   montre, et le scénario peut la faire passer à un autre jour (« le 10 décembre »). Un scénario qui ne le dit pas
   garde l'heure réelle. Rien ne change dans l'app : time-machine (une dépendance de développement) remplace l'heure
   que Python donne, dans tout le processus.
+- L'ordinateur et le téléphone : le client de test du banc est l'ordinateur où tourne l'app. Un scénario peut aussi
+  jouer un autre appareil du réseau (telephone), qui ouvre l'app par l'interface ouverte au réseau (`python dev.py
+  --reseau`) : ses gestes arrivent à l'API de l'adresse locale du mandataire de l'interface, avec l'adresse du
+  téléphone dans l'en-tête que le mandataire ajoute (X-Forwarded-For) ; il garde ses cookies, comme son navigateur.
 
 Réglages de l'app changés par le banc : les chemins (ATELIER_DB, ATELIER_CONFIG, ATELIER_LOTS, ATELIER_STYLES,
 ATELIER_GENERATEURS), le chemin de Blender (« blender », la doublure), l'attente avant une relance du worker
@@ -67,6 +71,9 @@ ATTENTE_TOUR_S = 120
 # Pendant deux envois au même instant (en_meme_temps), chaque instruction SQL de l'app attend ce temps avant de partir,
 # comme sur un disque occupé.
 DISQUE_LENT_S = 0.005
+# Le mandataire de l'interface ouverte au réseau (Vite, `python dev.py --reseau`) tourne sur l'ordinateur : ce qu'un
+# autre appareil envoie arrive à l'API de cette adresse locale, l'adresse de l'appareil dans X-Forwarded-For.
+MANDATAIRE = ("127.0.0.1", 51234)
 # Un script écrit pendant un scénario (Atelier.ecrire_script) : celui d'un script du dépôt, chargé depuis son fichier,
 # sous un autre nom et pour un autre type d'objet.
 SCRIPT_DU_BANC = '''"""Script écrit par le banc d'essai pendant un scénario, comme Claude Code en écrit un pour un objet « à créer » :
@@ -296,6 +303,38 @@ class _Horloge:
             self._voyage = self._en_route = None
 
 
+class Appareil:
+    """Un autre appareil du réseau (Atelier.telephone), qui ouvre l'app par l'interface ouverte au réseau (`python dev.py
+    --reseau`). Ses gestes passent par le mandataire de l'interface, qui tourne sur l'ordinateur : ils arrivent donc à
+    l'API de l'adresse locale du mandataire (MANDATAIRE), avec l'adresse de l'appareil dans l'en-tête que le
+    mandataire ajoute, X-Forwarded-For (la dernière adresse ajoutée fait foi). Il garde ses cookies d'un geste à
+    l'autre, comme le navigateur du téléphone. Le client de test du banc (Atelier.appeler) n'a pas cet en-tête : il
+    est l'ordinateur où tourne l'app."""
+
+    def __init__(self, app, adresse: str) -> None:
+        from fastapi.testclient import TestClient
+
+        self.adresse, self.app = adresse, app
+        self.client = TestClient(app, client=MANDATAIRE, headers={"X-Forwarded-For": adresse})
+
+    def appeler(
+        self, methode: str, chemin: str, attendu_code: int | None = None, **kwargs
+    ) -> Reponse:
+        r = Reponse(methode, chemin, self.client.request(methode, "/api" + chemin, **kwargs))
+        if attendu_code is not None and r.code != attendu_code:
+            ko(
+                f"depuis le téléphone ({self.adresse}), {methode} {chemin} devait répondre {attendu_code}, l'app "
+                f"répond {r.code} : {r.corps!r}"[:900]
+            )
+        return r
+
+    def lire(self, chemin: str) -> Any:
+        return self.appeler("GET", chemin, 200).corps
+
+    def fermer(self) -> None:
+        self.client.close()
+
+
 class Atelier:
     """L'app d'un scénario, et les gestes de l'utilisateur dans ses écrans."""
 
@@ -316,6 +355,7 @@ class Atelier:
         self._disque_lent = disque_lent or threading.Event()
         self._horloge = horloge or _Horloge()
         self._refus = refus or _Refus()
+        self._appareils: dict[str, Appareil] = {}
 
     # --- appels à l'API, comme l'interface -----------------------------------------------------------
     def appeler(
@@ -453,6 +493,21 @@ class Atelier:
         except Exception as e:  # noqa: BLE001 - une migration qui casse se dit en clair, au lieu d'une pile
             ko(f"l'app ne se rouvre pas sur ses données : {type(e).__name__}: {e}")
         self.client = client
+
+    # --- un autre appareil du réseau -------------------------------------------------------------------
+    def telephone(self, adresse: str = "192.168.1.42") -> Appareil:
+        """Le téléphone à cette adresse du réseau, qui ouvre l'app par l'interface ouverte au réseau : ses gestes
+        (appeler, lire) arrivent par le mandataire de l'interface (Appareil). Le même appareil d'un appel à l'autre,
+        avec ses cookies ; un autre téléphone a une autre adresse."""
+        appareil = self._appareils.get(adresse)
+        if appareil is None or appareil.app is not self.client.app:
+            appareil = self._appareils[adresse] = Appareil(self.client.app, adresse)
+        return appareil
+
+    def fermer_les_appareils(self) -> None:
+        for appareil in self._appareils.values():
+            appareil.fermer()
+        self._appareils = {}
 
     # --- le jour et l'heure --------------------------------------------------------------------------
     def nous_sommes_le(self, quand: str) -> None:
@@ -878,6 +933,7 @@ def atelier(tmp_path, monkeypatch):
                 yield app
             finally:
                 app.arreter()
+                app.fermer_les_appareils()
                 # Rouverte par le scénario (rouvrir), l'app tourne dans un autre client : il se ferme ici.
                 if app.client is not client:
                     app.client.__exit__(None, None, None)
