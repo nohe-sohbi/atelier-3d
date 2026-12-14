@@ -60,7 +60,7 @@ FICHIERS_PUBLICS = (
     "trois_quarts.png",
     "dessus.png",
 )
-ARRET = "fabrication arrêtée : sa tâche a été annulée"
+ARRET = "fabrication arrêtée : son travail a été annulé"
 # Ce qui empêche un objet de partir, en mots de l'écran (sa carte, le refus du lancement).
 VALIDE_LA_LISTE = "valide d'abord la liste d'objets"
 CHOISIS_SON_LOOK = "choisis d'abord son look"

@@ -181,7 +181,7 @@ def _charger(row: dict | None) -> dict | None:
 def lire_tache(conn: sqlite3.Connection, tache_id: int) -> dict:
     t = _charger(db.une(conn, "SELECT * FROM taches WHERE id = ?", (tache_id,)))
     if t is None:
-        raise TacheIntrouvable(f"tâche {tache_id} introuvable")
+        raise TacheIntrouvable(f"travail {tache_id} introuvable")
     return t
 
 

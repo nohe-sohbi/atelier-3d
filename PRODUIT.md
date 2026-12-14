@@ -53,6 +53,7 @@ Validée par Nohé le 4 déc. 2026.
 - « Référence », remplacé par « Look » (28 oct. 2026).
 - « Génération », remplacé par « Fabrication » (28 oct. 2026).
 - « Revue », remplacé par « Validation » (28 oct. 2026).
+- « Tâche », remplacé par « Travail » (14 déc. 2026).
 
 ## Les parcours
 
@@ -175,7 +176,7 @@ flowchart LR
 | 9 déc. 2026 | « Retirer du projet » sur un objet en échec est gratuit et confirmé ; l'objet reste visible « Retiré » et se remet d'un clic (décidé pour Nohé) | F-14 |
 | 10 déc. 2026 | « Abîmé » se décide sur le fichier reçu lui-même (un .glb coupé ou illisible), à sa réception et après une erreur à l'import ; une erreur de Blender à l'import d'un fichier intact est une panne de Blender : « Refaire · gratuit » reprend l'objet reçu (décidé pour Nohé) | F-11, F-19 |
 | 10 déc. 2026 | « Refaire » ne commande jamais un nouvel objet tant que la commande déjà passée à Meshy peut encore livrer : elle est reprise, sans crédit ; si Meshy dit que sa fabrication a échoué, « Refaire · 30 crédits » (décidé pour Nohé) | `tests/api/test_echecs.py` |
-| 10 déc. 2026 | Une fabrication ne repart que depuis la carte de son objet, au prix affiché : la tâche échouée ou arrêtée d'une fabrication n'a pas « Relancer », et l'app refuse de la relancer ; arrêtée à la main, elle laisse l'objet « En échec » avec « Tu as arrêté cette fabrication · Refaire » (décidé pour Nohé) | F-20 et les tests de l'API |
+| 10 déc. 2026 | Une fabrication ne repart que depuis la carte de son objet, au prix affiché : le travail échoué ou arrêté d'une fabrication n'a pas « Relancer », et l'app refuse de le relancer ; arrêtée à la main, la fabrication laisse l'objet « En échec » avec « Tu as arrêté cette fabrication · Refaire » (décidé pour Nohé) | F-20 et les tests de l'API |
 | 10 déc. 2026 | Un objet « Retiré » ne bouge plus tant qu'il n'est pas remis : ni refait, ni renvoyé au Look, ni pris par « Lancer la fabrication » ; le remettre ne commande rien et ne coûte rien (décidé pour Nohé) | F-21 |
 | 10 déc. 2026 | Le prix d'un bouton est celui du clic ; ce que l'app peut commander seule ensuite se dit sous les boutons : « Ensuite, si les contrôles ratent, l'app commande seule un nouvel objet : 30 crédits, 3 fois au plus. » (décidé pour Nohé) | F-22 |
 | 10 déc. 2026 | Retirer le dernier objet d'un projet le laisse à la Fabrication, et la question le dit avant ; Projets dit « Tous ses objets sont retirés » avec « Reprendre », dans « À toi de jouer » (décidé pour Nohé) | P-04 |
