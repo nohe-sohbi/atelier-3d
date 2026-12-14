@@ -29,7 +29,7 @@ test.describe("Étape 4 · File de tâches et Génération", () => {
     await page.goto(`/projets/${lot.id}/fabrication`);
     await expect(page.getByText(/L.app fabrique ·/)).toBeVisible();
     await expect(
-      page.getByRole("heading", { name: "File du projet" }),
+      page.getByRole("heading", { name: "Tâches du projet" }),
     ).toBeVisible();
     await expect(
       page.getByText("Proposition de la liste par Claude"),
@@ -44,7 +44,9 @@ test.describe("Étape 4 · File de tâches et Génération", () => {
       name: `Journal de la tâche ${tache_id}`,
     });
     await expect(
-      journal.getByText(/Tâche proposer_liste terminée/),
+      journal.getByText(
+        /Tâche « Proposition de la liste par Claude » terminée/,
+      ),
     ).toBeVisible();
 
     await page.goto("/reglages");
@@ -54,7 +56,7 @@ test.describe("Étape 4 · File de tâches et Génération", () => {
     const file = page.locator(".reglages__file");
     await expect(file.getByText(/L.app fabrique ·/)).toBeVisible();
     await expect(
-      file.getByRole("link", { name: /Lot / }).first(),
+      file.getByRole("link", { name: "Quelques contenants" }).first(),
     ).toBeVisible();
   });
 });

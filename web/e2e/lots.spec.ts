@@ -68,7 +68,7 @@ test.describe("Étape 3 · Projets et Objets", () => {
     await ia.getByRole("checkbox").uncheck();
     await expect.poll(retenus).toBe(avant - 1);
 
-    // Chaque « À créer » : la demande s'écrit dans le dépôt (dossier temporaire), puis l'objet passe en voie IA.
+    // Chaque « À créer » : la demande s'écrit dans le dépôt (dossier temporaire), puis l'objet passe par IA.
     const aCreer = objets.filter({ has: page.locator(".voie--a_creer") });
     let premier = true;
     while ((await aCreer.count()) > 0) {
@@ -91,12 +91,12 @@ test.describe("Étape 3 · Projets et Objets", () => {
         premier = false;
       }
       await fenetre
-        .getByRole("button", { name: "Passer en voie IA à la place" })
+        .getByRole("button", { name: "Le faire par IA à la place" })
         .click();
       await expect(fenetre).toBeHidden();
     }
     await expect(
-      page.getByText(/générateurs? à écrire avant de lancer/),
+      page.getByText(/objets? à créer avant de lancer/),
     ).toBeHidden();
 
     await page.getByRole("button", { name: "Choisir les looks →" }).click();

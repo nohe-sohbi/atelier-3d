@@ -72,11 +72,11 @@ test.describe("Étapes 5 et 7 · Fabrication (code et IA)", () => {
         (await request.post(`/api/lots/${lot.id}/valider-brief`)).ok(),
       ).toBe(true);
 
-      // Références : les 4 versions du générateur arrivent (Blender, gratuit) ; on choisit la 2e, puis on lance.
+      // Look : les 4 versions du script arrivent (Blender, gratuit) ; on choisit la 2e, puis on lance.
       await page.goto(`/projets/${lot.id}/look`);
       const carte = page.getByRole("region", { name: scutum.nom });
       await expect(
-        carte.getByText("4 versions du générateur · gratuites"),
+        carte.getByText("4 versions du script · gratuites"),
       ).toBeVisible();
       const versions = carte.getByRole("button", {
         name: /^Version \d sur 4 pour/,
@@ -210,7 +210,7 @@ test.describe("Étapes 5 et 7 · Fabrication (code et IA)", () => {
         page.getByRole("link", { name: "Voir la planche" }),
       ).toBeVisible();
       await expect(
-        page.getByText("Finition d'un objet IA (Blender)"),
+        page.getByText("Finition d'un objet fait par IA (Blender)"),
       ).toBeVisible();
     } finally {
       outils.blender.chemin = cheminAvant;

@@ -146,6 +146,8 @@ test.describe("Étape 2 · Styles", () => {
       .fill("Description modifiée par le test.");
     await fenetre.getByRole("button", { name: "Enregistrer" }).click();
     await expect(fenetre).toBeHidden();
-    await expect(page.getByText(/2[\s\u202f\u00a0]500 tris/)).toBeVisible();
+    await expect(
+      page.getByText(/2[\s\u202f\u00a0]500 triangles/),
+    ).toBeVisible();
   });
 });

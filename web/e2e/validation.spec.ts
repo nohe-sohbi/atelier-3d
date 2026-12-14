@@ -57,7 +57,7 @@ test.describe("Validation · décisions sur de vrais objets", () => {
       .getByRole("button", { name: /^✓ Garder dans/ })
       .click();
     await expect(page.getByRole("status")).toContainText(
-      "Amphore est dans ta collection « Validation e2e »",
+      "« Amphore » : objet gardé dans Validation e2e",
     );
     await expect(
       page.getByRole("heading", { level: 2, name: "Caisse ferrée" }),
@@ -97,7 +97,7 @@ test.describe("Validation · décisions sur de vrais objets", () => {
     await caisse.getByRole("button", { name: "Jeter l'objet" }).click();
     await expect.poll(etat).toContain("Caisse ferrée:jete");
     await expect(page.getByRole("status")).toContainText(
-      "Objet jeté : Caisse ferrée",
+      "« Caisse ferrée » : objet jeté",
     );
     await page
       .getByRole("status")
