@@ -50,6 +50,7 @@ def test_le_style_pilote_est_importe_au_demarrage(client):
             "id": s["id"],
             "code": "rome-stylise-v0",
             "version": 0,
+            "libelle": "Rome antique stylisée · v1",
             "note": "Version initiale du thème pilote.",
             "date": d["cree_le"],
             "etat": "valide",
@@ -118,7 +119,8 @@ def test_creer_refuse_palette_trop_courte_et_code_pris(client):
             "budgets_depuis": pilote["id"],
         },
     )
-    assert r.status_code == 422 and r.json()["erreur"] == "Valeurs invalides"
+    assert r.status_code == 422 and list(r.json()["champs"]) == ["palette"]
+    assert "Valeurs invalides" not in r.text
     r = client.post(
         "/api/styles",
         json={
@@ -127,7 +129,10 @@ def test_creer_refuse_palette_trop_courte_et_code_pris(client):
             "budgets_depuis": pilote["id"],
         },
     )
-    assert r.status_code == 422 and "Style invalide" in r.json()["erreur"]
+    # La couleur mal écrite, sous son champ, avec la règle ; jamais un nom interne.
+    assert r.status_code == 422 and r.json()["champs"] == {
+        "palette.mauvais": "Une couleur s'écrit #RRGGBB, par exemple #8A6A45"
+    }
     r = client.post(
         "/api/styles",
         json={
@@ -139,7 +144,13 @@ def test_creer_refuse_palette_trop_courte_et_code_pris(client):
     )
     assert r.status_code == 409
     r = client.post("/api/styles", json={"nom": "Sans référence", "palette": PALETTE})
-    assert r.status_code == 422 and "dimensions_m" in r.json()["erreur"]
+    assert r.status_code == 422 and r.json()["champs"] == {
+        "dimensions_m": "Saisis les tailles des objets, ou reprends celles d'un style"
+    }
+    # Le refus en une phrase nomme le réglage comme la fenêtre « Nouveau style ».
+    assert r.json()["erreur"] == (
+        "Dimensions réelles par type : saisis les tailles des objets, ou reprends celles d'un style"
+    )
 
 
 def test_creer_a_la_main(client):
@@ -204,7 +215,10 @@ def test_un_style_d_apres_un_ancien_style_recoit_les_tolerances_de_couleur(clien
             "tolerances": {"dimensions_pct": 3},
         },
     )
-    assert r.status_code >= 400 and "texel_pct manquant" in r.text
+    assert r.status_code == 422 and r.json()["champs"] == {
+        "tolerances.texel_pct": "Indique un nombre"
+    }
+    assert r.json()["erreur"] == "Tolérances : indique un nombre"
 
 
 def test_modifier_puis_refus_si_un_lot_utilise(client, conn):
@@ -273,6 +287,35 @@ def test_dupliquer_en_v1_laisse_la_v0_intacte(client, conn, atelier):
     )
     r = client.post(f"/api/styles/{pilote['id']}/versions", json={})
     assert r.json()["code"] == "rome-stylise-v2"
+    # Sans note, la nouvelle version se dit avec les numéros de l'écran, comptés à partir de 1.
+    assert r.json()["note_version"] == "Version 3, copiée de la v1."
+    assert [v["libelle"] for v in r.json()["versions"]] == [
+        "Rome antique stylisée · v1",
+        "Rome antique stylisée · v2",
+        "Rome antique stylisée · v3",
+    ]
+
+
+def test_un_style_se_nomme_par_son_nom_et_sa_version_comptee_a_partir_de_1(client):
+    assert styles.numero_de_version(0) == 1 and styles.numero_de_version(4) == 5
+    assert styles.libelle("Médiéval rustique", 2) == "Médiéval rustique · v3"
+    pilote = _pilote(client)
+    assert pilote["libelle"] == "Rome antique stylisée · v1"
+    assert client.get(f"/api/styles/{pilote['id']}").json()["libelle"] == pilote["libelle"]
+    # Un projet nomme son style de même, dans son en-tête et dans Projets ; une version plus récente aussi.
+    lid = client.post("/api/lots", json={"besoin": "Trois amphores"}).json()["id"]
+    v2 = client.post(f"/api/styles/{pilote['id']}/versions", json={}).json()
+    en_tete = client.get(f"/api/lots/{lid}").json()
+    assert en_tete["style"]["libelle"] == "Rome antique stylisée · v1"
+    assert en_tete["style_plus_recent"] == {
+        "id": v2["id"],
+        "code": "rome-stylise-v1",
+        "nom": "Rome antique stylisée",
+        "version": 1,
+        "libelle": "Rome antique stylisée · v2",
+    }
+    ligne = client.get("/api/lots").json()["lots"][0]
+    assert ligne["style"]["libelle"] == "Rome antique stylisée · v1"
 
 
 def _worker_tourne(conn, cfg):
@@ -372,7 +415,7 @@ def test_planche_credits_insuffisants_echec_sans_relance(client, conn, cfg, atel
         conn.execute("SELECT titre FROM evenements WHERE type = 'tache_echec_final'").fetchone()[
             "titre"
         ]
-        == "Tâche planche_style impossible"
+        == "Planche de style (images Meshy) : impossible"
     )
 
 

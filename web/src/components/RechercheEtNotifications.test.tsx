@@ -29,7 +29,7 @@ describe("Recherche globale", () => {
                   type: "asset",
                   id: "ROM_PROP_Scutum_A",
                   titre: "Scutum A",
-                  lien: "/assets/ROM_PROP_Scutum_A",
+                  lien: "/lots/3/revue?objet=12",
                 },
               ]
             : [],
@@ -44,16 +44,23 @@ describe("Recherche globale", () => {
     const liste = await screen.findByRole("listbox", {
       name: "Résultats de la recherche",
     });
-    expect(
-      within(liste).getByRole("option", { name: /Scutum A/ }),
-    ).toBeInTheDocument();
+    const option = within(liste).getByRole("option", { name: /Scutum A/ });
+    // Ce qu'est le résultat se dit avec les mots de l'app (« Objet », jamais le code « asset ») ; un objet trouvé
+    // ouvre la Validation de son projet, sur lui.
+    expect(within(option).getByText("Objet")).toBeInTheDocument();
+    expect(within(option).queryByText("asset")).not.toBeInTheDocument();
+    expect(within(option).getByRole("link")).toHaveAttribute(
+      "href",
+      "/lots/3/revue?objet=12",
+    );
     expect(champ).toHaveAttribute("aria-expanded", "true");
+    expect(champ).toHaveAttribute(
+      "placeholder",
+      "Rechercher un objet ou un projet…",
+    );
     expect(appels.some((a) => a.chemin === "/api/recherche?q=scut")).toBe(true);
 
     await utilisateur.keyboard("{ArrowDown}{Enter}");
-    expect(
-      screen.getByRole("heading", { level: 1, name: "Fiche asset" }),
-    ).toBeInTheDocument();
     expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
   });
 

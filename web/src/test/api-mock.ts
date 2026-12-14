@@ -83,6 +83,21 @@ export function reponseErreur(
   });
 }
 
+/** Un refus de l'API qui vient de champs (api/services/refus.py) : {erreur, champs, detail}. La phrase d'ensemble est
+ *  celle du champ quand il est seul. */
+export function reponseRefus(
+  statut: number,
+  champs: Record<string, string>,
+  erreur = Object.values(champs).length === 1
+    ? Object.values(champs)[0]!
+    : `${Object.values(champs).length} valeurs ne suivent pas leur règle : chacune la dit sous son champ`,
+) {
+  return new Response(JSON.stringify({ erreur, champs, detail: null }), {
+    status: statut,
+    headers: { "Content-Type": "application/json" },
+  });
+}
+
 /* Les données simulées viennent de web/src/test/contrat.json, généré depuis la vraie API par
    `python -m tests.api.contrat_web --ecrire`. Rien n'est écrit à la main ici : si l'API change de forme,
    le fichier change et les tests le voient. */
@@ -278,6 +293,13 @@ export const VALIDATION = depuis<ValidationVue>(
 );
 export const VALIDATION_TERMINEE = depuis<ValidationVue>(
   "GET /api/lots/{id}/validation#termine",
+);
+/** La Validation d'un projet resté à l'étape Objets, ouverte par une adresse : rien n'a été fabriqué. */
+export const LOT_ENTETE_OBJETS_A_LA_VALIDATION = depuis<EnTeteLot>(
+  "GET /api/lots/{id}#objets_a_la_validation",
+);
+export const VALIDATION_RIEN_DE_FABRIQUE = depuis<ValidationVue>(
+  "GET /api/lots/{id}/validation#objets",
 );
 export const OBJET_GARDE = depuis<ObjetValidation>(
   "POST /api/lots/{id}/objets/{oid}/decision#garder",

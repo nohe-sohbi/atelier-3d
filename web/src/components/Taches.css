@@ -55,8 +55,8 @@
   align-items: center;
 }
 .tache__icone {
-  width: 40px;
-  height: 40px;
+  width: max(40px, var(--cible-doigt));
+  height: max(40px, var(--cible-doigt));
   padding: 0;
   border: 1px solid var(--bordure);
   border-radius: var(--rayon);

@@ -14,7 +14,7 @@ from datetime import UTC, datetime
 
 from api import config as cfgmod
 from api.adapters import get_meshy
-from api.services import evenements
+from api.services import evenements, taches
 
 MESHY_INJOIGNABLE = "meshy_injoignable"
 DUREE_CACHE_S = 60.0
@@ -60,7 +60,7 @@ def solde_meshy(conn: sqlite3.Connection, cfg: dict) -> dict | None:
                     conn,
                     MESHY_INJOIGNABLE,
                     "Solde Meshy non lu",
-                    f"{type(e).__name__}: {e}"[:300],
+                    taches.en_clair(f"{type(e).__name__}: {e}"[:300]),
                     niveau="alerte",
                 )
             return None

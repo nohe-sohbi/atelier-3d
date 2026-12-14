@@ -92,7 +92,7 @@ describe("Génération", () => {
       [`GET /api/taches/${PROPOSITION.id}/journal`]: JOURNAL,
     });
     const utilisateur = userEvent.setup();
-    rendreApp(`/lots/${LID}/generation`);
+    rendreApp(`/projets/${LID}/fabrication`);
     const tuiles = within(
       await screen.findByRole("list", { name: "Où en est la fabrication" }),
     );
@@ -148,11 +148,22 @@ describe("Génération", () => {
       ).toMatch(/^\/api\/fichiers\/references\/\d+$/);
     }
     expect(
-      screen.getByRole("button", { name: "Valider les objets · 0 prêt" }),
+      screen.getByRole("button", { name: "Valider les objets · 0 prêt →" }),
     ).toBeDisabled();
 
+    // Un seul mot pour le travail de l'app : « Travaux du projet », jamais « tâche » ; le bloc des objets se nomme
+    // par ses objets, et ne se confond pas avec lui.
+    expect(
+      screen.getByRole("heading", { name: "Travaux du projet" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { name: "Les objets du projet" }),
+    ).toBeInTheDocument();
+    expect(screen.getAllByRole("heading", { name: /travaux/i })).toHaveLength(
+      1,
+    );
     expect(screen.getByText(PROPOSITION.libelle)).toBeInTheDocument();
-    expect(screen.getByText("Terminée")).toBeInTheDocument();
+    expect(screen.getByText("Terminé")).toBeInTheDocument();
     expect(
       screen.queryByRole("button", { name: "Relancer" }),
     ).not.toBeInTheDocument();
@@ -161,12 +172,17 @@ describe("Génération", () => {
     );
     const journal = within(
       await screen.findByRole("list", {
-        name: `Journal de la tâche ${PROPOSITION.id}`,
+        name: `Journal du travail ${PROPOSITION.id}`,
       }),
     );
     expect(
       await journal.findByText(new RegExp(JOURNAL.evenements[0]!.titre)),
     ).toBeInTheDocument();
+    // Le journal dit le travail, puis ce qui lui arrive : « Proposition de la liste par Claude : créé ».
+    expect(JOURNAL.evenements.map((e) => e.titre)).toContain(
+      `${PROPOSITION.libelle} : terminé`,
+    );
+    expect(journal.queryByText(/[Tt]âche/)).not.toBeInTheDocument();
     expect(journal.getAllByRole("listitem")).toHaveLength(
       JOURNAL.evenements.length,
     );
@@ -196,7 +212,7 @@ describe("Génération", () => {
       },
     });
     const utilisateur = userEvent.setup();
-    rendreApp(`/lots/${LID}/generation`);
+    rendreApp(`/projets/${LID}/fabrication`);
     const premier = GENERATION.objets[0]!;
     const puces = within(
       await screen.findByRole("list", { name: `Étapes de ${premier.nom}` }),
@@ -206,8 +222,8 @@ describe("Génération", () => {
       "Finition : en cours",
     );
     expect(
-      screen.getByRole("link", { name: "Valider les objets · 1 prêt" }),
-    ).toHaveAttribute("href", `/lots/${LID}/revue`);
+      screen.getByRole("link", { name: "Valider les objets · 1 prêt →" }),
+    ).toHaveAttribute("href", `/projets/${LID}/validation`);
     // La tuile compare la dépense à la prévision, et dit que rien n'est payé en simulé.
     expect(
       screen.getByText(
@@ -246,7 +262,7 @@ describe("Génération", () => {
       ...BASE,
       [`GET /api/lots/${LID}/generation`]: enCours,
     });
-    rendreApp(`/lots/${LID}/generation`);
+    rendreApp(`/projets/${LID}/fabrication`);
     expect(await screen.findByText("Claude réfléchit")).toBeInTheDocument();
     const lectures = () =>
       appels.filter((a) => a.chemin === `/api/lots/${LID}/generation`).length;
@@ -286,7 +302,7 @@ describe("Génération · en-tête du lot", () => {
             };
       },
     });
-    rendreApp(`/lots/${LID}/generation`);
+    rendreApp(`/projets/${LID}/fabrication`);
     await screen.findByText("Meshy simulé : objet 3D · 40 %");
     const entetes = () =>
       appels.filter(
@@ -329,7 +345,7 @@ describe("Génération · fabrication par code", () => {
             {
               texte: "Choisir une autre version · gratuit",
               post: `/api/lots/${LID}/objets/${a!.id}/rouvrir`,
-              puis: `/lots/${LID}/references`,
+              puis: `/projets/${LID}/look`,
             },
             {
               texte: "Refaire · gratuit",
@@ -367,7 +383,7 @@ describe("Génération · fabrication par code", () => {
       [`GET /api/lots/${LID}/references`]: REFERENCES,
     });
     const utilisateur = userEvent.setup();
-    rendreApp(`/lots/${LID}/generation`);
+    rendreApp(`/projets/${LID}/fabrication`);
     expect(
       await screen.findByRole("img", { name: `Vignette de ${b!.nom}` }),
     ).toHaveAttribute("src", "/api/fichiers/essais/41/vignette.png");
@@ -455,7 +471,7 @@ describe("Génération · changer de façon", () => {
               post: adresse,
               corps: { voie: "code" },
               confirmation: question,
-              puis: `/lots/${LID}/references`,
+              puis: `/projets/${LID}/look`,
             },
           ],
         },
@@ -469,7 +485,7 @@ describe("Génération · changer de façon", () => {
     });
     const envoyes = () => appels.filter((x) => x.methode === "POST");
     const utilisateur = userEvent.setup();
-    rendreApp(`/lots/${LID}/generation`);
+    rendreApp(`/projets/${LID}/fabrication`);
     const bouton = await screen.findByRole("button", {
       name: `${texte} : ${a!.nom}`,
     });
@@ -502,7 +518,7 @@ describe("Génération · un objet en échec", () => {
       ...BASE_ECHEC,
       [`GET /api/lots/${EID}/generation`]: GENERATION_ECHEC,
     });
-    rendreApp(`/lots/${EID}/generation`);
+    rendreApp(`/projets/${EID}/fabrication`);
     const annonce = await screen.findByText(GENERATION_ECHEC.annonce!.texte);
     expect(annonce).toHaveAttribute("role", "status");
     expect(annonce).toHaveTextContent("1 objet a échoué : il t'attend");
@@ -543,7 +559,7 @@ describe("Génération · un objet en échec", () => {
       ...BASE_ECHEC,
       [`GET /api/lots/${EID}/generation`]: GENERATION_ECHEC,
     });
-    rendreApp(`/lots/${EID}/generation`);
+    rendreApp(`/projets/${EID}/fabrication`);
     await screen.findByRole("list", { name: "Objets du projet" });
     const carte = within(document.getElementById(`objet-${ECHOUE.id}`)!);
     expect(carte.getByText("En échec")).toBeInTheDocument();
@@ -579,7 +595,7 @@ describe("Génération · un objet en échec", () => {
       ...BASE_ECHEC,
       [`GET /api/lots/${EID}/generation`]: GENERATION_ECHEC,
     });
-    rendreApp(`/lots/${EID}/generation`);
+    rendreApp(`/projets/${EID}/fabrication`);
     await screen.findByRole("list", { name: "Objets du projet" });
     expect(ECHOUE.ensuite).toBe(
       "Ensuite, si les contrôles ratent, l'app commande seule un nouvel objet : 30 crédits, 3 fois au plus.",
@@ -626,7 +642,7 @@ describe("Génération · un objet en échec", () => {
       ...BASE_ECHEC,
       [`GET /api/lots/${EID}/generation`]: g,
     });
-    rendreApp(`/lots/${EID}/generation`);
+    rendreApp(`/projets/${EID}/fabrication`);
     await screen.findByRole("list", { name: "Objets du projet" });
     const carte = document.getElementById(`objet-${ECHOUE.id}`)!;
     const bouton = within(carte).getByRole("button", {
@@ -653,7 +669,7 @@ describe("Génération · un objet en échec", () => {
       },
     });
     const utilisateur = userEvent.setup();
-    rendreApp(`/lots/${EID}/generation`);
+    rendreApp(`/projets/${EID}/fabrication`);
     await screen.findByRole("list", { name: "Objets du projet" });
     // Les tâches échouées des deux fabrications sont listées, sans « Relancer » : l'API ne le propose pas. Un autre
     // travail du projet (des images du Look, annulées) garde le sien.
@@ -726,7 +742,7 @@ describe("Génération · un objet en échec", () => {
     });
     const retraits = () => appels.filter((x) => x.chemin === retrait.post);
     const utilisateur = userEvent.setup();
-    rendreApp(`/lots/${EID}/generation`);
+    rendreApp(`/projets/${EID}/fabrication`);
     await screen.findByRole("list", { name: "Objets du projet" });
     const bouton = screen.getByRole("button", {
       name: `Retirer du projet : ${aRetirer.nom}`,
@@ -797,7 +813,7 @@ describe("Génération · un objet en échec", () => {
       },
     });
     const utilisateur = userEvent.setup();
-    rendreApp(`/lots/${EID}/generation`);
+    rendreApp(`/projets/${EID}/fabrication`);
     await utilisateur.click(
       await screen.findByRole("button", {
         name: `Remettre dans le projet : ${RETIRE.nom}`,
@@ -833,7 +849,7 @@ describe("Génération · un objet en échec", () => {
       [`POST ${remise.post}`]: OBJET_REMIS,
     });
     const utilisateur = userEvent.setup();
-    rendreApp(`/lots/${EID}/generation`);
+    rendreApp(`/projets/${EID}/fabrication`);
     const annonce = await screen.findByText(texte);
     expect(annonce).toHaveAttribute("role", "status");
     expect(screen.queryByText(/Rien à faire ici/)).not.toBeInTheDocument();
@@ -863,7 +879,7 @@ describe("Génération · un objet en échec", () => {
         reponseErreur(409, "déjà en cours de fabrication"),
     });
     const utilisateur = userEvent.setup();
-    rendreApp(`/lots/${EID}/generation`);
+    rendreApp(`/projets/${EID}/fabrication`);
     const annonce = await screen.findByText(g.annonce!.texte);
     await utilisateur.click(
       within(annonce.parentElement!).getByRole("button", {
@@ -912,13 +928,18 @@ describe("Génération · un objet en échec", () => {
       },
     });
     const utilisateur = userEvent.setup();
-    rendreApp(`/lots/${EID}/generation`);
+    rendreApp(`/projets/${EID}/fabrication`);
     await utilisateur.click(
       await screen.findByRole("button", {
         name: `Refaire · gratuit : ${ECHOUE.nom}`,
       }),
     );
-    expect(await screen.findByRole("alert")).toHaveTextContent(refus);
+    const dit = await screen.findByRole("alert");
+    expect(dit).toHaveTextContent(refus);
+    // Le refus se dit sur la carte de l'objet, là où le bouton a été cliqué.
+    expect(dit.closest("li")).toBe(
+      document.getElementById(`objet-${ECHOUE.id}`),
+    );
     expect(
       appels.find((x) => x.chemin === `/api/lots/${EID}/fabriquer`)?.corps,
     ).toEqual({ objet_id: ECHOUE.id, prix: 0 });
@@ -941,7 +962,7 @@ describe("Génération · un objet en échec", () => {
       ...BASE_ECHEC,
       [`GET /api/lots/${EID}/generation`]: GENERATION_ECHEC,
     });
-    rendreApp(`/lots/${EID}/generation?objet=${ECHOUE.id}`);
+    rendreApp(`/projets/${EID}/fabrication?objet=${ECHOUE.id}`);
     await screen.findByRole("list", { name: "Objets du projet" });
     await waitFor(() =>
       expect(document.getElementById(`objet-${ECHOUE.id}`)).toHaveFocus(),
@@ -966,12 +987,12 @@ describe("Génération · un objet en échec", () => {
         reponseErreur(409, REFUS_RELANCE.erreur),
     });
     const utilisateur = userEvent.setup();
-    rendreApp(`/lots/${EID}/generation`);
+    rendreApp(`/projets/${EID}/fabrication`);
     await utilisateur.click(
       await screen.findByRole("button", { name: "Relancer" }),
     );
     expect(REFUS_RELANCE.erreur).toMatch(
-      /une fabrication ne se relance pas depuis sa tâche : fais repartir l'objet depuis sa carte/,
+      /une fabrication ne se relance pas depuis la liste des travaux : fais repartir l'objet depuis sa carte/,
     );
     expect(await screen.findByRole("alert")).toHaveTextContent(
       REFUS_RELANCE.erreur,
@@ -1010,9 +1031,13 @@ describe("Réglages · File de tâches et dépenses", () => {
     rendreApp("/reglages");
     expect(
       await screen.findByText(
-        "0,0312 $ · 2 briefs, 0 avis · 3 appels simulés, gratuits",
+        "0,0312 $ · 2 listes, 0 avis · 3 appels simulés, gratuits",
       ),
     ).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { name: "Travaux récents" }),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/Tâches récentes/)).not.toBeInTheDocument();
     for (const t of TACHES_RECENTES.taches.filter((x) => x.contexte)) {
       const liens = screen
         .getAllByRole("link", { name: t.contexte!.libelle })
@@ -1041,7 +1066,7 @@ describe("Menu", () => {
       ...BASE,
       [`GET /api/lots/${LID}/generation`]: GENERATION,
     });
-    rendreApp(`/lots/${LID}/generation`);
+    rendreApp(`/projets/${LID}/fabrication`);
     await screen.findByText(/Renouvelés le 1er novembre/);
     const lectures = () =>
       appels.filter((a) => a.chemin === "/api/menu").length;

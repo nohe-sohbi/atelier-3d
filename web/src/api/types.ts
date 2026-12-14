@@ -245,9 +245,12 @@ export interface Couleur {
 
 export interface StyleResume {
   id: number;
+  /** L'identifiant du style (son dossier, ses liens ?style=) : il ne s'affiche pas. */
   code: string;
   nom: string;
   version: number;
+  /** Son nom à l'écran, avec sa version comptée à partir de 1 : « Rome antique stylisée · v1 ». */
+  libelle: string;
   etat: "brouillon" | "valide";
   direction: "stylise" | "semi_realiste";
   description: string;
@@ -297,6 +300,7 @@ export interface VersionStyle {
   id: number;
   code: string;
   version: number;
+  libelle: string;
   note: string;
   date: string;
   etat: string;
@@ -410,6 +414,8 @@ export interface StyleDuLot {
   code: string;
   nom: string;
   version: number;
+  /** « Rome antique stylisée · v1 » : le code ne s'affiche pas. */
+  libelle: string;
   racine_id: number;
 }
 
@@ -494,7 +500,13 @@ export interface EnTeteLot extends SituationLot {
   theme: string;
   besoin: string;
   style: StyleDuLot | null;
-  style_plus_recent: { id: number; code: string; version: number } | null;
+  style_plus_recent: {
+    id: number;
+    code: string;
+    nom: string;
+    version: number;
+    libelle: string;
+  } | null;
   etat: string;
   cree_le: string;
   maj_le: string;
@@ -502,6 +514,8 @@ export interface EnTeteLot extends SituationLot {
   credits_prevus: number;
   proposition_tache_id: number | null;
   nom_propose: string | null;
+  /** La liste validée, sa demande, son style et sa liste ne changent plus. */
+  liste_validee: boolean;
   etape_courante: number;
   etapes: EtapeLot[];
   ligne_etat: string;
@@ -810,6 +824,8 @@ export interface References {
     id: number;
     code: string;
     nom: string;
+    /** « Rome antique stylisée · v1 » : le code ne s'affiche pas. */
+    libelle: string;
     palette: Array<{ nom: string; hex: string }>;
     materiaux: string[];
     budgets: Array<{ libelle: string; tris: number | null }>;
@@ -854,6 +870,8 @@ export type MotifJet =
 export interface RaisonVerdict {
   ok: boolean;
   texte: string;
+  /** Les objets gardés dont la raison parle (leurs ids) ; vide quand elle vaut pour l'ensemble. */
+  objets: number[];
 }
 /** Une ligne de l'onglet « Vérifications » : en mots de l'écran, le détail technique à part. */
 export interface LigneVerifObjet {
@@ -926,6 +944,9 @@ export interface ObjetValidation {
   /** Ses fabrications, de la n° 1 à la dernière : leur façon (« par Meshy », « par script ») et ce qu'elles sont
    *  devenues (« jetée · Proportions », « en échec · … », « remplacée », « à valider », « gardée »). */
   histoire: Array<{ numero: number; facon: string; devenue: string }>;
+  /** Après une décision : ce que l'écran en dit, accordé avec l'objet (« Amphore gardée dans « Port de pêche » »,
+   *  « « Amphore » : objet gardé » quand le genre de son nom est inconnu). */
+  annonce?: string | null;
 }
 export interface ValidationVue {
   lot_id: number;

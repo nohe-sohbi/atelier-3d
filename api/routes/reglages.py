@@ -10,12 +10,11 @@ from __future__ import annotations
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Body, HTTPException
-from fastapi.exceptions import RequestValidationError
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from api import config as cfgmod
 from api.dependances import Config, Db
-from api.services import couts, derniers_tests, evenements, outils, reprises
+from api.services import couts, derniers_tests, evenements, outils, refus, reprises
 from api.services import credits as credits_svc
 
 router = APIRouter(prefix="/reglages", tags=["reglages"])
@@ -27,31 +26,63 @@ class _Modele(BaseModel):
     model_config = ConfigDict(extra="ignore")
 
 
+# Ce que dit sous son champ une valeur hors des choix de l'écran, ou d'une forme imposée.
+MODE = refus.phrases(literal_error="Simulé ou réel")
+
+
 class MeshyIn(_Modele):
-    mode: Mode = "simule"
+    mode: Mode = Field("simule", json_schema_extra=MODE)
     cle_api: str | None = ""
     credits_mensuels: int = Field(1000, ge=0, le=1_000_000)
-    renouvellement_jour: Literal[1, 15] = 1
-    alerte_pct: Literal[80, 90, 0] = 80
+    renouvellement_jour: Literal[1, 15] = Field(
+        1, json_schema_extra=refus.phrases(literal_error="Le 1er ou le 15 du mois")
+    )
+    alerte_pct: Literal[80, 90, 0] = Field(
+        80, json_schema_extra=refus.phrases(literal_error="À 80 %, à 90 %, ou ne pas prévenir")
+    )
 
 
 class ClaudeIn(_Modele):
-    mode: Mode = "simule"
+    mode: Mode = Field("simule", json_schema_extra=MODE)
     cle_api: str | None = ""
-    modele: Literal["claude-sonnet-5-5", "claude-haiku-5-5"] = "claude-sonnet-5-5"
+    modele: Literal["claude-sonnet-5-5", "claude-haiku-5-5"] = Field(
+        "claude-sonnet-5-5",
+        json_schema_extra=refus.phrases(literal_error="Sonnet 5.5 ou Haiku 5.5"),
+    )
     plafond_mensuel_usd: float = Field(5.0, ge=0, le=10_000)
 
 
 class ComfyUIIn(_Modele):
-    mode: Mode = "simule"
-    url: str = Field("http://127.0.0.1:8188", pattern=r"^https?://\S+$")
+    mode: Mode = Field("simule", json_schema_extra=MODE)
+    url: str = Field(
+        "http://127.0.0.1:8188",
+        pattern=r"^https?://\S+$",
+        json_schema_extra=refus.phrases(
+            string_pattern_mismatch="Une adresse qui commence par http:// ou https://, sans espace"
+        ),
+    )
 
 
 class ItchioIn(_Modele):
-    mode: Mode = "simule"
+    mode: Mode = Field("simule", json_schema_extra=MODE)
     cle_api: str | None = ""
-    compte: str = Field("", max_length=100, pattern=r"^[A-Za-z0-9_.-]*$")
-    canal: str = Field("assets", min_length=1, max_length=50, pattern=r"^[A-Za-z0-9_-]+$")
+    compte: str = Field(
+        "",
+        max_length=100,
+        pattern=r"^[A-Za-z0-9_.-]*$",
+        json_schema_extra=refus.phrases(
+            string_pattern_mismatch="Des lettres sans accent, des chiffres, « _ », « . » ou « - » seulement"
+        ),
+    )
+    canal: str = Field(
+        "assets",
+        min_length=1,
+        max_length=50,
+        pattern=r"^[A-Za-z0-9_-]+$",
+        json_schema_extra=refus.phrases(
+            string_pattern_mismatch="Des lettres sans accent, des chiffres, « _ » ou « - » seulement"
+        ),
+    )
 
 
 class ServicesIn(_Modele):
@@ -241,7 +272,9 @@ def _tape(service: str, corps: dict | None) -> dict:
     try:
         return TAPE[service].model_validate(corps).model_dump(exclude_unset=True)
     except ValidationError as e:
-        raise RequestValidationError(e.errors()) from e
+        # Comme un refus du corps : chaque règle sous son champ (de la carte), avec sa valeur.
+        erreurs = [{**x, "loc": ("body", *x["loc"])} for x in e.errors()]
+        raise refus.Refus(refus.champs_des_erreurs(erreurs, TAPE[service])) from e
 
 
 @router.post("/tester/{service}")

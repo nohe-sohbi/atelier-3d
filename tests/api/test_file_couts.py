@@ -216,10 +216,9 @@ def test_generation_avant_la_fabrication(client, conn, cfg):
     # L'écran ne promet plus une fabrication que l'app ne sait pas faire (objets mixtes, import).
     assert "fabrication" not in g and "étape 7" not in json.dumps(g, ensure_ascii=False)
     assert all(
-        not o["peut_fabriquer"] and "choisis d'abord sa référence" in o["motif"]
-        for o in g["objets"]
+        not o["peut_fabriquer"] and "choisis d'abord son look" in o["motif"] for o in g["objets"]
     )
-    assert g["objets"] and all(o["statut"].startswith("Attend sa référence") for o in g["objets"])
+    assert g["objets"] and all(o["statut"] == "Attend son look" for o in g["objets"])
     # Rien n'a commencé : chaque objet fait par IA montre son parcours, tout à faire.
     assert all(
         [(p["libelle"], p["etat"]) for p in o["etapes"]]
@@ -241,10 +240,10 @@ def test_generation_avant_la_fabrication(client, conn, cfg):
         # Rien n'est payé ; prévu : ce qui est lancé, les 4 images de look de chaque objet (12 crédits la série).
         "credits_prevus": 12 * len(g["objets"]),
     }
-    assert [x["nom"] for x in g["generateurs"]] == [
-        "Générateurs par code",
-        "Meshy",
-        "ComfyUI",
+    # Ce qui fabrique les objets, en mots de l'écran ; la carte graphique (ComfyUI) n'y est pas : rien n'y passe.
+    assert [(x["nom"], x["detail"]) for x in g["generateurs"]] == [
+        ("Scripts", "Par script · aucun script pour l'instant"),
+        ("Meshy", "Par IA · 30 crédits par objet"),
     ]
     assert g["generateurs"][1]["etat"] == "Simulé" and g["generateurs"][0]["etat"] == "Aucun script"
 
@@ -283,7 +282,8 @@ def test_generation_suit_les_etapes_les_relances_et_les_credits(client, conn, cf
         t["credits_simules"],
     ) == (1, 1, 2, 60, True)
     echec = next(x for x in g["taches"] if x["id"] == tid)
-    assert echec["peut_relancer"] is True and echec["erreur"] == "RuntimeError: panne"
+    # L'erreur se dit sans son nom (« RuntimeError ») : le texte brut reste en base.
+    assert echec["peut_relancer"] is True and echec["erreur"] == "panne"
 
 
 def test_taches_recentes_pour_reglages(client, conn, cfg):
@@ -295,14 +295,14 @@ def test_taches_recentes_pour_reglages(client, conn, cfg):
     assert r["worker"]["actif"] is False and r["worker"]["en_attente"] == 2
     contextes = {t["type"]: t["contexte"] for t in r["taches"]}
     assert contextes["planche_style"] == {
-        "libelle": "Style rome-stylise-v0",
+        "libelle": "Style Rome antique stylisée · v1",
         "lien": "/styles?style=rome-stylise-v0",
     }
     # Le lien du projet ouvre l'étape où ce travail compte : la proposition de liste, ses Objets.
     # Un projet sans nom se dit par le début de sa demande.
     assert contextes["proposer_liste"] == {
         "libelle": "Des contenants, du mobilier et un peu de…",
-        "lien": f"/lots/{lid}/brief",
+        "lien": f"/projets/{lid}/objets",
     }
     # Un projet sans nom ni demande se dit « Projet n° 3 » : « Lot » est un mot retiré.
     conn.execute("UPDATE lots SET nom = '', besoin = '' WHERE id = ?", (lid,))
@@ -317,17 +317,19 @@ def test_le_lien_d_une_tache_ouvre_l_etape_de_son_travail():
     from worker.handlers import HANDLERS
 
     attendus = {
-        "proposer_liste": "brief",  # Objets
-        "references_images": "references",  # Look
-        "references_variantes": "references",
-        "fabriquer_code": "generation",  # Fabrication
-        "generer_ia": "generation",
-        "finir_ia": "generation",
-        "avis_ia": "revue",  # Validation
-        "preparer_pack": "jeu",  # Jeu
+        "proposer_liste": "objets",
+        "references_images": "look",
+        "references_variantes": "look",
+        "fabriquer_code": "fabrication",
+        "generer_ia": "fabrication",
+        "finir_ia": "fabrication",
+        "avis_ia": "validation",
+        "preparer_pack": "jeu",
     }
-    for type_, ecran in attendus.items():
-        assert generation.lien_du_travail({"type": type_, "lot_id": 7}) == f"/lots/7/{ecran}", type_
+    for type_, page in attendus.items():
+        assert (
+            generation.lien_du_travail({"type": type_, "lot_id": 7}) == f"/projets/7/{page}"
+        ), type_
     # Chaque travail d'un projet que le worker sait faire a son étape : aucun n'est oublié par la règle.
     du_projet = set(HANDLERS) - {"planche_style", "attendre", "echec"}
     assert du_projet <= set(generation.ETAPE_DU_TRAVAIL), du_projet - set(
@@ -335,7 +337,7 @@ def test_le_lien_d_une_tache_ouvre_l_etape_de_son_travail():
     )
     # Un travail sans projet n'a pas de lien de projet ; un travail inconnu ouvre la Fabrication.
     assert generation.lien_du_travail({"type": "planche_style", "lot_id": None}) is None
-    assert generation.lien_du_travail({"type": "autre", "lot_id": 7}) == "/lots/7/generation"
+    assert generation.lien_du_travail({"type": "autre", "lot_id": 7}) == "/projets/7/fabrication"
 
 
 def test_journal_d_une_tache(client, conn, cfg):

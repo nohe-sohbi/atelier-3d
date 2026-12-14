@@ -14,14 +14,113 @@ Utilisée par l'API (routes) et par le worker (worker/queue.py la réexporte).
 from __future__ import annotations
 
 import json
+import re
 import sqlite3
 from datetime import UTC, datetime, timedelta
 
 from api import config as cfgmod
 from api import db
-from api.services import evenements
+from api.services import adresses, evenements
 
 FILES = ("gpu", "meshy", "blender", "api")
+# Le nom de chaque travail, tel que l'écran le dit (la liste des travaux, son journal, la notification d'un échec) :
+# jamais le nom que le code lui donne (« generer_ia »). L'écran dit « travail », jamais « tâche ».
+LIBELLES = {
+    "proposer_liste": "Proposition de la liste par Claude",
+    "planche_style": "Planche de style (images Meshy)",
+    "fabriquer_code": "Fabrication par script (Blender)",
+    "references_images": "Images du look (Meshy)",
+    "references_variantes": "Versions du look (Blender)",
+    "generer_ia": "Objet 3D par IA (Meshy)",
+    "finir_ia": "Finition d'un objet fait par IA (Blender)",
+    "avis_ia": "Avis de l'IA (Claude)",
+    "preparer_pack": "Préparation du pack",
+    "echec": "Travail de test (échoue exprès)",
+    "attendre": "Travail de test (attend)",
+}
+TRAVAIL_INCONNU = "Travail de l'app"
+# La raison d'une tâche remise en attente quand le travail de fond s'arrête.
+ARRET_DU_TRAVAIL_DE_FOND = "arrêt du travail de fond"
+EN_ATTENTE_DE_SON_TOUR = "Ce travail attend son tour."
+REPART_DU_DEBUT = "Ce travail était en cours quand l'app s'est arrêtée ; il repart du début."
+
+
+def libelle(type_: str) -> str:
+    """Le nom d'un travail en mots de l'écran."""
+    return LIBELLES.get(type_, TRAVAIL_INCONNU)
+
+
+def titre_au_journal(type_: str, etat: str) -> str:
+    """Le titre d'un événement du journal d'un travail, dans la cloche comme dans le journal : le travail, puis ce qui
+    lui arrive, au masculin du mot « travail » (« Images du look (Meshy) : impossible », « … : terminé »).
+    """
+    return f"{libelle(type_)} : {etat}"
+
+
+# Ce qu'une tentative échouée dit, en français, d'après le nom de l'erreur que la file garde (« DelaiDepasse: … ») :
+# jamais ce nom. Le texte brut reste en base (`taches.erreur`), et sur la carte d'un objet en échec, replié sous
+# « Détails ».
+_DEBUT = re.compile(r"^\s*([A-Za-z_][\w.]*)\s*:\s*(.*)$", re.DOTALL)
+# « RuntimeError », « httpx.ConnectError », « DelaiDepasse », « MeshyEnRetard » : le nom d'une erreur, pas un mot.
+_NOM_D_ERREUR = re.compile(
+    r"(?:\w+\.)*(?:[A-Z]\w*(?:Error|Exception)|[A-Z][a-z0-9]+(?:[A-Z][a-z0-9]*)+)"
+)
+_ERREUR_DANS_LE_TEXTE = re.compile(
+    r"\b[A-Z][A-Za-z0-9]*(?:Error|Exception)\b|\b(?:DelaiDepasse|MeshyEnRetard|EchecBlender|ErreurRapportee"
+    r"|ErreurPassagere|TacheDefinitive|FichierIncomplet|CommandeIntrouvable|CommandeInconnue|RefusMeshy"
+    r"|CreditsInsuffisants|ReponseIllisible|BlenderIntrouvable|ReadTimeout|ConnectTimeout)\b"
+)
+_EN_CLAIR = {
+    "MeshyEnRetard": "Meshy n'a pas encore livré l'objet",
+    "FichierIncomplet": "le fichier reçu de Meshy n'est pas entier",
+    "CommandeIntrouvable": "Meshy ne retrouve pas la commande",
+    "CommandeInconnue": "Meshy ne retrouve pas la commande",
+    "RefusMeshy": "Meshy refuse la demande",
+    "CreditsInsuffisants": "Meshy refuse : crédits insuffisants",
+    "ReponseIllisible": "la réponse de Claude est illisible",
+    "BlenderIntrouvable": "Blender est introuvable",
+    "EchecBlender": "Blender s'est arrêté sur une erreur",
+    "ErreurRapportee": "Blender s'est arrêté sur une erreur",
+    "ConnectError": "le service ne répond pas",
+    "ConnectTimeout": "le service ne répond pas",
+    "ReadTimeout": "le service a mis trop de temps à répondre",
+    "TimeoutException": "le service a mis trop de temps à répondre",
+}
+ERREUR_INATTENDUE = "une erreur inattendue s'est produite"
+
+
+def _outil(texte: str) -> str:
+    for outil in ("Blender", "Meshy", "Claude"):
+        if outil.lower() in texte.lower():
+            return outil
+    return "Le travail"
+
+
+def en_clair(erreur: str | None) -> str | None:
+    """L'erreur d'une tâche dite en français, sans nom d'erreur interne : « Blender a mis trop de temps ». Un message
+    que l'app a écrit elle-même (« Meshy refuse : crédits insuffisants ») passe tel quel."""
+    if not erreur:
+        return erreur
+    texte = str(erreur).strip()
+    m = _DEBUT.match(texte)
+    if m and _NOM_D_ERREUR.fullmatch(m.group(1)):
+        nom, message = m.group(1).rsplit(".", 1)[-1], m.group(2).strip()
+    else:
+        nom, message = "", texte
+    if "délai dépassé" in texte or nom in ("DelaiDepasse", "TimeoutError"):
+        return f"{_outil(texte)} a mis trop de temps (délai dépassé)"
+    if nom in _EN_CLAIR:
+        return _EN_CLAIR[nom]
+    if nom and ("blender" in message.lower() or message.startswith("Error")):
+        return "Blender s'est arrêté sur une erreur"
+    if nom and nom not in ("RuntimeError", "TacheDefinitive", "ErreurPassagere"):
+        # Une erreur de Python ou d'une bibliothèque (« KeyError: 'nom' ») : son message ne parle à personne.
+        return ERREUR_INATTENDUE
+    if _ERREUR_DANS_LE_TEXTE.search(message):
+        return ERREUR_INATTENDUE
+    return message or ERREUR_INATTENDUE
+
+
 ETATS = ("en_attente", "en_cours", "terminee", "echouee", "annulee")
 ETATS_FINAUX = ("terminee", "echouee", "annulee")
 BACKOFF_BASE_S = 5.0
@@ -32,9 +131,17 @@ VERROU_PERIME_S = 120
 # depuis sa carte, à l'écran Fabrication, au prix qu'elle affiche.
 TYPES_FABRICATION = ("fabriquer_code", "generer_ia", "finir_ia")
 PAR_LA_CARTE = (
-    "une fabrication ne se relance pas depuis sa tâche : fais repartir l'objet depuis sa carte, à l'écran "
-    "Fabrication, au prix qu'elle affiche"
+    "une fabrication ne se relance pas depuis la liste des travaux : fais repartir l'objet depuis sa carte, à "
+    "l'écran Fabrication, au prix qu'elle affiche"
 )
+# L'état d'un travail, tel qu'un refus de « Relancer » ou d'« Annuler » le dit (jamais le nom gardé en base).
+ETATS_EN_MOTS = {
+    "en_attente": "est en attente",
+    "en_cours": "est en cours",
+    "terminee": "est terminé",
+    "echouee": "a échoué",
+    "annulee": "est annulé",
+}
 
 
 class TacheIntrouvable(LookupError):
@@ -74,7 +181,7 @@ def _charger(row: dict | None) -> dict | None:
 def lire_tache(conn: sqlite3.Connection, tache_id: int) -> dict:
     t = _charger(db.une(conn, "SELECT * FROM taches WHERE id = ?", (tache_id,)))
     if t is None:
-        raise TacheIntrouvable(f"tâche {tache_id} introuvable")
+        raise TacheIntrouvable(f"travail {tache_id} introuvable")
     return t
 
 
@@ -168,8 +275,8 @@ def inserer_tache(
     evenements.ecrire(
         conn,
         "tache_creee",
-        f"Tâche {type} créée",
-        f"File {file}.",
+        titre_au_journal(type, "créé"),
+        EN_ATTENTE_DE_SON_TOUR,
         niveau="debug",
         lot_id=lot_id,
         objet_id=objet_id,
@@ -216,7 +323,7 @@ def prendre_tache(conn: sqlite3.Connection, file: str, verrou: str, limite: int)
         evenements.ecrire(
             conn,
             "tache_debutee",
-            f"Tâche {t['type']} démarrée",
+            titre_au_journal(t["type"], "démarré"),
             f"Tentative {t['tentatives']} sur {t['max_tentatives']}.",
             niveau="debug",
             lot_id=t["lot_id"],
@@ -249,10 +356,11 @@ def progression(conn: sqlite3.Connection, tache_id: int, pct: float, texte: str 
             "UPDATE taches SET resultat_json = ?, verrou_le = ? WHERE id = ?",
             (json.dumps(resultat, ensure_ascii=False), db.maintenant(), tache_id),
         )
+        # Le journal d'une tâche dit déjà de quel travail il s'agit : l'avancement se lit tel quel.
         evenements.ecrire(
             conn,
             "tache_progression",
-            f"{t['type']} : {texte or ''}".strip(" :"),
+            (texte or "").strip(" :") or libelle(t["type"]),
             f"{resultat['progression']['pct']:.0f} %",
             niveau="debug",
             lot_id=t["lot_id"],
@@ -303,7 +411,7 @@ def terminer_tache(conn: sqlite3.Connection, tache_id: int, resultat: dict | Non
         evenements.ecrire(
             conn,
             "tache_terminee",
-            f"Tâche {t['type']} terminée",
+            titre_au_journal(t["type"], "terminé"),
             niveau="succes",
             lot_id=t["lot_id"],
             objet_id=t["objet_id"],
@@ -343,8 +451,9 @@ def echouer_tache(
             evenements.ecrire(
                 conn,
                 "tache_relancee",
-                f"Tâche {t['type']} relancée",
-                f"Tentative {t['tentatives']} échouée : {erreur}. Nouvelle tentative dans {delai:.0f} s.",
+                titre_au_journal(t["type"], "relancé"),
+                f"Tentative {t['tentatives']} échouée : {en_clair(erreur)}. "
+                f"Nouvelle tentative dans {delai:.0f} s.",
                 niveau="alerte",
                 lot_id=t["lot_id"],
                 objet_id=t["objet_id"],
@@ -360,10 +469,12 @@ def echouer_tache(
         evenements.ecrire(
             conn,
             evenements.TACHE_ECHEC_FINAL,
-            f"Tâche {t['type']} en échec après {relances} relance{'s' if relances > 1 else ''}",
-            erreur,
+            titre_au_journal(
+                t["type"], f"en échec après {relances} relance{'s' if relances > 1 else ''}"
+            ),
+            en_clair(erreur),
             niveau="erreur",
-            lien=f"/lots/{t['lot_id']}/generation" if t["lot_id"] else None,
+            lien=adresses.projet(t["lot_id"], "generation") if t["lot_id"] else None,
             lot_id=t["lot_id"],
             objet_id=t["objet_id"],
             tache_id=tache_id,
@@ -390,10 +501,10 @@ def echouer_definitivement(
         evenements.ecrire(
             conn,
             evenements.TACHE_ECHEC_FINAL,
-            f"Tâche {t['type']} impossible",
-            erreur,
+            titre_au_journal(t["type"], "impossible"),
+            en_clair(erreur),
             niveau="erreur",
-            lien=f"/lots/{t['lot_id']}/generation" if t["lot_id"] else None,
+            lien=adresses.projet(t["lot_id"], "generation") if t["lot_id"] else None,
             lot_id=t["lot_id"],
             objet_id=t["objet_id"],
             tache_id=tache_id,
@@ -406,7 +517,9 @@ def annuler_tache(conn: sqlite3.Connection, tache_id: int) -> dict:
     with db.transaction(conn):
         t = lire_tache(conn, tache_id)
         if t["etat"] in ETATS_FINAUX:
-            raise TransitionInterdite(f"tâche {tache_id} déjà {t['etat']}")
+            raise TransitionInterdite(
+                f"ce travail {ETATS_EN_MOTS[t['etat']]} : il ne s'annule plus"
+            )
         conn.execute(
             """UPDATE taches SET etat = 'annulee', fini_le = ?, verrou = NULL, verrou_le = NULL
                         WHERE id = ?""",
@@ -415,7 +528,7 @@ def annuler_tache(conn: sqlite3.Connection, tache_id: int) -> dict:
         evenements.ecrire(
             conn,
             "tache_annulee",
-            f"Tâche {t['type']} annulée",
+            titre_au_journal(t["type"], "annulé"),
             niveau="info",
             lot_id=t["lot_id"],
             objet_id=t["objet_id"],
@@ -478,13 +591,13 @@ def relancer_tache(conn: sqlite3.Connection, tache_id: int) -> dict:
         t = lire_tache(conn, tache_id)
         if t["etat"] not in ("echouee", "annulee"):
             raise TransitionInterdite(
-                f"tâche {tache_id} est {t['etat']} : seule une tâche échouée ou annulée se relance"
+                f"ce travail {ETATS_EN_MOTS[t['etat']]} : seul un travail échoué ou annulé se relance"
             )
         if t["type"] in TYPES_FABRICATION:
             raise TransitionInterdite(PAR_LA_CARTE)
         if fabrication_remplacee(conn, t):
             raise TransitionInterdite(
-                "cette fabrication a été remplacée par une plus récente : sa tâche ne se relance plus"
+                "cette fabrication a été remplacée par une plus récente : son travail ne se relance plus"
             )
         if objet_retire(conn, t):
             raise TransitionInterdite(
@@ -502,7 +615,7 @@ def relancer_tache(conn: sqlite3.Connection, tache_id: int) -> dict:
         evenements.ecrire(
             conn,
             "tache_relancee",
-            f"Tâche {t['type']} relancée à la main",
+            titre_au_journal(t["type"], "relancé à la main"),
             niveau="info",
             lot_id=t["lot_id"],
             objet_id=t["objet_id"],
@@ -538,8 +651,8 @@ def reprendre_apres_coupure(
             evenements.ecrire(
                 conn,
                 "tache_reprise",
-                f"Tâche {t['type']} reprise après coupure",
-                f"Elle était en cours (verrou {t['verrou'] or '?'}) ; elle repart du début.",
+                titre_au_journal(t["type"], "repris après coupure"),
+                REPART_DU_DEBUT,
                 niveau="alerte",
                 lot_id=t["lot_id"],
                 objet_id=t["objet_id"],
@@ -550,7 +663,7 @@ def reprendre_apres_coupure(
 
 
 def remettre_en_attente(
-    conn: sqlite3.Connection, tache_id: int, raison: str = "arrêt du worker"
+    conn: sqlite3.Connection, tache_id: int, raison: str = ARRET_DU_TRAVAIL_DE_FOND
 ) -> None:
     """Arrêt propre : une tâche en cours non finie repart en attente sans compter la tentative."""
     with db.transaction(conn):
@@ -565,7 +678,7 @@ def remettre_en_attente(
         evenements.ecrire(
             conn,
             "tache_remise_en_attente",
-            f"Tâche {t['type']} remise en attente",
+            titre_au_journal(t["type"], "remis en attente"),
             raison,
             niveau="info",
             lot_id=t["lot_id"],

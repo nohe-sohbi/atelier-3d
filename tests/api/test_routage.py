@@ -46,7 +46,7 @@ def test_geometrique_avec_generateur_va_en_code(conn, generateurs):
 def test_geometrique_sans_generateur_est_a_creer(conn, generateurs):
     d = routage.router(conn, _objet("geometrique", "ratelier"), generateurs)
     assert d["voie"] == "a_creer" and d["generateur"] is None and d["regle_id"] == 6
-    assert "Claude Code" in d["raison"] and "voie IA" in d["raison"]
+    assert d["raison"] == routage.SANS_SCRIPT and "Claude Code" in d["raison"]
 
 
 def test_ornemental_va_en_ia(conn, generateurs):
@@ -62,7 +62,7 @@ def test_deux_pieces_sans_script_pour_l_objet_va_en_ia(conn, generateurs):
     ]
     d = routage.router(conn, _objet("mixte", "colonne", pieces), generateurs)
     assert (d["voie"], d["generateur"], d["regle_id"]) == ("ia", "meshy", 4)
-    assert d["raison"] == "Fait par IA, d'un seul tenant"
+    assert d["raison"] == "Fait par IA"
     # Ses pièces gardent ce que les règles en disent.
     assert [(p["voie"], p["generateur"]) for p in d["pieces"]] == [
         ("code", "caisse"),
@@ -116,7 +116,7 @@ def test_mixte_sans_generateur_pour_la_piece_geometrique_est_a_creer(conn, gener
     assert d["voie"] == "a_creer" and d["generateur"] is None and d["regle_id"] == 4
     assert d["pieces"][0]["voie"] == "a_creer" and d["pieces"][1]["voie"] == "ia"
     assert d["raison"] == (
-        "2 pièces, dont « fût » sans générateur : à écrire avec Claude Code, ou passer en voie IA"
+        "Aucun script ne sait construire « fût » : fais-le écrire par Claude Code, ou passe l'objet par IA"
     )
 
 
@@ -150,7 +150,7 @@ def test_la_bibliotheque_passe_avant_le_code(conn, generateurs):
         and d["regle_id"] == 1
         and d["reutilise_asset_id"] == "ROM_PROP_Caisse_A"
     )
-    assert d["raison"] == "Déjà dans ta bibliothèque (lot Vie du camp) : réutilisée telle quelle"
+    assert d["raison"] == "Déjà dans ta bibliothèque : rien à fabriquer"
     # un asset seulement en revue ne compte pas
     assert routage.router(conn, _objet("ornemental", "tente"), generateurs)["voie"] == "ia"
 
@@ -164,7 +164,7 @@ def test_regle_desactivee_est_sautee(conn, generateurs):
     conn.execute("UPDATE regles_routage SET actif = 0 WHERE condition = 'ornemental'")
     conn.commit()
     d = routage.router(conn, _objet("ornemental", "amphore"), generateurs)
-    assert d["voie"] == "a_creer" and d["regle_id"] is None and "Aucune règle" in d["raison"]
+    assert d["voie"] == "a_creer" and d["regle_id"] is None and d["raison"] == routage.SANS_SCRIPT
     # Les autres règles marchent toujours
     assert routage.router(conn, _objet("geometrique", "coffre"), generateurs)["voie"] == "code"
 
@@ -173,7 +173,7 @@ def test_aucune_regle_applicable_reste_honnete(conn, generateurs):
     conn.execute("UPDATE regles_routage SET actif = 0")
     conn.commit()
     d = routage.router(conn, _objet("ornemental", "amphore"), generateurs)
-    assert d["voie"] == "a_creer" and d["regle_id"] is None and "Aucune règle" in d["raison"]
+    assert d["voie"] == "a_creer" and d["regle_id"] is None and d["raison"] == routage.SANS_SCRIPT
 
 
 def test_voie_forcee_jamais_ecrasee(conn, generateurs):

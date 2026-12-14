@@ -414,3 +414,122 @@ def test_aucun_objet_n_est_mixte_ni_cc0(atelier):
         f"objet(s) construit(s) par script, {encore - commandes} objet(s) 3D commandé(s) à Meshy, {credits} "
         f"crédit(s)",
     )
+
+
+# --- le nom d'un projet créé depuis Créer ------------------------------------------------------------------
+
+# Une demande tapée dans Créer, et le nom que tu donnes ensuite au projet, au crayon de son en-tête.
+DEMANDE = "Des tonneaux, des caisses et une lanterne pour un petit port de pêche"
+NOUVEAU_NOM = "Port de pêche"
+# Le nom que l'app donnait d'elle-même à un projet quand Claude est simulé : il ne se lit plus nulle part.
+LOT_SIMULE = "Lot simulé"
+NOM_MAX = 120
+# Une ponctuation qui ne finit pas un nom.
+PONCTUATION_FINALE = ",;:.!?-…"
+
+
+def _premiers_mots(nom, demande: str) -> bool:
+    """Le nom est fait des premiers mots de la demande, mot pour mot (deux au moins), coupé entre deux mots, sans
+    ponctuation finale ni « … »."""
+    nom = str(nom or "")
+    if len(nom.split()) < 2 or nom != nom.strip() or nom[-1] in PONCTUATION_FINALE:
+        return False
+    suite = demande[len(nom) :] if demande.startswith(nom) else None
+    return suite is not None and not (suite and suite[0].isalnum())
+
+
+def _noms_du_projet(atelier, lot_id: int) -> dict[str, str]:
+    """Le nom du projet tel que l'en-tête et Projets le disent."""
+    ligne = next((x for x in atelier.projets("tous")["lots"] if x["id"] == lot_id), None)
+    attendu(ligne is not None, f"Projets devrait lister le projet {lot_id}")
+    return {"l'en-tête du projet": atelier.projet(lot_id).get("nom"), "sa ligne dans Projets": ligne.get("nom")}
+
+
+@phrase(
+    "O-06",
+    "Après la réponse de Claude, un projet créé depuis Créer porte un nom tiré de sa demande : en simulé, ses premiers "
+    "mots, sans ponctuation finale ni « … » (« Des tonneaux, des caisses et une lanterne pour un petit port de "
+    "pêche » donne un nom qui commence par « Des tonneaux »), jamais le nom que le simulé donnait d'office (« … "
+    "simulé 9cb4 ») ; renommé au crayon, il garde son nouveau nom, même quand Claude repropose la liste.",
+    statut="validated",
+)
+def test_un_projet_cree_porte_un_nom_tire_de_sa_demande(atelier):
+    # Créer : la demande seule, sans nom ; le travail de fond demande la liste à Claude, qui répond.
+    lot_id = atelier.creer_projet(DEMANDE)["id"]
+    attendu(
+        atelier.objets(lot_id)["objets"],
+        f"Claude devrait avoir répondu : la liste du projet {lot_id} devrait s'afficher",
+    )
+    for ecran, nom in _noms_du_projet(atelier, lot_id).items():
+        attendu(
+            _premiers_mots(nom, DEMANDE) and len(nom) <= NOM_MAX,
+            f"après la réponse de Claude, {ecran} devrait nommer le projet par les premiers mots de sa demande "
+            f"(« {DEMANDE} »), sans ponctuation finale ni « … », {NOM_MAX} caractères au plus : il s'appelle {nom!r}",
+        )
+
+    # Partout où un projet se nomme : son en-tête, sa liste, Projets, la liste des tâches, les notifications.
+    ecrans = {
+        "l'en-tête du projet": atelier.projet(lot_id),
+        "l'étape Objets": atelier.objets(lot_id),
+        "Projets": atelier.projets("tous"),
+        "la liste des tâches": atelier.lire("/worker/taches"),
+        "les notifications": atelier.lire("/notifications"),
+    }
+    dits = {ecran: [t for t in _textes(reponse) if LOT_SIMULE in t] for ecran, reponse in ecrans.items()}
+    attendu(
+        not any(dits.values()),
+        f"aucun nom de projet ne devrait dire « {LOT_SIMULE} » : "
+        + " ; ".join(f"{ecran} dit {textes}" for ecran, textes in dits.items() if textes),
+    )
+
+    # Le crayon de l'en-tête : le projet prend le nom tapé. Claude repropose la liste : le nom reste.
+    r = atelier.appeler("PATCH", f"/lots/{lot_id}", json={"nom": NOUVEAU_NOM})
+    attendu(r.code == 200, f"renommer le projet {lot_id} « {NOUVEAU_NOM} » au crayon devrait être accepté : {r!r}")
+    atelier.appeler("POST", f"/lots/{lot_id}/proposition", 202)
+    atelier.travailler()
+    for ecran, nom in _noms_du_projet(atelier, lot_id).items():
+        attendu(
+            nom == NOUVEAU_NOM,
+            f"renommé au crayon puis la liste reproposée par Claude, {ecran} devrait garder le nom « {NOUVEAU_NOM} » : "
+            f"il dit {nom!r}",
+        )
+
+
+# --- un objet en deux pièces, passé par IA ------------------------------------------------------------------
+
+PIECE = re.compile(r"\bpi[eè]ces?\b", re.IGNORECASE)
+
+
+@phrase(
+    "O-07",
+    "Un objet en deux pièces passé « Par IA » sur sa ligne dit « Par IA · 42 crédits », comme les autres objets faits "
+    "par IA, et plus rien de ses pièces : aucun texte de sa ligne ne dit « pièce ».",
+    statut="validated",
+)
+def test_un_objet_en_deux_pieces_passe_par_ia_ne_parle_plus_de_ses_pieces(atelier):
+    lot_id = atelier.creer_projet(BESOIN)["id"]
+    # L'objet que Claude dit fait de deux pièces, dont l'une sans script : il arrive « à créer », avec ses pièces.
+    objet = _en_deux_pieces(atelier, lot_id)
+    attendu(
+        objet["voie"] == "a_creer" and len(objet.get("pieces") or []) == 2,
+        f"« {objet['nom']} » devrait arriver « à créer », avec ses 2 pièces : voie {objet['voie']!r}, pièces "
+        f"{objet.get('pieces')!r}",
+    )
+
+    # « Par IA », sur sa ligne.
+    r = atelier.modifier_objet(lot_id, objet["id"], voie="ia")
+    attendu(r.code == 200, f"passer « {objet['nom']} » « {PAR_IA} » sur sa ligne devrait être accepté : {r!r}")
+    ligne = next((o for o in atelier.objets(lot_id)["objets"] if o["id"] == objet["id"]), None) or {}
+    attendu(
+        ligne.get("voie_texte") == PAR_IA,
+        f"passé par IA, « {objet['nom']} » devrait dire « {PAR_IA} », comme les autres objets faits par IA : sa "
+        f"ligne dit {ligne.get('voie_texte')!r}",
+    )
+    # L'écran montre les pièces d'un objet (« 2 pièces : … ») tant que sa ligne en porte.
+    pieces = ligne.get("pieces") or []
+    dits = [t for t in _textes(ligne) if PIECE.search(t)]
+    attendu(
+        not pieces and not dits,
+        f"passé par IA, « {objet['nom']} » ne devrait plus rien dire de ses pièces : sa ligne en porte {len(pieces)} "
+        f"({[p.get('nom') for p in pieces]}) et dit {dits}",
+    )

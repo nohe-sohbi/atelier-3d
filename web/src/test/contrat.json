@@ -119,7 +119,7 @@
             "etat": "Introuvable",
             "texte": "Introuvable · testé à 8 h 00",
             "ok": false,
-            "message": "Aucun Blender renseigné : installe Blender 5.2 LTS (blender.org) ou colle le chemin de l'exécutable",
+            "message": "Aucun Blender renseigné : installe Blender 5.2 LTS (blender.org) ou indique où il est sur ton ordinateur",
             "teste_le": "2026-10-18T08:00:00Z"
           },
           "actions": []
@@ -284,7 +284,7 @@
   "POST /api/reglages/tester/blender": {
     "ok": false,
     "etat": "Introuvable",
-    "message": "Aucun Blender renseigné : installe Blender 5.2 LTS (blender.org) ou colle le chemin de l'exécutable",
+    "message": "Aucun Blender renseigné : installe Blender 5.2 LTS (blender.org) ou indique où il est sur ton ordinateur",
     "details": {
       "suggestion": null
     },
@@ -293,7 +293,7 @@
       "etat": "Introuvable",
       "texte": "Introuvable · testé à 8 h 00",
       "ok": false,
-      "message": "Aucun Blender renseigné : installe Blender 5.2 LTS (blender.org) ou colle le chemin de l'exécutable",
+      "message": "Aucun Blender renseigné : installe Blender 5.2 LTS (blender.org) ou indique où il est sur ton ordinateur",
       "teste_le": "2026-10-18T08:00:00Z"
     }
   },
@@ -333,6 +333,7 @@
         "code": "rome-stylise-v0",
         "nom": "Rome antique stylisée",
         "version": 0,
+        "libelle": "Rome antique stylisée · v1",
         "etat": "valide",
         "direction": "stylise",
         "description": "Formes simples et lisibles, arêtes légèrement arrondies, couleurs franches, usure discrète.",
@@ -393,6 +394,7 @@
     "code": "rome-stylise-v0",
     "nom": "Rome antique stylisée",
     "version": 0,
+    "libelle": "Rome antique stylisée · v1",
     "etat": "valide",
     "direction": "stylise",
     "description": "Formes simples et lisibles, arêtes légèrement arrondies, couleurs franches, usure discrète.",
@@ -664,6 +666,7 @@
         "id": 1,
         "code": "rome-stylise-v0",
         "version": 0,
+        "libelle": "Rome antique stylisée · v1",
         "note": "Version initiale du thème pilote.",
         "date": "2026-10-18T08:00:00Z",
         "etat": "valide"
@@ -727,7 +730,7 @@
         "niveau": "info",
         "titre": "4 objets à valider · Lot test",
         "texte": "Amphore, Caisse, Lanterne et 1 autre",
-        "lien": "/lots/1/revue",
+        "lien": "/projets/1/validation",
         "lu": false
       }
     ],
@@ -937,6 +940,7 @@
     "code": "medieval-stylise-v0",
     "nom": "Médiéval stylisé",
     "version": 0,
+    "libelle": "Médiéval stylisé · v1",
     "etat": "brouillon",
     "direction": "stylise",
     "description": "Formes simples.",
@@ -1208,6 +1212,7 @@
         "id": 2,
         "code": "medieval-stylise-v0",
         "version": 0,
+        "libelle": "Médiéval stylisé · v1",
         "note": "Version initiale.",
         "date": "2026-10-18T08:00:00Z",
         "etat": "brouillon"
@@ -1279,6 +1284,7 @@
     "code": "medieval-stylise-v0",
     "nom": "Médiéval stylisé",
     "version": 0,
+    "libelle": "Médiéval stylisé · v1",
     "etat": "brouillon",
     "direction": "stylise",
     "description": "Formes simples.",
@@ -1611,6 +1617,7 @@
         "id": 2,
         "code": "medieval-stylise-v0",
         "version": 0,
+        "libelle": "Médiéval stylisé · v1",
         "note": "Version initiale.",
         "date": "2026-10-18T08:00:00Z",
         "etat": "brouillon"
@@ -1624,7 +1631,7 @@
     "type": "echec",
     "file": "api",
     "etat": "echouee",
-    "erreur": "RuntimeError: Meshy a échoué sur « caisse » : contenu refusé",
+    "erreur": "Meshy a échoué sur « caisse » : contenu refusé",
     "tentatives": 1,
     "max_tentatives": 1,
     "priorite": 0,
@@ -1652,7 +1659,8 @@
       "code": "rome-stylise-v0",
       "nom": "Rome antique stylisée",
       "version": 0,
-      "racine_id": 1
+      "racine_id": 1,
+      "libelle": "Rome antique stylisée · v1"
     },
     "style_plus_recent": null,
     "etat": "brouillon",
@@ -1662,13 +1670,14 @@
     "credits_prevus": 0,
     "proposition_tache_id": null,
     "nom_propose": "",
+    "liste_validee": false,
     "etape_courante": 1,
     "etapes": [
       {
         "cle": "brief",
         "libelle": "Objets",
         "numero": 1,
-        "lien": "/lots/5/brief",
+        "lien": "/projets/5/objets",
         "atteinte": true,
         "faite": false
       },
@@ -1676,7 +1685,7 @@
         "cle": "references",
         "libelle": "Look",
         "numero": 2,
-        "lien": "/lots/5/references",
+        "lien": "/projets/5/look",
         "atteinte": false,
         "faite": false
       },
@@ -1684,7 +1693,7 @@
         "cle": "generation",
         "libelle": "Fabrication",
         "numero": 3,
-        "lien": "/lots/5/generation",
+        "lien": "/projets/5/fabrication",
         "atteinte": false,
         "faite": false
       },
@@ -1692,7 +1701,7 @@
         "cle": "revue",
         "libelle": "Validation",
         "numero": 4,
-        "lien": "/lots/5/revue",
+        "lien": "/projets/5/validation",
         "atteinte": false,
         "faite": false
       },
@@ -1700,7 +1709,7 @@
         "cle": "essai",
         "libelle": "Essai",
         "numero": 5,
-        "lien": "/lots/5/essai",
+        "lien": "/projets/5/essai",
         "atteinte": false,
         "faite": false
       },
@@ -1708,7 +1717,7 @@
         "cle": "jeu",
         "libelle": "Jeu",
         "numero": 6,
-        "lien": "/lots/5/jeu",
+        "lien": "/projets/5/jeu",
         "atteinte": false,
         "faite": false
       }
@@ -1719,12 +1728,12 @@
     "statut": "Brouillon",
     "ton": "idle",
     "detail": "aucun objet pour l'instant",
-    "lien": "/lots/5/brief",
+    "lien": "/projets/5/objets",
     "action": "Reprendre",
     "actions": [
       {
         "texte": "Reprendre",
-        "vers": "/lots/5/brief"
+        "vers": "/projets/5/objets"
       }
     ],
     "a_toi": false,
@@ -1755,7 +1764,8 @@
       "code": "rome-stylise-v0",
       "nom": "Rome antique stylisée",
       "version": 0,
-      "racine_id": 1
+      "racine_id": 1,
+      "libelle": "Rome antique stylisée · v1"
     },
     "style_plus_recent": null,
     "etat": "brouillon",
@@ -1765,13 +1775,14 @@
     "credits_prevus": 0,
     "proposition_tache_id": null,
     "nom_propose": "",
+    "liste_validee": false,
     "etape_courante": 1,
     "etapes": [
       {
         "cle": "brief",
         "libelle": "Objets",
         "numero": 1,
-        "lien": "/lots/5/brief",
+        "lien": "/projets/5/objets",
         "atteinte": true,
         "faite": false
       },
@@ -1779,7 +1790,7 @@
         "cle": "references",
         "libelle": "Look",
         "numero": 2,
-        "lien": "/lots/5/references",
+        "lien": "/projets/5/look",
         "atteinte": false,
         "faite": false
       },
@@ -1787,7 +1798,7 @@
         "cle": "generation",
         "libelle": "Fabrication",
         "numero": 3,
-        "lien": "/lots/5/generation",
+        "lien": "/projets/5/fabrication",
         "atteinte": false,
         "faite": false
       },
@@ -1795,7 +1806,7 @@
         "cle": "revue",
         "libelle": "Validation",
         "numero": 4,
-        "lien": "/lots/5/revue",
+        "lien": "/projets/5/validation",
         "atteinte": false,
         "faite": false
       },
@@ -1803,7 +1814,7 @@
         "cle": "essai",
         "libelle": "Essai",
         "numero": 5,
-        "lien": "/lots/5/essai",
+        "lien": "/projets/5/essai",
         "atteinte": false,
         "faite": false
       },
@@ -1811,7 +1822,7 @@
         "cle": "jeu",
         "libelle": "Jeu",
         "numero": 6,
-        "lien": "/lots/5/jeu",
+        "lien": "/projets/5/jeu",
         "atteinte": false,
         "faite": false
       }
@@ -1822,12 +1833,12 @@
     "statut": "Brouillon",
     "ton": "idle",
     "detail": "aucun objet pour l'instant",
-    "lien": "/lots/5/brief",
+    "lien": "/projets/5/objets",
     "action": "Reprendre",
     "actions": [
       {
         "texte": "Reprendre",
-        "vers": "/lots/5/brief"
+        "vers": "/projets/5/objets"
       }
     ],
     "a_toi": false,
@@ -1858,7 +1869,8 @@
       "code": "rome-stylise-v0",
       "nom": "Rome antique stylisée",
       "version": 0,
-      "racine_id": 1
+      "racine_id": 1,
+      "libelle": "Rome antique stylisée · v1"
     },
     "style_plus_recent": null,
     "etat": "brouillon",
@@ -1868,13 +1880,14 @@
     "credits_prevus": 0,
     "proposition_tache_id": null,
     "nom_propose": "",
+    "liste_validee": false,
     "etape_courante": 1,
     "etapes": [
       {
         "cle": "brief",
         "libelle": "Objets",
         "numero": 1,
-        "lien": "/lots/5/brief",
+        "lien": "/projets/5/objets",
         "atteinte": true,
         "faite": false
       },
@@ -1882,7 +1895,7 @@
         "cle": "references",
         "libelle": "Look",
         "numero": 2,
-        "lien": "/lots/5/references",
+        "lien": "/projets/5/look",
         "atteinte": false,
         "faite": false
       },
@@ -1890,7 +1903,7 @@
         "cle": "generation",
         "libelle": "Fabrication",
         "numero": 3,
-        "lien": "/lots/5/generation",
+        "lien": "/projets/5/fabrication",
         "atteinte": false,
         "faite": false
       },
@@ -1898,7 +1911,7 @@
         "cle": "revue",
         "libelle": "Validation",
         "numero": 4,
-        "lien": "/lots/5/revue",
+        "lien": "/projets/5/validation",
         "atteinte": false,
         "faite": false
       },
@@ -1906,7 +1919,7 @@
         "cle": "essai",
         "libelle": "Essai",
         "numero": 5,
-        "lien": "/lots/5/essai",
+        "lien": "/projets/5/essai",
         "atteinte": false,
         "faite": false
       },
@@ -1914,7 +1927,7 @@
         "cle": "jeu",
         "libelle": "Jeu",
         "numero": 6,
-        "lien": "/lots/5/jeu",
+        "lien": "/projets/5/jeu",
         "atteinte": false,
         "faite": false
       }
@@ -1925,12 +1938,12 @@
     "statut": "Brouillon",
     "ton": "idle",
     "detail": "aucun objet pour l'instant",
-    "lien": "/lots/5/brief",
+    "lien": "/projets/5/objets",
     "action": "Reprendre",
     "actions": [
       {
         "texte": "Reprendre",
-        "vers": "/lots/5/brief"
+        "vers": "/projets/5/objets"
       }
     ],
     "a_toi": false,
@@ -2001,7 +2014,8 @@
       "code": "rome-stylise-v0",
       "nom": "Rome antique stylisée",
       "version": 0,
-      "racine_id": 1
+      "racine_id": 1,
+      "libelle": "Rome antique stylisée · v1"
     },
     "style_plus_recent": null,
     "etat": "brouillon",
@@ -2011,13 +2025,14 @@
     "credits_prevus": 0,
     "proposition_tache_id": 3,
     "nom_propose": "",
+    "liste_validee": false,
     "etape_courante": 1,
     "etapes": [
       {
         "cle": "brief",
         "libelle": "Objets",
         "numero": 1,
-        "lien": "/lots/5/brief",
+        "lien": "/projets/5/objets",
         "atteinte": true,
         "faite": false
       },
@@ -2025,7 +2040,7 @@
         "cle": "references",
         "libelle": "Look",
         "numero": 2,
-        "lien": "/lots/5/references",
+        "lien": "/projets/5/look",
         "atteinte": false,
         "faite": false
       },
@@ -2033,7 +2048,7 @@
         "cle": "generation",
         "libelle": "Fabrication",
         "numero": 3,
-        "lien": "/lots/5/generation",
+        "lien": "/projets/5/fabrication",
         "atteinte": false,
         "faite": false
       },
@@ -2041,7 +2056,7 @@
         "cle": "revue",
         "libelle": "Validation",
         "numero": 4,
-        "lien": "/lots/5/revue",
+        "lien": "/projets/5/validation",
         "atteinte": false,
         "faite": false
       },
@@ -2049,7 +2064,7 @@
         "cle": "essai",
         "libelle": "Essai",
         "numero": 5,
-        "lien": "/lots/5/essai",
+        "lien": "/projets/5/essai",
         "atteinte": false,
         "faite": false
       },
@@ -2057,7 +2072,7 @@
         "cle": "jeu",
         "libelle": "Jeu",
         "numero": 6,
-        "lien": "/lots/5/jeu",
+        "lien": "/projets/5/jeu",
         "atteinte": false,
         "faite": false
       }
@@ -2068,12 +2083,12 @@
     "statut": "Brouillon",
     "ton": "idle",
     "detail": "aucun objet pour l'instant",
-    "lien": "/lots/5/brief",
+    "lien": "/projets/5/objets",
     "action": "Reprendre",
     "actions": [
       {
         "texte": "Reprendre",
-        "vers": "/lots/5/brief"
+        "vers": "/projets/5/objets"
       }
     ],
     "a_toi": false,
@@ -2114,7 +2129,8 @@
           "code": "rome-stylise-v0",
           "nom": "Rome antique stylisée",
           "version": 0,
-          "racine_id": 1
+          "racine_id": 1,
+          "libelle": "Rome antique stylisée · v1"
         },
         "etat": "brouillon",
         "cree_le": "2026-10-18T08:00:00Z",
@@ -2124,12 +2140,12 @@
         "statut": "Brouillon",
         "ton": "idle",
         "detail": "Claude écrit ta liste…",
-        "lien": "/lots/5/brief",
+        "lien": "/projets/5/objets",
         "action": "Reprendre",
         "actions": [
           {
             "texte": "Reprendre",
-            "vers": "/lots/5/brief"
+            "vers": "/projets/5/objets"
           }
         ],
         "a_toi": false,
@@ -2164,12 +2180,12 @@
         "statut": "Brouillon",
         "ton": "idle",
         "detail": "aucun objet pour l'instant",
-        "lien": "/lots/4/brief",
+        "lien": "/projets/4/objets",
         "action": "Reprendre",
         "actions": [
           {
             "texte": "Reprendre",
-            "vers": "/lots/4/brief"
+            "vers": "/projets/4/objets"
           }
         ],
         "a_toi": false,
@@ -2204,12 +2220,12 @@
         "statut": "1 look à choisir",
         "ton": "warn",
         "detail": "0 look choisi",
-        "lien": "/lots/3/references",
+        "lien": "/projets/3/look",
         "action": "Choisir",
         "actions": [
           {
             "texte": "Choisir",
-            "vers": "/lots/3/references"
+            "vers": "/projets/3/look"
           }
         ],
         "a_toi": true,
@@ -2244,12 +2260,12 @@
         "statut": "1 look à choisir",
         "ton": "warn",
         "detail": "0 look choisi",
-        "lien": "/lots/2/references",
+        "lien": "/projets/2/look",
         "action": "Choisir",
         "actions": [
           {
             "texte": "Choisir",
-            "vers": "/lots/2/references"
+            "vers": "/projets/2/look"
           }
         ],
         "a_toi": true,
@@ -2284,12 +2300,12 @@
         "statut": "1 look à choisir",
         "ton": "warn",
         "detail": "0 look choisi",
-        "lien": "/lots/1/references",
+        "lien": "/projets/1/look",
         "action": "Choisir",
         "actions": [
           {
             "texte": "Choisir",
-            "vers": "/lots/1/references"
+            "vers": "/projets/1/look"
           }
         ],
         "a_toi": true,
@@ -2318,14 +2334,14 @@
       {
         "id": 4,
         "lot_id": 5,
-        "nom": "Objet simulé 1 (géométrique, type connu)",
+        "nom": "Objet simulé 1",
         "type_objet": "scutum",
         "description": "Réponse simulée de l'API Claude : objet géométrique, type connu d'exemple, prop moyen. En mode réel, Claude décrit ici l'objet demandé.",
         "categorie": "prop_moyen",
         "nature": "geometrique",
         "voie": "a_creer",
         "voie_forcee": false,
-        "raison_voie": "Aucun générateur pour ce type : à écrire avec Claude Code, ou passer en voie IA",
+        "raison_voie": "Aucun script ne sait le construire : fais-le écrire par Claude Code, ou passe-le par IA",
         "regle_id": 6,
         "generateur": null,
         "etape": "brief",
@@ -2335,6 +2351,7 @@
         "famille": "props",
         "cc0_ref": null,
         "ordre": 1,
+        "genre_nom": "m",
         "reference_id": null,
         "consigne": null,
         "motif_jet": null,
@@ -2363,14 +2380,14 @@
       {
         "id": 5,
         "lot_id": 5,
-        "nom": "Objet simulé 2 (géométrique, type inconnu)",
+        "nom": "Objet simulé 2",
         "type_objet": "objet simule 43",
         "description": "Réponse simulée de l'API Claude : objet géométrique, type inconnu d'exemple, grand prop. En mode réel, Claude décrit ici l'objet demandé.",
         "categorie": "grand_prop",
         "nature": "geometrique",
         "voie": "a_creer",
         "voie_forcee": false,
-        "raison_voie": "Aucun générateur pour ce type : à écrire avec Claude Code, ou passer en voie IA",
+        "raison_voie": "Aucun script ne sait le construire : fais-le écrire par Claude Code, ou passe-le par IA",
         "regle_id": 6,
         "generateur": null,
         "etape": "brief",
@@ -2380,6 +2397,7 @@
         "famille": "mobilier",
         "cc0_ref": null,
         "ordre": 2,
+        "genre_nom": "m",
         "reference_id": null,
         "consigne": null,
         "motif_jet": null,
@@ -2408,14 +2426,14 @@
       {
         "id": 6,
         "lot_id": 5,
-        "nom": "Objet simulé 3 (ornemental)",
+        "nom": "Objet simulé 3",
         "type_objet": "ornement simule 18",
         "description": "Réponse simulée de l'API Claude : objet ornemental d'exemple, prop moyen. En mode réel, Claude décrit ici l'objet demandé.",
         "categorie": "prop_moyen",
         "nature": "ornemental",
         "voie": "ia",
         "voie_forcee": false,
-        "raison_voie": "",
+        "raison_voie": "Fait par IA",
         "regle_id": 5,
         "generateur": "meshy",
         "etape": "brief",
@@ -2425,6 +2443,7 @@
         "famille": "contenants",
         "cc0_ref": null,
         "ordre": 3,
+        "genre_nom": "m",
         "reference_id": null,
         "consigne": null,
         "motif_jet": null,
@@ -2449,14 +2468,14 @@
       {
         "id": 7,
         "lot_id": 5,
-        "nom": "Objet simulé 4 (mixte)",
+        "nom": "Objet simulé 4",
         "type_objet": "mixte simule 25",
-        "description": "Réponse simulée de l'API Claude : objet mixte d'exemple, module archi. En mode réel, Claude décrit ici l'objet demandé.",
+        "description": "Réponse simulée de l'API Claude : objet d'exemple, module archi. En mode réel, Claude décrit ici l'objet demandé.",
         "categorie": "module_archi",
         "nature": "mixte",
         "voie": "a_creer",
         "voie_forcee": false,
-        "raison_voie": "2 pièces, dont « fût simulé » sans générateur : à écrire avec Claude Code, ou passer en voie IA",
+        "raison_voie": "Aucun script ne sait construire « fût simulé » : fais-le écrire par Claude Code, ou passe l'objet par IA",
         "regle_id": 4,
         "generateur": null,
         "etape": "brief",
@@ -2466,6 +2485,7 @@
         "famille": "archi",
         "cc0_ref": null,
         "ordre": 4,
+        "genre_nom": "m",
         "reference_id": null,
         "consigne": null,
         "motif_jet": null,
@@ -2514,7 +2534,7 @@
       {
         "id": 8,
         "lot_id": 5,
-        "nom": "Objet simulé 5 (personnage)",
+        "nom": "Objet simulé 5",
         "type_objet": "personnage simule 63",
         "description": "Réponse simulée de l'API Claude : objet personnage d'exemple, prop moyen. En mode réel, Claude décrit ici l'objet demandé.",
         "categorie": "prop_moyen",
@@ -2531,6 +2551,7 @@
         "famille": "props",
         "cc0_ref": null,
         "ordre": 5,
+        "genre_nom": "m",
         "reference_id": null,
         "consigne": null,
         "motif_jet": null,
@@ -2573,7 +2594,7 @@
   },
   "GET /api/lots/{id}#propose": {
     "id": 5,
-    "nom": "Lot simulé e1a6",
+    "nom": "Un besoin de test : des contenants, du mobilier et un peu de décor",
     "theme": "Thème de test",
     "besoin": "Un besoin de test : des contenants, du mobilier et un peu de décor.",
     "style": {
@@ -2581,7 +2602,8 @@
       "code": "rome-stylise-v0",
       "nom": "Rome antique stylisée",
       "version": 0,
-      "racine_id": 1
+      "racine_id": 1,
+      "libelle": "Rome antique stylisée · v1"
     },
     "style_plus_recent": null,
     "etat": "brouillon",
@@ -2590,14 +2612,15 @@
     "duplique_de_id": null,
     "credits_prevus": 0,
     "proposition_tache_id": 3,
-    "nom_propose": "Lot simulé e1a6",
+    "nom_propose": "Un besoin de test : des contenants, du mobilier et un peu de décor",
+    "liste_validee": false,
     "etape_courante": 1,
     "etapes": [
       {
         "cle": "brief",
         "libelle": "Objets",
         "numero": 1,
-        "lien": "/lots/5/brief",
+        "lien": "/projets/5/objets",
         "atteinte": true,
         "faite": false
       },
@@ -2605,7 +2628,7 @@
         "cle": "references",
         "libelle": "Look",
         "numero": 2,
-        "lien": "/lots/5/references",
+        "lien": "/projets/5/look",
         "atteinte": false,
         "faite": false
       },
@@ -2613,7 +2636,7 @@
         "cle": "generation",
         "libelle": "Fabrication",
         "numero": 3,
-        "lien": "/lots/5/generation",
+        "lien": "/projets/5/fabrication",
         "atteinte": false,
         "faite": false
       },
@@ -2621,7 +2644,7 @@
         "cle": "revue",
         "libelle": "Validation",
         "numero": 4,
-        "lien": "/lots/5/revue",
+        "lien": "/projets/5/validation",
         "atteinte": false,
         "faite": false
       },
@@ -2629,7 +2652,7 @@
         "cle": "essai",
         "libelle": "Essai",
         "numero": 5,
-        "lien": "/lots/5/essai",
+        "lien": "/projets/5/essai",
         "atteinte": false,
         "faite": false
       },
@@ -2637,7 +2660,7 @@
         "cle": "jeu",
         "libelle": "Jeu",
         "numero": 6,
-        "lien": "/lots/5/jeu",
+        "lien": "/projets/5/jeu",
         "atteinte": false,
         "faite": false
       }
@@ -2648,12 +2671,12 @@
     "statut": "Brouillon",
     "ton": "idle",
     "detail": "liste à valider",
-    "lien": "/lots/5/brief",
+    "lien": "/projets/5/objets",
     "action": "Reprendre",
     "actions": [
       {
         "texte": "Reprendre",
-        "vers": "/lots/5/brief"
+        "vers": "/projets/5/objets"
       }
     ],
     "a_toi": false,
@@ -2674,14 +2697,135 @@
       "finis": 0
     }
   },
+  "GET /api/lots/{id}#objets_a_la_validation": {
+    "id": 5,
+    "nom": "Un besoin de test : des contenants, du mobilier et un peu de décor",
+    "theme": "Thème de test",
+    "besoin": "Un besoin de test : des contenants, du mobilier et un peu de décor.",
+    "style": {
+      "id": 1,
+      "code": "rome-stylise-v0",
+      "nom": "Rome antique stylisée",
+      "version": 0,
+      "racine_id": 1,
+      "libelle": "Rome antique stylisée · v1"
+    },
+    "style_plus_recent": null,
+    "etat": "brouillon",
+    "cree_le": "2026-10-18T08:00:00Z",
+    "maj_le": "2026-10-18T08:00:00Z",
+    "duplique_de_id": null,
+    "credits_prevus": 0,
+    "proposition_tache_id": 3,
+    "nom_propose": "Un besoin de test : des contenants, du mobilier et un peu de décor",
+    "liste_validee": false,
+    "etape_courante": 1,
+    "etapes": [
+      {
+        "cle": "brief",
+        "libelle": "Objets",
+        "numero": 1,
+        "lien": "/projets/5/objets",
+        "atteinte": true,
+        "faite": false
+      },
+      {
+        "cle": "references",
+        "libelle": "Look",
+        "numero": 2,
+        "lien": "/projets/5/look",
+        "atteinte": false,
+        "faite": false
+      },
+      {
+        "cle": "generation",
+        "libelle": "Fabrication",
+        "numero": 3,
+        "lien": "/projets/5/fabrication",
+        "atteinte": false,
+        "faite": false
+      },
+      {
+        "cle": "revue",
+        "libelle": "Validation",
+        "numero": 4,
+        "lien": "/projets/5/validation",
+        "atteinte": false,
+        "faite": false
+      },
+      {
+        "cle": "essai",
+        "libelle": "Essai",
+        "numero": 5,
+        "lien": "/projets/5/essai",
+        "atteinte": false,
+        "faite": false
+      },
+      {
+        "cle": "jeu",
+        "libelle": "Jeu",
+        "numero": 6,
+        "lien": "/projets/5/jeu",
+        "atteinte": false,
+        "faite": false
+      }
+    ],
+    "ligne_etat": "4 objets · 0 gardé · 0 à décider · 0 réutilisé",
+    "etape": 1,
+    "libelle_etape": "Étape 1 sur 6 · Objets",
+    "statut": "Brouillon",
+    "ton": "idle",
+    "detail": "liste à valider",
+    "lien": "/projets/5/objets",
+    "action": "Reprendre",
+    "actions": [
+      {
+        "texte": "Reprendre",
+        "vers": "/projets/5/objets"
+      }
+    ],
+    "a_toi": false,
+    "compteurs": {
+      "total": 4,
+      "fabriques": 4,
+      "reutilises": 0,
+      "hors_perimetre": 0,
+      "a_creer": 3,
+      "references_a_choisir": 0,
+      "references_choisies": 0,
+      "cc0": 0,
+      "en_generation": 0,
+      "en_echec": 0,
+      "prets_revue": 0,
+      "gardes": 0,
+      "rejetes": 0,
+      "finis": 0
+    }
+  },
+  "GET /api/lots/{id}/validation#objets": {
+    "lot_id": 5,
+    "objets": [],
+    "resume": {
+      "total": 0,
+      "a_valider": 0,
+      "gardes": 0,
+      "jetes": 0,
+      "pas_prets": 0,
+      "texte": "4 encore à l'étape Objets"
+    },
+    "termine": false,
+    "fin": null,
+    "confirmation_retour": null,
+    "collection": "Un besoin de test : des contenants, du mobilier et un peu de décor"
+  },
   "GET /api/lots/{id}/objets/{oid}/demande": {
     "lot_id": 5,
     "objet_id": 4,
-    "objet": "Objet simulé 1 (géométrique, type connu)",
+    "objet": "Objet simulé 1",
     "type_objet": "scutum",
     "chemin_md": "generators/demandes/scutum.md",
     "script_attendu": "generators/scutum.py",
-    "markdown": "# Générateur à écrire : objet simulé 1 (géométrique, type connu)\n\ntype        : scutum\ntaille      : prop_moyen\ndimensions  : 0,65 × 1,10 m, profondeur 0,20 m\nbudget      : 6 000 tris (objet moyen, style rome-stylise-v0)\nmatériaux   : bois, cuir (palette du style)\npivot       : au sol, centré\nsymétrie    : X\nréférence   : aucune image, s'appuyer sur l'intention\n\nIntention : Réponse simulée de l'API Claude : objet géométrique, type connu d'exemple, prop moyen. En mode réel, Claude décrit ici l'objet demandé.\n\nParamètres attendus : largeur, hauteur, usure.\nDemandé par : lot Lot simulé e1a6.\n\nContrat : generators/CONTRAT.md (MANIFESTE + build(params, style, seed) ; 1 unité = 1 m, haut +Z, face -Y ;\ncouleurs, matériaux et budgets lus dans le style, jamais en dur).\n",
+    "markdown": "# Script à écrire : objet simulé 1\n\ntype        : scutum\ntaille      : prop_moyen\ndimensions  : 0,65 × 1,10 m, profondeur 0,20 m\nbudget      : 6 000 tris (objet moyen, style rome-stylise-v0)\nmatériaux   : bois, cuir (palette du style)\npivot       : au sol, centré\nsymétrie    : X\nimage       : aucune, s'appuyer sur l'intention\n\nIntention : Réponse simulée de l'API Claude : objet géométrique, type connu d'exemple, prop moyen. En mode réel, Claude décrit ici l'objet demandé.\n\nParamètres attendus : largeur, hauteur, usure.\nDemandé par le projet « Un besoin de test : des contenants, du mobilier et un peu de décor ».\n\nContrat : generators/CONTRAT.md (MANIFESTE + build(params, style, seed) ; 1 unité = 1 m, haut +Z, face -Y ;\ncouleurs, matériaux et budgets lus dans le style, jamais en dur).\n",
     "texte_a_coller": "Lis generators/demandes/scutum.md et écris generators/scutum.py en suivant generators/CONTRAT.md. Lance les tests de finition avant de rendre la main.",
     "etat": "a_ecrire",
     "libelle_etat": "Pas encore écrite",
@@ -2689,18 +2833,18 @@
     "script_detecte_le": null,
     "tests": {
       "disponibles": false,
-      "raison": "Les tests du script (finition, Blender) arrivent à l'étape 5 du plan"
+      "raison": "L'app ne lance pas encore les tests du script : demande-les à Claude Code"
     },
     "voie_objet": "a_creer"
   },
   "POST /api/lots/{id}/objets/{oid}/demande": {
     "lot_id": 5,
     "objet_id": 4,
-    "objet": "Objet simulé 1 (géométrique, type connu)",
+    "objet": "Objet simulé 1",
     "type_objet": "scutum",
     "chemin_md": "generators/demandes/scutum.md",
     "script_attendu": "generators/scutum.py",
-    "markdown": "# Générateur à écrire : objet simulé 1 (géométrique, type connu)\n\ntype        : scutum\ntaille      : prop_moyen\ndimensions  : 0,65 × 1,10 m, profondeur 0,20 m\nbudget      : 6 000 tris (objet moyen, style rome-stylise-v0)\nmatériaux   : bois, cuir (palette du style)\npivot       : au sol, centré\nsymétrie    : X\nréférence   : aucune image, s'appuyer sur l'intention\n\nIntention : Réponse simulée de l'API Claude : objet géométrique, type connu d'exemple, prop moyen. En mode réel, Claude décrit ici l'objet demandé.\n\nParamètres attendus : largeur, hauteur, usure.\nDemandé par : lot Lot simulé e1a6.\n\nContrat : generators/CONTRAT.md (MANIFESTE + build(params, style, seed) ; 1 unité = 1 m, haut +Z, face -Y ;\ncouleurs, matériaux et budgets lus dans le style, jamais en dur).\n",
+    "markdown": "# Script à écrire : objet simulé 1\n\ntype        : scutum\ntaille      : prop_moyen\ndimensions  : 0,65 × 1,10 m, profondeur 0,20 m\nbudget      : 6 000 tris (objet moyen, style rome-stylise-v0)\nmatériaux   : bois, cuir (palette du style)\npivot       : au sol, centré\nsymétrie    : X\nimage       : aucune, s'appuyer sur l'intention\n\nIntention : Réponse simulée de l'API Claude : objet géométrique, type connu d'exemple, prop moyen. En mode réel, Claude décrit ici l'objet demandé.\n\nParamètres attendus : largeur, hauteur, usure.\nDemandé par le projet « Un besoin de test : des contenants, du mobilier et un peu de décor ».\n\nContrat : generators/CONTRAT.md (MANIFESTE + build(params, style, seed) ; 1 unité = 1 m, haut +Z, face -Y ;\ncouleurs, matériaux et budgets lus dans le style, jamais en dur).\n",
     "texte_a_coller": "Lis generators/demandes/scutum.md et écris generators/scutum.py en suivant generators/CONTRAT.md. Lance les tests de finition avant de rendre la main.",
     "etat": "ecrite",
     "libelle_etat": "Écrite dans le dépôt",
@@ -2708,7 +2852,7 @@
     "script_detecte_le": null,
     "tests": {
       "disponibles": false,
-      "raison": "Les tests du script (finition, Blender) arrivent à l'étape 5 du plan"
+      "raison": "L'app ne lance pas encore les tests du script : demande-les à Claude Code"
     },
     "voie_objet": "a_creer"
   },
@@ -2718,14 +2862,14 @@
       {
         "id": 4,
         "lot_id": 5,
-        "nom": "Objet simulé 1 (géométrique, type connu)",
+        "nom": "Objet simulé 1",
         "type_objet": "scutum",
         "description": "Réponse simulée de l'API Claude : objet géométrique, type connu d'exemple, prop moyen. En mode réel, Claude décrit ici l'objet demandé.",
         "categorie": "prop_moyen",
         "nature": "geometrique",
         "voie": "a_creer",
         "voie_forcee": false,
-        "raison_voie": "Aucun générateur pour ce type : à écrire avec Claude Code, ou passer en voie IA",
+        "raison_voie": "Aucun script ne sait le construire : fais-le écrire par Claude Code, ou passe-le par IA",
         "regle_id": 6,
         "generateur": null,
         "etape": "brief",
@@ -2735,6 +2879,7 @@
         "famille": "props",
         "cc0_ref": null,
         "ordre": 1,
+        "genre_nom": "m",
         "reference_id": null,
         "consigne": null,
         "motif_jet": null,
@@ -2763,14 +2908,14 @@
       {
         "id": 5,
         "lot_id": 5,
-        "nom": "Objet simulé 2 (géométrique, type inconnu)",
+        "nom": "Objet simulé 2",
         "type_objet": "objet simule 43",
         "description": "Réponse simulée de l'API Claude : objet géométrique, type inconnu d'exemple, grand prop. En mode réel, Claude décrit ici l'objet demandé.",
         "categorie": "grand_prop",
         "nature": "geometrique",
         "voie": "a_creer",
         "voie_forcee": false,
-        "raison_voie": "Aucun générateur pour ce type : à écrire avec Claude Code, ou passer en voie IA",
+        "raison_voie": "Aucun script ne sait le construire : fais-le écrire par Claude Code, ou passe-le par IA",
         "regle_id": 6,
         "generateur": null,
         "etape": "brief",
@@ -2780,6 +2925,7 @@
         "famille": "mobilier",
         "cc0_ref": null,
         "ordre": 2,
+        "genre_nom": "m",
         "reference_id": null,
         "consigne": null,
         "motif_jet": null,
@@ -2808,14 +2954,14 @@
       {
         "id": 6,
         "lot_id": 5,
-        "nom": "Objet simulé 3 (ornemental)",
+        "nom": "Objet simulé 3",
         "type_objet": "ornement simule 18",
         "description": "Réponse simulée de l'API Claude : objet ornemental d'exemple, prop moyen. En mode réel, Claude décrit ici l'objet demandé.",
         "categorie": "prop_moyen",
         "nature": "ornemental",
         "voie": "ia",
         "voie_forcee": false,
-        "raison_voie": "",
+        "raison_voie": "Fait par IA",
         "regle_id": 5,
         "generateur": "meshy",
         "etape": "brief",
@@ -2825,6 +2971,7 @@
         "famille": "contenants",
         "cc0_ref": null,
         "ordre": 3,
+        "genre_nom": "m",
         "reference_id": null,
         "consigne": null,
         "motif_jet": null,
@@ -2849,14 +2996,14 @@
       {
         "id": 7,
         "lot_id": 5,
-        "nom": "Objet simulé 4 (mixte)",
+        "nom": "Objet simulé 4",
         "type_objet": "mixte simule 25",
-        "description": "Réponse simulée de l'API Claude : objet mixte d'exemple, module archi. En mode réel, Claude décrit ici l'objet demandé.",
+        "description": "Réponse simulée de l'API Claude : objet d'exemple, module archi. En mode réel, Claude décrit ici l'objet demandé.",
         "categorie": "module_archi",
         "nature": "mixte",
         "voie": "a_creer",
         "voie_forcee": false,
-        "raison_voie": "2 pièces, dont « fût simulé » sans générateur : à écrire avec Claude Code, ou passer en voie IA",
+        "raison_voie": "Aucun script ne sait construire « fût simulé » : fais-le écrire par Claude Code, ou passe l'objet par IA",
         "regle_id": 4,
         "generateur": null,
         "etape": "brief",
@@ -2866,6 +3013,7 @@
         "famille": "archi",
         "cc0_ref": null,
         "ordre": 4,
+        "genre_nom": "m",
         "reference_id": null,
         "consigne": null,
         "motif_jet": null,
@@ -2914,7 +3062,7 @@
       {
         "id": 8,
         "lot_id": 5,
-        "nom": "Objet simulé 5 (personnage)",
+        "nom": "Objet simulé 5",
         "type_objet": "personnage simule 63",
         "description": "Réponse simulée de l'API Claude : objet personnage d'exemple, prop moyen. En mode réel, Claude décrit ici l'objet demandé.",
         "categorie": "prop_moyen",
@@ -2931,6 +3079,7 @@
         "famille": "props",
         "cc0_ref": null,
         "ordre": 5,
+        "genre_nom": "m",
         "reference_id": null,
         "consigne": null,
         "motif_jet": null,
@@ -3062,7 +3211,7 @@
     "generateurs_invalides": {}
   },
   "POST /api/lots/{id}/valider-brief#409": {
-    "erreur": "générateur à écrire avant de lancer : Objet simulé 1 (géométrique, type connu), Objet simulé 2 (géométrique, type inconnu), Objet simulé 4 (mixte) (prépare la demande pour Claude Code, ou passe l'objet en voie IA)",
+    "erreur": "aucun script ne sait encore construire : Objet simulé 1, Objet simulé 2, Objet simulé 4 (fais-le écrire par Claude Code, ou passe l'objet par IA)",
     "detail": null
   },
   "PATCH /api/lots/{id}/objets/{oid}#ia": {
@@ -3071,14 +3220,14 @@
       {
         "id": 4,
         "lot_id": 5,
-        "nom": "Objet simulé 1 (géométrique, type connu)",
+        "nom": "Objet simulé 1",
         "type_objet": "scutum",
         "description": "Réponse simulée de l'API Claude : objet géométrique, type connu d'exemple, prop moyen. En mode réel, Claude décrit ici l'objet demandé.",
         "categorie": "prop_moyen",
         "nature": "geometrique",
         "voie": "ia",
         "voie_forcee": true,
-        "raison_voie": "Voie choisie à la main",
+        "raison_voie": "Fait par IA, à ta demande",
         "regle_id": 6,
         "generateur": "meshy",
         "etape": "brief",
@@ -3088,6 +3237,7 @@
         "famille": "props",
         "cc0_ref": null,
         "ordre": 1,
+        "genre_nom": "m",
         "reference_id": null,
         "consigne": null,
         "motif_jet": null,
@@ -3116,14 +3266,14 @@
       {
         "id": 5,
         "lot_id": 5,
-        "nom": "Objet simulé 2 (géométrique, type inconnu)",
+        "nom": "Objet simulé 2",
         "type_objet": "objet simule 43",
         "description": "Réponse simulée de l'API Claude : objet géométrique, type inconnu d'exemple, grand prop. En mode réel, Claude décrit ici l'objet demandé.",
         "categorie": "grand_prop",
         "nature": "geometrique",
         "voie": "ia",
         "voie_forcee": true,
-        "raison_voie": "Voie choisie à la main",
+        "raison_voie": "Fait par IA, à ta demande",
         "regle_id": 6,
         "generateur": "meshy",
         "etape": "brief",
@@ -3133,6 +3283,7 @@
         "famille": "mobilier",
         "cc0_ref": null,
         "ordre": 2,
+        "genre_nom": "m",
         "reference_id": null,
         "consigne": null,
         "motif_jet": null,
@@ -3161,14 +3312,14 @@
       {
         "id": 6,
         "lot_id": 5,
-        "nom": "Objet simulé 3 (ornemental)",
+        "nom": "Objet simulé 3",
         "type_objet": "ornement simule 18",
         "description": "Réponse simulée de l'API Claude : objet ornemental d'exemple, prop moyen. En mode réel, Claude décrit ici l'objet demandé.",
         "categorie": "prop_moyen",
         "nature": "ornemental",
         "voie": "ia",
         "voie_forcee": false,
-        "raison_voie": "",
+        "raison_voie": "Fait par IA",
         "regle_id": 5,
         "generateur": "meshy",
         "etape": "brief",
@@ -3178,6 +3329,7 @@
         "famille": "contenants",
         "cc0_ref": null,
         "ordre": 3,
+        "genre_nom": "m",
         "reference_id": null,
         "consigne": null,
         "motif_jet": null,
@@ -3202,14 +3354,14 @@
       {
         "id": 7,
         "lot_id": 5,
-        "nom": "Objet simulé 4 (mixte)",
+        "nom": "Objet simulé 4",
         "type_objet": "mixte simule 25",
-        "description": "Réponse simulée de l'API Claude : objet mixte d'exemple, module archi. En mode réel, Claude décrit ici l'objet demandé.",
+        "description": "Réponse simulée de l'API Claude : objet d'exemple, module archi. En mode réel, Claude décrit ici l'objet demandé.",
         "categorie": "module_archi",
         "nature": "mixte",
         "voie": "ia",
         "voie_forcee": true,
-        "raison_voie": "Voie choisie à la main",
+        "raison_voie": "Fait par IA, à ta demande",
         "regle_id": 4,
         "generateur": "meshy",
         "etape": "brief",
@@ -3219,6 +3371,7 @@
         "famille": "archi",
         "cc0_ref": null,
         "ordre": 4,
+        "genre_nom": "m",
         "reference_id": null,
         "consigne": null,
         "motif_jet": null,
@@ -3229,28 +3382,7 @@
           "hauteur": 3.52,
           "source": "claude"
         },
-        "pieces": [
-          {
-            "id": 1,
-            "ordre": 1,
-            "nom": "Fût simulé",
-            "nature": "geometrique",
-            "type_objet": "fut simule 25",
-            "voie": "a_creer",
-            "generateur": null,
-            "etape": "brief"
-          },
-          {
-            "id": 2,
-            "ordre": 2,
-            "nom": "Chapiteau simulé",
-            "nature": "ornemental",
-            "type_objet": "chapiteau simule 25",
-            "voie": "ia",
-            "generateur": "meshy",
-            "etape": "brief"
-          }
-        ],
+        "pieces": [],
         "materiaux": [
           "materiau"
         ],
@@ -3267,7 +3399,7 @@
       {
         "id": 8,
         "lot_id": 5,
-        "nom": "Objet simulé 5 (personnage)",
+        "nom": "Objet simulé 5",
         "type_objet": "personnage simule 63",
         "description": "Réponse simulée de l'API Claude : objet personnage d'exemple, prop moyen. En mode réel, Claude décrit ici l'objet demandé.",
         "categorie": "prop_moyen",
@@ -3284,6 +3416,7 @@
         "famille": "props",
         "cc0_ref": null,
         "ordre": 5,
+        "genre_nom": "m",
         "reference_id": null,
         "consigne": null,
         "motif_jet": null,
@@ -3326,7 +3459,7 @@
   },
   "POST /api/lots/{id}/valider-brief": {
     "id": 5,
-    "nom": "Lot simulé e1a6",
+    "nom": "Un besoin de test : des contenants, du mobilier et un peu de décor",
     "theme": "Thème de test",
     "besoin": "Un besoin de test : des contenants, du mobilier et un peu de décor.",
     "style": {
@@ -3334,7 +3467,8 @@
       "code": "rome-stylise-v0",
       "nom": "Rome antique stylisée",
       "version": 0,
-      "racine_id": 1
+      "racine_id": 1,
+      "libelle": "Rome antique stylisée · v1"
     },
     "style_plus_recent": null,
     "etat": "en_cours",
@@ -3343,14 +3477,15 @@
     "duplique_de_id": null,
     "credits_prevus": 126,
     "proposition_tache_id": 3,
-    "nom_propose": "Lot simulé e1a6",
+    "nom_propose": "Un besoin de test : des contenants, du mobilier et un peu de décor",
+    "liste_validee": true,
     "etape_courante": 2,
     "etapes": [
       {
         "cle": "brief",
         "libelle": "Objets",
         "numero": 1,
-        "lien": "/lots/5/brief",
+        "lien": "/projets/5/objets",
         "atteinte": true,
         "faite": true
       },
@@ -3358,7 +3493,7 @@
         "cle": "references",
         "libelle": "Look",
         "numero": 2,
-        "lien": "/lots/5/references",
+        "lien": "/projets/5/look",
         "atteinte": true,
         "faite": false
       },
@@ -3366,7 +3501,7 @@
         "cle": "generation",
         "libelle": "Fabrication",
         "numero": 3,
-        "lien": "/lots/5/generation",
+        "lien": "/projets/5/fabrication",
         "atteinte": false,
         "faite": false
       },
@@ -3374,7 +3509,7 @@
         "cle": "revue",
         "libelle": "Validation",
         "numero": 4,
-        "lien": "/lots/5/revue",
+        "lien": "/projets/5/validation",
         "atteinte": false,
         "faite": false
       },
@@ -3382,7 +3517,7 @@
         "cle": "essai",
         "libelle": "Essai",
         "numero": 5,
-        "lien": "/lots/5/essai",
+        "lien": "/projets/5/essai",
         "atteinte": false,
         "faite": false
       },
@@ -3390,23 +3525,23 @@
         "cle": "jeu",
         "libelle": "Jeu",
         "numero": 6,
-        "lien": "/lots/5/jeu",
+        "lien": "/projets/5/jeu",
         "atteinte": false,
         "faite": false
       }
     ],
-    "ligne_etat": "3 objets · 0 look choisi · 0 sans look à choisir (import, réutilisation)",
+    "ligne_etat": "3 objets · 0 look choisi",
     "etape": 2,
     "libelle_etape": "Étape 2 sur 6 · Look",
     "statut": "3 looks à choisir",
     "ton": "warn",
     "detail": "0 look choisi",
-    "lien": "/lots/5/references",
+    "lien": "/projets/5/look",
     "action": "Choisir",
     "actions": [
       {
         "texte": "Choisir",
-        "vers": "/lots/5/references"
+        "vers": "/projets/5/look"
       }
     ],
     "a_toi": true,
@@ -3432,12 +3567,12 @@
     "objets": [
       {
         "id": 4,
-        "nom": "Objet simulé 1 (géométrique, type connu)",
+        "nom": "Objet simulé 1",
         "voie": "ia",
         "genre": "images",
         "etape": "references",
         "piece_ia": null,
-        "consigne": "Objet simulé 1 (géométrique, type connu) : Réponse simulée de l'API Claude : objet géométrique, type connu d'exemple, prop moyen. En mode réel, Claude décrit ici l'objet demandé, Rome antique stylisée, prop de jeu vidéo, formes lisibles, couleurs terre cuite, ocre, bronze, marbre, fer, cuir, bois, pourpre, lin, pierre, fond neutre uni, éclairage doux, vue trois-quarts, sans texte",
+        "consigne": "Objet simulé 1 : Réponse simulée de l'API Claude : objet géométrique, type connu d'exemple, prop moyen. En mode réel, Claude décrit ici l'objet demandé, Rome antique stylisée, prop de jeu vidéo, formes lisibles, couleurs terre cuite, ocre, bronze, marbre, fer, cuir, bois, pourpre, lin, pierre, fond neutre uni, éclairage doux, vue trois-quarts, sans texte",
         "consigne_modifiee": false,
         "peut_changer": true,
         "choix_id": null,
@@ -3453,12 +3588,12 @@
       },
       {
         "id": 5,
-        "nom": "Objet simulé 2 (géométrique, type inconnu)",
+        "nom": "Objet simulé 2",
         "voie": "ia",
         "genre": "images",
         "etape": "references",
         "piece_ia": null,
-        "consigne": "Objet simulé 2 (géométrique, type inconnu) : Réponse simulée de l'API Claude : objet géométrique, type inconnu d'exemple, grand prop. En mode réel, Claude décrit ici l'objet demandé, Rome antique stylisée, prop de jeu vidéo, formes lisibles, couleurs terre cuite, ocre, bronze, marbre, fer, cuir, bois, pourpre, lin, pierre, fond neutre uni, éclairage doux, vue trois-quarts, sans texte",
+        "consigne": "Objet simulé 2 : Réponse simulée de l'API Claude : objet géométrique, type inconnu d'exemple, grand prop. En mode réel, Claude décrit ici l'objet demandé, Rome antique stylisée, prop de jeu vidéo, formes lisibles, couleurs terre cuite, ocre, bronze, marbre, fer, cuir, bois, pourpre, lin, pierre, fond neutre uni, éclairage doux, vue trois-quarts, sans texte",
         "consigne_modifiee": false,
         "peut_changer": true,
         "choix_id": null,
@@ -3474,12 +3609,12 @@
       },
       {
         "id": 7,
-        "nom": "Objet simulé 4 (mixte)",
+        "nom": "Objet simulé 4",
         "voie": "ia",
         "genre": "images",
         "etape": "references",
         "piece_ia": null,
-        "consigne": "Objet simulé 4 (mixte) : Réponse simulée de l'API Claude : objet mixte d'exemple, module archi. En mode réel, Claude décrit ici l'objet demandé, module d'architecture romaine stylisée, jeu vidéo, proportions nettes, couleurs terre cuite, ocre, bronze, marbre, fer, cuir, bois, pourpre, lin, pierre, fond neutre uni, vue trois-quarts, sans texte",
+        "consigne": "Objet simulé 4 : Réponse simulée de l'API Claude : objet d'exemple, module archi. En mode réel, Claude décrit ici l'objet demandé, module d'architecture romaine stylisée, jeu vidéo, proportions nettes, couleurs terre cuite, ocre, bronze, marbre, fer, cuir, bois, pourpre, lin, pierre, fond neutre uni, vue trois-quarts, sans texte",
         "consigne_modifiee": false,
         "peut_changer": true,
         "choix_id": null,
@@ -3497,9 +3632,9 @@
     "choisies": 0,
     "a_choisir": 3,
     "sans_choix": [
-      "Objet simulé 1 (géométrique, type connu)",
-      "Objet simulé 2 (géométrique, type inconnu)",
-      "Objet simulé 4 (mixte)"
+      "Objet simulé 1",
+      "Objet simulé 2",
+      "Objet simulé 4"
     ],
     "sans_reference": [],
     "deja_lances": 0,
@@ -3511,6 +3646,7 @@
       "id": 1,
       "code": "rome-stylise-v0",
       "nom": "Rome antique stylisée",
+      "libelle": "Rome antique stylisée · v1",
       "palette": [
         {
           "nom": "terre_cuite",
@@ -3592,12 +3728,12 @@
     "objets": [
       {
         "id": 4,
-        "nom": "Objet simulé 1 (géométrique, type connu)",
+        "nom": "Objet simulé 1",
         "voie": "ia",
         "genre": "images",
         "etape": "references",
         "piece_ia": null,
-        "consigne": "Objet simulé 1 (géométrique, type connu) : Réponse simulée de l'API Claude : objet géométrique, type connu d'exemple, prop moyen. En mode réel, Claude décrit ici l'objet demandé, Rome antique stylisée, prop de jeu vidéo, formes lisibles, couleurs terre cuite, ocre, bronze, marbre, fer, cuir, bois, pourpre, lin, pierre, fond neutre uni, éclairage doux, vue trois-quarts, sans texte",
+        "consigne": "Objet simulé 1 : Réponse simulée de l'API Claude : objet géométrique, type connu d'exemple, prop moyen. En mode réel, Claude décrit ici l'objet demandé, Rome antique stylisée, prop de jeu vidéo, formes lisibles, couleurs terre cuite, ocre, bronze, marbre, fer, cuir, bois, pourpre, lin, pierre, fond neutre uni, éclairage doux, vue trois-quarts, sans texte",
         "consigne_modifiee": false,
         "peut_changer": true,
         "choix_id": null,
@@ -3649,12 +3785,12 @@
       },
       {
         "id": 5,
-        "nom": "Objet simulé 2 (géométrique, type inconnu)",
+        "nom": "Objet simulé 2",
         "voie": "ia",
         "genre": "images",
         "etape": "references",
         "piece_ia": null,
-        "consigne": "Objet simulé 2 (géométrique, type inconnu) : Réponse simulée de l'API Claude : objet géométrique, type inconnu d'exemple, grand prop. En mode réel, Claude décrit ici l'objet demandé, Rome antique stylisée, prop de jeu vidéo, formes lisibles, couleurs terre cuite, ocre, bronze, marbre, fer, cuir, bois, pourpre, lin, pierre, fond neutre uni, éclairage doux, vue trois-quarts, sans texte",
+        "consigne": "Objet simulé 2 : Réponse simulée de l'API Claude : objet géométrique, type inconnu d'exemple, grand prop. En mode réel, Claude décrit ici l'objet demandé, Rome antique stylisée, prop de jeu vidéo, formes lisibles, couleurs terre cuite, ocre, bronze, marbre, fer, cuir, bois, pourpre, lin, pierre, fond neutre uni, éclairage doux, vue trois-quarts, sans texte",
         "consigne_modifiee": false,
         "peut_changer": true,
         "choix_id": null,
@@ -3706,12 +3842,12 @@
       },
       {
         "id": 7,
-        "nom": "Objet simulé 4 (mixte)",
+        "nom": "Objet simulé 4",
         "voie": "ia",
         "genre": "images",
         "etape": "references",
         "piece_ia": null,
-        "consigne": "Objet simulé 4 (mixte) : Réponse simulée de l'API Claude : objet mixte d'exemple, module archi. En mode réel, Claude décrit ici l'objet demandé, module d'architecture romaine stylisée, jeu vidéo, proportions nettes, couleurs terre cuite, ocre, bronze, marbre, fer, cuir, bois, pourpre, lin, pierre, fond neutre uni, vue trois-quarts, sans texte",
+        "consigne": "Objet simulé 4 : Réponse simulée de l'API Claude : objet d'exemple, module archi. En mode réel, Claude décrit ici l'objet demandé, module d'architecture romaine stylisée, jeu vidéo, proportions nettes, couleurs terre cuite, ocre, bronze, marbre, fer, cuir, bois, pourpre, lin, pierre, fond neutre uni, vue trois-quarts, sans texte",
         "consigne_modifiee": false,
         "peut_changer": true,
         "choix_id": null,
@@ -3765,9 +3901,9 @@
     "choisies": 0,
     "a_choisir": 3,
     "sans_choix": [
-      "Objet simulé 1 (géométrique, type connu)",
-      "Objet simulé 2 (géométrique, type inconnu)",
-      "Objet simulé 4 (mixte)"
+      "Objet simulé 1",
+      "Objet simulé 2",
+      "Objet simulé 4"
     ],
     "sans_reference": [],
     "deja_lances": 0,
@@ -3779,6 +3915,7 @@
       "id": 1,
       "code": "rome-stylise-v0",
       "nom": "Rome antique stylisée",
+      "libelle": "Rome antique stylisée · v1",
       "palette": [
         {
           "nom": "terre_cuite",
@@ -3857,12 +3994,12 @@
   },
   "PUT /api/lots/{id}/objets/{oid}/reference": {
     "id": 4,
-    "nom": "Objet simulé 1 (géométrique, type connu)",
+    "nom": "Objet simulé 1",
     "voie": "ia",
     "genre": "images",
     "etape": "references",
     "piece_ia": null,
-    "consigne": "Objet simulé 1 (géométrique, type connu) : Réponse simulée de l'API Claude : objet géométrique, type connu d'exemple, prop moyen. En mode réel, Claude décrit ici l'objet demandé, Rome antique stylisée, prop de jeu vidéo, formes lisibles, couleurs terre cuite, ocre, bronze, marbre, fer, cuir, bois, pourpre, lin, pierre, fond neutre uni, éclairage doux, vue trois-quarts, sans texte",
+    "consigne": "Objet simulé 1 : Réponse simulée de l'API Claude : objet géométrique, type connu d'exemple, prop moyen. En mode réel, Claude décrit ici l'objet demandé, Rome antique stylisée, prop de jeu vidéo, formes lisibles, couleurs terre cuite, ocre, bronze, marbre, fer, cuir, bois, pourpre, lin, pierre, fond neutre uni, éclairage doux, vue trois-quarts, sans texte",
     "consigne_modifiee": false,
     "peut_changer": true,
     "choix_id": 1,
@@ -3914,7 +4051,7 @@
   },
   "PUT /api/lots/{id}/objets/{oid}/consigne": {
     "id": 4,
-    "nom": "Objet simulé 1 (géométrique, type connu)",
+    "nom": "Objet simulé 1",
     "voie": "ia",
     "genre": "images",
     "etape": "references",
@@ -3973,7 +4110,7 @@
     "tache_id": 7,
     "objet": {
       "id": 4,
-      "nom": "Objet simulé 1 (géométrique, type connu)",
+      "nom": "Objet simulé 1",
       "voie": "ia",
       "genre": "images",
       "etape": "references",
@@ -4040,12 +4177,12 @@
   },
   "POST /api/lots/{id}/objets/{oid}/image": {
     "id": 5,
-    "nom": "Objet simulé 2 (géométrique, type inconnu)",
+    "nom": "Objet simulé 2",
     "voie": "ia",
     "genre": "images",
     "etape": "references",
     "piece_ia": null,
-    "consigne": "Objet simulé 2 (géométrique, type inconnu) : Réponse simulée de l'API Claude : objet géométrique, type inconnu d'exemple, grand prop. En mode réel, Claude décrit ici l'objet demandé, Rome antique stylisée, prop de jeu vidéo, formes lisibles, couleurs terre cuite, ocre, bronze, marbre, fer, cuir, bois, pourpre, lin, pierre, fond neutre uni, éclairage doux, vue trois-quarts, sans texte",
+    "consigne": "Objet simulé 2 : Réponse simulée de l'API Claude : objet géométrique, type inconnu d'exemple, grand prop. En mode réel, Claude décrit ici l'objet demandé, Rome antique stylisée, prop de jeu vidéo, formes lisibles, couleurs terre cuite, ocre, bronze, marbre, fer, cuir, bois, pourpre, lin, pierre, fond neutre uni, éclairage doux, vue trois-quarts, sans texte",
     "consigne_modifiee": false,
     "peut_changer": true,
     "choix_id": 13,
@@ -4110,7 +4247,7 @@
     "objets": [
       {
         "id": 4,
-        "nom": "Objet simulé 1 (géométrique, type connu)",
+        "nom": "Objet simulé 1",
         "voie": "ia",
         "genre": "images",
         "etape": "references",
@@ -4172,12 +4309,12 @@
       },
       {
         "id": 5,
-        "nom": "Objet simulé 2 (géométrique, type inconnu)",
+        "nom": "Objet simulé 2",
         "voie": "ia",
         "genre": "images",
         "etape": "references",
         "piece_ia": null,
-        "consigne": "Objet simulé 2 (géométrique, type inconnu) : Réponse simulée de l'API Claude : objet géométrique, type inconnu d'exemple, grand prop. En mode réel, Claude décrit ici l'objet demandé, Rome antique stylisée, prop de jeu vidéo, formes lisibles, couleurs terre cuite, ocre, bronze, marbre, fer, cuir, bois, pourpre, lin, pierre, fond neutre uni, éclairage doux, vue trois-quarts, sans texte",
+        "consigne": "Objet simulé 2 : Réponse simulée de l'API Claude : objet géométrique, type inconnu d'exemple, grand prop. En mode réel, Claude décrit ici l'objet demandé, Rome antique stylisée, prop de jeu vidéo, formes lisibles, couleurs terre cuite, ocre, bronze, marbre, fer, cuir, bois, pourpre, lin, pierre, fond neutre uni, éclairage doux, vue trois-quarts, sans texte",
         "consigne_modifiee": false,
         "peut_changer": true,
         "choix_id": 13,
@@ -4239,12 +4376,12 @@
       },
       {
         "id": 7,
-        "nom": "Objet simulé 4 (mixte)",
+        "nom": "Objet simulé 4",
         "voie": "ia",
         "genre": "images",
         "etape": "references",
         "piece_ia": null,
-        "consigne": "Objet simulé 4 (mixte) : Réponse simulée de l'API Claude : objet mixte d'exemple, module archi. En mode réel, Claude décrit ici l'objet demandé, module d'architecture romaine stylisée, jeu vidéo, proportions nettes, couleurs terre cuite, ocre, bronze, marbre, fer, cuir, bois, pourpre, lin, pierre, fond neutre uni, vue trois-quarts, sans texte",
+        "consigne": "Objet simulé 4 : Réponse simulée de l'API Claude : objet d'exemple, module archi. En mode réel, Claude décrit ici l'objet demandé, module d'architecture romaine stylisée, jeu vidéo, proportions nettes, couleurs terre cuite, ocre, bronze, marbre, fer, cuir, bois, pourpre, lin, pierre, fond neutre uni, vue trois-quarts, sans texte",
         "consigne_modifiee": false,
         "peut_changer": true,
         "choix_id": null,
@@ -4298,7 +4435,7 @@
     "choisies": 2,
     "a_choisir": 3,
     "sans_choix": [
-      "Objet simulé 4 (mixte)"
+      "Objet simulé 4"
     ],
     "sans_reference": [],
     "deja_lances": 0,
@@ -4310,6 +4447,7 @@
       "id": 1,
       "code": "rome-stylise-v0",
       "nom": "Rome antique stylisée",
+      "libelle": "Rome antique stylisée · v1",
       "palette": [
         {
           "nom": "terre_cuite",
@@ -4388,7 +4526,7 @@
   },
   "GET /api/lots/{id}#references": {
     "id": 5,
-    "nom": "Lot simulé e1a6",
+    "nom": "Un besoin de test : des contenants, du mobilier et un peu de décor",
     "theme": "Thème de test",
     "besoin": "Un besoin de test : des contenants, du mobilier et un peu de décor.",
     "style": {
@@ -4396,7 +4534,8 @@
       "code": "rome-stylise-v0",
       "nom": "Rome antique stylisée",
       "version": 0,
-      "racine_id": 1
+      "racine_id": 1,
+      "libelle": "Rome antique stylisée · v1"
     },
     "style_plus_recent": null,
     "etat": "en_cours",
@@ -4405,14 +4544,15 @@
     "duplique_de_id": null,
     "credits_prevus": 126,
     "proposition_tache_id": 3,
-    "nom_propose": "Lot simulé e1a6",
+    "nom_propose": "Un besoin de test : des contenants, du mobilier et un peu de décor",
+    "liste_validee": true,
     "etape_courante": 2,
     "etapes": [
       {
         "cle": "brief",
         "libelle": "Objets",
         "numero": 1,
-        "lien": "/lots/5/brief",
+        "lien": "/projets/5/objets",
         "atteinte": true,
         "faite": true
       },
@@ -4420,7 +4560,7 @@
         "cle": "references",
         "libelle": "Look",
         "numero": 2,
-        "lien": "/lots/5/references",
+        "lien": "/projets/5/look",
         "atteinte": true,
         "faite": false
       },
@@ -4428,7 +4568,7 @@
         "cle": "generation",
         "libelle": "Fabrication",
         "numero": 3,
-        "lien": "/lots/5/generation",
+        "lien": "/projets/5/fabrication",
         "atteinte": false,
         "faite": false
       },
@@ -4436,7 +4576,7 @@
         "cle": "revue",
         "libelle": "Validation",
         "numero": 4,
-        "lien": "/lots/5/revue",
+        "lien": "/projets/5/validation",
         "atteinte": false,
         "faite": false
       },
@@ -4444,7 +4584,7 @@
         "cle": "essai",
         "libelle": "Essai",
         "numero": 5,
-        "lien": "/lots/5/essai",
+        "lien": "/projets/5/essai",
         "atteinte": false,
         "faite": false
       },
@@ -4452,23 +4592,23 @@
         "cle": "jeu",
         "libelle": "Jeu",
         "numero": 6,
-        "lien": "/lots/5/jeu",
+        "lien": "/projets/5/jeu",
         "atteinte": false,
         "faite": false
       }
     ],
-    "ligne_etat": "3 objets · 2 looks choisis · 0 sans look à choisir (import, réutilisation)",
+    "ligne_etat": "3 objets · 2 looks choisis",
     "etape": 2,
     "libelle_etape": "Étape 2 sur 6 · Look",
     "statut": "1 look à choisir",
     "ton": "warn",
     "detail": "2 looks choisis",
-    "lien": "/lots/5/references",
+    "lien": "/projets/5/look",
     "action": "Choisir",
     "actions": [
       {
         "texte": "Choisir",
-        "vers": "/lots/5/references"
+        "vers": "/projets/5/look"
       }
     ],
     "a_toi": true,
@@ -4499,7 +4639,7 @@
     "par_ia": 2,
     "en_attente": 0,
     "mis_de_cote": [
-      "Objet simulé 4 (mixte)"
+      "Objet simulé 4"
     ]
   },
   "GET /api/lots/{id}/generation": {
@@ -4519,9 +4659,9 @@
     "objets": [
       {
         "id": 4,
-        "nom": "Objet simulé 1 (géométrique, type connu)",
+        "nom": "Objet simulé 1",
         "voie": "ia",
-        "fournisseur": "IA · Meshy (simulé) · file Meshy",
+        "fournisseur": "Par IA · Meshy (simulé)",
         "etapes": [
           {
             "cle": "meshy",
@@ -4573,9 +4713,9 @@
       },
       {
         "id": 5,
-        "nom": "Objet simulé 2 (géométrique, type inconnu)",
+        "nom": "Objet simulé 2",
         "voie": "ia",
-        "fournisseur": "IA · Meshy (simulé) · file Meshy",
+        "fournisseur": "Par IA · Meshy (simulé)",
         "etapes": [
           {
             "cle": "meshy",
@@ -4671,7 +4811,7 @@
       {
         "id": 7,
         "type": "references_images",
-        "libelle": "Images de référence (Meshy)",
+        "libelle": "Images du look (Meshy)",
         "file": "meshy",
         "libelle_file": "Meshy",
         "etat": "annulee",
@@ -4691,7 +4831,7 @@
       {
         "id": 6,
         "type": "references_images",
-        "libelle": "Images de référence (Meshy)",
+        "libelle": "Images du look (Meshy)",
         "file": "meshy",
         "libelle_file": "Meshy",
         "etat": "terminee",
@@ -4711,7 +4851,7 @@
       {
         "id": 5,
         "type": "references_images",
-        "libelle": "Images de référence (Meshy)",
+        "libelle": "Images du look (Meshy)",
         "file": "meshy",
         "libelle_file": "Meshy",
         "etat": "terminee",
@@ -4731,7 +4871,7 @@
       {
         "id": 4,
         "type": "references_images",
-        "libelle": "Images de référence (Meshy)",
+        "libelle": "Images du look (Meshy)",
         "file": "meshy",
         "libelle_file": "Meshy",
         "etat": "terminee",
@@ -4753,7 +4893,7 @@
         "type": "proposer_liste",
         "libelle": "Proposition de la liste par Claude",
         "file": "api",
-        "libelle_file": "API Claude",
+        "libelle_file": "Atelier 3D",
         "etat": "terminee",
         "tentatives": 1,
         "max_tentatives": 4,
@@ -4771,20 +4911,14 @@
     ],
     "generateurs": [
       {
-        "nom": "Générateurs par code",
-        "detail": "Voie code · 0 script Blender",
+        "nom": "Scripts",
+        "detail": "Par script · aucun script pour l'instant",
         "etat": "Aucun script",
         "ton": "idle"
       },
       {
         "nom": "Meshy",
-        "detail": "Voie IA · 30 crédits par génération texturée",
-        "etat": "Simulé",
-        "ton": "idle"
-      },
-      {
-        "nom": "ComfyUI",
-        "detail": "Voie IA · http://127.0.0.1:8188",
+        "detail": "Par IA · 30 crédits par objet",
         "etat": "Simulé",
         "ton": "idle"
       }
@@ -4819,15 +4953,15 @@
         "date": "2026-10-18T08:00:00Z",
         "type": "tache_creee",
         "niveau": "debug",
-        "titre": "Tâche proposer_liste créée",
-        "texte": "File api."
+        "titre": "Proposition de la liste par Claude : créé",
+        "texte": "Ce travail attend son tour."
       },
       {
         "id": 19,
         "date": "2026-10-18T08:00:00Z",
         "type": "tache_debutee",
         "niveau": "debug",
-        "titre": "Tâche proposer_liste démarrée",
+        "titre": "Proposition de la liste par Claude : démarré",
         "texte": "Tentative 1 sur 4."
       },
       {
@@ -4835,7 +4969,7 @@
         "date": "2026-10-18T08:00:00Z",
         "type": "tache_progression",
         "niveau": "debug",
-        "titre": "proposer_liste : demande envoyée à Claude",
+        "titre": "demande envoyée à Claude",
         "texte": "10 %"
       },
       {
@@ -4843,15 +4977,15 @@
         "date": "2026-10-18T08:00:00Z",
         "type": "liste_proposee",
         "niveau": "succes",
-        "titre": "Liste proposée (simulée) : Lot simulé e1a6",
-        "texte": "5 objets classés et routés."
+        "titre": "Liste proposée (simulée) : Un besoin de test : des contenants, du mobilier et un peu de décor",
+        "texte": "5 objets proposés."
       },
       {
         "id": 22,
         "date": "2026-10-18T08:00:00Z",
         "type": "tache_progression",
         "niveau": "debug",
-        "titre": "proposer_liste : 5 objets proposés",
+        "titre": "5 objets proposés",
         "texte": "100 %"
       },
       {
@@ -4859,7 +4993,7 @@
         "date": "2026-10-18T08:00:00Z",
         "type": "tache_terminee",
         "niveau": "succes",
-        "titre": "Tâche proposer_liste terminée",
+        "titre": "Proposition de la liste par Claude : terminé",
         "texte": ""
       }
     ]
@@ -4916,8 +5050,8 @@
         "peut_relancer": false,
         "peut_annuler": true,
         "contexte": {
-          "libelle": "Lot simulé e1a6",
-          "lien": "/lots/5/generation"
+          "libelle": "Un besoin de test : des contenants, du mobilier et un peu de décor",
+          "lien": "/projets/5/fabrication"
         }
       },
       {
@@ -4940,20 +5074,20 @@
         "peut_relancer": false,
         "peut_annuler": true,
         "contexte": {
-          "libelle": "Lot simulé e1a6",
-          "lien": "/lots/5/generation"
+          "libelle": "Un besoin de test : des contenants, du mobilier et un peu de décor",
+          "lien": "/projets/5/fabrication"
         }
       },
       {
         "id": 2,
         "type": "echec",
-        "libelle": "Tâche de test (échoue exprès)",
+        "libelle": "Travail de test (échoue exprès)",
         "file": "api",
-        "libelle_file": "API Claude",
+        "libelle_file": "Atelier 3D",
         "etat": "echouee",
         "tentatives": 1,
         "max_tentatives": 1,
-        "erreur": "RuntimeError: Meshy a échoué sur « caisse » : contenu refusé",
+        "erreur": "Meshy a échoué sur « caisse » : contenu refusé",
         "progression": null,
         "cree_le": "2026-10-18T08:00:00Z",
         "debute_le": "2026-10-18T08:00:00Z",
@@ -4968,7 +5102,7 @@
       {
         "id": 7,
         "type": "references_images",
-        "libelle": "Images de référence (Meshy)",
+        "libelle": "Images du look (Meshy)",
         "file": "meshy",
         "libelle_file": "Meshy",
         "etat": "annulee",
@@ -4985,14 +5119,14 @@
         "peut_relancer": true,
         "peut_annuler": false,
         "contexte": {
-          "libelle": "Lot simulé e1a6",
-          "lien": "/lots/5/references"
+          "libelle": "Un besoin de test : des contenants, du mobilier et un peu de décor",
+          "lien": "/projets/5/look"
         }
       },
       {
         "id": 6,
         "type": "references_images",
-        "libelle": "Images de référence (Meshy)",
+        "libelle": "Images du look (Meshy)",
         "file": "meshy",
         "libelle_file": "Meshy",
         "etat": "terminee",
@@ -5009,14 +5143,14 @@
         "peut_relancer": false,
         "peut_annuler": false,
         "contexte": {
-          "libelle": "Lot simulé e1a6",
-          "lien": "/lots/5/references"
+          "libelle": "Un besoin de test : des contenants, du mobilier et un peu de décor",
+          "lien": "/projets/5/look"
         }
       },
       {
         "id": 5,
         "type": "references_images",
-        "libelle": "Images de référence (Meshy)",
+        "libelle": "Images du look (Meshy)",
         "file": "meshy",
         "libelle_file": "Meshy",
         "etat": "terminee",
@@ -5033,14 +5167,14 @@
         "peut_relancer": false,
         "peut_annuler": false,
         "contexte": {
-          "libelle": "Lot simulé e1a6",
-          "lien": "/lots/5/references"
+          "libelle": "Un besoin de test : des contenants, du mobilier et un peu de décor",
+          "lien": "/projets/5/look"
         }
       },
       {
         "id": 4,
         "type": "references_images",
-        "libelle": "Images de référence (Meshy)",
+        "libelle": "Images du look (Meshy)",
         "file": "meshy",
         "libelle_file": "Meshy",
         "etat": "terminee",
@@ -5057,8 +5191,8 @@
         "peut_relancer": false,
         "peut_annuler": false,
         "contexte": {
-          "libelle": "Lot simulé e1a6",
-          "lien": "/lots/5/references"
+          "libelle": "Un besoin de test : des contenants, du mobilier et un peu de décor",
+          "lien": "/projets/5/look"
         }
       },
       {
@@ -5066,7 +5200,7 @@
         "type": "proposer_liste",
         "libelle": "Proposition de la liste par Claude",
         "file": "api",
-        "libelle_file": "API Claude",
+        "libelle_file": "Atelier 3D",
         "etat": "terminee",
         "tentatives": 1,
         "max_tentatives": 4,
@@ -5081,8 +5215,8 @@
         "peut_relancer": false,
         "peut_annuler": false,
         "contexte": {
-          "libelle": "Lot simulé e1a6",
-          "lien": "/lots/5/brief"
+          "libelle": "Un besoin de test : des contenants, du mobilier et un peu de décor",
+          "lien": "/projets/5/objets"
         }
       },
       {
@@ -5105,7 +5239,7 @@
         "peut_relancer": false,
         "peut_annuler": false,
         "contexte": {
-          "libelle": "Style medieval-stylise-v0",
+          "libelle": "Style Médiéval stylisé · v1",
           "lien": "/styles?style=medieval-stylise-v0"
         }
       }
@@ -5186,7 +5320,7 @@
     "lots": [
       {
         "id": 5,
-        "nom": "Lot simulé e1a6",
+        "nom": "Un besoin de test : des contenants, du mobilier et un peu de décor",
         "theme": "Thème de test",
         "nb_objets": 2,
         "style": {
@@ -5194,7 +5328,8 @@
           "code": "rome-stylise-v0",
           "nom": "Rome antique stylisée",
           "version": 0,
-          "racine_id": 1
+          "racine_id": 1,
+          "libelle": "Rome antique stylisée · v1"
         },
         "etat": "en_cours",
         "cree_le": "2026-10-18T08:00:00Z",
@@ -5204,12 +5339,12 @@
         "statut": "En fabrication",
         "ton": "run",
         "detail": "0 sur 2 fabriqués",
-        "lien": "/lots/5/generation",
+        "lien": "/projets/5/fabrication",
         "action": "Suivre",
         "actions": [
           {
             "texte": "Suivre",
-            "vers": "/lots/5/generation"
+            "vers": "/projets/5/fabrication"
           }
         ],
         "a_toi": false,
@@ -5244,12 +5379,12 @@
         "statut": "Brouillon",
         "ton": "idle",
         "detail": "aucun objet pour l'instant",
-        "lien": "/lots/4/brief",
+        "lien": "/projets/4/objets",
         "action": "Reprendre",
         "actions": [
           {
             "texte": "Reprendre",
-            "vers": "/lots/4/brief"
+            "vers": "/projets/4/objets"
           }
         ],
         "a_toi": false,
@@ -5284,12 +5419,12 @@
         "statut": "1 look à choisir",
         "ton": "warn",
         "detail": "0 look choisi",
-        "lien": "/lots/3/references",
+        "lien": "/projets/3/look",
         "action": "Choisir",
         "actions": [
           {
             "texte": "Choisir",
-            "vers": "/lots/3/references"
+            "vers": "/projets/3/look"
           }
         ],
         "a_toi": true,
@@ -5324,12 +5459,12 @@
         "statut": "1 look à choisir",
         "ton": "warn",
         "detail": "0 look choisi",
-        "lien": "/lots/2/references",
+        "lien": "/projets/2/look",
         "action": "Choisir",
         "actions": [
           {
             "texte": "Choisir",
-            "vers": "/lots/2/references"
+            "vers": "/projets/2/look"
           }
         ],
         "a_toi": true,
@@ -5364,12 +5499,12 @@
         "statut": "1 look à choisir",
         "ton": "warn",
         "detail": "0 look choisi",
-        "lien": "/lots/1/references",
+        "lien": "/projets/1/look",
         "action": "Choisir",
         "actions": [
           {
             "texte": "Choisir",
-            "vers": "/lots/1/references"
+            "vers": "/projets/1/look"
           }
         ],
         "a_toi": true,
@@ -5394,7 +5529,7 @@
   },
   "POST /api/lots/{id}/dupliquer": {
     "id": 6,
-    "nom": "Lot simulé e1a6 (copie)",
+    "nom": "Un besoin de test : des contenants, du mobilier et un peu de décor (copie)",
     "theme": "Thème de test",
     "besoin": "Un besoin de test : des contenants, du mobilier et un peu de décor.",
     "style": {
@@ -5402,7 +5537,8 @@
       "code": "rome-stylise-v0",
       "nom": "Rome antique stylisée",
       "version": 0,
-      "racine_id": 1
+      "racine_id": 1,
+      "libelle": "Rome antique stylisée · v1"
     },
     "style_plus_recent": null,
     "etat": "brouillon",
@@ -5411,14 +5547,15 @@
     "duplique_de_id": 5,
     "credits_prevus": 0,
     "proposition_tache_id": null,
-    "nom_propose": "Lot simulé e1a6",
+    "nom_propose": "Un besoin de test : des contenants, du mobilier et un peu de décor",
+    "liste_validee": false,
     "etape_courante": 1,
     "etapes": [
       {
         "cle": "brief",
         "libelle": "Objets",
         "numero": 1,
-        "lien": "/lots/6/brief",
+        "lien": "/projets/6/objets",
         "atteinte": true,
         "faite": false
       },
@@ -5426,7 +5563,7 @@
         "cle": "references",
         "libelle": "Look",
         "numero": 2,
-        "lien": "/lots/6/references",
+        "lien": "/projets/6/look",
         "atteinte": false,
         "faite": false
       },
@@ -5434,7 +5571,7 @@
         "cle": "generation",
         "libelle": "Fabrication",
         "numero": 3,
-        "lien": "/lots/6/generation",
+        "lien": "/projets/6/fabrication",
         "atteinte": false,
         "faite": false
       },
@@ -5442,7 +5579,7 @@
         "cle": "revue",
         "libelle": "Validation",
         "numero": 4,
-        "lien": "/lots/6/revue",
+        "lien": "/projets/6/validation",
         "atteinte": false,
         "faite": false
       },
@@ -5450,7 +5587,7 @@
         "cle": "essai",
         "libelle": "Essai",
         "numero": 5,
-        "lien": "/lots/6/essai",
+        "lien": "/projets/6/essai",
         "atteinte": false,
         "faite": false
       },
@@ -5458,7 +5595,7 @@
         "cle": "jeu",
         "libelle": "Jeu",
         "numero": 6,
-        "lien": "/lots/6/jeu",
+        "lien": "/projets/6/jeu",
         "atteinte": false,
         "faite": false
       }
@@ -5469,12 +5606,12 @@
     "statut": "Brouillon",
     "ton": "idle",
     "detail": "liste à valider",
-    "lien": "/lots/6/brief",
+    "lien": "/projets/6/objets",
     "action": "Reprendre",
     "actions": [
       {
         "texte": "Reprendre",
-        "vers": "/lots/6/brief"
+        "vers": "/projets/6/objets"
       }
     ],
     "a_toi": false,
@@ -5497,7 +5634,7 @@
   },
   "GET /api/lots/{id}#style_plus_recent": {
     "id": 5,
-    "nom": "Lot simulé e1a6",
+    "nom": "Un besoin de test : des contenants, du mobilier et un peu de décor",
     "theme": "Thème de test",
     "besoin": "Un besoin de test : des contenants, du mobilier et un peu de décor.",
     "style": {
@@ -5505,12 +5642,15 @@
       "code": "rome-stylise-v0",
       "nom": "Rome antique stylisée",
       "version": 0,
-      "racine_id": 1
+      "racine_id": 1,
+      "libelle": "Rome antique stylisée · v1"
     },
     "style_plus_recent": {
       "id": 3,
       "code": "rome-stylise-v1",
-      "version": 1
+      "nom": "Rome antique stylisée",
+      "version": 1,
+      "libelle": "Rome antique stylisée · v2"
     },
     "etat": "en_cours",
     "cree_le": "2026-10-18T08:00:00Z",
@@ -5518,14 +5658,15 @@
     "duplique_de_id": null,
     "credits_prevus": 126,
     "proposition_tache_id": 3,
-    "nom_propose": "Lot simulé e1a6",
+    "nom_propose": "Un besoin de test : des contenants, du mobilier et un peu de décor",
+    "liste_validee": true,
     "etape_courante": 3,
     "etapes": [
       {
         "cle": "brief",
         "libelle": "Objets",
         "numero": 1,
-        "lien": "/lots/5/brief",
+        "lien": "/projets/5/objets",
         "atteinte": true,
         "faite": true
       },
@@ -5533,7 +5674,7 @@
         "cle": "references",
         "libelle": "Look",
         "numero": 2,
-        "lien": "/lots/5/references",
+        "lien": "/projets/5/look",
         "atteinte": true,
         "faite": true
       },
@@ -5541,7 +5682,7 @@
         "cle": "generation",
         "libelle": "Fabrication",
         "numero": 3,
-        "lien": "/lots/5/generation",
+        "lien": "/projets/5/fabrication",
         "atteinte": true,
         "faite": false
       },
@@ -5549,7 +5690,7 @@
         "cle": "revue",
         "libelle": "Validation",
         "numero": 4,
-        "lien": "/lots/5/revue",
+        "lien": "/projets/5/validation",
         "atteinte": false,
         "faite": false
       },
@@ -5557,7 +5698,7 @@
         "cle": "essai",
         "libelle": "Essai",
         "numero": 5,
-        "lien": "/lots/5/essai",
+        "lien": "/projets/5/essai",
         "atteinte": false,
         "faite": false
       },
@@ -5565,23 +5706,23 @@
         "cle": "jeu",
         "libelle": "Jeu",
         "numero": 6,
-        "lien": "/lots/5/jeu",
+        "lien": "/projets/5/jeu",
         "atteinte": false,
         "faite": false
       }
     ],
-    "ligne_etat": "2 objets · 2 looks choisis · 0 sans look à choisir (import, réutilisation)",
+    "ligne_etat": "2 objets · 2 looks choisis",
     "etape": 3,
     "libelle_etape": "Étape 3 sur 6 · Fabrication",
     "statut": "En fabrication",
     "ton": "run",
     "detail": "0 sur 2 fabriqués",
-    "lien": "/lots/5/generation",
+    "lien": "/projets/5/fabrication",
     "action": "Suivre",
     "actions": [
       {
         "texte": "Suivre",
-        "vers": "/lots/5/generation"
+        "vers": "/projets/5/fabrication"
       }
     ],
     "a_toi": false,
@@ -5605,12 +5746,12 @@
   "GET /api/lots/{id}/appliquer-style": {
     "objets_code": [],
     "objets_ia": [
-      "Objet simulé 1 (géométrique, type connu)",
-      "Objet simulé 2 (géométrique, type inconnu)"
+      "Objet simulé 1",
+      "Objet simulé 2"
     ],
     "credits": 60,
     "lancement_possible": false,
-    "raison": "Refaire les objets arrive avec la fabrication (étapes 5 et 7 du plan)"
+    "raison": "L'app ne sait pas encore appliquer une nouvelle version du style à un projet"
   },
   "GET /api/lots/{id}/validation": {
     "lot_id": 7,
@@ -5715,7 +5856,7 @@
           "credits_simules": false,
           "nombre_essais": 1
         },
-        "source": "Faite par Meshy d'après ton look · fabrication n° 1",
+        "source": "Fabrication n° 1 · par Meshy, d'après ton look",
         "avis": {
           "etat": "a_demander",
           "bouton": null,
@@ -5818,7 +5959,7 @@
           "credits_simules": false,
           "nombre_essais": 1
         },
-        "source": "Faite par Meshy d'après ton look · fabrication n° 1",
+        "source": "Fabrication n° 1 · par Meshy, d'après ton look",
         "avis": {
           "etat": "a_demander",
           "bouton": null,
@@ -5958,7 +6099,7 @@
       "credits_simules": false,
       "nombre_essais": 1
     },
-    "source": "Faite par Meshy d'après ton look · fabrication n° 1",
+    "source": "Fabrication n° 1 · par Meshy, d'après ton look",
     "avis": {
       "etat": "a_demander",
       "bouton": null,
@@ -5978,7 +6119,8 @@
         "facon": "par Meshy",
         "devenue": "gardée"
       }
-    ]
+    ],
+    "annonce": "« Amphore nette » : objet gardé dans « Projet validé »"
   },
   "POST /api/lots/{id}/objets/{oid}/decision#409": {
     "erreur": "Garder : cet objet n'est pas à valider",
@@ -5999,7 +6141,7 @@
           "y": 0.0,
           "z": 0.0
         },
-        "revoir": "/lots/7/revue?objet=14"
+        "revoir": "/projets/7/validation?objet=14"
       }
     ],
     "verdict": {
@@ -6008,19 +6150,23 @@
       "raisons": [
         {
           "ok": true,
-          "texte": "Proportions réalistes : amphore nette 0,90 m, personnage 1,75 m"
+          "texte": "Proportions réalistes : amphore nette 0,90 m, personnage 1,75 m",
+          "objets": []
         },
         {
           "ok": true,
-          "texte": "Même palette : terre cuite, tirée du style Rome antique stylisée"
+          "texte": "Même palette : terre cuite, tirée du style Rome antique stylisée",
+          "objets": []
         },
         {
           "ok": true,
-          "texte": "Rien ne flotte et rien ne se chevauche"
+          "texte": "Rien ne flotte et rien ne se chevauche",
+          "objets": []
         },
         {
           "ok": true,
-          "texte": "Assez léger : 3 816 triangles pour 1 objet, chacun dans son budget"
+          "texte": "Assez léger : 3 816 triangles pour 1 objet, chacun dans son budget",
+          "objets": []
         }
       ]
     },
@@ -6031,7 +6177,7 @@
       "texte": "1 objet à valider",
       "lien": {
         "texte": "Aller à la Validation",
-        "vers": "/lots/7/revue"
+        "vers": "/projets/7/validation"
       }
     },
     "peut_accepter": false,
@@ -6118,7 +6264,7 @@
       "credits_simules": false,
       "nombre_essais": 1
     },
-    "source": "Faite par Meshy d'après ton look · fabrication n° 1",
+    "source": "Fabrication n° 1 · par Meshy, d'après ton look",
     "avis": {
       "etat": "a_demander",
       "bouton": null,
@@ -6138,7 +6284,8 @@
         "facon": "par Meshy",
         "devenue": "jetée · Proportions"
       }
-    ]
+    ],
+    "annonce": "« Amphore à regarder » : objet jeté"
   },
   "GET /api/lots/{id}/validation#termine": {
     "lot_id": 7,
@@ -6243,7 +6390,7 @@
           "credits_simules": false,
           "nombre_essais": 1
         },
-        "source": "Faite par Meshy d'après ton look · fabrication n° 1",
+        "source": "Fabrication n° 1 · par Meshy, d'après ton look",
         "avis": {
           "etat": "a_demander",
           "bouton": null,
@@ -6346,7 +6493,7 @@
           "credits_simules": false,
           "nombre_essais": 1
         },
-        "source": "Faite par Meshy d'après ton look · fabrication n° 1",
+        "source": "Fabrication n° 1 · par Meshy, d'après ton look",
         "avis": {
           "etat": "a_demander",
           "bouton": null,
@@ -6383,7 +6530,7 @@
       "actions": [
         {
           "texte": "Essayer les objets ensemble →",
-          "vers": "/lots/7/essai"
+          "vers": "/projets/7/essai"
         }
       ]
     },
@@ -6400,12 +6547,15 @@
       "code": "rome-stylise-v0",
       "nom": "Rome antique stylisée",
       "version": 0,
-      "racine_id": 1
+      "racine_id": 1,
+      "libelle": "Rome antique stylisée · v1"
     },
     "style_plus_recent": {
       "id": 3,
       "code": "rome-stylise-v1",
-      "version": 1
+      "nom": "Rome antique stylisée",
+      "version": 1,
+      "libelle": "Rome antique stylisée · v2"
     },
     "etat": "en_cours",
     "cree_le": "2026-10-18T08:00:00Z",
@@ -6414,13 +6564,14 @@
     "credits_prevus": 0,
     "proposition_tache_id": null,
     "nom_propose": "",
+    "liste_validee": true,
     "etape_courante": 5,
     "etapes": [
       {
         "cle": "brief",
         "libelle": "Objets",
         "numero": 1,
-        "lien": "/lots/7/brief",
+        "lien": "/projets/7/objets",
         "atteinte": true,
         "faite": true
       },
@@ -6428,7 +6579,7 @@
         "cle": "references",
         "libelle": "Look",
         "numero": 2,
-        "lien": "/lots/7/references",
+        "lien": "/projets/7/look",
         "atteinte": true,
         "faite": true
       },
@@ -6436,7 +6587,7 @@
         "cle": "generation",
         "libelle": "Fabrication",
         "numero": 3,
-        "lien": "/lots/7/generation",
+        "lien": "/projets/7/fabrication",
         "atteinte": true,
         "faite": true
       },
@@ -6444,7 +6595,7 @@
         "cle": "revue",
         "libelle": "Validation",
         "numero": 4,
-        "lien": "/lots/7/revue",
+        "lien": "/projets/7/validation",
         "atteinte": true,
         "faite": true
       },
@@ -6452,7 +6603,7 @@
         "cle": "essai",
         "libelle": "Essai",
         "numero": 5,
-        "lien": "/lots/7/essai",
+        "lien": "/projets/7/essai",
         "atteinte": true,
         "faite": false
       },
@@ -6460,7 +6611,7 @@
         "cle": "jeu",
         "libelle": "Jeu",
         "numero": 6,
-        "lien": "/lots/7/jeu",
+        "lien": "/projets/7/jeu",
         "atteinte": false,
         "faite": false
       }
@@ -6471,12 +6622,12 @@
     "statut": "Essai",
     "ton": "accent",
     "detail": "regarde tes objets ensemble avant de les récupérer",
-    "lien": "/lots/7/essai",
+    "lien": "/projets/7/essai",
     "action": "Essayer",
     "actions": [
       {
         "texte": "Essayer",
-        "vers": "/lots/7/essai"
+        "vers": "/projets/7/essai"
       }
     ],
     "a_toi": true,
@@ -6512,7 +6663,7 @@
           "y": 0.0,
           "z": 0.0
         },
-        "revoir": "/lots/7/revue?objet=14"
+        "revoir": "/projets/7/validation?objet=14"
       }
     ],
     "verdict": {
@@ -6521,19 +6672,23 @@
       "raisons": [
         {
           "ok": true,
-          "texte": "Proportions réalistes : amphore nette 0,90 m, personnage 1,75 m"
+          "texte": "Proportions réalistes : amphore nette 0,90 m, personnage 1,75 m",
+          "objets": []
         },
         {
           "ok": true,
-          "texte": "Même palette : terre cuite, tirée du style Rome antique stylisée"
+          "texte": "Même palette : terre cuite, tirée du style Rome antique stylisée",
+          "objets": []
         },
         {
           "ok": true,
-          "texte": "Rien ne flotte et rien ne se chevauche"
+          "texte": "Rien ne flotte et rien ne se chevauche",
+          "objets": []
         },
         {
           "ok": true,
-          "texte": "Assez léger : 3 816 triangles pour 1 objet, chacun dans son budget"
+          "texte": "Assez léger : 3 816 triangles pour 1 objet, chacun dans son budget",
+          "objets": []
         }
       ]
     },
@@ -6554,12 +6709,15 @@
       "code": "rome-stylise-v0",
       "nom": "Rome antique stylisée",
       "version": 0,
-      "racine_id": 1
+      "racine_id": 1,
+      "libelle": "Rome antique stylisée · v1"
     },
     "style_plus_recent": {
       "id": 3,
       "code": "rome-stylise-v1",
-      "version": 1
+      "nom": "Rome antique stylisée",
+      "version": 1,
+      "libelle": "Rome antique stylisée · v2"
     },
     "etat": "en_cours",
     "cree_le": "2026-10-18T08:00:00Z",
@@ -6568,13 +6726,14 @@
     "credits_prevus": 0,
     "proposition_tache_id": null,
     "nom_propose": "",
+    "liste_validee": true,
     "etape_courante": 5,
     "etapes": [
       {
         "cle": "brief",
         "libelle": "Objets",
         "numero": 1,
-        "lien": "/lots/7/brief",
+        "lien": "/projets/7/objets",
         "atteinte": true,
         "faite": true
       },
@@ -6582,7 +6741,7 @@
         "cle": "references",
         "libelle": "Look",
         "numero": 2,
-        "lien": "/lots/7/references",
+        "lien": "/projets/7/look",
         "atteinte": true,
         "faite": true
       },
@@ -6590,7 +6749,7 @@
         "cle": "generation",
         "libelle": "Fabrication",
         "numero": 3,
-        "lien": "/lots/7/generation",
+        "lien": "/projets/7/fabrication",
         "atteinte": true,
         "faite": true
       },
@@ -6598,7 +6757,7 @@
         "cle": "revue",
         "libelle": "Validation",
         "numero": 4,
-        "lien": "/lots/7/revue",
+        "lien": "/projets/7/validation",
         "atteinte": true,
         "faite": true
       },
@@ -6606,7 +6765,7 @@
         "cle": "essai",
         "libelle": "Essai",
         "numero": 5,
-        "lien": "/lots/7/essai",
+        "lien": "/projets/7/essai",
         "atteinte": true,
         "faite": false
       },
@@ -6614,7 +6773,7 @@
         "cle": "jeu",
         "libelle": "Jeu",
         "numero": 6,
-        "lien": "/lots/7/jeu",
+        "lien": "/projets/7/jeu",
         "atteinte": false,
         "faite": false
       }
@@ -6625,12 +6784,12 @@
     "statut": "Essai",
     "ton": "accent",
     "detail": "regarde tes objets ensemble avant de les récupérer",
-    "lien": "/lots/7/essai",
+    "lien": "/projets/7/essai",
     "action": "Essayer",
     "actions": [
       {
         "texte": "Essayer",
-        "vers": "/lots/7/essai"
+        "vers": "/projets/7/essai"
       }
     ],
     "a_toi": true,
@@ -6666,7 +6825,7 @@
           "y": 0.0,
           "z": 0.0
         },
-        "revoir": "/lots/7/revue?objet=14"
+        "revoir": "/projets/7/validation?objet=14"
       }
     ],
     "verdict": {
@@ -6675,19 +6834,23 @@
       "raisons": [
         {
           "ok": true,
-          "texte": "Proportions réalistes : amphore nette 0,90 m, personnage 1,75 m"
+          "texte": "Proportions réalistes : amphore nette 0,90 m, personnage 1,75 m",
+          "objets": []
         },
         {
           "ok": true,
-          "texte": "Même palette : terre cuite, tirée du style Rome antique stylisée"
+          "texte": "Même palette : terre cuite, tirée du style Rome antique stylisée",
+          "objets": []
         },
         {
           "ok": true,
-          "texte": "Rien ne flotte et rien ne se chevauche"
+          "texte": "Rien ne flotte et rien ne se chevauche",
+          "objets": []
         },
         {
           "ok": true,
-          "texte": "Assez léger : 3 816 triangles pour 1 objet, chacun dans son budget"
+          "texte": "Assez léger : 3 816 triangles pour 1 objet, chacun dans son budget",
+          "objets": []
         }
       ]
     },
@@ -6697,7 +6860,7 @@
       "texte": "Essai accepté le 18 oct.",
       "bouton": {
         "texte": "Aller au Jeu →",
-        "vers": "/lots/7/jeu"
+        "vers": "/projets/7/jeu"
       }
     },
     "pas_pret": null,
@@ -6837,7 +7000,7 @@
           "objet": 14,
           "action": {
             "libelle": "Revoir cet objet",
-            "lien": "/lots/7/revue?objet=14"
+            "lien": "/projets/7/validation?objet=14"
           }
         },
         {
@@ -6864,7 +7027,7 @@
           "objet": 14,
           "action": {
             "libelle": "Revoir cet objet",
-            "lien": "/lots/7/revue?objet=14"
+            "lien": "/projets/7/validation?objet=14"
           }
         },
         {
@@ -6902,12 +7065,15 @@
       "code": "rome-stylise-v0",
       "nom": "Rome antique stylisée",
       "version": 0,
-      "racine_id": 1
+      "racine_id": 1,
+      "libelle": "Rome antique stylisée · v1"
     },
     "style_plus_recent": {
       "id": 3,
       "code": "rome-stylise-v1",
-      "version": 1
+      "nom": "Rome antique stylisée",
+      "version": 1,
+      "libelle": "Rome antique stylisée · v2"
     },
     "etat": "en_cours",
     "cree_le": "2026-10-18T08:00:00Z",
@@ -6916,13 +7082,14 @@
     "credits_prevus": 0,
     "proposition_tache_id": null,
     "nom_propose": "",
+    "liste_validee": true,
     "etape_courante": 6,
     "etapes": [
       {
         "cle": "brief",
         "libelle": "Objets",
         "numero": 1,
-        "lien": "/lots/7/brief",
+        "lien": "/projets/7/objets",
         "atteinte": true,
         "faite": true
       },
@@ -6930,7 +7097,7 @@
         "cle": "references",
         "libelle": "Look",
         "numero": 2,
-        "lien": "/lots/7/references",
+        "lien": "/projets/7/look",
         "atteinte": true,
         "faite": true
       },
@@ -6938,7 +7105,7 @@
         "cle": "generation",
         "libelle": "Fabrication",
         "numero": 3,
-        "lien": "/lots/7/generation",
+        "lien": "/projets/7/fabrication",
         "atteinte": true,
         "faite": true
       },
@@ -6946,7 +7113,7 @@
         "cle": "revue",
         "libelle": "Validation",
         "numero": 4,
-        "lien": "/lots/7/revue",
+        "lien": "/projets/7/validation",
         "atteinte": true,
         "faite": true
       },
@@ -6954,7 +7121,7 @@
         "cle": "essai",
         "libelle": "Essai",
         "numero": 5,
-        "lien": "/lots/7/essai",
+        "lien": "/projets/7/essai",
         "atteinte": true,
         "faite": true
       },
@@ -6962,7 +7129,7 @@
         "cle": "jeu",
         "libelle": "Jeu",
         "numero": 6,
-        "lien": "/lots/7/jeu",
+        "lien": "/projets/7/jeu",
         "atteinte": true,
         "faite": false
       }
@@ -6973,12 +7140,12 @@
     "statut": "Pack à télécharger",
     "ton": "accent",
     "detail": "récupère le pack pour ton jeu",
-    "lien": "/lots/7/jeu",
+    "lien": "/projets/7/jeu",
     "action": "Récupérer",
     "actions": [
       {
         "texte": "Récupérer",
-        "vers": "/lots/7/jeu"
+        "vers": "/projets/7/jeu"
       }
     ],
     "a_toi": true,
@@ -7154,7 +7321,7 @@
           "objet": 14,
           "action": {
             "libelle": "Revoir cet objet",
-            "lien": "/lots/7/revue?objet=14"
+            "lien": "/projets/7/validation?objet=14"
           }
         },
         {
@@ -7181,7 +7348,7 @@
           "objet": 14,
           "action": {
             "libelle": "Revoir cet objet",
-            "lien": "/lots/7/revue?objet=14"
+            "lien": "/projets/7/validation?objet=14"
           }
         },
         {
@@ -7286,7 +7453,7 @@
           "objet": 14,
           "action": {
             "libelle": "Revoir cet objet",
-            "lien": "/lots/7/revue?objet=14"
+            "lien": "/projets/7/validation?objet=14"
           }
         },
         {
@@ -7313,7 +7480,7 @@
           "objet": 14,
           "action": {
             "libelle": "Revoir cet objet",
-            "lien": "/lots/7/revue?objet=14"
+            "lien": "/projets/7/validation?objet=14"
           }
         },
         {
@@ -7355,12 +7522,15 @@
       "code": "rome-stylise-v0",
       "nom": "Rome antique stylisée",
       "version": 0,
-      "racine_id": 1
+      "racine_id": 1,
+      "libelle": "Rome antique stylisée · v1"
     },
     "style_plus_recent": {
       "id": 3,
       "code": "rome-stylise-v1",
-      "version": 1
+      "nom": "Rome antique stylisée",
+      "version": 1,
+      "libelle": "Rome antique stylisée · v2"
     },
     "etat": "termine",
     "cree_le": "2026-10-18T08:00:00Z",
@@ -7369,13 +7539,14 @@
     "credits_prevus": 0,
     "proposition_tache_id": null,
     "nom_propose": "",
+    "liste_validee": true,
     "etape_courante": 7,
     "etapes": [
       {
         "cle": "brief",
         "libelle": "Objets",
         "numero": 1,
-        "lien": "/lots/7/brief",
+        "lien": "/projets/7/objets",
         "atteinte": true,
         "faite": true
       },
@@ -7383,7 +7554,7 @@
         "cle": "references",
         "libelle": "Look",
         "numero": 2,
-        "lien": "/lots/7/references",
+        "lien": "/projets/7/look",
         "atteinte": true,
         "faite": true
       },
@@ -7391,7 +7562,7 @@
         "cle": "generation",
         "libelle": "Fabrication",
         "numero": 3,
-        "lien": "/lots/7/generation",
+        "lien": "/projets/7/fabrication",
         "atteinte": true,
         "faite": true
       },
@@ -7399,7 +7570,7 @@
         "cle": "revue",
         "libelle": "Validation",
         "numero": 4,
-        "lien": "/lots/7/revue",
+        "lien": "/projets/7/validation",
         "atteinte": true,
         "faite": true
       },
@@ -7407,7 +7578,7 @@
         "cle": "essai",
         "libelle": "Essai",
         "numero": 5,
-        "lien": "/lots/7/essai",
+        "lien": "/projets/7/essai",
         "atteinte": true,
         "faite": true
       },
@@ -7415,7 +7586,7 @@
         "cle": "jeu",
         "libelle": "Jeu",
         "numero": 6,
-        "lien": "/lots/7/jeu",
+        "lien": "/projets/7/jeu",
         "atteinte": true,
         "faite": true
       }
@@ -7472,7 +7643,8 @@
           "code": "rome-stylise-v0",
           "nom": "Rome antique stylisée",
           "version": 0,
-          "racine_id": 1
+          "racine_id": 1,
+          "libelle": "Rome antique stylisée · v1"
         },
         "etat": "termine",
         "cree_le": "2026-10-18T08:00:00Z",
@@ -7510,7 +7682,7 @@
       },
       {
         "id": 6,
-        "nom": "Lot simulé e1a6 (copie)",
+        "nom": "Un besoin de test : des contenants, du mobilier et un peu de décor (copie)",
         "theme": "Thème de test",
         "nb_objets": 2,
         "style": {
@@ -7518,7 +7690,8 @@
           "code": "rome-stylise-v0",
           "nom": "Rome antique stylisée",
           "version": 0,
-          "racine_id": 1
+          "racine_id": 1,
+          "libelle": "Rome antique stylisée · v1"
         },
         "etat": "brouillon",
         "cree_le": "2026-10-18T08:00:00Z",
@@ -7528,12 +7701,12 @@
         "statut": "Brouillon",
         "ton": "idle",
         "detail": "liste à valider",
-        "lien": "/lots/6/brief",
+        "lien": "/projets/6/objets",
         "action": "Reprendre",
         "actions": [
           {
             "texte": "Reprendre",
-            "vers": "/lots/6/brief"
+            "vers": "/projets/6/objets"
           }
         ],
         "a_toi": false,
@@ -7556,7 +7729,7 @@
       },
       {
         "id": 5,
-        "nom": "Lot simulé e1a6",
+        "nom": "Un besoin de test : des contenants, du mobilier et un peu de décor",
         "theme": "Thème de test",
         "nb_objets": 2,
         "style": {
@@ -7564,7 +7737,8 @@
           "code": "rome-stylise-v0",
           "nom": "Rome antique stylisée",
           "version": 0,
-          "racine_id": 1
+          "racine_id": 1,
+          "libelle": "Rome antique stylisée · v1"
         },
         "etat": "en_cours",
         "cree_le": "2026-10-18T08:00:00Z",
@@ -7574,12 +7748,12 @@
         "statut": "2 objets en échec",
         "ton": "echec",
         "detail": "0 sur 2 fabriqués",
-        "lien": "/lots/5/generation",
+        "lien": "/projets/5/fabrication",
         "action": "Réparer",
         "actions": [
           {
             "texte": "Réparer",
-            "vers": "/lots/5/generation"
+            "vers": "/projets/5/fabrication"
           }
         ],
         "a_toi": true,
@@ -7614,12 +7788,12 @@
         "statut": "Brouillon",
         "ton": "idle",
         "detail": "aucun objet pour l'instant",
-        "lien": "/lots/4/brief",
+        "lien": "/projets/4/objets",
         "action": "Reprendre",
         "actions": [
           {
             "texte": "Reprendre",
-            "vers": "/lots/4/brief"
+            "vers": "/projets/4/objets"
           }
         ],
         "a_toi": false,
@@ -7654,12 +7828,12 @@
         "statut": "1 look à choisir",
         "ton": "warn",
         "detail": "0 look choisi",
-        "lien": "/lots/3/references",
+        "lien": "/projets/3/look",
         "action": "Choisir",
         "actions": [
           {
             "texte": "Choisir",
-            "vers": "/lots/3/references"
+            "vers": "/projets/3/look"
           }
         ],
         "a_toi": true,
@@ -7694,12 +7868,12 @@
         "statut": "1 look à choisir",
         "ton": "warn",
         "detail": "0 look choisi",
-        "lien": "/lots/2/references",
+        "lien": "/projets/2/look",
         "action": "Choisir",
         "actions": [
           {
             "texte": "Choisir",
-            "vers": "/lots/2/references"
+            "vers": "/projets/2/look"
           }
         ],
         "a_toi": true,
@@ -7734,12 +7908,12 @@
         "statut": "1 look à choisir",
         "ton": "warn",
         "detail": "0 look choisi",
-        "lien": "/lots/1/references",
+        "lien": "/projets/1/look",
         "action": "Choisir",
         "actions": [
           {
             "texte": "Choisir",
-            "vers": "/lots/1/references"
+            "vers": "/projets/1/look"
           }
         ],
         "a_toi": true,
@@ -7877,7 +8051,7 @@
           "credits_simules": false,
           "nombre_essais": 1
         },
-        "source": "Faite par Meshy d'après ton look · fabrication n° 1",
+        "source": "Fabrication n° 1 · par Meshy, d'après ton look",
         "avis": {
           "etat": "a_demander",
           "bouton": "Demander l'avis de l'IA · simulé, gratuit",
@@ -7992,7 +8166,7 @@
           "credits_simules": false,
           "nombre_essais": 1
         },
-        "source": "Faite par Meshy d'après ton look · fabrication n° 1",
+        "source": "Fabrication n° 1 · par Meshy, d'après ton look",
         "avis": {
           "etat": "a_demander",
           "bouton": "Demander l'avis de l'IA · simulé, gratuit",
@@ -8029,7 +8203,7 @@
       "actions": [
         {
           "texte": "Essayer les objets ensemble →",
-          "vers": "/lots/7/essai"
+          "vers": "/projets/7/essai"
         }
       ]
     },
@@ -8154,7 +8328,7 @@
           "credits_simules": false,
           "nombre_essais": 1
         },
-        "source": "Faite par Meshy d'après ton look · fabrication n° 1",
+        "source": "Fabrication n° 1 · par Meshy, d'après ton look",
         "avis": {
           "etat": "en_cours",
           "bouton": null,
@@ -8269,7 +8443,7 @@
           "credits_simules": false,
           "nombre_essais": 1
         },
-        "source": "Faite par Meshy d'après ton look · fabrication n° 1",
+        "source": "Fabrication n° 1 · par Meshy, d'après ton look",
         "avis": {
           "etat": "a_demander",
           "bouton": "Demander l'avis de l'IA · simulé, gratuit",
@@ -8306,7 +8480,7 @@
       "actions": [
         {
           "texte": "Essayer les objets ensemble →",
-          "vers": "/lots/7/essai"
+          "vers": "/projets/7/essai"
         }
       ]
     },
@@ -8428,7 +8602,7 @@
           "credits_simules": false,
           "nombre_essais": 1
         },
-        "source": "Faite par Meshy d'après ton look · fabrication n° 1",
+        "source": "Fabrication n° 1 · par Meshy, d'après ton look",
         "avis": {
           "etat": "pret",
           "bouton": null,
@@ -8548,7 +8722,7 @@
           "credits_simules": false,
           "nombre_essais": 1
         },
-        "source": "Faite par Meshy d'après ton look · fabrication n° 1",
+        "source": "Fabrication n° 1 · par Meshy, d'après ton look",
         "avis": {
           "etat": "a_demander",
           "bouton": "Demander l'avis de l'IA · simulé, gratuit",
@@ -8585,7 +8759,7 @@
       "actions": [
         {
           "texte": "Essayer les objets ensemble →",
-          "vers": "/lots/7/essai"
+          "vers": "/projets/7/essai"
         }
       ]
     },
@@ -8711,7 +8885,7 @@
           "credits_simules": false,
           "nombre_essais": 1
         },
-        "source": "Faite par Meshy d'après ton look · fabrication n° 1",
+        "source": "Fabrication n° 1 · par Meshy, d'après ton look",
         "avis": {
           "etat": "pret",
           "bouton": null,
@@ -8831,7 +9005,7 @@
           "credits_simules": false,
           "nombre_essais": 1
         },
-        "source": "Faite par Meshy d'après ton look · fabrication n° 1",
+        "source": "Fabrication n° 1 · par Meshy, d'après ton look",
         "avis": {
           "etat": "echec",
           "bouton": "Réessayer · simulé, gratuit",
@@ -8868,7 +9042,7 @@
       "actions": [
         {
           "texte": "Essayer les objets ensemble →",
-          "vers": "/lots/7/essai"
+          "vers": "/projets/7/essai"
         }
       ]
     },
@@ -8990,7 +9164,7 @@
           "credits_simules": false,
           "nombre_essais": 1
         },
-        "source": "Faite par Meshy d'après ton look · fabrication n° 1",
+        "source": "Fabrication n° 1 · par Meshy, d'après ton look",
         "avis": {
           "etat": "pret",
           "bouton": null,
@@ -9110,7 +9284,7 @@
           "credits_simules": false,
           "nombre_essais": 1
         },
-        "source": "Faite par Meshy d'après ton look · fabrication n° 1",
+        "source": "Fabrication n° 1 · par Meshy, d'après ton look",
         "avis": {
           "etat": "echec",
           "bouton": "Réessayer · simulé, gratuit",
@@ -9174,7 +9348,8 @@
           "code": "rome-stylise-v0",
           "nom": "Rome antique stylisée",
           "version": 0,
-          "racine_id": 1
+          "racine_id": 1,
+          "libelle": "Rome antique stylisée · v1"
         },
         "etat": "en_cours",
         "cree_le": "2026-10-18T08:00:00Z",
@@ -9184,12 +9359,12 @@
         "statut": "Aucun objet gardé",
         "ton": "warn",
         "detail": "2 objets jetés",
-        "lien": "/lots/7/revue",
+        "lien": "/projets/7/validation",
         "action": "Revenir dessus",
         "actions": [
           {
             "texte": "Revenir dessus",
-            "vers": "/lots/7/revue"
+            "vers": "/projets/7/validation"
           },
           {
             "texte": "Archiver ce projet",
@@ -9216,7 +9391,7 @@
       },
       {
         "id": 6,
-        "nom": "Lot simulé e1a6 (copie)",
+        "nom": "Un besoin de test : des contenants, du mobilier et un peu de décor (copie)",
         "theme": "Thème de test",
         "nb_objets": 2,
         "style": {
@@ -9224,7 +9399,8 @@
           "code": "rome-stylise-v0",
           "nom": "Rome antique stylisée",
           "version": 0,
-          "racine_id": 1
+          "racine_id": 1,
+          "libelle": "Rome antique stylisée · v1"
         },
         "etat": "brouillon",
         "cree_le": "2026-10-18T08:00:00Z",
@@ -9234,12 +9410,12 @@
         "statut": "Brouillon",
         "ton": "idle",
         "detail": "liste à valider",
-        "lien": "/lots/6/brief",
+        "lien": "/projets/6/objets",
         "action": "Reprendre",
         "actions": [
           {
             "texte": "Reprendre",
-            "vers": "/lots/6/brief"
+            "vers": "/projets/6/objets"
           }
         ],
         "a_toi": false,
@@ -9262,7 +9438,7 @@
       },
       {
         "id": 5,
-        "nom": "Lot simulé e1a6",
+        "nom": "Un besoin de test : des contenants, du mobilier et un peu de décor",
         "theme": "Thème de test",
         "nb_objets": 2,
         "style": {
@@ -9270,7 +9446,8 @@
           "code": "rome-stylise-v0",
           "nom": "Rome antique stylisée",
           "version": 0,
-          "racine_id": 1
+          "racine_id": 1,
+          "libelle": "Rome antique stylisée · v1"
         },
         "etat": "en_cours",
         "cree_le": "2026-10-18T08:00:00Z",
@@ -9280,12 +9457,12 @@
         "statut": "2 objets en échec",
         "ton": "echec",
         "detail": "0 sur 2 fabriqués",
-        "lien": "/lots/5/generation",
+        "lien": "/projets/5/fabrication",
         "action": "Réparer",
         "actions": [
           {
             "texte": "Réparer",
-            "vers": "/lots/5/generation"
+            "vers": "/projets/5/fabrication"
           }
         ],
         "a_toi": true,
@@ -9320,12 +9497,12 @@
         "statut": "Brouillon",
         "ton": "idle",
         "detail": "aucun objet pour l'instant",
-        "lien": "/lots/4/brief",
+        "lien": "/projets/4/objets",
         "action": "Reprendre",
         "actions": [
           {
             "texte": "Reprendre",
-            "vers": "/lots/4/brief"
+            "vers": "/projets/4/objets"
           }
         ],
         "a_toi": false,
@@ -9360,12 +9537,12 @@
         "statut": "1 look à choisir",
         "ton": "warn",
         "detail": "0 look choisi",
-        "lien": "/lots/3/references",
+        "lien": "/projets/3/look",
         "action": "Choisir",
         "actions": [
           {
             "texte": "Choisir",
-            "vers": "/lots/3/references"
+            "vers": "/projets/3/look"
           }
         ],
         "a_toi": true,
@@ -9400,12 +9577,12 @@
         "statut": "1 look à choisir",
         "ton": "warn",
         "detail": "0 look choisi",
-        "lien": "/lots/2/references",
+        "lien": "/projets/2/look",
         "action": "Choisir",
         "actions": [
           {
             "texte": "Choisir",
-            "vers": "/lots/2/references"
+            "vers": "/projets/2/look"
           }
         ],
         "a_toi": true,
@@ -9440,12 +9617,12 @@
         "statut": "1 look à choisir",
         "ton": "warn",
         "detail": "0 look choisi",
-        "lien": "/lots/1/references",
+        "lien": "/projets/1/look",
         "action": "Choisir",
         "actions": [
           {
             "texte": "Choisir",
-            "vers": "/lots/1/references"
+            "vers": "/projets/1/look"
           }
         ],
         "a_toi": true,
@@ -9478,7 +9655,8 @@
       "code": "rome-stylise-v0",
       "nom": "Rome antique stylisée",
       "version": 0,
-      "racine_id": 1
+      "racine_id": 1,
+      "libelle": "Rome antique stylisée · v1"
     },
     "etat": "archive",
     "cree_le": "2026-10-18T08:00:00Z",
@@ -9488,7 +9666,7 @@
     "statut": "Archivé",
     "ton": "idle",
     "detail": "2 objets jetés",
-    "lien": "/lots/7/revue",
+    "lien": "/projets/7/validation",
     "action": "Désarchiver",
     "actions": [
       {
@@ -9534,7 +9712,8 @@
           "code": "rome-stylise-v0",
           "nom": "Rome antique stylisée",
           "version": 0,
-          "racine_id": 1
+          "racine_id": 1,
+          "libelle": "Rome antique stylisée · v1"
         },
         "etat": "archive",
         "cree_le": "2026-10-18T08:00:00Z",
@@ -9544,7 +9723,7 @@
         "statut": "Archivé",
         "ton": "idle",
         "detail": "2 objets jetés",
-        "lien": "/lots/7/revue",
+        "lien": "/projets/7/validation",
         "action": "Désarchiver",
         "actions": [
           {
@@ -9592,9 +9771,9 @@
     "objets": [
       {
         "id": 4,
-        "nom": "Objet simulé 1 (géométrique, type connu)",
+        "nom": "Objet simulé 1",
         "voie": "ia",
-        "fournisseur": "IA · Meshy (simulé) · file Meshy",
+        "fournisseur": "Par IA · Meshy (simulé)",
         "etapes": [
           {
             "cle": "meshy",
@@ -9645,12 +9824,12 @@
           {
             "texte": "Choisir une autre image · 30 crédits",
             "post": "/api/lots/5/objets/4/rouvrir",
-            "puis": "/lots/5/references"
+            "puis": "/projets/5/look"
           },
           {
             "texte": "Retirer du projet",
             "post": "/api/lots/5/objets/4/retirer",
-            "confirmation": "Retirer « Objet simulé 1 (géométrique, type connu) » du projet ? Le projet avance sans lui. Rien n'est dépensé, et tu peux le remettre."
+            "confirmation": "Retirer « Objet simulé 1 » du projet ? Le projet avance sans lui. Rien n'est dépensé, et tu peux le remettre."
           }
         ],
         "ensuite": "Ensuite, si les contrôles ratent, l'app commande seule un nouvel objet : 30 crédits, 3 fois au plus.",
@@ -9669,9 +9848,9 @@
       },
       {
         "id": 5,
-        "nom": "Objet simulé 2 (géométrique, type inconnu)",
+        "nom": "Objet simulé 2",
         "voie": "ia",
-        "fournisseur": "IA · Meshy (simulé) · file Meshy",
+        "fournisseur": "Par IA · Meshy (simulé)",
         "etapes": [
           {
             "cle": "meshy",
@@ -9722,12 +9901,12 @@
           {
             "texte": "Choisir une autre image · 30 crédits",
             "post": "/api/lots/5/objets/5/rouvrir",
-            "puis": "/lots/5/references"
+            "puis": "/projets/5/look"
           },
           {
             "texte": "Retirer du projet",
             "post": "/api/lots/5/objets/5/retirer",
-            "confirmation": "Retirer « Objet simulé 2 (géométrique, type inconnu) » du projet ? Le projet avance sans lui. Rien n'est dépensé, et tu peux le remettre."
+            "confirmation": "Retirer « Objet simulé 2 » du projet ? Le projet avance sans lui. Rien n'est dépensé, et tu peux le remettre."
           }
         ],
         "ensuite": "Ensuite, si les contrôles ratent, l'app commande seule un nouvel objet : 30 crédits, 3 fois au plus.",
@@ -9750,7 +9929,7 @@
       {
         "id": 13,
         "type": "finir_ia",
-        "libelle": "Finition d'un objet IA (Blender)",
+        "libelle": "Finition d'un objet fait par IA (Blender)",
         "file": "blender",
         "libelle_file": "Blender",
         "etat": "echouee",
@@ -9759,7 +9938,7 @@
         "erreur": "Blender est introuvable : règle-le dans Réglages",
         "progression": {
           "pct": 5.0,
-          "texte": "import : l'objet 3D reçu de Meshy"
+          "texte": "Import de l'objet 3D reçu de Meshy"
         },
         "cree_le": "2026-10-18T08:00:00Z",
         "debute_le": "2026-10-18T08:00:00Z",
@@ -9773,7 +9952,7 @@
       {
         "id": 11,
         "type": "finir_ia",
-        "libelle": "Finition d'un objet IA (Blender)",
+        "libelle": "Finition d'un objet fait par IA (Blender)",
         "file": "blender",
         "libelle_file": "Blender",
         "etat": "echouee",
@@ -9782,7 +9961,7 @@
         "erreur": "Blender est introuvable : règle-le dans Réglages",
         "progression": {
           "pct": 5.0,
-          "texte": "import : l'objet 3D reçu de Meshy"
+          "texte": "Import de l'objet 3D reçu de Meshy"
         },
         "cree_le": "2026-10-18T08:00:00Z",
         "debute_le": "2026-10-18T08:00:00Z",
@@ -9836,7 +10015,7 @@
       {
         "id": 7,
         "type": "references_images",
-        "libelle": "Images de référence (Meshy)",
+        "libelle": "Images du look (Meshy)",
         "file": "meshy",
         "libelle_file": "Meshy",
         "etat": "annulee",
@@ -9856,7 +10035,7 @@
       {
         "id": 6,
         "type": "references_images",
-        "libelle": "Images de référence (Meshy)",
+        "libelle": "Images du look (Meshy)",
         "file": "meshy",
         "libelle_file": "Meshy",
         "etat": "terminee",
@@ -9876,7 +10055,7 @@
       {
         "id": 5,
         "type": "references_images",
-        "libelle": "Images de référence (Meshy)",
+        "libelle": "Images du look (Meshy)",
         "file": "meshy",
         "libelle_file": "Meshy",
         "etat": "terminee",
@@ -9896,7 +10075,7 @@
       {
         "id": 4,
         "type": "references_images",
-        "libelle": "Images de référence (Meshy)",
+        "libelle": "Images du look (Meshy)",
         "file": "meshy",
         "libelle_file": "Meshy",
         "etat": "terminee",
@@ -9918,7 +10097,7 @@
         "type": "proposer_liste",
         "libelle": "Proposition de la liste par Claude",
         "file": "api",
-        "libelle_file": "API Claude",
+        "libelle_file": "Atelier 3D",
         "etat": "terminee",
         "tentatives": 1,
         "max_tentatives": 4,
@@ -9936,20 +10115,14 @@
     ],
     "generateurs": [
       {
-        "nom": "Générateurs par code",
-        "detail": "Voie code · 0 script Blender",
+        "nom": "Scripts",
+        "detail": "Par script · aucun script pour l'instant",
         "etat": "Aucun script",
         "ton": "idle"
       },
       {
         "nom": "Meshy",
-        "detail": "Voie IA · 30 crédits par génération texturée",
-        "etat": "Simulé",
-        "ton": "idle"
-      },
-      {
-        "nom": "ComfyUI",
-        "detail": "Voie IA · http://127.0.0.1:8188",
+        "detail": "Par IA · 30 crédits par objet",
         "etat": "Simulé",
         "ton": "idle"
       }
@@ -9972,20 +10145,20 @@
     }
   },
   "POST /api/lots/{id}/objets/{oid}/retirer#409": {
-    "erreur": "Retirer « Objet simulé 2 (géométrique, type inconnu) » du projet ? Le projet avance sans lui. Rien n'est dépensé, et tu peux le remettre.",
+    "erreur": "Retirer « Objet simulé 2 » du projet ? Le projet avance sans lui. Rien n'est dépensé, et tu peux le remettre.",
     "detail": null
   },
   "POST /api/lots/{id}/objets/{oid}/retirer": {
     "id": 5,
     "lot_id": 5,
-    "nom": "Objet simulé 2 (géométrique, type inconnu)",
+    "nom": "Objet simulé 2",
     "type_objet": "objet simule 43",
     "description": "Réponse simulée de l'API Claude : objet géométrique, type inconnu d'exemple, grand prop. En mode réel, Claude décrit ici l'objet demandé.",
     "categorie": "grand_prop",
     "nature": "geometrique",
     "voie": "ia",
     "voie_forcee": true,
-    "raison_voie": "Voie choisie à la main",
+    "raison_voie": "Fait par IA, à ta demande",
     "regle_id": 6,
     "generateur": "meshy",
     "etape": "generation",
@@ -9995,6 +10168,7 @@
     "famille": "mobilier",
     "cc0_ref": null,
     "ordre": 2,
+    "genre_nom": "m",
     "reference_id": 13,
     "consigne": null,
     "motif_jet": null,
@@ -10041,9 +10215,9 @@
     "objets": [
       {
         "id": 4,
-        "nom": "Objet simulé 1 (géométrique, type connu)",
+        "nom": "Objet simulé 1",
         "voie": "ia",
-        "fournisseur": "IA · Meshy (simulé) · file Meshy",
+        "fournisseur": "Par IA · Meshy (simulé)",
         "etapes": [
           {
             "cle": "meshy",
@@ -10094,12 +10268,12 @@
           {
             "texte": "Choisir une autre image · 30 crédits",
             "post": "/api/lots/5/objets/4/rouvrir",
-            "puis": "/lots/5/references"
+            "puis": "/projets/5/look"
           },
           {
             "texte": "Retirer du projet",
             "post": "/api/lots/5/objets/4/retirer",
-            "confirmation": "Retirer « Objet simulé 1 (géométrique, type connu) » du projet ? C'est le dernier objet du projet : il n'aura plus rien à fabriquer. Rien n'est dépensé, et tu peux le remettre."
+            "confirmation": "Retirer « Objet simulé 1 » du projet ? C'est le dernier objet du projet : il n'aura plus rien à fabriquer. Rien n'est dépensé, et tu peux le remettre."
           }
         ],
         "ensuite": "Ensuite, si les contrôles ratent, l'app commande seule un nouvel objet : 30 crédits, 3 fois au plus.",
@@ -10118,9 +10292,9 @@
       },
       {
         "id": 5,
-        "nom": "Objet simulé 2 (géométrique, type inconnu)",
+        "nom": "Objet simulé 2",
         "voie": "ia",
-        "fournisseur": "IA · Meshy (simulé) · file Meshy",
+        "fournisseur": "Par IA · Meshy (simulé)",
         "etapes": [
           {
             "cle": "meshy",
@@ -10181,7 +10355,7 @@
       {
         "id": 13,
         "type": "finir_ia",
-        "libelle": "Finition d'un objet IA (Blender)",
+        "libelle": "Finition d'un objet fait par IA (Blender)",
         "file": "blender",
         "libelle_file": "Blender",
         "etat": "echouee",
@@ -10190,7 +10364,7 @@
         "erreur": "Blender est introuvable : règle-le dans Réglages",
         "progression": {
           "pct": 5.0,
-          "texte": "import : l'objet 3D reçu de Meshy"
+          "texte": "Import de l'objet 3D reçu de Meshy"
         },
         "cree_le": "2026-10-18T08:00:00Z",
         "debute_le": "2026-10-18T08:00:00Z",
@@ -10204,7 +10378,7 @@
       {
         "id": 11,
         "type": "finir_ia",
-        "libelle": "Finition d'un objet IA (Blender)",
+        "libelle": "Finition d'un objet fait par IA (Blender)",
         "file": "blender",
         "libelle_file": "Blender",
         "etat": "echouee",
@@ -10213,7 +10387,7 @@
         "erreur": "Blender est introuvable : règle-le dans Réglages",
         "progression": {
           "pct": 5.0,
-          "texte": "import : l'objet 3D reçu de Meshy"
+          "texte": "Import de l'objet 3D reçu de Meshy"
         },
         "cree_le": "2026-10-18T08:00:00Z",
         "debute_le": "2026-10-18T08:00:00Z",
@@ -10267,7 +10441,7 @@
       {
         "id": 7,
         "type": "references_images",
-        "libelle": "Images de référence (Meshy)",
+        "libelle": "Images du look (Meshy)",
         "file": "meshy",
         "libelle_file": "Meshy",
         "etat": "annulee",
@@ -10287,7 +10461,7 @@
       {
         "id": 6,
         "type": "references_images",
-        "libelle": "Images de référence (Meshy)",
+        "libelle": "Images du look (Meshy)",
         "file": "meshy",
         "libelle_file": "Meshy",
         "etat": "terminee",
@@ -10307,7 +10481,7 @@
       {
         "id": 5,
         "type": "references_images",
-        "libelle": "Images de référence (Meshy)",
+        "libelle": "Images du look (Meshy)",
         "file": "meshy",
         "libelle_file": "Meshy",
         "etat": "terminee",
@@ -10327,7 +10501,7 @@
       {
         "id": 4,
         "type": "references_images",
-        "libelle": "Images de référence (Meshy)",
+        "libelle": "Images du look (Meshy)",
         "file": "meshy",
         "libelle_file": "Meshy",
         "etat": "terminee",
@@ -10349,7 +10523,7 @@
         "type": "proposer_liste",
         "libelle": "Proposition de la liste par Claude",
         "file": "api",
-        "libelle_file": "API Claude",
+        "libelle_file": "Atelier 3D",
         "etat": "terminee",
         "tentatives": 1,
         "max_tentatives": 4,
@@ -10367,20 +10541,14 @@
     ],
     "generateurs": [
       {
-        "nom": "Générateurs par code",
-        "detail": "Voie code · 0 script Blender",
+        "nom": "Scripts",
+        "detail": "Par script · aucun script pour l'instant",
         "etat": "Aucun script",
         "ton": "idle"
       },
       {
         "nom": "Meshy",
-        "detail": "Voie IA · 30 crédits par génération texturée",
-        "etat": "Simulé",
-        "ton": "idle"
-      },
-      {
-        "nom": "ComfyUI",
-        "detail": "Voie IA · http://127.0.0.1:8188",
+        "detail": "Par IA · 30 crédits par objet",
         "etat": "Simulé",
         "ton": "idle"
       }
@@ -10404,7 +10572,7 @@
   },
   "GET /api/lots/{id}#echec": {
     "id": 5,
-    "nom": "Lot simulé e1a6",
+    "nom": "Un besoin de test : des contenants, du mobilier et un peu de décor",
     "theme": "Thème de test",
     "besoin": "Un besoin de test : des contenants, du mobilier et un peu de décor.",
     "style": {
@@ -10412,12 +10580,15 @@
       "code": "rome-stylise-v0",
       "nom": "Rome antique stylisée",
       "version": 0,
-      "racine_id": 1
+      "racine_id": 1,
+      "libelle": "Rome antique stylisée · v1"
     },
     "style_plus_recent": {
       "id": 3,
       "code": "rome-stylise-v1",
-      "version": 1
+      "nom": "Rome antique stylisée",
+      "version": 1,
+      "libelle": "Rome antique stylisée · v2"
     },
     "etat": "en_cours",
     "cree_le": "2026-10-18T08:00:00Z",
@@ -10425,14 +10596,15 @@
     "duplique_de_id": null,
     "credits_prevus": 126,
     "proposition_tache_id": 3,
-    "nom_propose": "Lot simulé e1a6",
+    "nom_propose": "Un besoin de test : des contenants, du mobilier et un peu de décor",
+    "liste_validee": true,
     "etape_courante": 3,
     "etapes": [
       {
         "cle": "brief",
         "libelle": "Objets",
         "numero": 1,
-        "lien": "/lots/5/brief",
+        "lien": "/projets/5/objets",
         "atteinte": true,
         "faite": true
       },
@@ -10440,7 +10612,7 @@
         "cle": "references",
         "libelle": "Look",
         "numero": 2,
-        "lien": "/lots/5/references",
+        "lien": "/projets/5/look",
         "atteinte": true,
         "faite": true
       },
@@ -10448,7 +10620,7 @@
         "cle": "generation",
         "libelle": "Fabrication",
         "numero": 3,
-        "lien": "/lots/5/generation",
+        "lien": "/projets/5/fabrication",
         "atteinte": true,
         "faite": false
       },
@@ -10456,7 +10628,7 @@
         "cle": "revue",
         "libelle": "Validation",
         "numero": 4,
-        "lien": "/lots/5/revue",
+        "lien": "/projets/5/validation",
         "atteinte": false,
         "faite": false
       },
@@ -10464,7 +10636,7 @@
         "cle": "essai",
         "libelle": "Essai",
         "numero": 5,
-        "lien": "/lots/5/essai",
+        "lien": "/projets/5/essai",
         "atteinte": false,
         "faite": false
       },
@@ -10472,7 +10644,7 @@
         "cle": "jeu",
         "libelle": "Jeu",
         "numero": 6,
-        "lien": "/lots/5/jeu",
+        "lien": "/projets/5/jeu",
         "atteinte": false,
         "faite": false
       }
@@ -10483,12 +10655,12 @@
     "statut": "1 objet en échec",
     "ton": "echec",
     "detail": "0 sur 1 fabriqué",
-    "lien": "/lots/5/generation",
+    "lien": "/projets/5/fabrication",
     "action": "Réparer",
     "actions": [
       {
         "texte": "Réparer",
-        "vers": "/lots/5/generation"
+        "vers": "/projets/5/fabrication"
       }
     ],
     "a_toi": true,
@@ -10521,7 +10693,7 @@
     "lots": [
       {
         "id": 6,
-        "nom": "Lot simulé e1a6 (copie)",
+        "nom": "Un besoin de test : des contenants, du mobilier et un peu de décor (copie)",
         "theme": "Thème de test",
         "nb_objets": 2,
         "style": {
@@ -10529,7 +10701,8 @@
           "code": "rome-stylise-v0",
           "nom": "Rome antique stylisée",
           "version": 0,
-          "racine_id": 1
+          "racine_id": 1,
+          "libelle": "Rome antique stylisée · v1"
         },
         "etat": "brouillon",
         "cree_le": "2026-10-18T08:00:00Z",
@@ -10539,12 +10712,12 @@
         "statut": "Brouillon",
         "ton": "idle",
         "detail": "liste à valider",
-        "lien": "/lots/6/brief",
+        "lien": "/projets/6/objets",
         "action": "Reprendre",
         "actions": [
           {
             "texte": "Reprendre",
-            "vers": "/lots/6/brief"
+            "vers": "/projets/6/objets"
           }
         ],
         "a_toi": false,
@@ -10567,7 +10740,7 @@
       },
       {
         "id": 5,
-        "nom": "Lot simulé e1a6",
+        "nom": "Un besoin de test : des contenants, du mobilier et un peu de décor",
         "theme": "Thème de test",
         "nb_objets": 1,
         "style": {
@@ -10575,7 +10748,8 @@
           "code": "rome-stylise-v0",
           "nom": "Rome antique stylisée",
           "version": 0,
-          "racine_id": 1
+          "racine_id": 1,
+          "libelle": "Rome antique stylisée · v1"
         },
         "etat": "en_cours",
         "cree_le": "2026-10-18T08:00:00Z",
@@ -10585,12 +10759,12 @@
         "statut": "1 objet en échec",
         "ton": "echec",
         "detail": "0 sur 1 fabriqué",
-        "lien": "/lots/5/generation",
+        "lien": "/projets/5/fabrication",
         "action": "Réparer",
         "actions": [
           {
             "texte": "Réparer",
-            "vers": "/lots/5/generation"
+            "vers": "/projets/5/fabrication"
           }
         ],
         "a_toi": true,
@@ -10625,12 +10799,12 @@
         "statut": "Brouillon",
         "ton": "idle",
         "detail": "aucun objet pour l'instant",
-        "lien": "/lots/4/brief",
+        "lien": "/projets/4/objets",
         "action": "Reprendre",
         "actions": [
           {
             "texte": "Reprendre",
-            "vers": "/lots/4/brief"
+            "vers": "/projets/4/objets"
           }
         ],
         "a_toi": false,
@@ -10665,12 +10839,12 @@
         "statut": "1 look à choisir",
         "ton": "warn",
         "detail": "0 look choisi",
-        "lien": "/lots/3/references",
+        "lien": "/projets/3/look",
         "action": "Choisir",
         "actions": [
           {
             "texte": "Choisir",
-            "vers": "/lots/3/references"
+            "vers": "/projets/3/look"
           }
         ],
         "a_toi": true,
@@ -10705,12 +10879,12 @@
         "statut": "1 look à choisir",
         "ton": "warn",
         "detail": "0 look choisi",
-        "lien": "/lots/2/references",
+        "lien": "/projets/2/look",
         "action": "Choisir",
         "actions": [
           {
             "texte": "Choisir",
-            "vers": "/lots/2/references"
+            "vers": "/projets/2/look"
           }
         ],
         "a_toi": true,
@@ -10745,12 +10919,12 @@
         "statut": "1 look à choisir",
         "ton": "warn",
         "detail": "0 look choisi",
-        "lien": "/lots/1/references",
+        "lien": "/projets/1/look",
         "action": "Choisir",
         "actions": [
           {
             "texte": "Choisir",
-            "vers": "/lots/1/references"
+            "vers": "/projets/1/look"
           }
         ],
         "a_toi": true,
@@ -10785,7 +10959,7 @@
     "lots": [
       {
         "id": 5,
-        "nom": "Lot simulé e1a6",
+        "nom": "Un besoin de test : des contenants, du mobilier et un peu de décor",
         "theme": "Thème de test",
         "nb_objets": 1,
         "style": {
@@ -10793,7 +10967,8 @@
           "code": "rome-stylise-v0",
           "nom": "Rome antique stylisée",
           "version": 0,
-          "racine_id": 1
+          "racine_id": 1,
+          "libelle": "Rome antique stylisée · v1"
         },
         "etat": "en_cours",
         "cree_le": "2026-10-18T08:00:00Z",
@@ -10803,12 +10978,12 @@
         "statut": "1 objet en échec",
         "ton": "echec",
         "detail": "0 sur 1 fabriqué",
-        "lien": "/lots/5/generation",
+        "lien": "/projets/5/fabrication",
         "action": "Réparer",
         "actions": [
           {
             "texte": "Réparer",
-            "vers": "/lots/5/generation"
+            "vers": "/projets/5/fabrication"
           }
         ],
         "a_toi": true,
@@ -10843,12 +11018,12 @@
         "statut": "1 look à choisir",
         "ton": "warn",
         "detail": "0 look choisi",
-        "lien": "/lots/3/references",
+        "lien": "/projets/3/look",
         "action": "Choisir",
         "actions": [
           {
             "texte": "Choisir",
-            "vers": "/lots/3/references"
+            "vers": "/projets/3/look"
           }
         ],
         "a_toi": true,
@@ -10883,12 +11058,12 @@
         "statut": "1 look à choisir",
         "ton": "warn",
         "detail": "0 look choisi",
-        "lien": "/lots/2/references",
+        "lien": "/projets/2/look",
         "action": "Choisir",
         "actions": [
           {
             "texte": "Choisir",
-            "vers": "/lots/2/references"
+            "vers": "/projets/2/look"
           }
         ],
         "a_toi": true,
@@ -10923,12 +11098,12 @@
         "statut": "1 look à choisir",
         "ton": "warn",
         "detail": "0 look choisi",
-        "lien": "/lots/1/references",
+        "lien": "/projets/1/look",
         "action": "Choisir",
         "actions": [
           {
             "texte": "Choisir",
-            "vers": "/lots/1/references"
+            "vers": "/projets/1/look"
           }
         ],
         "a_toi": true,
@@ -10956,7 +11131,7 @@
     "objets": [
       {
         "id": 4,
-        "nom": "Objet simulé 1 (géométrique, type connu)",
+        "nom": "Objet simulé 1",
         "voie": "ia",
         "etat": "en_echec",
         "decision_texte": null,
@@ -10995,19 +11170,19 @@
     "termine": false,
     "fin": null,
     "confirmation_retour": null,
-    "collection": "Lot simulé e1a6"
+    "collection": "Un besoin de test : des contenants, du mobilier et un peu de décor"
   },
   "POST /api/lots/{id}/objets/{oid}/remettre": {
     "id": 5,
     "lot_id": 5,
-    "nom": "Objet simulé 2 (géométrique, type inconnu)",
+    "nom": "Objet simulé 2",
     "type_objet": "objet simule 43",
     "description": "Réponse simulée de l'API Claude : objet géométrique, type inconnu d'exemple, grand prop. En mode réel, Claude décrit ici l'objet demandé.",
     "categorie": "grand_prop",
     "nature": "geometrique",
     "voie": "ia",
     "voie_forcee": true,
-    "raison_voie": "Voie choisie à la main",
+    "raison_voie": "Fait par IA, à ta demande",
     "regle_id": 6,
     "generateur": "meshy",
     "etape": "generation",
@@ -11017,6 +11192,7 @@
     "famille": "mobilier",
     "cc0_ref": null,
     "ordre": 2,
+    "genre_nom": "m",
     "reference_id": 13,
     "consigne": null,
     "motif_jet": null,
@@ -11068,9 +11244,9 @@
     "objets": [
       {
         "id": 4,
-        "nom": "Objet simulé 1 (géométrique, type connu)",
+        "nom": "Objet simulé 1",
         "voie": "ia",
-        "fournisseur": "IA · Meshy (simulé) · file Meshy",
+        "fournisseur": "Par IA · Meshy (simulé)",
         "etapes": [
           {
             "cle": "meshy",
@@ -11122,9 +11298,9 @@
       },
       {
         "id": 5,
-        "nom": "Objet simulé 2 (géométrique, type inconnu)",
+        "nom": "Objet simulé 2",
         "voie": "ia",
-        "fournisseur": "IA · Meshy (simulé) · file Meshy",
+        "fournisseur": "Par IA · Meshy (simulé)",
         "etapes": [
           {
             "cle": "meshy",
@@ -11175,12 +11351,12 @@
           {
             "texte": "Choisir une autre image · 30 crédits",
             "post": "/api/lots/5/objets/5/rouvrir",
-            "puis": "/lots/5/references"
+            "puis": "/projets/5/look"
           },
           {
             "texte": "Retirer du projet",
             "post": "/api/lots/5/objets/5/retirer",
-            "confirmation": "Retirer « Objet simulé 2 (géométrique, type inconnu) » du projet ? Le projet avance sans lui. Rien n'est dépensé, et tu peux le remettre."
+            "confirmation": "Retirer « Objet simulé 2 » du projet ? Le projet avance sans lui. Rien n'est dépensé, et tu peux le remettre."
           }
         ],
         "ensuite": "Ensuite, si les contrôles ratent, l'app commande seule un nouvel objet : 30 crédits, 3 fois au plus.",
@@ -11203,7 +11379,7 @@
       {
         "id": 17,
         "type": "finir_ia",
-        "libelle": "Finition d'un objet IA (Blender)",
+        "libelle": "Finition d'un objet fait par IA (Blender)",
         "file": "blender",
         "libelle_file": "Blender",
         "etat": "en_attente",
@@ -11223,7 +11399,7 @@
       {
         "id": 13,
         "type": "finir_ia",
-        "libelle": "Finition d'un objet IA (Blender)",
+        "libelle": "Finition d'un objet fait par IA (Blender)",
         "file": "blender",
         "libelle_file": "Blender",
         "etat": "echouee",
@@ -11232,7 +11408,7 @@
         "erreur": "Blender est introuvable : règle-le dans Réglages",
         "progression": {
           "pct": 5.0,
-          "texte": "import : l'objet 3D reçu de Meshy"
+          "texte": "Import de l'objet 3D reçu de Meshy"
         },
         "cree_le": "2026-10-18T08:00:00Z",
         "debute_le": "2026-10-18T08:00:00Z",
@@ -11246,7 +11422,7 @@
       {
         "id": 11,
         "type": "finir_ia",
-        "libelle": "Finition d'un objet IA (Blender)",
+        "libelle": "Finition d'un objet fait par IA (Blender)",
         "file": "blender",
         "libelle_file": "Blender",
         "etat": "echouee",
@@ -11255,7 +11431,7 @@
         "erreur": "Blender est introuvable : règle-le dans Réglages",
         "progression": {
           "pct": 5.0,
-          "texte": "import : l'objet 3D reçu de Meshy"
+          "texte": "Import de l'objet 3D reçu de Meshy"
         },
         "cree_le": "2026-10-18T08:00:00Z",
         "debute_le": "2026-10-18T08:00:00Z",
@@ -11309,7 +11485,7 @@
       {
         "id": 7,
         "type": "references_images",
-        "libelle": "Images de référence (Meshy)",
+        "libelle": "Images du look (Meshy)",
         "file": "meshy",
         "libelle_file": "Meshy",
         "etat": "annulee",
@@ -11329,7 +11505,7 @@
       {
         "id": 6,
         "type": "references_images",
-        "libelle": "Images de référence (Meshy)",
+        "libelle": "Images du look (Meshy)",
         "file": "meshy",
         "libelle_file": "Meshy",
         "etat": "terminee",
@@ -11349,7 +11525,7 @@
       {
         "id": 5,
         "type": "references_images",
-        "libelle": "Images de référence (Meshy)",
+        "libelle": "Images du look (Meshy)",
         "file": "meshy",
         "libelle_file": "Meshy",
         "etat": "terminee",
@@ -11369,7 +11545,7 @@
       {
         "id": 4,
         "type": "references_images",
-        "libelle": "Images de référence (Meshy)",
+        "libelle": "Images du look (Meshy)",
         "file": "meshy",
         "libelle_file": "Meshy",
         "etat": "terminee",
@@ -11391,7 +11567,7 @@
         "type": "proposer_liste",
         "libelle": "Proposition de la liste par Claude",
         "file": "api",
-        "libelle_file": "API Claude",
+        "libelle_file": "Atelier 3D",
         "etat": "terminee",
         "tentatives": 1,
         "max_tentatives": 4,
@@ -11409,20 +11585,14 @@
     ],
     "generateurs": [
       {
-        "nom": "Générateurs par code",
-        "detail": "Voie code · 0 script Blender",
+        "nom": "Scripts",
+        "detail": "Par script · aucun script pour l'instant",
         "etat": "Aucun script",
         "ton": "idle"
       },
       {
         "nom": "Meshy",
-        "detail": "Voie IA · 30 crédits par génération texturée",
-        "etat": "Simulé",
-        "ton": "idle"
-      },
-      {
-        "nom": "ComfyUI",
-        "detail": "Voie IA · http://127.0.0.1:8188",
+        "detail": "Par IA · 30 crédits par objet",
         "etat": "Simulé",
         "ton": "idle"
       }
@@ -11450,7 +11620,7 @@
     }
   },
   "POST /api/taches/{id}/relancer#409": {
-    "erreur": "une fabrication ne se relance pas depuis sa tâche : fais repartir l'objet depuis sa carte, à l'écran Fabrication, au prix qu'elle affiche",
+    "erreur": "une fabrication ne se relance pas depuis la liste des travaux : fais repartir l'objet depuis sa carte, à l'écran Fabrication, au prix qu'elle affiche",
     "detail": null
   },
   "GET /api/reglages#blender_ailleurs": {

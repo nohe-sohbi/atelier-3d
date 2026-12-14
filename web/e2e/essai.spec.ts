@@ -22,11 +22,11 @@ test.describe("Essai · les objets gardés ensemble", () => {
     }
 
     // Depuis la fin de la Validation, le bouton ouvre l'Essai.
-    await page.goto(`/lots/${p.lot_id}/revue`);
+    await page.goto(`/projets/${p.lot_id}/validation`);
     await page
       .getByRole("link", { name: "Essayer les objets ensemble →" })
       .click();
-    await expect(page).toHaveURL(new RegExp(`/lots/${p.lot_id}/essai$`));
+    await expect(page).toHaveURL(new RegExp(`/projets/${p.lot_id}/essai$`));
     await expect(
       page.getByRole("heading", { level: 2, name: "Tes objets ensemble" }),
     ).toBeVisible();
@@ -72,7 +72,7 @@ test.describe("Essai · les objets gardés ensemble", () => {
     await page
       .getByRole("button", { name: "Récupérer pour mon jeu →" })
       .click();
-    await expect(page).toHaveURL(new RegExp(`/lots/${p.lot_id}/jeu$`));
+    await expect(page).toHaveURL(new RegExp(`/projets/${p.lot_id}/jeu$`));
     const projet = (await (
       await request.get(`/api/lots/${p.lot_id}`)
     ).json()) as { libelle_etape: string };

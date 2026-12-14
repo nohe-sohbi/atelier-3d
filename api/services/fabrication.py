@@ -26,7 +26,14 @@ from pathlib import Path
 from typing import Any
 
 from api import chemins, db
-from api.services import a_valider, echecs, evenements, generateurs_registre, taches
+from api.services import (
+    a_valider,
+    adresses,
+    echecs,
+    evenements,
+    generateurs_registre,
+    taches,
+)
 from api.services import lots as lots_svc
 from api.services import styles as styles_svc
 from api.services.routage import VOIES_SANS_FABRICATION
@@ -53,7 +60,11 @@ FICHIERS_PUBLICS = (
     "trois_quarts.png",
     "dessus.png",
 )
-ARRET = "fabrication arrêtée : sa tâche a été annulée"
+ARRET = "fabrication arrêtée : son travail a été annulé"
+# Ce qui empêche un objet de partir, en mots de l'écran (sa carte, le refus du lancement).
+VALIDE_LA_LISTE = "valide d'abord la liste d'objets"
+CHOISIS_SON_LOOK = "choisis d'abord son look"
+DEJA_FABRIQUE = "déjà fabriqué : il attend la Validation"
 
 
 class FabricationImpossible(RuntimeError):
@@ -143,16 +154,21 @@ def motif_refus(conn: sqlite3.Connection, o: dict, manifestes: dict) -> str | No
             else "objet fait par IA : il passe par Meshy, pas par un script"
         )
     if o["etape"] == "brief":
-        return "valide d'abord le brief"
+        return VALIDE_LA_LISTE
     if o["etape"] == "references" and o.get("reference_id") is None:
-        return "choisis d'abord sa référence (écran Références)"
+        return CHOISIS_SON_LOOK
     if o["etape"] not in ETAPES_RELANCABLES:
-        return "déjà fabriqué : il attend la revue"
+        return DEJA_FABRIQUE
     if _tache_active(conn, o["id"]):
         return "déjà en cours de fabrication"
     if not o["generateur"] or o["generateur"] not in manifestes:
-        return f"générateur « {o['generateur'] or '?'} » introuvable dans generators/"
+        return script_introuvable(o["generateur"])
     return None
+
+
+def script_introuvable(nom: str | None) -> str:
+    """Le script qui construit l'objet n'est plus là (son fichier a été retiré ou ne se lit plus)."""
+    return f"le script qui le construit ({nom or 'sans nom'}) est introuvable"
 
 
 def pieces_declarees(m: dict, params: dict, racine: Path | None = None) -> int:
@@ -240,19 +256,19 @@ def lancer(
     """Un essai et sa tâche (file Blender) par objet code prêt ; renvoie les ids des tâches créées."""
     lot = lots_svc._ligne(conn, lot_id)
     if lot["style_id"] is None:
-        raise FabricationImpossible("le lot n'a pas de style")
+        raise FabricationImpossible("le projet n'a pas de style")
     objets = [
         o for o in lots_svc.objets_du_lot(conn, lot_id) if objet_id is None or o["id"] == objet_id
     ]
     if objet_id is not None and not objets:
-        raise lots_svc.LotIntrouvable(f"objet {objet_id} introuvable dans le lot {lot_id}")
+        raise lots_svc.LotIntrouvable(f"objet {objet_id} introuvable dans le projet {lot_id}")
     manifestes, _ = generateurs_registre.manifestes()
     prets = [o for o in objets if motif_refus(conn, o, manifestes) is None]
     if not prets:
         raise FabricationImpossible(
             motif_refus(conn, objets[0], manifestes)
             if objet_id is not None
-            else "aucun objet en voie code prêt à fabriquer dans ce lot"
+            else "aucun objet fait par script n'est prêt à fabriquer dans ce projet"
         )
     ids = []
     for o in prets:
@@ -558,7 +574,7 @@ def _fabriquer(
             raise _echec(
                 conn,
                 essai,
-                f"générateur « {essai['generateur']} » introuvable dans generators/",
+                script_introuvable(essai["generateur"]),
                 tache_id=tache_id,
             )
         m = {
@@ -598,12 +614,12 @@ def _fabriquer(
             continuer()
             _etape(conn, essai, etape_courante := "generation")
             if ia:
-                avancer(5, "import : l'objet 3D reçu de Meshy")
+                avancer(5, "Import de l'objet 3D reçu de Meshy")
                 if not source.get("glb") or not recu.is_file():
                     raise _echec(
                         conn,
                         essai,
-                        "objet 3D de Meshy introuvable : relance sa génération",
+                        "l'objet 3D reçu de Meshy est introuvable : refais l'objet",
                         tache_id=tache_id,
                     )
                 r = blender.lancer(
@@ -615,7 +631,7 @@ def _fabriquer(
                     arret=arret,
                 )
             else:
-                avancer(5, f"génération : generators/{m['nom']}.py")
+                avancer(5, "Construction par son script")
                 fichier = generateurs_registre.dossier() / f"{m['nom']}.py"
                 r = blender.lancer(
                     "generer",
@@ -638,9 +654,9 @@ def _fabriquer(
             avancer(
                 30,
                 (
-                    "finition : échelle, débris, textures, LOD, collision, export"
+                    "Finition : échelle, nettoyage, textures, niveaux de détail, collision, fichiers"
                     if ia
-                    else "finition : échelle, matériaux du style, LOD, collision, export"
+                    else "Finition : échelle, matériaux du style, niveaux de détail, collision, fichiers"
                 ),
             )
             if asset.exists():
@@ -720,7 +736,7 @@ def _fabriquer(
         if "tests" not in faites:
             continuer()
             _etape(conn, essai, etape_courante := "tests")
-            avancer(55, "tests : les contrôles du cahier des charges")
+            avancer(55, "Contrôles : les vérifications du cahier des charges")
             rapport = _controler(conn, cfg, essai, asset, style, infos, tache_id)
             rates = [
                 f"{c.nom} ({c.detail})"
@@ -744,7 +760,7 @@ def _fabriquer(
         if "rendus" not in faites:
             continuer()
             _etape(conn, essai, etape_courante := "rendus")
-            avancer(75, "rendus : 5 vues et planche de contact")
+            avancer(75, "Rendus : 5 vues et planche de contact")
             r = _rendre(
                 cfg,
                 asset / f"{id_asset}.blend",
@@ -800,7 +816,7 @@ def _fabriquer(
         raise _echec(conn, essai, str(e), cause, tache_id=tache_id) from e
     continuer()
     _ranger(conn, essai, objet, lot, style, id_asset, m, asset, rapport, voie)
-    avancer(100, "prêt pour la revue")
+    avancer(100, "Prêt à valider")
     return {
         "asset": id_asset,
         "essai": essai["id"],
@@ -880,7 +896,7 @@ def _ranger(
             f"Prêt à valider : {objet['nom']}",
             id_asset,
             niveau="succes",
-            lien=f"/lots/{lot['id']}/generation",
+            lien=adresses.projet(lot["id"], "generation"),
             lot_id=lot["id"],
             objet_id=objet["id"],
         )

@@ -24,12 +24,14 @@ import sqlite3
 from pathlib import Path
 from typing import Any, NoReturn
 
+import httpx
+
 from api import config as cfgmod
 from api import db
 from api.adapters import _commun
 from api.adapters.claude import get_claude
 from api.adapters.claude.base import AVIS_MAX_TOKENS, SCHEMA_AVIS, ReponseIllisible
-from api.services import couts, evenements, fabrication, taches
+from api.services import adresses, couts, evenements, fabrication, taches
 from api.services import lots as lots_svc
 from api.services.taches import TacheDefinitive
 from pipeline import validate
@@ -39,7 +41,7 @@ BOUTON = "Demander l'avis de l'IA"
 RELANCE = "Réessayer"
 CONSEILS = {True: "Mieux vaut le garder", False: "Mieux vaut ne pas le garder"}
 DEJA_LA = "L'avis de l'IA est déjà là pour cette fabrication"
-COUPE = "l'appel à Claude a été coupé (arrêt du worker ou coupure)"
+COUPE = "l'appel à Claude a été coupé (l'app s'est arrêtée pendant l'appel)"
 PIXELS_PAR_CASE = 28  # une image coûte ceil(largeur / 28) × ceil(hauteur / 28) jetons
 JETONS_IMAGE_ILLISIBLE = (
     4784  # la plus grosse image qu'un modèle lit : le compte au plus d'une vue illisible
@@ -352,9 +354,9 @@ def _noter_cout(
 
 
 def _message(e: Exception) -> str:
-    """Une erreur d'appel lisible (HTTP, réseau), sans jamais la clé."""
-    texte = _commun.erreur_http(e)
-    return str(e) if texte.startswith(f"{type(e).__name__}: ") else texte
+    """Une erreur d'appel lisible (HTTP, réseau), sans jamais la clé ni nom d'erreur ; une erreur que l'app a écrite
+    elle-même se lit telle quelle."""
+    return _commun.erreur_http(e) if isinstance(e, httpx.HTTPError) else str(e)
 
 
 # Un appel en vol se note dans la reprise de la tâche (`appel_parti`), qui survit à un arrêt du worker et à une coupure.
@@ -560,7 +562,7 @@ def executer(
             f"Avis de l'IA{' (simulé)' if simule else ''} : {objet['nom'] if objet else essai['id']}",
             CONSEILS[lu["garder"]],
             niveau="info",
-            lien=(f"/lots/{lot_id}/revue?objet={essai['objet_id']}" if lot_id else None),
+            lien=(adresses.projet(lot_id, "revue", objet=essai["objet_id"]) if lot_id else None),
             lot_id=lot_id,
             objet_id=essai["objet_id"],
             tache_id=tache_id,

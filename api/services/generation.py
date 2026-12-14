@@ -23,12 +23,14 @@ from api import db
 from api.adapters import get_meshy
 from api.adapters.meshy.base import IMAGES_REFERENCE_PAR_OBJET
 from api.services import (
+    adresses,
     couts,
     echecs,
     fabrication,
     fabrication_ia,
     facons,
     generateurs_registre,
+    styles,
     taches,
     workers,
 )
@@ -37,7 +39,7 @@ from api.services.routage import VOIES_SANS_FABRICATION
 
 ETAPES = ("generation", "finition", "tests", "rendus")
 LIBELLES = {
-    "generation": "Génération",
+    "generation": "Fabrication",
     "finition": "Finition",
     "tests": "Contrôles",
     "rendus": "Rendus",
@@ -48,22 +50,12 @@ SCRIPT, MESHY, IMPORT = "Script", "Meshy", "Import"
 # Le travail qui dessine les images de look d'un objet (`references.TYPE_IMAGES`) : une série payée à l'arrivée.
 TYPE_IMAGES_DE_LOOK = "references_images"
 FINIES = ("revue", "garde", "rejete", "archive")
-TYPES_TACHES = {
-    "proposer_liste": "Proposition de la liste par Claude",
-    "planche_style": "Planche de style (images Meshy)",
-    "fabriquer_code": "Fabrication par code (Blender)",
-    "references_images": "Images de référence (Meshy)",
-    "references_variantes": "Variantes de référence (Blender)",
-    "generer_ia": "Objet 3D par IA (Meshy)",
-    "finir_ia": "Finition d'un objet IA (Blender)",
-    "echec": "Tâche de test (échoue exprès)",
-    "attendre": "Tâche de test (attend)",
-}
 FILES = {
     "gpu": "carte graphique",
     "meshy": "Meshy",
     "blender": "Blender",
-    "api": "API Claude",
+    # La liste de Claude, son avis et le pack : des travaux de l'app, pas tous de Claude.
+    "api": "Atelier 3D",
 }
 EN_ECHEC = "En échec"
 RETIRE = "Retiré"
@@ -120,15 +112,12 @@ def _puces(o: dict, essai: dict | None = None) -> list[dict]:
 
 
 def _fournisseur(o: dict, meshy_simule: bool) -> str:
+    """Qui fabrique l'objet, en mots de l'écran : « Par script · Blender », « Par IA · Meshy (simulé) »."""
     meshy = "Meshy (simulé)" if meshy_simule else "Meshy"
     if o["voie"] == "code":
-        return (
-            f"Code · generators/{o['generateur']}.py · file Blender"
-            if o["generateur"]
-            else "Code · file Blender"
-        )
+        return "Par script · Blender"
     if o["voie"] == "ia":
-        return f"IA · {meshy} · file Meshy"
+        return f"Par IA · {meshy}"
     return "Façon à choisir"
 
 
@@ -150,8 +139,8 @@ def _statut(o: dict, essai: dict | None = None) -> tuple[str, str, int]:
     if o["etape"] in ETAPES:
         return etapes[rang][1], "run", round(100 * rang / len(etapes))
     if o["etape"] == "references":
-        return "Attend sa référence (écran Références)", "idle", 0
-    return "Au brief", "idle", 0
+        return "Attend son look", "idle", 0
+    return "À l'étape Objets", "idle", 0
 
 
 def _depuis(conn: sqlite3.Connection, o: dict, essai: dict | None) -> str | None:
@@ -311,7 +300,7 @@ def _actions(
                 else f"Choisir une autre version · {_prix(0)}"
             ),
             "post": f"{objet}/rouvrir",
-            "puis": f"/lots/{lot_id}/references",
+            "puis": adresses.projet(lot_id, "references"),
         }
         # Des contrôles qui ratent encore : refaire redonnerait un objet du même look, le motif dit d'en changer.
         reprises.insert(0 if cause == echecs.CONTROLES else len(reprises), autre)
@@ -379,13 +368,14 @@ def tache_vue(conn: sqlite3.Connection, t: dict) -> dict:
     return {
         "id": t["id"],
         "type": t["type"],
-        "libelle": TYPES_TACHES.get(t["type"], t["type"]),
+        "libelle": taches.libelle(t["type"]),
         "file": t["file"],
         "libelle_file": FILES.get(t["file"], t["file"]),
         "etat": t["etat"],
         "tentatives": t["tentatives"],
         "max_tentatives": t["max_tentatives"],
-        "erreur": t["erreur"],
+        # En français, sans nom d'erreur : le texte brut reste en base (et sous « Détails » sur la carte d'un objet).
+        "erreur": taches.en_clair(t["erreur"]),
         "progression": progression,
         "cree_le": t["cree_le"],
         "debute_le": t["debute_le"],
@@ -400,27 +390,29 @@ def tache_vue(conn: sqlite3.Connection, t: dict) -> dict:
 
 
 def generateurs_branches(cfg: dict) -> list[dict]:
+    """Ce qui fabrique les objets du projet, en mots de l'écran : les scripts (par Blender, gratuits) et Meshy (par
+    IA, à son tarif). La carte graphique (ComfyUI) n'y est pas : aucun objet ne passe encore par elle.
+    """
     manifestes, _ = generateurs_registre.manifestes()
     meshy = get_meshy(cfg)
     n = len(manifestes)
     return [
         {
-            "nom": "Générateurs par code",
-            "detail": f"Voie code · {n} script{'s' if n > 1 else ''} Blender",
+            "nom": "Scripts",
+            "detail": (
+                f"Par script · {lots_svc._pluriel(n, 'script', 'scripts')}, "
+                f"{'gratuits' if n > 1 else 'gratuit'}"
+                if n
+                else "Par script · aucun script pour l'instant"
+            ),
             "etat": "Actif" if n else "Aucun script",
             "ton": "good" if n else "idle",
         },
         {
             "nom": "Meshy",
-            "detail": f"Voie IA · {meshy.credits_3d} crédits par génération texturée",
+            "detail": f"Par IA · {lots_svc._pluriel(meshy.credits_3d, 'crédit', 'crédits')} par objet",
             "etat": "Simulé" if meshy.mode == "simule" else "Réel",
             "ton": "idle" if meshy.mode == "simule" else "good",
-        },
-        {
-            "nom": "ComfyUI",
-            "detail": f"Voie IA · {cfgmod.service(cfg, 'comfyui').get('url', '')}",
-            "etat": "Simulé" if cfgmod.mode(cfg, "comfyui") == "simule" else "Réel",
-            "ton": "idle" if cfgmod.mode(cfg, "comfyui") == "simule" else "good",
         },
     ]
 
@@ -607,7 +599,7 @@ def lien_du_travail(tache: dict) -> str | None:
     if not tache["lot_id"]:
         return None
     ecran = ETAPE_DU_TRAVAIL.get(tache["type"], "generation")
-    return f"/lots/{tache['lot_id']}/{ecran}"
+    return adresses.projet(tache["lot_id"], ecran)
 
 
 def taches_recentes(conn: sqlite3.Connection, limite: int = 20) -> list[dict]:
@@ -629,8 +621,13 @@ def taches_recentes(conn: sqlite3.Connection, limite: int = 20) -> list[dict]:
             vue_t["contexte"] = {"libelle": nom, "lien": lien_du_travail(t)}
         elif t["type"] == "planche_style" and isinstance(t["params"], dict):
             code = t["params"].get("code", "")
+            # Le style se nomme par son nom et sa version (« Rome antique stylisée · v1 ») ; son code reste dans le
+            # lien, qui l'ouvre dans Styles.
+            style = styles.par_code(conn, code)
             vue_t["contexte"] = {
-                "libelle": f"Style {code}",
+                "libelle": (
+                    f"Style {styles.libelle(style['nom'], style['version'])}" if style else "Style"
+                ),
                 "lien": f"/styles?style={code}",
             }
         else:

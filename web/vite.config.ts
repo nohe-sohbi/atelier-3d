@@ -36,6 +36,12 @@ export default defineConfig({
       },
     },
   },
+  optimizeDeps: {
+    // Les dépendances se cherchent depuis la page de l'app seule : sans cela, Vite explore aussi chaque page .html du
+    // dossier, dont la maquette servie par web/public/proposition, et écrit à chaque lancement qu'il ne trouve pas
+    // « three » pour elle.
+    entries: ["index.html"],
+  },
   build: {
     // Pas « assets » : c'est la route de la fiche asset (/assets/:id) dans l'application.
     assetsDir: "statique",

@@ -123,6 +123,7 @@ def valider_manifeste(m: dict[str, Any]) -> None:
                 hi is not None and schema["defaut"] > hi
             ):
                 raise ManifesteInvalide(f"paramètre {nom} : le défaut sort de [min, max]")
+        _valider_mots(nom, schema)
     variantes = m["variantes"]
     if not isinstance(variantes, dict) or not (2 <= len(variantes) <= 4):
         raise ManifesteInvalide("variantes : 2 à 4 jeux de paramètres nommés attendus")
@@ -132,6 +133,26 @@ def valider_manifeste(m: dict[str, Any]) -> None:
         inconnus = [p for p in jeu if p not in params]
         if inconnus:
             raise ManifesteInvalide(f"variante {nom_v} : paramètres inconnus {inconnus}")
+
+
+# Les sens d'un réglage dont les mots disent l'écart à son défaut (la légende d'une version, au Look) : un nombre plus
+# grand ou plus petit, une case cochée ou non ; un choix a les mots de chacune de ses valeurs.
+SENS = {"float": ("plus", "moins"), "int": ("plus", "moins"), "bool": ("oui", "non")}
+
+
+def _valider_mots(nom: str, schema: dict[str, Any]) -> None:
+    """`mots` (facultatif) : les mots d'un réglage dans chaque sens, en français de tous les jours (« Col étroit »)."""
+    mots = schema.get("mots")
+    if mots is None:
+        return
+    sens = tuple(schema.get("choix") or ()) if schema["type"] == "choix" else SENS[schema["type"]]
+    if not isinstance(mots, dict) or any(
+        not isinstance(v, str) or not v.strip() for v in mots.values()
+    ):
+        raise ManifesteInvalide(f"paramètre {nom} : mots attendus en texte, un par sens")
+    inconnus = [k for k in mots if k not in sens]
+    if inconnus:
+        raise ManifesteInvalide(f"paramètre {nom} : mots pour des sens inconnus {inconnus}")
 
 
 def manifestes(

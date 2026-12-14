@@ -35,6 +35,8 @@ export interface Afficheur {
   reperes(on: boolean): void;
   personnage(on: boolean): void;
   tourner(on: boolean): void;
+  /** Tourne la vue autour de l'objet, de tant de degrés (positif : vers la gauche), comme le doigt qui glisse. */
+  tournerDe(degres: number): void;
   recentrer(): void;
   pointage(on: boolean): void;
   effacerPastilles(): void;
@@ -233,6 +235,7 @@ export function creerAfficheur(racine: HTMLElement): Afficheur {
     reperes: () => undefined,
     personnage: () => undefined,
     tourner: () => undefined,
+    tournerDe: () => undefined,
     recentrer: () => undefined,
     pointage: () => undefined,
     effacerPastilles: () => undefined,
@@ -488,6 +491,16 @@ export function creerAfficheur(racine: HTMLElement): Afficheur {
   };
   api.tourner = (on) => {
     controles.autoRotate = on;
+    demander();
+  };
+  api.tournerDe = (degres) => {
+    interagi = true;
+    // Tourner à la main arrête la rotation automatique, comme le toucher.
+    if (controles.autoRotate) {
+      controles.autoRotate = false;
+      api.surArretRotation?.();
+    }
+    controles.rotateLeft(THREE.MathUtils.degToRad(degres));
     demander();
   };
   api.recentrer = () => {

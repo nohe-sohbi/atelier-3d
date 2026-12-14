@@ -104,7 +104,7 @@ def test_references_pretes_une_seule_notification(client, conn, cfg):
         for n in client.get("/api/notifications").json()["notifications"]
         if n["type"] == evenements.REFERENCES_PRETES
     ]
-    assert len(notifs) == 1 and notifs[0]["lien"] == f"/lots/{lid}/references"
+    assert len(notifs) == 1 and notifs[0]["lien"] == f"/projets/{lid}/look"
     oid = next(iter(_objets(client, lid)))
     client.post(f"/api/lots/{lid}/objets/{oid}/propositions", json={})
     _worker_tourne(cfg)
@@ -379,12 +379,13 @@ def test_variantes_candidates_rejouables():
             schema = m["parametres"].get(nom)
             if schema and schema["type"] == "float":
                 assert schema["min"] <= v <= schema["max"]
+    # Les légendes disent les mots du script, dans le sens de l'écart, jamais un réglage chiffré.
     assert (
-        references.legende(m, {"motif": "foudre", "courbure": 0.35})
-        == "Motif foudre · Courbure 0,35"
+        references.legende(m, {"motif": "foudre", "courbure": 0.35}) == "Motif foudre · Plus plat"
     )
-    assert references.legende(m, {}) == "Réglages par défaut"
-    assert references.legende(m, {"umbo_rayon_m": 0.11}) == "Umbo rayon 0,11 m"
+    assert references.legende(m, {}) == "Telle quelle"
+    assert references.legende(m, {"umbo_rayon_m": 0.11}) == "Grand umbo"
+    assert references.legende(m, {"umbo_rayon_m": 0.06}) == "Petit umbo"
 
 
 @pytest.mark.blender

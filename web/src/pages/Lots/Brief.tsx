@@ -1,6 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { api, messageErreur } from "../../api/client";
+import { adresseProjet } from "../../adresses";
+import {
+  api,
+  champsRefuses,
+  messageErreur,
+  type ChampsRefuses,
+} from "../../api/client";
 import { signalerChangement } from "../../api/rafraichissement";
 import { AttenteAbandonnee, attendreTache } from "../../api/taches";
 import type {
@@ -10,6 +16,8 @@ import type {
   StyleResume,
   Styles,
 } from "../../api/types";
+import { ZoneDeTexte } from "../../components/Champ";
+import { allerA, allerAuPremierChampEnErreur } from "../../components/champs";
 import { Chargement, Erreur, EtatVide } from "../../components/Etats";
 import { Fenetre } from "../../components/Fenetre";
 import { DemandeClaudeCode } from "./DemandeClaudeCode";
@@ -26,23 +34,35 @@ interface Props {
   onChangement: () => void;
 }
 
-/** Projet · 1 Objets : thème, style, demande ; Claude propose la liste, le routage choisit les voies, tu coches. */
+/** Projet · 1 Objets : la demande et le style repris de Créer ; Claude propose la liste, l'app choisit comment
+ *  fabriquer chaque objet, tu coches. */
 export function Brief({ lotId, onChangement }: Props) {
   const naviguer = useNavigate();
   const [lot, setLot] = useState<EnTeteLot | null>(null);
   const [styles, setStyles] = useState<StyleResume[]>([]);
   const [objets, setObjets] = useState<ObjetsLot | null>(null);
-  const [theme, setTheme] = useState("");
   const [besoin, setBesoin] = useState("");
   const [erreur, setErreur] = useState<string | null>(null);
   const [alerte, setAlerte] = useState<string | null>(null);
+  // Un refus se dit là où l'on a agi : sous le champ en cause (« besoin »), près de « Proposer la liste »,
+  // de « Choisir les looks → », ou sous la ligne de l'objet ; la page y descend.
+  const [champs, setChamps] = useState<ChampsRefuses>({});
+  const [refusDemande, setRefusDemande] = useState<string | null>(null);
+  const [refusValider, setRefusValider] = useState<string | null>(null);
+  const [refusLigne, setRefusLigne] = useState<{
+    id: number;
+    texte: string;
+  } | null>(null);
+  const [refusVu, setRefusVu] = useState(0);
+  const refDemande = useRef<HTMLElement>(null);
+  const refRefus = useRef<HTMLParagraphElement>(null);
   const [occupe, setOccupe] = useState(false);
   const [demande, setDemande] = useState<ObjetLot | null>(null);
   /** L'objet qu'on coche ou décoche dans un projet dont l'essai est accepté : sa question est à l'écran. */
   const [aConfirmer, setAConfirmer] = useState<ObjetLot | null>(null);
   const attente = useRef<AbortController | null>(null);
-  // Le thème et le besoin déjà envoyés, et l'enregistrement en cours : la proposition l'attend et ne renvoie rien en double.
-  const envoye = useRef({ theme: "", besoin: "" });
+  // La demande déjà envoyée, et l'enregistrement en cours : la proposition l'attend et ne renvoie rien en double.
+  const envoye = useRef({ besoin: "" });
   const sauvegarde = useRef<Promise<unknown>>(Promise.resolve());
 
   const changer = useCallback(() => {
@@ -89,9 +109,8 @@ export function Brief({ lotId, onChangement }: Props) {
         api<ObjetsLot>(`/lots/${lotId}/objets`),
       ]);
       setLot(l);
-      setTheme(l.theme);
       setBesoin(l.besoin);
-      envoye.current = { theme: l.theme, besoin: l.besoin };
+      envoye.current = { besoin: l.besoin };
       setStyles(s.styles);
       setObjets(o);
       setErreur(null);
@@ -114,11 +133,7 @@ export function Brief({ lotId, onChangement }: Props) {
     return () => attente.current?.abort();
   }, [charger]);
 
-  const enregistrer = (champs: {
-    theme?: string;
-    besoin?: string;
-    style_id?: number;
-  }) => {
+  const enregistrer = (champs: { besoin?: string; style_id?: number }) => {
     envoye.current = {
       ...envoye.current,
       ...Object.fromEntries(
@@ -141,26 +156,40 @@ export function Brief({ lotId, onChangement }: Props) {
     return envoi;
   };
 
-  const enregistrerChamp = async (champs: {
-    theme?: string;
+  /** Un refus de la demande (un champ, ou « Proposer la liste ») : sous le champ, sinon près du bouton. */
+  const refuserDemande = (e: unknown) => {
+    const sousLesChamps = champsRefuses(e);
+    setChamps(sousLesChamps);
+    setRefusDemande(
+      Object.keys(sousLesChamps).length > 0 ? null : messageErreur(e),
+    );
+    setRefusVu((n) => n + 1);
+  };
+
+  const enregistrerChamp = async (aEnvoyer: {
     besoin?: string;
     style_id?: number;
   }) => {
     try {
-      await enregistrer(champs);
+      await enregistrer(aEnvoyer);
+      setChamps((c) => {
+        const reste = { ...c };
+        for (const k of Object.keys(aEnvoyer)) delete reste[k];
+        return reste;
+      });
     } catch (e) {
-      setAlerte(messageErreur(e));
+      refuserDemande(e);
     }
   };
 
   const proposer = async () => {
     if (!lot) return;
     setAlerte(null);
+    setRefusDemande(null);
     setOccupe(true);
     try {
       // Ce qui est tapé et pas encore enregistré part avant la demande ; un enregistrement en cours est attendu.
-      if (theme !== envoye.current.theme || besoin !== envoye.current.besoin)
-        enregistrer({ theme, besoin });
+      if (besoin !== envoye.current.besoin) enregistrer({ besoin });
       await sauvegarde.current;
       const { tache_id } = await api<{ tache_id: number }>(
         `/lots/${lotId}/proposition`,
@@ -171,7 +200,7 @@ export function Brief({ lotId, onChangement }: Props) {
       changer();
       await suivre(tache_id);
     } catch (e) {
-      setAlerte(messageErreur(e));
+      refuserDemande(e);
       setOccupe(false);
     }
   };
@@ -209,13 +238,15 @@ export function Brief({ lotId, onChangement }: Props) {
       changer();
     } catch (e) {
       poser(o.retire);
-      setAlerte(messageErreur(e));
+      setRefusLigne({ id: o.id, texte: messageErreur(e) });
+      setRefusVu((n) => n + 1);
     }
   };
 
   /** Un objet d'une liste d'avant que l'app ne sait pas fabriquer comme il est : la façon choisie sur sa ligne. */
   const choisirFacon = async (o: ObjetLot, voie: "ia" | "code") => {
     setAlerte(null);
+    setRefusLigne(null);
     try {
       setObjets(
         await api<ObjetsLot>(`/lots/${lotId}/objets/${o.id}`, {
@@ -225,23 +256,35 @@ export function Brief({ lotId, onChangement }: Props) {
       );
       changer();
     } catch (e) {
-      setAlerte(messageErreur(e));
+      setRefusLigne({ id: o.id, texte: messageErreur(e) });
+      setRefusVu((n) => n + 1);
     }
   };
 
   const valider = async () => {
     setAlerte(null);
+    setRefusValider(null);
     setOccupe(true);
     try {
       await api<EnTeteLot>(`/lots/${lotId}/valider-brief`, { method: "POST" });
       signalerChangement();
-      naviguer(`/lots/${lotId}/references`);
+      naviguer(adresseProjet(lotId, "references"));
     } catch (e) {
-      setAlerte(messageErreur(e));
+      // Refusé (un objet coché « à créer »…) : dit près de « Choisir les looks → », et la page y descend.
+      setRefusValider(messageErreur(e));
+      setRefusVu((n) => n + 1);
     } finally {
       setOccupe(false);
     }
   };
+
+  // Un refus : la page descend jusqu'au premier champ en cause (le focus y va), sinon jusqu'au refus dit près du
+  // geste.
+  useEffect(() => {
+    if (!refusVu) return;
+    if (!allerAuPremierChampEnErreur(refDemande.current ?? document))
+      allerA(refRefus.current);
+  }, [refusVu]);
 
   const fermerDemande = useCallback(() => setDemande(null), []);
   const fermerConfirmation = useCallback(() => setAConfirmer(null), []);
@@ -254,6 +297,9 @@ export function Brief({ lotId, onChangement }: Props) {
   if (!lot || !objets) return <Chargement />;
 
   const resume = objets.resume;
+  // La liste validée, le projet est lancé : sa demande, son style et sa liste ne changent plus (ses looks en
+  // dépendent). L'API le dit, d'après ses objets : l'étape du projet ne le dit pas toujours.
+  const lance = lot.liste_validee;
   const aDesObjets = objets.objets.length > 0;
   // Tant que Claude n'a pas répondu, l'API donne ce que l'étape dit (« Claude écrit ta liste… »), et rien d'autre
   // ne parle d'une liste qui n'existe pas encore.
@@ -262,30 +308,19 @@ export function Brief({ lotId, onChangement }: Props) {
   return (
     <div className="brief">
       <section
+        ref={refDemande}
         aria-labelledby="brief-titre"
         className="brief__panneau brief__panneau--champs"
       >
         <div>
           <h2 id="brief-titre" className="brief__titre">
-            Ta demande
+            Ta demande et ton style
           </h2>
           <p className="brief__texte">
-            Un thème, un style, une phrase. Claude propose la liste d'objets à
-            fabriquer.
+            {lance
+              ? "La liste est validée : sa demande et son style ne changent plus."
+              : "Repris de Créer : change-les si besoin, puis Claude propose la liste d'objets à fabriquer."}
           </p>
-        </div>
-        <div className="brief__champ">
-          <label htmlFor="brief-theme">Thème</label>
-          <input
-            id="brief-theme"
-            type="text"
-            className="champ brief__saisie"
-            value={theme}
-            onChange={(e) => setTheme(e.target.value)}
-            onBlur={() =>
-              theme !== envoye.current.theme && enregistrerChamp({ theme })
-            }
-          />
         </div>
         <div className="brief__champ">
           <label htmlFor="brief-style">Style</label>
@@ -293,6 +328,7 @@ export function Brief({ lotId, onChangement }: Props) {
             id="brief-style"
             className="champ brief__saisie"
             value={lot.style ? String(lot.style.id) : ""}
+            disabled={lance}
             onChange={(e) =>
               e.target.value &&
               enregistrerChamp({ style_id: Number(e.target.value) })
@@ -301,7 +337,8 @@ export function Brief({ lotId, onChangement }: Props) {
             {lot.style ? null : <option value="">Choisis un style</option>}
             {styles.map((s) => (
               <option key={s.id} value={s.id}>
-                {s.nom} ({s.code}){s.etat === "brouillon" ? " · brouillon" : ""}
+                {s.libelle}
+                {s.etat === "brouillon" ? " · brouillon" : ""}
               </option>
             ))}
           </select>
@@ -311,38 +348,49 @@ export function Brief({ lotId, onChangement }: Props) {
           </p>
         </div>
         <div className="brief__champ">
-          <label htmlFor="brief-besoin">Ce que tu veux</label>
-          <textarea
+          <label htmlFor="brief-besoin">Ta demande</label>
+          <ZoneDeTexte
             id="brief-besoin"
             rows={4}
             className="brief__saisie"
-            value={besoin}
-            onChange={(e) => setBesoin(e.target.value)}
+            large
+            max={4000}
+            valeur={besoin}
+            readOnly={lance}
+            erreur={champs.besoin}
+            onChange={setBesoin}
             onBlur={() =>
               besoin !== envoye.current.besoin && enregistrerChamp({ besoin })
             }
           />
         </div>
-        <button
-          type="button"
-          className="bouton"
-          onClick={proposer}
-          disabled={occupe}
-        >
-          <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
-            <path
-              d="M13 3 V6.5 H9.5 M12.6 6.2 A5 5 0 1 0 13 9.5"
-              style={{
-                fill: "none",
-                stroke: "currentColor",
-                strokeWidth: 1.6,
-                strokeLinecap: "round",
-                strokeLinejoin: "round",
-              }}
-            />
-          </svg>
-          {aDesObjets ? "Reproposer la liste" : "Proposer la liste"}
-        </button>
+        {lance ? null : (
+          <button
+            type="button"
+            className="bouton"
+            onClick={proposer}
+            disabled={occupe}
+          >
+            <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+              <path
+                d="M13 3 V6.5 H9.5 M12.6 6.2 A5 5 0 1 0 13 9.5"
+                style={{
+                  fill: "none",
+                  stroke: "currentColor",
+                  strokeWidth: 1.6,
+                  strokeLinecap: "round",
+                  strokeLinejoin: "round",
+                }}
+              />
+            </svg>
+            {aDesObjets ? "Reproposer la liste" : "Proposer la liste"}
+          </button>
+        )}
+        {refusDemande ? (
+          <p ref={refRefus} role="alert" className="refus-du-geste">
+            {refusDemande}
+          </p>
+        ) : null}
         {texteAttente ? (
           <p role="status" className="brief__progression">
             {texteAttente}
@@ -364,16 +412,16 @@ export function Brief({ lotId, onChangement }: Props) {
             </span>
           </div>
           <p className="brief__texte">
-            Claude classe chaque objet, puis les règles de routage choisissent
-            sa voie : ta bibliothèque d'abord, puis le code pour le géométrique,
-            l'IA pour l'ornemental. Un objet géométrique sans générateur est
-            marqué « À créer ».
+            Claude décrit chaque objet, puis l'app choisit comment le fabriquer
+            : repris de ta bibliothèque s'il y est déjà, par script quand un
+            script sait le construire, sinon par IA. Un objet qu'aucun script ne
+            sait construire est « À créer ».
           </p>
           {objets.simule ? (
             <p className="brief__simule">
               <span className="pastille pastille--neutre">simulé</span> Liste
-              simulée : l'API Claude est en mode simulé (Réglages). Ces objets
-              servent à essayer l'écran.
+              simulée : Claude est en mode simulé (Réglages). Ces objets servent
+              à essayer l'écran.
             </p>
           ) : null}
           {alerte ? (
@@ -393,14 +441,17 @@ export function Brief({ lotId, onChangement }: Props) {
                   key={o.id}
                   className={`brief__objet${o.retire ? " brief__objet--retire" : ""}`}
                 >
-                  <input
-                    type="checkbox"
-                    id={`objet-${o.id}`}
-                    className="brief__case"
-                    checked={!o.retire}
-                    disabled={o.voie === "hors_perimetre"}
-                    onChange={() => basculer(o)}
-                  />
+                  {/* Au doigt, la case se touche dans une zone de 44 px autour de son dessin. */}
+                  <label className="brief__case-zone">
+                    <input
+                      type="checkbox"
+                      id={`objet-${o.id}`}
+                      className="brief__case"
+                      checked={!o.retire}
+                      disabled={o.voie === "hors_perimetre"}
+                      onChange={() => basculer(o)}
+                    />
+                  </label>
                   <div className="brief__objet-texte">
                     <label
                       htmlFor={`objet-${o.id}`}
@@ -466,19 +517,37 @@ export function Brief({ lotId, onChangement }: Props) {
                   >
                     {texteDimensions(o.dimensions)}
                   </span>
+                  {refusLigne?.id === o.id ? (
+                    <p
+                      ref={refRefus}
+                      role="alert"
+                      className="refus-du-geste brief__refus-ligne"
+                    >
+                      {refusLigne.texte}
+                    </p>
+                  ) : null}
                 </li>
               ))}
             </ul>
           ) : (
             <EtatVide
               titre="Aucune liste pour l'instant"
-              texte="Écris ce que tu veux, puis « Proposer la liste » : Claude propose les objets, les règles de routage choisissent leur voie."
+              texte="Écris ta demande, puis « Proposer la liste » : Claude propose les objets, l'app choisit comment fabriquer chacun."
             />
           )}
 
           {aDesObjets ? (
             <div className="brief__pied barre-etape">
               <p className="brief__resume">{texteResume(resume)}</p>
+              {refusValider ? (
+                <p
+                  ref={refRefus}
+                  role="alert"
+                  className="refus-du-geste brief__refus"
+                >
+                  {refusValider}
+                </p>
+              ) : null}
               <button
                 type="button"
                 className="bouton bouton--primaire"

@@ -17,6 +17,9 @@ Chargé par le lanceur (acceptance_lanceur.py) comme greffon pytest, à la place
   avis sur des images, les images reçues, avec leur nom et l'empreinte de leur contenu.
 - Les programmes que l'app lance (Blender, glTF-Validator) sont doublés au bout du PATH : acceptance_doublures.py.
 - Aucun réseau : toute connexion vers une autre machine pendant un scénario est refusée, avec son adresse.
+- Une base d'avant : un scénario peut écrire dans la base ce qu'une version d'avant de l'app y laissait
+  (ecrire_en_base), puis fermer l'app et la rouvrir sur les mêmes données (rouvrir) : à sa réouverture, elle applique
+  les migrations qui manquent à sa base, comme chez Nohé après une mise à jour.
 
 Réglages de l'app changés par le banc : les chemins (ATELIER_DB, ATELIER_CONFIG, ATELIER_LOTS, ATELIER_STYLES,
 ATELIER_GENERATEURS), le chemin de Blender (« blender », la doublure), et l'attente avant une relance du worker
@@ -240,6 +243,39 @@ class Atelier:
         if self._worker is not None:
             self._worker.arreter(delai_s=5)
             self._worker = None
+
+    # --- une base laissée par une version d'avant ----------------------------------------------------
+    def ecrire_en_base(self, *instructions: tuple[str, tuple]) -> None:
+        """Écrit dans la base du scénario ce que l'app d'aujourd'hui n'écrit plus, comme une version d'avant l'y a
+        laissé (un nom, une notification, la liste des migrations reçues) : des instructions SQL avec leurs
+        paramètres, dans une seule transaction. Pour poser une situation, jamais pour lire ce que l'app montre."""
+        from api import db
+
+        conn = db.connexion()
+        try:
+            with db.transaction(conn):
+                for sql, parametres in instructions:
+                    conn.execute(sql, parametres)
+        finally:
+            conn.close()
+
+    def rouvrir(self) -> None:
+        """L'app se ferme, puis se rouvre sur les mêmes données (base, réglages, styles, scripts, dossiers des
+        projets), comme quand on la relance après une mise à jour : à sa réouverture, elle applique les migrations
+        qui manquent à sa base, après en avoir gardé une copie. Le travail de fond s'arrête avec elle ; le tour
+        suivant (un_tour, travailler) le fait repartir."""
+        from fastapi.testclient import TestClient
+
+        from api.main import create_app
+
+        self.arreter()
+        self.client.__exit__(None, None, None)
+        client = TestClient(create_app())
+        try:
+            client.__enter__()
+        except Exception as e:  # noqa: BLE001 - une migration qui casse se dit en clair, au lieu d'une pile
+            ko(f"l'app ne se rouvre pas sur ses données : {type(e).__name__}: {e}")
+        self.client = client
 
     # --- les doublures -------------------------------------------------------------------------------
     def appels(self, outil: str, commande: str | None = None) -> list[dict]:
@@ -553,6 +589,9 @@ def atelier(tmp_path, monkeypatch):
             yield app
         finally:
             app.arreter()
+            # Rouverte par le scénario (rouvrir), l'app tourne dans un autre client : il se ferme ici.
+            if app.client is not client:
+                app.client.__exit__(None, None, None)
 
 
 # --- le registre, le filtre et le rapport (greffon pytest) ---------------------------------------------------

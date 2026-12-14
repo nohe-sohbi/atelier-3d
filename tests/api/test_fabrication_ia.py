@@ -107,7 +107,7 @@ def test_lancer_envoie_l_image_choisie_a_meshy_avec_le_budget_du_style(client, c
     assert o["statut"] == "En échec" and o["peut_fabriquer"] and o["peut_rechoisir"]
     assert {t["libelle"] for t in g["taches"]} >= {
         "Objet 3D par IA (Meshy)",
-        "Finition d'un objet IA (Blender)",
+        "Finition d'un objet fait par IA (Blender)",
     }
     # Refaire après une panne de la machine : un nouvel essai qui reprend l'objet déjà reçu, sans Meshy ni crédit
     # (décision de Nohé du 4 déc. 2026).
@@ -254,7 +254,7 @@ def test_l_image_devient_un_objet_pret_pour_la_revue(client, conn, cfg_blender):
     )
     assert rapport["bloquants_ok"] is True
     dims = next(c for c in rapport["controles"] if c["nom"] == "Dimensions")
-    assert dims["ok"] and "proportions à juger en revue" in dims["detail"]
+    assert dims["ok"] and "proportions à juger à l'œil" in dims["detail"]
     g = client.get(f"/api/lots/{lid}/generation").json()
     o = next(x for x in g["objets"] if x["id"] == oid)
     assert o["statut"] == "Prêt à valider" and o["vignette"].endswith("vignette.png")

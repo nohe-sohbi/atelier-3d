@@ -25,11 +25,17 @@ from typing import Any
 import yaml
 
 from api import chemins, db
-from api.services import couts, images_meshy, style_yaml, taches
+from api.services import couts, images_meshy, refus, style_yaml, taches
 
 log = logging.getLogger("api.styles")
 
 TYPE_TACHE_PLANCHE = "planche_style"
+# Ce qu'un nom ou un code de style déjà pris dit sous son champ, et le refus en une phrase.
+NOM_PRIS, CODE_PRIS = "Ce nom est déjà pris", "Ce code est déjà pris"
+NOM_VIDE = "Donne un nom au style"
+CODE_MAL_FORME = (
+    "Des lettres sans accent, des chiffres et des tirets, puis -v et un numéro (medieval-v0)"
+)
 NB_IMAGES_PLANCHE = 6  # au plus : un style qui connaît moins de types d'objets en dessine moins
 MAX_INSPIRATIONS = 5  # images de référence envoyées à Meshy (limite de l'API)
 EXTENSIONS_IMAGE = images_meshy.EXTENSIONS_IMAGE
@@ -46,6 +52,20 @@ TOLERANCES_PAR_DEFAUT = {
     "palette_delta_e": 25,
     "palette_hors_pct": 25,
 }
+
+
+def numero_de_version(version: int) -> int:
+    """Le numéro d'une version tel qu'il s'affiche : les versions se comptent à partir de 1 (la version 0, celle du
+    style livré, est la « v1 »). Une règle, à cet endroit seulement ; le code reste l'identifiant du style.
+    """
+    return int(version) + 1
+
+
+def libelle(nom: str, version: int) -> str:
+    """Le nom d'un style partout où il s'affiche : son nom et sa version, « Rome antique stylisée · v1 ». Son code
+    (« rome-stylise-v0 ») ne s'affiche jamais : il nomme son dossier et ses liens (/styles?style=…).
+    """
+    return f"{nom} · v{numero_de_version(version)}"
 
 
 class StyleIntrouvable(LookupError):
@@ -178,18 +198,44 @@ def _inserer(
     return _ligne(conn, sid)
 
 
+def _nom_compare(nom: str) -> str:
+    """Le nom d'un style tel que deux noms se comparent : sans casse, sans accents, sans espaces ni traits d'union.
+    « Cote bretonne », « côte  bretonne » et « Côte-Bretonne » sont le même nom que « Côte bretonne ».
+    """
+    sans_accents = "".join(
+        c for c in unicodedata.normalize("NFKD", nom) if not unicodedata.combining(c)
+    )
+    return re.sub(r"[\s\-\u2010\u2011]+", "", sans_accents.casefold())
+
+
 def _verifier_nom_libre(
     conn: sqlite3.Connection, nom: str, version: int, sauf_id: int | None = None
 ) -> None:
-    autre = db.une(
+    """Un nom ne sert qu'à un style par version, à la casse, aux accents, aux espaces et aux traits d'union près
+    (`_nom_compare`) : pris, il est refusé sous son champ (409), sans répéter la valeur envoyée."""
+    cle = _nom_compare(nom)
+    autres = db.toutes(
         conn,
-        "SELECT code FROM styles WHERE nom = ? AND version = ? AND id != ?",
-        (nom, version, sauf_id or 0),
+        "SELECT nom FROM styles WHERE version = ? AND id != ?",
+        (version, sauf_id or 0),
     )
-    if autre:
-        raise ConflitCode(
-            f"un style nommé « {nom} » existe déjà en v{version} ({autre['code']}) : choisis un autre nom"
-        )
+    if any(_nom_compare(a["nom"] or "") == cle for a in autres):
+        raise refus.Refus({"nom": NOM_PRIS}, f"{NOM_PRIS} : choisis-en un autre", code=409)
+
+
+def _code_pris(conn: sqlite3.Connection, code: str) -> bool:
+    return par_code(conn, code) is not None or dossier_style(code).exists()
+
+
+def _code_libre(conn: sqlite3.Connection, code: str) -> str:
+    """Un code tiré du nom et déjà pris (un style au nom voisin, « Cote bretonne », ou renommé depuis) : l'app le
+    rend libre avec un numéro, « cote-bretonne-2-v0 ». Ce code ne se voit pas : il ne bloque jamais.
+    """
+    base, version = code.rsplit("-v", 1)
+    numero = 2
+    while _code_pris(conn, f"{base}-{numero}-v{version}"):
+        numero += 1
+    return f"{base}-{numero}-v{version}"
 
 
 def _cle_tri(fichier: Path) -> tuple[str, int]:
@@ -310,6 +356,7 @@ def _resume(conn: sqlite3.Connection, r: dict) -> dict:
         "code": r["code"],
         "nom": r["nom"],
         "version": r["version"],
+        "libelle": libelle(r["nom"], r["version"]),
         "etat": r["etat"],
         "direction": r["direction"],
         "description": r["description"],
@@ -334,6 +381,7 @@ def lister(conn: sqlite3.Connection) -> list[dict]:
                     "code": r["code"],
                     "nom": r["nom"],
                     "version": r["version"],
+                    "libelle": libelle(r["nom"], r["version"]),
                     "etat": r["etat"],
                     "direction": r["direction"],
                     "description": r["description"],
@@ -432,6 +480,7 @@ def detail(conn: sqlite3.Connection, style_id: int) -> dict:
                 "id": v["id"],
                 "code": v["code"],
                 "version": v["version"],
+                "libelle": libelle(v["nom"], v["version"]),
                 "note": v["note_version"],
                 "date": v["cree_le"],
                 "etat": v["etat"],
@@ -510,10 +559,18 @@ def creer(conn: sqlite3.Connection, donnees: dict) -> dict:
     """
     nom = str(donnees.get("nom", "")).strip()
     if not nom:
-        raise style_yaml.StyleInvalide("le nom est obligatoire")
-    code = valider_code(str(donnees.get("code") or code_depuis_nom(nom)))
-    if par_code(conn, code) or dossier_style(code).exists():
-        raise ConflitCode(f"le code {code} existe déjà")
+        raise refus.Refus({"nom": NOM_VIDE})
+    tape = str(donnees.get("code") or "")
+    try:
+        code = valider_code(tape or code_depuis_nom(nom))
+    except ValueError as e:
+        raise refus.Refus({"code": CODE_MAL_FORME}) from e
+    # Le nom d'abord : c'est lui qui se voit. Un code tapé et pris est refusé ; tiré du nom, l'app le rend libre.
+    _verifier_nom_libre(conn, nom, int(code.rsplit("-v", 1)[1]))
+    if _code_pris(conn, code):
+        if tape:
+            raise refus.Refus({"code": CODE_PRIS}, f"{CODE_PRIS} : choisis-en un autre", code=409)
+        code = _code_libre(conn, code)
     reference = None
     if donnees.get("budgets_depuis") is not None:
         reference = charger_style(_ligne(conn, int(donnees["budgets_depuis"]))["code"]).brut
@@ -555,10 +612,11 @@ def creer(conn: sqlite3.Connection, donnees: dict) -> dict:
     brut = {k: v for k, v in brut.items() if v is not None}
     if brut.get("dimensions_m") is None:
         raise style_yaml.StyleInvalide(
-            "dimensions_m manquant : choisis un style de référence ou saisis les budgets et dimensions"
+            "dimensions manquantes : pars d'un style existant ou saisis les budgets et dimensions",
+            "dimensions_m",
+            "Saisis les tailles des objets, ou reprends celles d'un style",
         )
     style_yaml.valider(brut)
-    _verifier_nom_libre(conn, nom, int(brut["version"]))
     ligne: dict = {}
 
     def ecrire() -> None:
@@ -589,7 +647,7 @@ def modifier(conn: sqlite3.Connection, style_id: int, champs: dict) -> dict:
     r = _ligne(conn, style_id)
     if _usage(conn, style_id)["lots"]:
         raise StyleUtilise(
-            "un lot utilise cette version du style : duplique-la en nouvelle version pour la modifier"
+            "un projet utilise cette version du style : duplique-la en nouvelle version pour la modifier"
         )
     ancien = charger_style(r["code"]).brut
     brut = copy.deepcopy(ancien)
@@ -631,7 +689,11 @@ def dupliquer(conn: sqlite3.Connection, style_id: int, note: str = "") -> dict:
         {
             "style": code,
             "version": version,
-            "note_version": note or f"Version {version}, copiée de la v{r['version']}.",
+            "note_version": note
+            or (
+                f"Version {numero_de_version(version)}, copiée de la "
+                f"v{numero_de_version(r['version'])}."
+            ),
         }
     )
     _verifier_nom_libre(conn, str(brut["nom"]), version)

@@ -1,5 +1,7 @@
 """Look : la liste validée, chaque objet reçoit ses propositions ; les choisies sont fabriquées."""
 
+import re
+
 from tests.acceptance.acceptance_banc import attendu, phrase
 
 THEME = "Look"
@@ -218,4 +220,61 @@ def test_en_simule_le_look_dit_que_rien_n_est_paye(atelier):
     attendu(
         note == RIEN_N_EST_PAYE,
         f"en simulé, le Look devrait dire « {RIEN_N_EST_PAYE} », à côté du prix des images : il dit {note!r}",
+    )
+
+
+# --- les versions d'un objet fait par script, en mots simples ------------------------------------------------
+
+# Les réglages du script de l'amphore (generators/amphore.py), tels que le code les nomme ou que l'app les écrivait
+# dans une légende (« Col ratio 0,38 ») : pas des mots de tous les jours.
+REGLAGES = ("hauteur_m", "diametre_m", "col_ratio", "col ratio", "ratio", "diametre", "epaule", "segments")
+ACCENT = re.compile(r"[àâäéèêëîïôöùûüÿçæœ]", re.IGNORECASE)
+
+
+def _pas_en_mots_simples(legende: str) -> list[str]:
+    """Ce qui empêche une légende d'être en mots simples : vide, un chiffre, un signe « = », un nom de réglage (en mot
+    entier, sans tenir compte de la casse)."""
+    defauts = [] if legende.strip() else ["vide"]
+    if re.search(r"\d", legende):
+        defauts.append("un chiffre")
+    if "=" in legende:
+        defauts.append("un signe « = »")
+    return defauts + [
+        f"le réglage « {r} »" for r in REGLAGES if re.search(rf"(?<!\w){re.escape(r)}(?!\w)", legende, re.IGNORECASE)
+    ]
+
+
+@phrase(
+    "L-06",
+    "Les 4 versions d'une amphore faite par script sont légendées en mots simples, avec leurs accents, comme « Plus "
+    "trapue » ou « Col étroit » : aucune légende ne porte de chiffre, de signe « = » ni de nom de réglage (« Col "
+    "ratio »).",
+    statut="validated",
+)
+def test_les_versions_d_une_amphore_sont_legendees_en_mots_simples(atelier):
+    lot_id = atelier.creer_projet(BESOIN)["id"]
+    code = _ne_garder_que(atelier, lot_id, "code")
+    attendu(
+        len(code) == 1 and code[0].get("type_objet") == "amphore",
+        f"la liste proposée devrait avoir 1 objet fait par script, une amphore : "
+        f"{[(o['nom'], o.get('type_objet')) for o in code]}",
+    )
+    objet = code[0]
+    r = atelier.valider_objets(lot_id)
+    attendu(r.code == 200, f"la liste du projet {lot_id} devrait se valider : {r!r}")
+    vue = next((o for o in atelier.look(lot_id)["objets"] if o["id"] == objet["id"]), None) or {}
+    versions = [p for p in vue.get("propositions") or [] if p.get("genre") == "variante"]
+    attendu(len(versions) == 4, f"« {objet['nom']} » devrait avoir 4 versions au Look : {len(versions)}")
+
+    legendes = [str(p.get("legende") or "") for p in versions]
+    fautives = [f"« {legende} » ({', '.join(d)})" for legende in legendes if (d := _pas_en_mots_simples(legende))]
+    attendu(
+        not fautives,
+        f"les versions de « {objet['nom']} » devraient être légendées en mots simples, sans chiffre, signe « = » ni "
+        f"nom de réglage : {' ; '.join(fautives)}",
+    )
+    attendu(
+        any(ACCENT.search(legende) for legende in legendes),
+        f"les légendes des versions de « {objet['nom']} » devraient garder leurs accents (« Col étroit ») : aucune "
+        f"n'en porte, {legendes}",
     )

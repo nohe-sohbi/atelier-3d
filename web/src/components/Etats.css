@@ -42,3 +42,10 @@
 .etat--erreur .bouton {
   color: var(--texte);
 }
+/* Une page qui n'existe pas, ou un projet introuvable : le titre, une phrase, puis les chemins d'où tout part. */
+.page-inconnue {
+  max-width: 640px;
+}
+.page-inconnue .etat__actions {
+  justify-content: flex-start;
+}

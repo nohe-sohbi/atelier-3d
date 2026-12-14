@@ -304,7 +304,7 @@ def test_la_question_dit_ce_qui_va_se_passer_et_ce_qui_se_paie(client, conn, ate
         # Le bouton porte le prix qu'il affiche : le clic est refusé si ce n'est plus le sien.
         "corps": {"voie": "ia", "prix": 42},
         "confirmation": question,
-        "puis": f"/lots/{lid}/references",
+        "puis": f"/projets/{lid}/look",
     }
     # À la Fabrication, sa carte ne le propose pas : l'autre façon d'un objet jeté se prend à la Validation.
     assert REFAIRE_PAR_IA not in _boutons(_carte(client, lid, oid))

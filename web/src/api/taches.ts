@@ -56,5 +56,5 @@ export async function attendreTache(
       return t;
     await pause(intervalle, signal);
   }
-  throw new Error("la tâche ne finit pas");
+  throw new Error("le travail ne finit pas");
 }

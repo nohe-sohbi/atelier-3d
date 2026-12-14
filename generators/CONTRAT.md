@@ -31,9 +31,12 @@ MANIFESTE = {
     "symetrique": "X",                     # "X", "Y" ou None
     "pieces_declarees": 1,
     "parametres": {
-        "courbure": {"type": "float", "defaut": 0.5, "min": 0.0, "max": 1.0, "aide": "Courbure de la coque"},
-        "motif": {"type": "choix", "defaut": "ailes", "choix": ["ailes", "foudre", "aucun"], "aide": "Décor peint"},
-        "usure": {"type": "float", "defaut": 0.3, "min": 0.0, "max": 1.0, "aide": "Intensité de l'usure"},
+        "courbure": {"type": "float", "defaut": 0.5, "min": 0.0, "max": 1.0, "aide": "Courbure de la coque",
+                     "mots": {"plus": "Plus bombé", "moins": "Plus plat"}},
+        "motif": {"type": "choix", "defaut": "ailes", "choix": ["ailes", "foudre", "aucun"], "aide": "Décor peint",
+                  "mots": {"ailes": "Motif ailé", "foudre": "Motif foudre", "aucun": "Sans motif"}},
+        "usure": {"type": "float", "defaut": 0.3, "min": 0.0, "max": 1.0, "aide": "Intensité de l'usure",
+                  "mots": {"plus": "Plus usé", "moins": "Comme neuf"}},
     },
     "variantes": {"A": {"motif": "ailes"}, "B": {"motif": "foudre", "courbure": 0.6}},  # 2 à 4 jeux nommés
 }
@@ -41,6 +44,12 @@ MANIFESTE = {
 
 Types de paramètre : `float`, `int`, `bool`, `choix`. Chaque paramètre a un `defaut` (dans `[min, max]`, ou dans
 `choix`).
+
+**Les mots de chaque réglage (`mots`)** : au Look, chaque version d'un objet se légende en mots simples, avec leurs
+accents (« Col étroit », « Plus trapue », « Telle quelle » pour les réglages par défaut), jamais par un nom de
+réglage ni un nombre. Le script donne donc, pour chacun de ses réglages, les mots qui disent l'écart à son défaut,
+dans chaque sens, accordés avec l'objet : `{"plus": …, "moins": …}` pour un `float` ou un `int`, `{"oui": …, "non":
+…}` pour un `bool`, un mot par valeur pour un `choix`. Sans ses mots, une version se légende « Autre version ».
 
 ## build
 

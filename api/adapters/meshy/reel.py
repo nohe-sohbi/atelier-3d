@@ -139,7 +139,7 @@ class MeshyReel(Meshy):
     def telecharger(self, task_id: str, dossier: str | Path) -> Path:
         etat = self.etat_tache(task_id)
         if etat.get("status") != "SUCCEEDED":
-            raise RuntimeError(f"tâche {task_id} pas finie ({etat.get('status')})")
+            raise RuntimeError(f"commande {task_id} pas finie ({etat.get('status')})")
         dossier = Path(dossier)
         dossier.mkdir(parents=True, exist_ok=True)
         with _commun.client_http(300) as c:
@@ -152,7 +152,7 @@ class MeshyReel(Meshy):
                 return dossier
             url = (etat.get("model_urls") or {}).get("glb")
             if not url:
-                raise RuntimeError(f"tâche {task_id} : pas de GLB dans la réponse")
+                raise RuntimeError(f"commande {task_id} : pas de GLB dans la réponse")
             r = c.get(url)
             r.raise_for_status()
             cible = dossier / f"{task_id}.glb"
@@ -166,7 +166,7 @@ class MeshyReel(Meshy):
 
     def image_vers_image(self, prompt: str, image: Images = None, n: int = 1) -> str:
         if int(n) != 1:
-            raise ValueError("Meshy produit une image par tâche : lance une tâche par image")
+            raise ValueError("Meshy produit une image par commande : passe une commande par image")
         corps = {"ai_model": MODELE_IMAGE, "prompt": prompt}
         references = [self._image_url(i) for i in liste_images(image)[:MAX_REFERENCES]]
         if references:
