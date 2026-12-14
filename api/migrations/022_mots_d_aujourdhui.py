@@ -8,8 +8,9 @@
    l'en-tête le montre (`lots.nom_ou_numero`). Dans tous les textes d'un projet (titres et textes de ses événements :
    la cloche et le journal), toute occurrence de la forme, la plus longue d'abord, devient son nom d'aujourd'hui, et
    tout .zip tiré d'un tel nom (« lot-simule-9cb4-copie.zip ») prend le nom de dossier de ce nom, celui que le pack
-   portera une fois refait (`noms_de_fichiers.nom_de_dossier`). Un texte qui porte déjà le nom d'aujourd'hui ne
-   change pas : un nom choisi au crayon qui contient la forme (« Mon Lot simulé 2222 à moi ») n'est jamais doublé.
+   portera une fois refait (`noms_de_fichiers.nom_de_dossier`). Une occurrence de la forme contenue dans une
+   occurrence du nom d'aujourd'hui ne change pas : un nom choisi au crayon qui contient la forme (« Mon Lot simulé 2222
+   à moi ») n'est jamais doublé, et un nom qui n'en est qu'un morceau (« Lot », « aed9 ») ne la garde pas.
    Le texte de « Projet dupliqué : … » nomme le projet copié, pas sa copie. Un nom proposé de la forme s'efface.
    La règle vaut pour chaque nom du simulé que les textes portent : le nom proposé, le nom d'une première liste gardé
    après « Reproposer la liste », un nom d'avant un renommage au crayon.
@@ -64,13 +65,25 @@ def migrer(conn: sqlite3.Connection) -> None:
 
 
 def _nommer(texte: str, nom: str) -> str:
-    """Chaque .zip tiré de la forme du simulé devient le .zip de `nom`, chaque occurrence de la forme devient `nom` ; ce
-    qui porte déjà `nom` (un nom choisi au crayon qui contient la forme) ne change pas."""
+    """Chaque .zip tiré de la forme du simulé devient le .zip de `nom`, chaque occurrence de la forme devient `nom`,
+    sauf celle qui est contenue dans une occurrence de `nom` (un nom choisi au crayon qui contient la forme ne change
+    pas). Un nom qui n'est qu'un morceau de la forme (« Lot », « aed9 ») ne la garde pas."""
     if not texte:
         return texte
     zip_ = f"{noms_de_fichiers.nom_de_dossier(nom)}.zip"
     texte = ZIP_DU_SIMULE.sub(lambda _: zip_, texte)
-    return nom.join(FORME_DU_SIMULE.sub(lambda _: nom, morceau) for morceau in texte.split(nom))
+    # Où le texte porte déjà `nom`, chaque occurrence comprise.
+    places = []
+    debut = texte.find(nom)
+    while debut >= 0:
+        places.append((debut, debut + len(nom)))
+        debut = texte.find(nom, debut + 1)
+
+    def nommer(forme: re.Match) -> str:
+        dans_le_nom = any(d <= forme.start() and forme.end() <= f for d, f in places)
+        return forme[0] if dans_le_nom else nom
+
+    return FORME_DU_SIMULE.sub(nommer, texte)
 
 
 def _noms_du_simule(conn: sqlite3.Connection) -> None:

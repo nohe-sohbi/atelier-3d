@@ -161,6 +161,8 @@ def test_chaque_texte_d_un_projet_le_nomme_comme_il_se_nomme_aujourd_hui(conn, c
     original = _lot(conn, "Lot simulé 5555", "Lot simulé 5555")
     copie_renommee = _lot(conn, "Quai du Lot simulé 5555", "Lot simulé 5555")
     tape = _lot(conn, "Lot simulé 44444", "", besoin=JARRES)
+    # Reproposé puis renommé au crayon d'un nom qui n'est qu'un morceau de la forme de sa première liste.
+    morceaux = [_lot(conn, nom, "Lot simulé e12b") for nom in ("Lot", "Lot simulé", "aed9")]
     for c, o in ((copie, simule), (copie_renommee, original)):
         conn.execute("UPDATE lots SET duplique_de_id = ? WHERE id = ?", (o, c))
     choisir = "1 objet : choisis une référence pour chacun"
@@ -296,6 +298,15 @@ def test_chaque_texte_d_un_projet_le_nomme_comme_il_se_nomme_aujourd_hui(conn, c
             "Looks prêts · {nom}",
             "",
         ),
+        # Un nom choisi au crayon qui n'est qu'un morceau de la forme (« Lot », « Lot simulé », « aed9 ») ne la garde
+        # pas : un texte d'avant le crayon le prend aussi.
+        **{
+            (morceau, "references_pretes", "Looks prêts · Lot simulé aed9", choisir): (
+                "Looks prêts · {nom}",
+                "1 objet : choisis son look",
+            )
+            for morceau in morceaux
+        },
     }
     # « Projet dupliqué : … » nomme le projet copié, pas sa copie.
     dupliques = {
