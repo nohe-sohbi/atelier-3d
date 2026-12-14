@@ -257,9 +257,30 @@ def _etat(o: dict) -> str:
     if o.get("en_echec"):
         # Sa dernière fabrication a échoué et rien ne tourne pour lui : il attend un geste à la Fabrication.
         return "en_echec"
+    if o["etape"] == "brief":
+        # Sa liste n'est pas validée : il n'est jamais allé au Look.
+        return "objets"
     return {"revue": "a_valider", "garde": "garde", "rejete": "jete"}.get(
         o["etape"], "en_fabrication" if o["etape"] in fabrication.ETAPES else "look"
     )
+
+
+def _jamais_lances(conn: sqlite3.Connection, objets: list[dict]) -> set[int]:
+    """Les objets qui ne sont jamais passés par la fabrication : à l'étape Objets, ou au Look sans aucune fabrication.
+    La Validation ne les montre pas ; un objet au Look après une fabrication y est « Retourné au Look ».
+    """
+    avant = [o["id"] for o in objets if o["etape"] in ("brief", "references")]
+    if not avant:
+        return set()
+    fabriques = {
+        r["objet_id"]
+        for r in db.toutes(
+            conn,
+            f"SELECT DISTINCT objet_id FROM essais WHERE objet_id IN ({', '.join('?' * len(avant))})",
+            tuple(avant),
+        )
+    }
+    return set(avant) - fabriques
 
 
 def _nombre(n: int, un: str, plusieurs: str) -> str:
@@ -270,7 +291,8 @@ def reste_a_decider(objets: list[dict]) -> str | None:
     """Le compte de ce qui reste à décider, le même à la Validation et à l'Essai : « 2 objets à valider, 1 en échec,
     1 encore en fabrication, 1 encore au Look », ou None quand chaque objet fabriqué est gardé ou jeté. `objets` :
     ceux du projet (`lots.objets_du_lot`) ; les objets repris de la Bibliothèque ne se décident pas ici. Un objet en
-    échec ne compte pas « en fabrication » : rien ne tourne pour lui.
+    échec ne compte pas « en fabrication » : rien ne tourne pour lui ; un objet dont la liste n'est pas validée est
+    « encore à l'étape Objets », jamais au Look.
     """
     etats = [_etat(o) for o in lots_svc._fabriques(objets)]
     parties = []
@@ -282,6 +304,8 @@ def reste_a_decider(objets: list[dict]) -> str | None:
         parties.append(f"{n} encore en fabrication")
     if n := etats.count("look"):
         parties.append(f"{n} encore au Look")
+    if n := etats.count("objets"):
+        parties.append(f"{n} encore à l'étape Objets")
     return ", ".join(parties) or None
 
 
@@ -401,12 +425,15 @@ def vue(conn: sqlite3.Connection, lot_id: int, cfg: dict | None = None) -> dict:
     lot = lots_svc._ligne(conn, lot_id)
     cfg = cfg if cfg is not None else cfgmod.charger()
     tous = lots_svc.objets_du_lot(conn, lot_id)
-    objets = [_objet_vue(conn, cfg, o) for o in lots_svc._fabriques(tous)]
+    # Seuls les objets qui ont au moins une fabrication : un objet jamais lancé n'a rien à valider.
+    jamais_lances = _jamais_lances(conn, tous)
+    objets = [
+        _objet_vue(conn, cfg, o) for o in lots_svc._fabriques(tous) if o["id"] not in jamais_lances
+    ]
     compte = {
         e: sum(1 for o in objets if o["etat"] == e)
         for e in ("a_valider", "garde", "jete", "en_fabrication", "en_echec", "look")
     }
-    decides = compte["garde"] + compte["jete"]
     texte = reste_a_decider(tous)
     gardes = lots_svc.objets_gardes(conn, lot_id, tous)
     fin = None
@@ -445,7 +472,8 @@ def vue(conn: sqlite3.Connection, lot_id: int, cfg: dict | None = None) -> dict:
             "pas_prets": compte["en_fabrication"] + compte["en_echec"] + compte["look"],
             "texte": texte,
         },
-        "termine": bool(objets) and decides == len(objets),
+        # Tout est décidé, objets jamais lancés compris.
+        "termine": bool(objets) and texte is None,
         "fin": fin,
         "confirmation_retour": CONFIRMER_RETOUR if lot.get("essai_fait") else None,
         "collection": _nom_collection(lot),

@@ -327,6 +327,7 @@ def test_le_compte_de_ce_qui_reste_nomme_chaque_cas():
         objet("revue"),
         objet("finition"),
         objet("references"),
+        objet("brief"),  # sa liste n'est pas validée : il n'est jamais allé au Look
         objet("garde"),
         objet("rejete"),
         objet("revue", retire=1),  # retiré du projet : ne compte pas
@@ -334,9 +335,41 @@ def test_le_compte_de_ce_qui_reste_nomme_chaque_cas():
     ]
     assert (
         validation.reste_a_decider(objets)
-        == "2 objets à valider, 1 encore en fabrication, 1 encore au Look"
+        == "2 objets à valider, 1 encore en fabrication, 1 encore au Look, 1 encore à l'étape Objets"
     )
     assert validation.reste_a_decider([objet("garde"), objet("rejete")]) is None
+
+
+def test_la_validation_ne_montre_que_les_objets_qui_ont_une_fabrication(client, conn, atelier):
+    # Un projet resté à l'étape Objets (ouvert par une vieille adresse ou un lien) : ses objets, « à créer » compris,
+    # ne sont jamais allés au Look ni n'ont été fabriqués.
+    lid = client.post("/api/lots", json={"besoin": "Des amphores.", "nom": "Quai"}).json()["id"]
+    for nom, voie in (("Amphore", "ia"), ("Caisse", "code"), ("Lanterne", "a_creer")):
+        conn.execute(
+            "INSERT INTO objets(lot_id, nom, type_objet, etape, voie) VALUES (?, ?, 'amphore', 'brief', ?)",
+            (lid, nom, voie),
+        )
+    v = client.get(f"/api/lots/{lid}/validation").json()
+    assert (v["objets"], v["fin"], v["termine"]) == ([], None, False)
+    assert v["resume"]["texte"] == "3 encore à l'étape Objets"
+    e = client.get(f"/api/lots/{lid}/essai").json()
+    assert e["pas_pret"]["texte"] == "3 encore à l'étape Objets" and e["peut_accepter"] is False
+    # Sa liste validée, ils attendent au Look sans avoir été fabriqués : toujours rien à valider.
+    conn.execute("UPDATE objets SET etape = 'references' WHERE lot_id = ?", (lid,))
+    v = client.get(f"/api/lots/{lid}/validation").json()
+    assert v["objets"] == [] and v["resume"]["texte"] == "3 encore au Look"
+
+    # Un objet fabriqué puis revenu au Look y est « Retourné au Look » ; un objet ajouté au Look sans fabrication n'est
+    # pas montré, mais compte dans ce qui reste.
+    lid, oid, _ = _projet(client, conn, atelier)
+    assert _decider(client, lid, oid, "refaire").status_code == 200
+    conn.execute(
+        "INSERT INTO objets(lot_id, nom, type_objet, etape, voie) VALUES (?, 'Caisse', 'caisse', 'references', 'ia')",
+        (lid,),
+    )
+    v = client.get(f"/api/lots/{lid}/validation").json()
+    assert [(o["id"], o["etat"]) for o in v["objets"]] == [(oid, "look")]
+    assert v["resume"]["texte"] == "2 encore au Look" and v["termine"] is False
 
 
 def test_un_objet_revenu_au_look_compte_a_la_validation_comme_a_l_essai(client, conn, atelier):

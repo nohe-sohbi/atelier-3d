@@ -15,6 +15,7 @@ import {
   AVIS_DEMANDE,
   LOT_ARCHIVE,
   LOT_ENTETE_ECHEC,
+  LOT_ENTETE_OBJETS_A_LA_VALIDATION,
   LOT_ENTETE_VALIDATION,
   MENU_VIDE,
   NOTIFICATIONS_VIDES,
@@ -26,6 +27,7 @@ import {
   VALIDATION_AVIS_EN_COURS,
   VALIDATION_ECHEC,
   VALIDATION_JEU,
+  VALIDATION_RIEN_DE_FABRIQUE,
   VALIDATION_TERMINEE,
   mockApi,
   reponseErreur,
@@ -656,6 +658,43 @@ describe("Validation", () => {
       screen.getByRole("link", { name: "← Voir la fabrication" }),
     ).toHaveAttribute("href", `/projets/${LID}/fabrication`);
   });
+  it("un projet resté à l'étape Objets, ouvert par un vieux favori : « Rien à valider pour l'instant » sous le bandeau d'étape, sans vignette, sans fiche, sans vue 3D", async () => {
+    const id = LOT_ENTETE_OBJETS_A_LA_VALIDATION.id;
+    // L'API ne rend que les objets qui ont une fabrication : ici, aucun.
+    expect(VALIDATION_RIEN_DE_FABRIQUE.objets).toEqual([]);
+    mockApi({
+      "GET /api/menu": MENU_VIDE,
+      "GET /api/notifications": NOTIFICATIONS_VIDES,
+      [`GET /api/lots/${id}`]: LOT_ENTETE_OBJETS_A_LA_VALIDATION,
+      [`GET /api/lots/${id}/validation`]: VALIDATION_RIEN_DE_FABRIQUE,
+    });
+    rendreApp(`/lots/${id}/revue`);
+    expect(
+      await screen.findByText("Rien à valider pour l'instant"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("Le projet en est à l'étape 1, Objets."),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: "Aller à l'étape en cours" }),
+    ).toHaveAttribute("href", `/projets/${id}/objets`);
+    // Rien d'inventé : ni vignettes « ? », ni « Retourné au Look », ni fiche, ni vue 3D, ni « Précédent ».
+    expect(
+      screen.queryByRole("list", { name: "Objets à valider" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByText(/au Look|Le fichier 3D de cet objet/),
+    ).not.toBeInTheDocument();
+    for (const nom of ["Précédent", "Suivant"])
+      expect(
+        screen.queryByRole("button", { name: nom }),
+      ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("group", { name: "Décider" }),
+    ).not.toBeInTheDocument();
+    expect(mocks.instances).toHaveLength(0);
+  });
+
   it("un objet en échec n'est ni à valider ni en fabrication : sa vignette le dit, le compte aussi", async () => {
     const id = VALIDATION_ECHEC.lot_id;
     mockApi({

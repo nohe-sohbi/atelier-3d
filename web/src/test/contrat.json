@@ -2697,6 +2697,127 @@
       "finis": 0
     }
   },
+  "GET /api/lots/{id}#objets_a_la_validation": {
+    "id": 5,
+    "nom": "Un besoin de test : des contenants, du mobilier et un peu de décor",
+    "theme": "Thème de test",
+    "besoin": "Un besoin de test : des contenants, du mobilier et un peu de décor.",
+    "style": {
+      "id": 1,
+      "code": "rome-stylise-v0",
+      "nom": "Rome antique stylisée",
+      "version": 0,
+      "racine_id": 1,
+      "libelle": "Rome antique stylisée · v1"
+    },
+    "style_plus_recent": null,
+    "etat": "brouillon",
+    "cree_le": "2026-10-18T08:00:00Z",
+    "maj_le": "2026-10-18T08:00:00Z",
+    "duplique_de_id": null,
+    "credits_prevus": 0,
+    "proposition_tache_id": 3,
+    "nom_propose": "Un besoin de test : des contenants, du mobilier et un peu de décor",
+    "liste_validee": false,
+    "etape_courante": 1,
+    "etapes": [
+      {
+        "cle": "brief",
+        "libelle": "Objets",
+        "numero": 1,
+        "lien": "/projets/5/objets",
+        "atteinte": true,
+        "faite": false
+      },
+      {
+        "cle": "references",
+        "libelle": "Look",
+        "numero": 2,
+        "lien": "/projets/5/look",
+        "atteinte": false,
+        "faite": false
+      },
+      {
+        "cle": "generation",
+        "libelle": "Fabrication",
+        "numero": 3,
+        "lien": "/projets/5/fabrication",
+        "atteinte": false,
+        "faite": false
+      },
+      {
+        "cle": "revue",
+        "libelle": "Validation",
+        "numero": 4,
+        "lien": "/projets/5/validation",
+        "atteinte": false,
+        "faite": false
+      },
+      {
+        "cle": "essai",
+        "libelle": "Essai",
+        "numero": 5,
+        "lien": "/projets/5/essai",
+        "atteinte": false,
+        "faite": false
+      },
+      {
+        "cle": "jeu",
+        "libelle": "Jeu",
+        "numero": 6,
+        "lien": "/projets/5/jeu",
+        "atteinte": false,
+        "faite": false
+      }
+    ],
+    "ligne_etat": "4 objets · 0 gardé · 0 à décider · 0 réutilisé",
+    "etape": 1,
+    "libelle_etape": "Étape 1 sur 6 · Objets",
+    "statut": "Brouillon",
+    "ton": "idle",
+    "detail": "liste à valider",
+    "lien": "/projets/5/objets",
+    "action": "Reprendre",
+    "actions": [
+      {
+        "texte": "Reprendre",
+        "vers": "/projets/5/objets"
+      }
+    ],
+    "a_toi": false,
+    "compteurs": {
+      "total": 4,
+      "fabriques": 4,
+      "reutilises": 0,
+      "hors_perimetre": 0,
+      "a_creer": 3,
+      "references_a_choisir": 0,
+      "references_choisies": 0,
+      "cc0": 0,
+      "en_generation": 0,
+      "en_echec": 0,
+      "prets_revue": 0,
+      "gardes": 0,
+      "rejetes": 0,
+      "finis": 0
+    }
+  },
+  "GET /api/lots/{id}/validation#objets": {
+    "lot_id": 5,
+    "objets": [],
+    "resume": {
+      "total": 0,
+      "a_valider": 0,
+      "gardes": 0,
+      "jetes": 0,
+      "pas_prets": 0,
+      "texte": "4 encore à l'étape Objets"
+    },
+    "termine": false,
+    "fin": null,
+    "confirmation_retour": null,
+    "collection": "Un besoin de test : des contenants, du mobilier et un peu de décor"
+  },
   "GET /api/lots/{id}/objets/{oid}/demande": {
     "lot_id": 5,
     "objet_id": 4,

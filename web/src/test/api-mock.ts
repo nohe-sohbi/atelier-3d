@@ -294,6 +294,13 @@ export const VALIDATION = depuis<ValidationVue>(
 export const VALIDATION_TERMINEE = depuis<ValidationVue>(
   "GET /api/lots/{id}/validation#termine",
 );
+/** La Validation d'un projet resté à l'étape Objets, ouverte par une adresse : rien n'a été fabriqué. */
+export const LOT_ENTETE_OBJETS_A_LA_VALIDATION = depuis<EnTeteLot>(
+  "GET /api/lots/{id}#objets_a_la_validation",
+);
+export const VALIDATION_RIEN_DE_FABRIQUE = depuis<ValidationVue>(
+  "GET /api/lots/{id}/validation#objets",
+);
 export const OBJET_GARDE = depuis<ObjetValidation>(
   "POST /api/lots/{id}/objets/{oid}/decision#garder",
 );

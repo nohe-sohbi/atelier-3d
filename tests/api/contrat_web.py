@@ -207,6 +207,14 @@ def _lots(client, contrat: dict, pilote: int) -> None:
     contrat["GET /api/lots/{id}#propose"] = client.get(
         f"/api/lots/{lid}", params={"etape": "brief"}
     ).json()
+    # Ouverte par une adresse (un vieux favori, un lien), la Validation d'un projet resté à l'étape Objets : aucun objet
+    # n'est allé au Look ni n'a été fabriqué, rien à valider.
+    contrat["GET /api/lots/{id}#objets_a_la_validation"] = client.get(
+        f"/api/lots/{lid}", params={"etape": "revue"}
+    ).json()
+    contrat["GET /api/lots/{id}/validation#objets"] = client.get(
+        f"/api/lots/{lid}/validation"
+    ).json()
     a_creer = next(o for o in objets["objets"] if o["voie"] == "a_creer")
     autre = next(
         o for o in objets["objets"] if o["voie"] in ("code", "ia", "mixte") and not o["retire"]
