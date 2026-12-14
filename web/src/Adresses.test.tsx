@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter, useLocation } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { App } from "./App";
@@ -209,7 +209,9 @@ describe("Les pages qui n'existent pas", () => {
       ).toHaveAttribute("href", "/projets");
       // L'adresse reste celle tapée : rien ne s'ouvre à sa place sans le dire.
       expect(screen.getByTestId("adresse")).toHaveTextContent(chemin);
-      expect(document.title).toBe("Cette page n'existe pas — Atelier 3D");
+      await waitFor(() =>
+        expect(document.title).toBe("Cette page n'existe pas — Atelier 3D"),
+      );
     },
   );
 });
@@ -224,7 +226,8 @@ describe("Le titre de l'onglet", () => {
     mockApi(API);
     rendreApp(chemin);
     await screen.findAllByRole("heading", { level: 1 });
-    expect(document.title).toBe(titre);
+    // L'onglet prend son titre juste après l'affichage de la page.
+    await waitFor(() => expect(document.title).toBe(titre));
   });
 
   it("une page de projet dit l'étape et le projet : « Validation · <projet> — Atelier 3D »", async () => {
@@ -239,8 +242,10 @@ describe("Le titre de l'onglet", () => {
       level: 1,
       name: LOT_ENTETE_VALIDATION.nom,
     });
-    expect(document.title).toBe(
-      `Validation · ${LOT_ENTETE_VALIDATION.nom} — Atelier 3D`,
+    await waitFor(() =>
+      expect(document.title).toBe(
+        `Validation · ${LOT_ENTETE_VALIDATION.nom} — Atelier 3D`,
+      ),
     );
   });
 });
