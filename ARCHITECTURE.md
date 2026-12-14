@@ -87,7 +87,10 @@ api/            API FastAPI. Point d'entrée : api/main.py (app = create_app()).
                 garder ou jeter avec son motif, revenir dessus), avis.py (l'avis de l'IA, une fois par
                 fabrication, son prix au plus et le plafond), essai.py (écran Essai : la scène, ses
                 chevauchements, l'essai accepté), pack.py (écran Jeu : le
-                pack selon le logiciel, sa vérification finale, son .zip, et « Terminé » à son téléchargement).
+                pack selon le logiciel, sa vérification finale, son .zip, et « Terminé » à son téléchargement),
+                adresses.py (les adresses des pages que le serveur écrit, /projets/{id}/{mot de l'étape} : une
+                seule table des mots des étapes), refus.py (le format des refus et la traduction des règles des
+                modèles en phrases).
   adapters/     Services externes : meshy/, claude/, comfyui/, itchio/. Chaque dossier a
                 base.py (interface), simule.py, reel.py et __init__.py avec `get_<service>(config)`.
                 Le simulé est le défaut ; il répond comme le vrai sans dépenser de crédits.
@@ -107,7 +110,10 @@ style/          Un dossier par style et par version : style/<code>/style.yaml (s
 assets/         Livrables gardés, un dossier par asset (Git LFS pour .blend, .glb, .fbx, .png).
 reports/        Rapports de tests et planches par lot.
 lots/           Travail des lots (ignoré par Git) ; lots/<id>/pack/<logiciel>/ prépare le pack de ce logiciel.
-web/            Vite + React + TypeScript. web/src/pages/<Ecran>/ par écran, web/src/components/
+web/            Vite + React + TypeScript. web/src/adresses.ts (la même table des adresses /projets/…, et
+                les renvois des anciennes adresses /lots/…). web/src/pages/<Ecran>/ par écran, web/src/components/
+                (dont Champ.tsx, le champ commun : limite de saisie, compte des caractères, nombre vidé qui reste
+                vide, refus sous le champ ; PagesInconnues.tsx ; titreOnglet.ts)
                 pour le menu, la barre du haut, les fenêtres et les états ; web/src/api/ client typé ;
                 web/e2e/ tests Playwright contre l'application réelle (cibles.spec.ts mesure, à 390 px, chaque cible
                 de chaque écran : 44 × 44 px au moins). Le jeton CSS --cible-doigt (0 sur ordinateur, 44 px jusqu'à
@@ -124,7 +130,13 @@ tests/          pytest : tests/api, tests/pipeline. Les tests qui exigent Blende
 - Dates en ISO 8601 UTC dans la base. Identifiants : entiers autoincrément, sauf les assets qui ont
   un `id` textuel `<THEME>_<CATEGORIE>_<Nom>_<Variante>`.
 - L'API répond en JSON ; toute erreur, y compris une route inconnue, répond
-  `{"erreur": "...", "detail": ...}` avec le bon code HTTP.
+  `{"erreur": "...", "detail": ...}` avec le bon code HTTP. Un refus qui vient d'un ou plusieurs champs porte
+  aussi `champs` : chaque clé est le chemin pointé du champ dans la requête (`nom`, `palette`,
+  `services.meshy.credits_mensuels`), chaque valeur la phrase à afficher sous ce champ, avec la règle et sa valeur
+  (« 120 caractères au plus ») ; `erreur` est la phrase du champ, ou le compte des champs refusés. 422 pour une
+  valeur hors règle, 409 quand elle se heurte à l'existant (un nom pris). Les 422 de validation passent par
+  `refus.corps_du_refus` (`api/main.py`), un service refuse avec `refus.Refus` ; rien de ce qui a été envoyé ne
+  ressort, et jamais « Valeurs invalides ».
 - Tout ce qui dure plus d'une seconde devient une tâche (`taches.creer_tache`) ; la route répond 202 avec
   l'id de la tâche, l'interface interroge /api/taches/{id}, et le worker signale la fin par un événement.
 - Les seuils (budgets, tolérances) viennent du style du lot, jamais du code.
