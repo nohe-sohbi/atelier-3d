@@ -1,6 +1,7 @@
 """Les mots : de Créer au pack téléchargé, l'app dit les choses avec les mots d'aujourd'hui. Aucun mot retiré
-(« lot », « brief », « référence », « revue », « essai » pour une fabrication), ni nom de travail ou d'erreur interne,
-dans ce qu'elle montre ou envoie ; seul le repli « Détails » d'un objet en échec garde le texte brut de l'outil."""
+(« lot », « brief », « référence », « revue », « tâche », « essai » pour une fabrication), ni nom de travail ou d'erreur
+interne, dans ce qu'elle montre ou envoie ; seul le repli « Détails » d'un objet en échec garde le texte brut de
+l'outil."""
 
 import io
 import re
@@ -16,10 +17,12 @@ DEMANDE = "Des tonneaux, des caisses et une lanterne pour un petit port de pêch
 DELAI_DEPASSE = "Blender ne finit pas « finir » (délai dépassé : 900 s)"
 
 # Les mots retirés (PRODUIT.md, « Mots retirés »), cherchés en mot entier, sans tenir compte de la casse : « lot »,
-# « brief », « référence », « génération », « revue » ; et « essai » pour une fabrication (« essai n° 2 », « nouvel
-# essai »), que la règle du mot « Essai » réserve à l'étape.
+# « brief », « référence », « génération », « revue » ; « tâche », le mot du code, que l'écran ne dit plus depuis le
+# 14 déc. 2026 (il dit « travail », « travaux » : PRODUIT.md, « Les mots ») ; et « essai » pour une fabrication
+# (« essai n° 2 », « nouvel essai »), que la règle du mot « Essai » réserve à l'étape.
 MOTS_RETIRES = re.compile(
-    r"\b(?:lots?|briefs?|r[ée]f[ée]rences?|g[ée]n[ée]rations?|revues?)\b|\bessai n°|\bnouvel essai\b", re.IGNORECASE
+    r"\b(?:lots?|briefs?|r[ée]f[ée]rences?|g[ée]n[ée]rations?|revues?|t[aâ]ches?)\b|\bessai n°|\bnouvel essai\b",
+    re.IGNORECASE,
 )
 # Les noms des travaux de l'app, tels que le code les écrit (le type de chaque tâche).
 TRAVAUX = re.compile(
@@ -95,15 +98,15 @@ class _Vu:
         self.reponses.append((ecran, valeur))
 
     def taches(self, lot_id: int) -> None:
-        """La liste des tâches (celle du projet à la Fabrication, celle de Réglages), et le journal de chaque tâche du
-        projet, que son bouton « Journal » déplie."""
-        du_projet = self.lire("la liste des tâches de la Fabrication", f"/lots/{lot_id}/generation")["taches"]
-        self.lire("la liste des tâches de Réglages", "/worker/taches")
+        """La liste des travaux (celle du projet à la Fabrication, celle de Réglages), et le journal de chaque travail
+        du projet, que son bouton « Journal » déplie."""
+        du_projet = self.lire("la liste des travaux de la Fabrication", f"/lots/{lot_id}/generation")["taches"]
+        self.lire("la liste des travaux de Réglages", "/worker/taches")
         for t in du_projet:
-            self.lire(f"le journal de la tâche « {t.get('libelle')} »", f"/taches/{t['id']}/journal")
+            self.lire(f"le journal du travail « {t.get('libelle')} »", f"/taches/{t['id']}/journal")
 
     def tout(self, lot_id: int, etape: str) -> None:
-        """L'en-tête du projet à cette étape, Projets, le menu, la cloche, la liste des tâches."""
+        """L'en-tête du projet à cette étape, Projets, le menu, la cloche, la liste des travaux."""
         self.lire(f"l'en-tête du projet ({etape})", f"/lots/{lot_id}?etape={etape}")
         for groupe in ("tous", "a_toi"):
             self.lire(f"Projets ({groupe})", f"/lots?groupe={groupe}")
@@ -180,7 +183,7 @@ def test_de_creer_au_pack_l_app_ne_dit_que_les_mots_d_aujourd_hui(atelier):
         choix = {"proposition_id": o["propositions"][0]["id"]}
         vu.appeler("le Look", "PUT", f"/lots/{lot_id}/objets/{o['id']}/reference", 200, json=choix)
 
-    # La Fabrication, Blender introuvable : les objets échouent ; la notification, la carte, les tâches le disent.
+    # La Fabrication, Blender introuvable : les objets échouent ; la notification, la carte, les travaux le disent.
     reglages = atelier.lire("/reglages")
     reglages["outils"]["blender"]["chemin"] = str(atelier.dossier / "introuvable" / "blender")
     vu.appeler("le Look", "POST", f"/lots/{lot_id}/lancer", 202)

@@ -58,14 +58,14 @@ def _taches(atelier, lot_id: int, type_: str) -> list[dict]:
 
 
 def _resume(taches: list[dict]) -> str:
-    """Les tâches comme l'écran Fabrication les liste : état, tentatives, erreur."""
+    """Les travaux comme l'écran Fabrication les liste : état, tentatives, erreur."""
     return (
         "; ".join(
             f"{t['type']} {t['etat']} en {t['tentatives']} tentative(s)"
             + (f" ({t['erreur']})" if t["erreur"] else "")
             for t in taches
         )
-        or "aucune tâche"
+        or "aucun travail"
     )
 
 
@@ -772,8 +772,8 @@ def test_un_fichier_recu_abime_se_refait_avec_un_nouvel_objet(atelier):
 @phrase(
     "F-12",
     "Après une panne de Blender à la finition d'un objet fait par IA, sa carte propose « Refaire · gratuit » et "
-    "« Choisir une autre image · 30 crédits » ; l'objet refait, la tâche échouée de sa fabrication n° 1 n'a plus "
-    "« Relancer », et l'app refuse de la relancer.",
+    "« Choisir une autre image · 30 crédits » ; l'objet refait, le travail échoué de sa fabrication n° 1 n'a plus "
+    "« Relancer », et l'app refuse de le relancer.",
     statut="validated",
 )
 def test_la_tache_d_une_fabrication_remplacee_ne_se_relance_plus(atelier):
@@ -806,23 +806,23 @@ def test_la_tache_d_une_fabrication_remplacee_ne_se_relance_plus(atelier):
     )
     listes = {
         "l'écran Fabrication": atelier.fabrication(lot_id)["taches"],
-        "Réglages · File de tâches": atelier.lire("/worker/taches")["taches"],
+        "Réglages · Travaux récents": atelier.lire("/worker/taches")["taches"],
     }
     relancent = [
         ecran for ecran, ts in listes.items() if any(t["id"] == tache and t.get("peut_relancer") for t in ts)
     ]
     attendu(
         not relancent,
-        f"la tâche échouée de la fabrication n° 1 (n° {tache}) ne devrait plus proposer « Relancer » : "
+        f"le travail échoué de la fabrication n° 1 (n° {tache}) ne devrait plus proposer « Relancer » : "
         f"{relancent} le proposent",
     )
     r = atelier.appeler("POST", f"/taches/{tache}/relancer")
     attendu(
         r.code == 409,
-        f"l'app devrait refuser de relancer la tâche échouée de la fabrication n° 1 (409) : {r!r}",
+        f"l'app devrait refuser de relancer le travail échoué de la fabrication n° 1 (409) : {r!r}",
     )
     etat = atelier.lire(f"/taches/{tache}")["etat"]
-    attendu(etat == "echouee", f"refusée, la tâche n° {tache} devrait rester échouée : elle est « {etat} »")
+    attendu(etat == "echouee", f"refusé, le travail n° {tache} devrait rester échoué : il est « {etat} »")
 
 
 @phrase(
@@ -1361,12 +1361,12 @@ def test_une_panne_de_blender_a_l_import_reprend_l_objet_recu(atelier):
 
 @phrase(
     "F-20",
-    "La tâche échouée d'une fabrication n'a « Relancer » ni à la Fabrication ni dans Réglages, et l'app refuse de "
-    "la relancer : l'objet ne repart que depuis sa carte, au prix affiché.",
+    "Le travail échoué d'une fabrication n'a « Relancer » ni à la Fabrication ni dans Réglages, et l'app refuse de "
+    "le relancer : l'objet ne repart que depuis sa carte, au prix affiché.",
     statut="validated",
 )
 def test_la_tache_echouee_d_une_fabrication_ne_se_relance_pas(atelier):
-    # Trois fabrications échouent, une par sorte de tâche. Un premier projet : le script d'un objet échoue, et
+    # Trois fabrications échouent, une par sorte de travail. Un premier projet : le script d'un objet échoue, et
     # Blender tombe en panne à la finition d'un objet fait par IA.
     atelier.programmer("blender", "generer", erreur=ERREUR_DU_SCRIPT)
     atelier.programmer("blender", "finir", erreur="panne de Blender programmée")
@@ -1393,13 +1393,13 @@ def test_la_tache_echouee_d_une_fabrication_ne_se_relance_pas(atelier):
         ligne = _carte(atelier, lot_id, objet)
         attendu(
             len(taches) == 1 and ligne["statut"] == EN_ECHEC,
-            f"la tâche {quoi} de « {objet['nom']} » devrait avoir échoué, et l'objet être « {EN_ECHEC} » : "
+            f"le travail {quoi} de « {objet['nom']} » devrait avoir échoué, et l'objet être « {EN_ECHEC} » : "
             f"{_resume(_taches(atelier, lot_id, type_))} ; sa carte dit {_dit(ligne)}",
         )
-        echouees.append((lot_id, objet, taches[0]["id"], f"la tâche échouée {quoi} de « {objet['nom']} »"))
+        echouees.append((lot_id, objet, taches[0]["id"], f"le travail échoué {quoi} de « {objet['nom']} »"))
     solde_avant, deja = _solde(atelier), _commandes(atelier)
 
-    # Ni l'écran Fabrication ni la file de tâches de Réglages ne proposent « Relancer » sur ces tâches.
+    # Ni l'écran Fabrication ni la liste des travaux de Réglages ne proposent « Relancer » sur ces travaux.
     reglages = atelier.lire("/worker/taches")["taches"]
     relancent = []
     for lot_id, _, tache, nom in echouees:
@@ -1409,7 +1409,7 @@ def test_la_tache_echouee_d_une_fabrication_ne_se_relance_pas(atelier):
             relancent.append(f"{nom} : {' et '.join(ecrans)}")
     attendu(
         not relancent,
-        f"la tâche échouée d'une fabrication ne devrait proposer « Relancer » ni à la Fabrication ni dans "
+        f"le travail échoué d'une fabrication ne devrait proposer « Relancer » ni à la Fabrication ni dans "
         f"Réglages : {' ; '.join(relancent)} le proposent",
     )
     # Demandé quand même (un écran resté ouvert) : l'app refuse.
@@ -1419,11 +1419,11 @@ def test_la_tache_echouee_d_une_fabrication_ne_se_relance_pas(atelier):
     atelier.travailler()
     for _, _, tache, nom in echouees:
         etat = atelier.lire(f"/taches/{tache}")["etat"]
-        attendu(etat == "echouee", f"refusée, {nom} devrait rester échouée : elle est « {etat} »")
+        attendu(etat == "echouee", f"refusé, {nom} devrait rester échoué : il est « {etat} »")
     solde_apres, commandes = _solde(atelier), _commandes(atelier)
     attendu(
         commandes == deja and solde_apres == solde_avant,
-        f"aucune tâche relancée, rien ne devrait être commandé à Meshy ni dépensé : {deja} demande(s) d'objet 3D "
+        f"aucun travail relancé, rien ne devrait être commandé à Meshy ni dépensé : {deja} demande(s) d'objet 3D "
         f"avant, {commandes} après ; {solde_avant} crédits restants avant, {solde_apres} après",
     )
 

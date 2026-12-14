@@ -464,7 +464,7 @@ def test_en_simule_le_compteur_de_credits_le_dit(atelier):
 
 @phrase(
     "R-09",
-    "Dans la liste des tâches de Réglages, le lien du projet sur une proposition de liste ouvre ses Objets, et sur "
+    "Dans la liste des travaux de Réglages, le lien du projet sur une proposition de liste ouvre ses Objets, et sur "
     "des images de look, son Look.",
     statut="validated",
 )
@@ -479,13 +479,13 @@ def test_le_lien_d_une_tache_ouvre_l_etape_de_son_travail(atelier):
         tache = next((t for t in taches if t["type"] == type_ and t["lot_id"] == lot_id), None)
         attendu(
             tache is not None,
-            f"la liste des tâches de Réglages devrait montrer {quoi} du projet {lot_id} : elle montre "
+            f"la liste des travaux de Réglages devrait montrer {quoi} du projet {lot_id} : elle montre "
             f"{[(t['type'], t['lot_id']) for t in taches]}",
         )
         lien = urlsplit(str((tache.get("contexte") or {}).get("lien") or "")).path
         attendu(
             lien == f"/projets/{lot_id}/{etape}",
-            f"dans la liste des tâches de Réglages, le lien du projet sur {quoi} devrait ouvrir {ecran} "
+            f"dans la liste des travaux de Réglages, le lien du projet sur {quoi} devrait ouvrir {ecran} "
             f"(/projets/{lot_id}/{etape}) : il ouvre {lien!r}",
         )
 
