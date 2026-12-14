@@ -1151,7 +1151,7 @@ function FicheObjet({
                     </>
                   ) : (
                     <p className="secondaire">
-                      Un objet fait par script se règle par ses variantes :
+                      Un objet fait par script se règle par ses versions :
                       utilise « Refaire » pour en choisir une autre.
                     </p>
                   )}

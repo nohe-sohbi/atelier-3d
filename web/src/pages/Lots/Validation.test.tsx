@@ -659,7 +659,7 @@ describe("Validation", () => {
     await u.click(
       within(panneau(NET.nom)).getByRole("button", { name: "Corriger" }),
     );
-    expect(screen.getByText(/se règle par ses variantes/)).toBeInTheDocument();
+    expect(screen.getByText(/se règle par ses versions/)).toBeInTheDocument();
     expect(
       screen.queryByRole("button", { name: "Redessiner les looks" }),
     ).not.toBeInTheDocument();
