@@ -566,7 +566,7 @@ describe("Styles", () => {
     );
     expect(
       within(fenetre).getByLabelText("Densité de texels (px/m)"),
-    ).toHaveValue(null); // rien d'inventé
+    ).toHaveValue(""); // rien d'inventé
     for (const [libelle, valeur] of [
       ["Petit objet (tris)", "4000"],
       ["Objet moyen (tris)", "12000"],

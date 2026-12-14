@@ -224,3 +224,8 @@
   font-size: 12.5px;
   color: var(--texte-secondaire);
 }
+/* Le refus d'« Enregistrer », dans la barre, à gauche des boutons ; sur une ligne entière quand la place manque. */
+.reglages__refus {
+  margin-right: auto;
+  flex: 1 1 260px;
+}

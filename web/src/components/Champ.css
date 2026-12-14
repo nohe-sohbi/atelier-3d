@@ -31,3 +31,18 @@
   border-color: var(--erreur);
   box-shadow: 0 0 0 1px var(--erreur);
 }
+.champ-bloc--large {
+  display: flex;
+  width: 100%;
+}
+.champ-bloc--large > input,
+.champ-bloc--large > textarea {
+  width: 100%;
+}
+/* Un refus qui ne vient pas d'un champ, dit près du bouton qui l'a provoqué. */
+.refus-du-geste {
+  color: var(--erreur);
+  font-weight: 600;
+  font-size: 13px;
+  line-height: 1.4;
+}

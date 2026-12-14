@@ -2,6 +2,11 @@ import type { EstimationPlanche, StyleResume } from "../../api/types";
 
 export const formatNombre = new Intl.NumberFormat("fr-FR");
 
+/** Le nom d'un style : 120 caractères au plus, jamais vide ; sa description, 2 000 au plus (les règles de l'API). */
+export const NOM_STYLE_MAX = 120;
+export const NOM_STYLE_VIDE = "Donne un nom au style";
+export const DESCRIPTION_MAX = 2000;
+
 export function dateCourte(iso: string | null | undefined): string {
   if (!iso) return "";
   const d = new Date(iso);

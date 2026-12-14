@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { adresseProjet } from "../../adresses";
-import { api, messageErreur } from "../../api/client";
+import { api, champsRefuses, messageErreur } from "../../api/client";
 import { signalerChangement } from "../../api/rafraichissement";
 import type {
   Lancement,
@@ -9,8 +9,13 @@ import type {
   Proposition,
   References as ReferencesApi,
 } from "../../api/types";
+import { ZoneDeTexte } from "../../components/Champ";
+import { allerAuPremierChampEnErreur } from "../../components/champs";
 import { Chargement, Erreur } from "../../components/Etats";
 import { LIBELLES_VOIES, pluriel } from "./commun";
+
+/** Une consigne d'image : 1 000 caractères au plus (la règle de l'API). */
+const CONSIGNE_MAX = 1000;
 
 /** Relecture toutes les 2 s pendant qu'une préparation tourne, toutes les 15 s sinon. */
 const RAPIDE_MS = 2000;
@@ -97,6 +102,9 @@ function CarteObjet({ lotId, o, credits, onObjet, onRecharger }: CarteProps) {
   const [alerte, setAlerte] = useState<string | null>(null);
   const [occupe, setOccupe] = useState(false);
   const [edition, setEdition] = useState<string | null>(null);
+  // La consigne refusée (trop longue) : dit sous son champ, qui reçoit le focus.
+  const [refusConsigne, setRefusConsigne] = useState<string | null>(null);
+  const refConsigne = useRef<HTMLDivElement>(null);
   const refFichier = useRef<HTMLInputElement>(null);
   const base = `/lots/${lotId}/objets/${o.id}`;
   const prepare = o.preparation !== null;
@@ -104,15 +112,23 @@ function CarteObjet({ lotId, o, credits, onObjet, onRecharger }: CarteProps) {
 
   const agir = async (action: () => Promise<void>) => {
     setAlerte(null);
+    setRefusConsigne(null);
     setOccupe(true);
     try {
       await action();
     } catch (e) {
-      setAlerte(messageErreur(e));
+      const sousLaConsigne = champsRefuses(e).consigne;
+      if (sousLaConsigne) setRefusConsigne(sousLaConsigne);
+      else setAlerte(messageErreur(e));
     } finally {
       setOccupe(false);
     }
   };
+
+  useEffect(() => {
+    if (refusConsigne && refConsigne.current)
+      allerAuPremierChampEnErreur(refConsigne.current);
+  }, [refusConsigne]);
 
   const choisir = (p: Proposition) =>
     agir(async () => {
@@ -252,19 +268,26 @@ function CarteObjet({ lotId, o, credits, onObjet, onRecharger }: CarteProps) {
       </div>
 
       {edition !== null ? (
-        <div className="references__consigne">
+        <div className="references__consigne" ref={refConsigne}>
           <label
             htmlFor={`consigne-${o.id}`}
             className="references__consigne-titre"
           >
             Consigne envoyée à l'IA
           </label>
-          <textarea
+          <ZoneDeTexte
             id={`consigne-${o.id}`}
             rows={4}
             className="brief__saisie"
-            value={edition}
-            onChange={(e) => setEdition(e.target.value)}
+            large
+            max={CONSIGNE_MAX}
+            compteur
+            valeur={edition}
+            erreur={refusConsigne}
+            onChange={(v) => {
+              setEdition(v);
+              setRefusConsigne(null);
+            }}
           />
           <p className="references__aide">
             Décris ce que tu veux voir : forme, matières, détails. Les 4

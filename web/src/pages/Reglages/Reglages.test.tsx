@@ -73,7 +73,7 @@ describe("Réglages", () => {
     expect(screen.getByLabelText("Renouvellement")).toHaveValue("1");
     expect(screen.getByLabelText("Alerte")).toHaveValue("80");
     expect(screen.getByLabelText("Modèle")).toHaveValue("claude-sonnet-5-5");
-    expect(screen.getByLabelText("Plafond mensuel")).toHaveValue(5);
+    expect(screen.getByLabelText("Plafond mensuel")).toHaveValue("5");
     expect(screen.getByLabelText("Compte itch.io")).toHaveValue("mon-compte");
     expect(screen.getByLabelText("Canal")).toHaveValue("assets");
     expect(
@@ -85,7 +85,7 @@ describe("Réglages", () => {
     expect(screen.getByLabelText("Dossier")).toHaveValue("assets");
     expect(screen.getByLabelText("File Meshy")).toHaveValue("3");
     expect(screen.getByLabelText("File Blender")).toHaveValue("2");
-    expect(screen.getByLabelText("Relances automatiques")).toHaveValue(3);
+    expect(screen.getByLabelText("Relances automatiques")).toHaveValue("3");
     expect(screen.getByLabelText(/Dans l'app/)).toBeChecked();
     expect(
       screen.getByLabelText(/Aussi en notification de l'ordinateur/),

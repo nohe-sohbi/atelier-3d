@@ -1209,3 +1209,9 @@ textarea.brief__saisie {
     padding-bottom: 100px;
   }
 }
+/* Un refus dit près du geste qui l'a provoqué : sous la ligne de l'objet, ou au-dessus de « Choisir les looks → ». */
+.brief__refus-ligne,
+.brief__refus {
+  flex: 1 1 100%;
+  margin: 0;
+}

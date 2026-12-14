@@ -3,6 +3,7 @@ import {
   useState,
   type InputHTMLAttributes,
   type ReactNode,
+  type TextareaHTMLAttributes,
 } from "react";
 import { formatNombre } from "../pages/Styles/commun";
 import { ecrireNombre, lireNombre, nombreDeCaracteres } from "./champs";
@@ -17,12 +18,30 @@ type AttributsSaisie = Omit<
   "id" | "value" | "onChange" | "maxLength" | "type"
 >;
 
+type AttributsZone = Omit<
+  TextareaHTMLAttributes<HTMLTextAreaElement>,
+  "id" | "value" | "onChange" | "maxLength"
+>;
+
 interface Commun {
   id: string;
   /** La phrase de la règle à dire sous le champ ; rien quand la valeur passe. */
   erreur?: string | null;
   /** Une aide sous le champ, lue avec lui. */
   aide?: ReactNode;
+  /** Le champ prend toute la largeur de sa colonne. */
+  large?: boolean;
+}
+
+function bloc(large?: boolean): string {
+  return large ? "champ-bloc champ-bloc--large" : "champ-bloc";
+}
+
+/** « 37/120 » : le compte des caractères, quand la limite compte. */
+function compteDe(valeur: string, max?: number, compteur?: boolean) {
+  return compteur && max !== undefined
+    ? `${nombreDeCaracteres(valeur)}/${formatNombre.format(max)}`
+    : undefined;
 }
 
 /** Les identifiants des textes sous le champ, que son aria-describedby nomme. */
@@ -65,6 +84,7 @@ export function ChampTexte({
   onChange,
   erreur,
   aide,
+  large,
   max,
   compteur = false,
   className = "champ",
@@ -76,17 +96,54 @@ export function ChampTexte({
     max?: number;
     compteur?: boolean;
   }) {
-  const compte =
-    compteur && max !== undefined
-      ? `${nombreDeCaracteres(valeur)}/${formatNombre.format(max)}`
-      : undefined;
+  const compte = compteDe(valeur, max, compteur);
   return (
-    <span className="champ-bloc">
+    <span className={bloc(large)}>
       <input
         {...autres}
         id={id}
         type="text"
         className={className}
+        value={valeur}
+        maxLength={max}
+        aria-invalid={erreur ? true : undefined}
+        aria-describedby={decrit(
+          id,
+          ["erreur", erreur],
+          ["aide", aide],
+          ["compte", compte],
+        )}
+        onChange={(e) => onChange(e.target.value)}
+      />
+      <Dessous id={id} erreur={erreur} aide={aide} compte={compte} />
+    </span>
+  );
+}
+
+/** Une zone de texte sur plusieurs lignes, avec les mêmes règles qu'un champ de texte. */
+export function ZoneDeTexte({
+  id,
+  valeur,
+  onChange,
+  erreur,
+  aide,
+  large,
+  max,
+  compteur = false,
+  ...autres
+}: Commun &
+  AttributsZone & {
+    valeur: string;
+    onChange: (valeur: string) => void;
+    max?: number;
+    compteur?: boolean;
+  }) {
+  const compte = compteDe(valeur, max, compteur);
+  return (
+    <span className={bloc(large)}>
+      <textarea
+        {...autres}
+        id={id}
         value={valeur}
         maxLength={max}
         aria-invalid={erreur ? true : undefined}
@@ -112,6 +169,7 @@ export function ChampNombre({
   onChange,
   erreur,
   aide,
+  large,
   entier = true,
   className = "champ champ--nombre",
   ...autres
@@ -129,7 +187,7 @@ export function ChampNombre({
     );
   }, [valeur, entier]);
   return (
-    <span className="champ-bloc">
+    <span className={bloc(large)}>
       <input
         {...autres}
         id={id}

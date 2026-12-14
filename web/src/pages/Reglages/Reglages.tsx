@@ -1,6 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { api, messageErreur } from "../../api/client";
+import {
+  api,
+  champsRefuses,
+  messageErreur,
+  type ChampsRefuses,
+} from "../../api/client";
 import type {
   AlertePct,
   DepenseClaude,
@@ -12,6 +17,12 @@ import type {
   ResultatTest,
   ServiceEnLigne,
 } from "../../api/types";
+import { ChampNombre, ChampTexte } from "../../components/Champ";
+import {
+  INDIQUE_UN_NOMBRE,
+  allerA,
+  allerAuPremierChampEnErreur,
+} from "../../components/champs";
 import { Chargement, Erreur } from "../../components/Etats";
 import { BoutonAction } from "../Lots/BoutonAction";
 import {
@@ -154,6 +165,21 @@ export function Reglages() {
   const [enregistrement, setEnregistrement] = useState(false);
   const [confirmation, setConfirmation] = useState<string | null>(null);
   const refMinuteur = useRef<number | undefined>(undefined);
+  // Ce que dit le refus d'« Enregistrer » sous chaque champ en cause (chemin pointé : « files.relances_max »), et les
+  // champs de nombre vidés ou mal tapés, qui ne s'enregistrent pas.
+  const [champs, setChamps] = useState<ChampsRefuses>({});
+  const [vides, setVides] = useState<Record<string, boolean>>({});
+  const [refusVu, setRefusVu] = useState(0);
+  const refFormulaire = useRef<HTMLFormElement>(null);
+  const refRefus = useRef<HTMLSpanElement>(null);
+
+  // Un refus : la page descend jusqu'au premier champ en cause, qui reçoit le focus ; sans champ affiché, jusqu'au
+  // refus, près d'« Enregistrer ».
+  useEffect(() => {
+    if (!refusVu) return;
+    if (!allerAuPremierChampEnErreur(refFormulaire.current ?? document))
+      allerA(refRefus.current);
+  }, [refusVu]);
 
   const charger = useCallback(async () => {
     setErreurChargement(null);
@@ -165,6 +191,9 @@ export function Reglages() {
       setEffacees({ meshy: false, claude: false, itchio: false });
       setEssais({});
       setRefus({});
+      setChamps({});
+      setVides({});
+      setErreurEnregistrement(null);
     } catch (e) {
       setErreurChargement(messageErreur(e));
     }
@@ -190,8 +219,44 @@ export function Reglages() {
     return v ? { cle_api: v } : {};
   };
 
+  /** Un champ retapé n'est plus refusé. */
+  const retape = (chemin: string) =>
+    setChamps((c) => {
+      if (!(chemin in c)) return c;
+      const reste = { ...c };
+      delete reste[chemin];
+      return reste;
+    });
+
+  /** Un champ de nombre : vidé ou mal tapé, il le reste à l'écran et l'enregistrement le refuse. */
+  const changerNombre = (
+    chemin: string,
+    valeur: number | null,
+    ecrire: (b: Brouillon, n: number) => void,
+  ) => {
+    setVides((v) => ({ ...v, [chemin]: valeur === null }));
+    retape(chemin);
+    if (valeur !== null) modifier((b) => ecrire(b, valeur));
+  };
+  const nombre = (chemin: string, valeur: number) =>
+    vides[chemin] ? null : valeur;
+
   const enregistrer = async () => {
     if (!brouillon) return;
+    // Un nombre vidé ou mal tapé : refusé sous son champ, rien ne part.
+    const sansNombre = Object.keys(vides).filter((k) => vides[k]);
+    if (sansNombre.length > 0) {
+      setChamps(
+        Object.fromEntries(sansNombre.map((k) => [k, INDIQUE_UN_NOMBRE])),
+      );
+      setErreurEnregistrement(
+        sansNombre.length > 1
+          ? `${sansNombre.length} réglages attendent un nombre : rien n'est enregistré`
+          : "Un réglage attend un nombre : rien n'est enregistré",
+      );
+      setRefusVu((n) => n + 1);
+      return;
+    }
     const corps: ReglagesEnvoyes = {
       services: {
         meshy: { ...brouillon.services.meshy, ...cleEnvoyee("meshy") },
@@ -216,6 +281,7 @@ export function Reglages() {
       setCles({ meshy: "", claude: "", itchio: "" });
       setEffacees({ meshy: false, claude: false, itchio: false });
       setEssais({});
+      setChamps({});
       setConfirmation("Réglages enregistrés");
       window.clearTimeout(refMinuteur.current);
       refMinuteur.current = window.setTimeout(
@@ -223,7 +289,10 @@ export function Reglages() {
         DUREE_CONFIRMATION_MS,
       );
     } catch (e) {
+      // Chaque valeur refusée se dit sous son champ ; le refus, en une phrase, près d'« Enregistrer ».
+      setChamps(champsRefuses(e));
       setErreurEnregistrement(messageErreur(e));
+      setRefusVu((n) => n + 1);
     } finally {
       setEnregistrement(false);
     }
@@ -434,7 +503,9 @@ export function Reglages() {
 
   return (
     <form
+      ref={refFormulaire}
       className="reglages"
+      noValidate
       onSubmit={(e) => {
         e.preventDefault();
         enregistrer();
@@ -499,18 +570,18 @@ export function Reglages() {
               )}
             </Ligne>
             <Ligne libelle="Crédits mensuels" htmlFor="meshy-credits">
-              <input
+              <ChampNombre
                 id="meshy-credits"
-                type="number"
-                min={0}
-                className="champ champ--nombre"
-                value={services.meshy.credits_mensuels}
-                onChange={(e) =>
-                  modifier(
-                    (b) =>
-                      (b.services.meshy.credits_mensuels = Number(
-                        e.target.value,
-                      )),
+                valeur={nombre(
+                  "services.meshy.credits_mensuels",
+                  services.meshy.credits_mensuels,
+                )}
+                erreur={champs["services.meshy.credits_mensuels"]}
+                onChange={(v) =>
+                  changerNombre(
+                    "services.meshy.credits_mensuels",
+                    v,
+                    (b, n) => (b.services.meshy.credits_mensuels = n),
                   )
                 }
               />
@@ -616,19 +687,19 @@ export function Reglages() {
               </select>
             </Ligne>
             <Ligne libelle="Plafond mensuel" htmlFor="claude-cap">
-              <input
+              <ChampNombre
                 id="claude-cap"
-                type="number"
-                min={1}
-                step="0.5"
-                className="champ champ--nombre"
-                value={services.claude.plafond_mensuel_usd}
-                onChange={(e) =>
-                  modifier(
-                    (b) =>
-                      (b.services.claude.plafond_mensuel_usd = Number(
-                        e.target.value,
-                      )),
+                entier={false}
+                valeur={nombre(
+                  "services.claude.plafond_mensuel_usd",
+                  services.claude.plafond_mensuel_usd,
+                )}
+                erreur={champs["services.claude.plafond_mensuel_usd"]}
+                onChange={(v) =>
+                  changerNombre(
+                    "services.claude.plafond_mensuel_usd",
+                    v,
+                    (b, n) => (b.services.claude.plafond_mensuel_usd = n),
                   )
                 }
               />
@@ -681,14 +752,16 @@ export function Reglages() {
               />
             </Ligne>
             <Ligne libelle="Compte itch.io" htmlFor="itch-project">
-              <input
+              <ChampTexte
                 id="itch-project"
-                type="text"
                 className="champ champ--mono champ--large"
-                value={services.itchio.compte}
-                onChange={(e) =>
-                  modifier((b) => (b.services.itchio.compte = e.target.value))
-                }
+                max={100}
+                valeur={services.itchio.compte}
+                erreur={champs["services.itchio.compte"]}
+                onChange={(v) => {
+                  retape("services.itchio.compte");
+                  modifier((b) => (b.services.itchio.compte = v));
+                }}
               />
               <span className="note">
                 Chaque pack a sa propre page :{" "}
@@ -696,14 +769,16 @@ export function Reglages() {
               </span>
             </Ligne>
             <Ligne libelle="Canal" htmlFor="itch-channel">
-              <input
+              <ChampTexte
                 id="itch-channel"
-                type="text"
                 className="champ champ--mono champ--canal"
-                value={services.itchio.canal}
-                onChange={(e) =>
-                  modifier((b) => (b.services.itchio.canal = e.target.value))
-                }
+                max={50}
+                valeur={services.itchio.canal}
+                erreur={champs["services.itchio.canal"]}
+                onChange={(v) => {
+                  retape("services.itchio.canal");
+                  modifier((b) => (b.services.itchio.canal = v));
+                }}
               />
               <span className="note">
                 Le dossier part sur ce canal à chaque publication
@@ -806,14 +881,16 @@ export function Reglages() {
             <label htmlFor="comfy-url" className="reglages__etiquette">
               Adresse
             </label>
-            <input
+            <ChampTexte
               id="comfy-url"
-              type="text"
               className="champ champ--mono"
-              value={services.comfyui.url}
-              onChange={(e) =>
-                modifier((b) => (b.services.comfyui.url = e.target.value))
-              }
+              large
+              valeur={services.comfyui.url}
+              erreur={champs["services.comfyui.url"]}
+              onChange={(v) => {
+                retape("services.comfyui.url");
+                modifier((b) => (b.services.comfyui.url = v));
+              }}
             />
             <p className="note">
               Les workflows disponibles, la carte graphique et sa mémoire sont
@@ -873,30 +950,33 @@ export function Reglages() {
             <label htmlFor="lib-path" className="reglages__etiquette">
               Dossier
             </label>
-            <input
+            <ChampTexte
               id="lib-path"
-              type="text"
               className="champ champ--mono"
-              value={bibliotheque.dossier}
-              onChange={(e) =>
-                modifier((b) => (b.bibliotheque.dossier = e.target.value))
-              }
+              large
+              max={200}
+              valeur={bibliotheque.dossier}
+              erreur={champs["bibliotheque.dossier"]}
+              onChange={(v) => {
+                retape("bibliotheque.dossier");
+                modifier((b) => (b.bibliotheque.dossier = v));
+              }}
             />
             <label htmlFor="lib-purge" className="reglages__etiquette">
               Effacer les fichiers des essais rejetés après (jours)
             </label>
-            <input
+            <ChampNombre
               id="lib-purge"
-              type="number"
-              min={0}
-              className="champ champ--nombre"
-              value={bibliotheque.purge_rejets_jours}
-              onChange={(e) =>
-                modifier(
-                  (b) =>
-                    (b.bibliotheque.purge_rejets_jours = Number(
-                      e.target.value,
-                    )),
+              valeur={nombre(
+                "bibliotheque.purge_rejets_jours",
+                bibliotheque.purge_rejets_jours,
+              )}
+              erreur={champs["bibliotheque.purge_rejets_jours"]}
+              onChange={(v) =>
+                changerNombre(
+                  "bibliotheque.purge_rejets_jours",
+                  v,
+                  (b, n) => (b.bibliotheque.purge_rejets_jours = n),
                 )
               }
             />
@@ -965,15 +1045,16 @@ export function Reglages() {
             </span>
           </Ligne>
           <Ligne libelle="Relances automatiques" htmlFor="q-retries">
-            <input
+            <ChampNombre
               id="q-retries"
-              type="number"
-              min={0}
-              max={5}
-              className="champ champ--nombre"
-              value={files.relances_max}
-              onChange={(e) =>
-                modifier((b) => (b.files.relances_max = Number(e.target.value)))
+              valeur={nombre("files.relances_max", files.relances_max)}
+              erreur={champs["files.relances_max"]}
+              onChange={(v) =>
+                changerNombre(
+                  "files.relances_max",
+                  v,
+                  (b, n) => (b.files.relances_max = n),
+                )
               }
             />
             <span className="note">
@@ -1013,9 +1094,17 @@ export function Reglages() {
         <FileDeTaches />
       </section>
 
-      {erreurEnregistrement ? <Erreur message={erreurEnregistrement} /> : null}
-
       <div className="reglages__barre">
+        {/* Le refus d'« Enregistrer » se dit près du bouton, dans la barre qui reste à l'écran. */}
+        {erreurEnregistrement ? (
+          <span
+            ref={refRefus}
+            className="refus-du-geste reglages__refus"
+            role="alert"
+          >
+            {erreurEnregistrement}
+          </span>
+        ) : null}
         {confirmation ? (
           <span
             className="reglages__confirmation"
