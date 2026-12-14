@@ -4,13 +4,19 @@ d'un geste ; et l'app dit d'elle-même, dès l'accueil, quand Blender manque ou 
 service et le compteur de crédits le disent en toutes lettres ; dans la liste des tâches, le lien d'un projet mène à
 l'étape de son travail. L'argent de Meshy et de Claude est gardé : passer en réel demande une clé testée et dit le
 prix avant, le plafond Meshy se baisse sans dépasser les crédits du mois, les relances automatiques s'arrêtent à 3 et
-disent leur prix, et le mois de Meshy (compteur simulé, alerte) se compte depuis le jour de renouvellement réglé."""
+disent leur prix, et le mois de Meshy (compteur simulé, alerte) se compte depuis le jour de renouvellement réglé.
+Réglages est sûr de l'ordinateur comme du téléphone : deux appareils n'écrasent pas leurs réglages, le fichier des
+réglages garde ses explications et ne se lit que par le compte, le chemin d'un outil ne se change que sur
+l'ordinateur, et l'app ouverte au réseau ne sert que les appareils acceptés."""
 
 import re
+import stat
 from datetime import date, datetime, timedelta
 from urllib.parse import urlsplit
 
-from tests.acceptance.acceptance_banc import attendu, phrase
+import yaml
+
+from tests.acceptance.acceptance_banc import RACINE, attendu, phrase
 
 THEME = "Réglages"
 
@@ -1109,3 +1115,323 @@ def test_le_renouvellement_se_regle_du_1er_au_28(atelier):
             f"vaut {apres!r} ({alerte!r} avant)"
         )
     attendu(not defauts, "« Renouvellement » du 1er au 28 : " + " ; ".join(defauts))
+
+
+# --- Réglages sûrs, de l'ordinateur comme du téléphone ---------------------------------------------------------
+
+# Deux téléphones du réseau, qui ouvrent l'app par l'interface ouverte au réseau (Atelier.telephone).
+TELEPHONE, AUTRE_TELEPHONE = "192.168.1.42", "192.168.1.77"
+EN_ATTENTE = "En attente de ton accord sur l'ordinateur"
+DEMANDE_D_ACCES = "Un appareil demande l'accès"
+ACCEPTER, REFUSER, RETIRER = "Accepter", "Refuser", "Retirer"
+OUVERTE_AU_RESEAU = "Ouverte aux appareils de ton réseau"
+SUR_L_ORDINATEUR = "Le chemin d'un outil se change sur l'ordinateur où tourne l'app"
+# Sous le champ d'un réglage que l'autre appareil a changé depuis que la page est ouverte.
+CHANGE_AILLEURS = "Changé sur un autre appareil à 10 h 12 : 90 %"
+
+
+def _boutons_de(reponse, texte: str) -> list[dict]:
+    """Les boutons d'une réponse de l'API, à tout niveau, qui portent ce texte (« texte ») et disent où ils envoient."""
+    trouves = []
+
+    def parcourir(valeur) -> None:
+        if isinstance(valeur, dict):
+            if _sans_insecables(str(valeur.get("texte") or "")) == texte and valeur.get("post"):
+                trouves.append(valeur)
+            for v in valeur.values():
+                parcourir(v)
+        elif isinstance(valeur, list):
+            for v in valeur:
+                parcourir(v)
+
+    parcourir(reponse)
+    return trouves
+
+
+def _dit(reponse, texte: str) -> bool:
+    """Un texte de la réponse dit ceci."""
+    return any(texte in _sans_insecables(t) for t in _tous_les_textes(reponse))
+
+
+def _demande_d_acces(atelier) -> dict | None:
+    """Sur l'ordinateur, la demande d'accès d'un appareil, à l'accueil (un bandeau « Un appareil demande l'accès… »)."""
+    bandeaux = atelier.lire("/menu").get("bandeaux") or []
+    return next((b for b in bandeaux if _sans_insecables(str(b.get("texte") or "")).startswith(DEMANDE_D_ACCES)), None)
+
+
+def _telephone_accepte(atelier, adresse: str = TELEPHONE):
+    """Le téléphone ouvre l'app ; si elle le fait attendre l'accord de l'ordinateur, l'ordinateur l'accepte
+    (« Accepter » de sa demande d'accès). Renvoie le téléphone, que l'app sert."""
+    telephone = atelier.telephone(adresse)
+    if telephone.appeler("GET", "/menu").code != 200:
+        demande = _demande_d_acces(atelier) or {}
+        accepter = next((b for b in _boutons_de(demande, ACCEPTER)), None)
+        attendu(
+            accepter is not None,
+            f"le téléphone attend : l'ordinateur devrait recevoir « {DEMANDE_D_ACCES} » avec « {ACCEPTER} » : {demande!r}",
+        )
+        r = _cliquer(atelier, accepter)
+        attendu(200 <= r.code < 300, f"« {ACCEPTER} » le téléphone devrait être accepté : {r!r}")
+    r = telephone.appeler("GET", "/menu")
+    attendu(r.code == 200, f"accepté, le téléphone devrait se servir de l'app : {r!r}")
+    return telephone
+
+
+def _explications(texte: str) -> list[str]:
+    """Les explications écrites à la main dans un fichier de réglages : chaque commentaire, depuis son « # »."""
+    return [ligne[ligne.index("#") :].strip() for ligne in texte.splitlines() if "#" in ligne]
+
+
+def _au_dessus_de_blender(texte: str) -> list[str]:
+    """Les lignes d'explication entre « blender: » et son « chemin: », dans un fichier de réglages."""
+    lignes = [ligne.strip() for ligne in texte.splitlines()]
+    if "blender:" not in lignes:
+        return []
+    dessus = []
+    for ligne in lignes[lignes.index("blender:") + 1 :]:
+        if ligne.startswith("chemin:"):
+            return dessus
+        if ligne.startswith("#"):
+            dessus.append(ligne)
+    return []
+
+
+@phrase(
+    "R-21",
+    "Le téléphone enregistre « Prévenir à 90 % » ; l'ordinateur, dont Réglages était ouvert avant, enregistre ensuite "
+    "« Crédits mensuels : 2 000 » : les deux restent. Quand les deux ont changé le même réglage, le second est refusé, "
+    "avec sous le champ « Changé sur un autre appareil à 10 h 12 : 90 % », et rien n'est écrasé.",
+    statut="validated",
+)
+def test_deux_appareils_n_ecrasent_pas_leurs_reglages(atelier):
+    atelier.nous_sommes_le("2026-12-14 10:10")
+    telephone = _telephone_accepte(atelier)
+    # À 10 h 10, l'ordinateur a Réglages ouvert, dans deux onglets, avant que le téléphone ne change rien.
+    page, autre_onglet = atelier.lire("/reglages"), atelier.lire("/reglages")
+
+    # À 10 h 12, le téléphone : « Prévenir à 90 % », enregistré.
+    atelier.nous_sommes_le("2026-12-14 10:12")
+    sur_le_telephone = telephone.lire("/reglages")
+    sur_le_telephone["services"]["meshy"]["alerte_pct"] = 90
+    r = telephone.appeler("PUT", "/reglages", json=sur_le_telephone)
+    attendu(r.code == 200, f"depuis le téléphone, « Prévenir à 90 % » devrait s'enregistrer : {r!r}")
+
+    # À 10 h 13, l'ordinateur, sur la page ouverte avant : « Crédits mensuels : 2 000 ».
+    atelier.nous_sommes_le("2026-12-14 10:13")
+    page["services"]["meshy"]["credits_mensuels"] = 2000
+    r = atelier.appeler("PUT", "/reglages", json=page)
+    alerte, credits = _relu(atelier, "services.meshy.alerte_pct", "services.meshy.credits_mensuels")
+    attendu(
+        r.code == 200 and alerte == 90 and credits == 2000,
+        f"« Prévenir à 90 % » du téléphone et « Crédits mensuels : 2 000 » de l'ordinateur devraient rester tous les "
+        f"deux : l'ordinateur reçoit {r.code} ; relus, l'alerte vaut {alerte!r} (90 attendu), les crédits mensuels "
+        f"{credits!r} (2 000 attendus)",
+    )
+
+    # À 10 h 14, l'ordinateur, dans l'autre onglet ouvert avant : « Prévenir » sur « Ne pas prévenir ».
+    atelier.nous_sommes_le("2026-12-14 10:14")
+    autre_onglet["services"]["meshy"]["alerte_pct"] = 0
+    r = atelier.appeler("PUT", "/reglages", json=autre_onglet)
+    defauts = _pas_a_cote_du_champ(
+        r, "services.meshy.alerte_pct", CHANGE_AILLEURS, "« Ne pas prévenir », quand le téléphone a choisi 90 % à 10 h 12"
+    )
+    alerte, credits = _relu(atelier, "services.meshy.alerte_pct", "services.meshy.credits_mensuels")
+    if alerte != 90 or credits != 2000:
+        defauts.append(
+            f"rien ne devrait être écrasé : l'alerte vaut {alerte!r} (90 attendu), les crédits mensuels {credits!r} "
+            "(2 000 attendus)"
+        )
+    attendu(not defauts, "le même réglage changé sur deux appareils : " + " ; ".join(defauts))
+
+
+@phrase(
+    "R-22",
+    "Le fichier des réglages tel que l'app le crée au premier lancement, copie de config.local.example.yaml avec ses "
+    "explications écrites à la main, les garde après « Enregistrer » : la consigne des chemins sous Windows (« Sous "
+    "Windows, entre guillemets simples… ») est toujours juste au-dessus du chemin de Blender, et la valeur changée est "
+    "écrite.",
+    statut="validated",
+)
+def test_enregistrer_garde_les_explications_du_fichier_des_reglages(atelier):
+    # Le fichier tel que l'app le crée au premier lancement : la copie de l'exemple, le chemin de Blender trouvé
+    # rempli (« blender », la doublure du banc), ses explications comprises.
+    exemple = (RACINE / "config.local.example.yaml").read_text(encoding="utf-8")
+    consigne = _au_dessus_de_blender(exemple)
+    attendu(
+        any("Sous Windows" in ligne for ligne in consigne),
+        f"le fichier d'exemple devrait porter la consigne des chemins sous Windows au-dessus du chemin de Blender : "
+        f"{consigne}",
+    )
+    fichier = atelier.dossier / "config.local.yaml"
+    fichier.write_text(exemple.replace('  chemin: ""', '  chemin: "blender"', 1), encoding="utf-8")
+
+    # « Prévenir à 90 % », enregistré.
+    r = _enregistrer(atelier, {"services.meshy.alerte_pct": 90})
+    attendu(r.code == 200, f"« Prévenir à 90 % » devrait s'enregistrer : {r!r}")
+    texte = fichier.read_text(encoding="utf-8")
+    defauts = []
+    if perdues := [e for e in _explications(exemple) if e not in _explications(texte)]:
+        defauts.append(
+            f"les explications du fichier devraient rester : {len(perdues)} sur {len(_explications(exemple))} sont "
+            f"perdues, dont {perdues[:3]} ; il en reste {_explications(texte)}"
+        )
+    if _au_dessus_de_blender(texte) != consigne:
+        defauts.append(
+            f"la consigne des chemins sous Windows devrait rester juste au-dessus du chemin de Blender : il y a "
+            f"{_au_dessus_de_blender(texte)}"
+        )
+    relu = yaml.safe_load(texte) or {}
+    alerte = ((relu.get("services") or {}).get("meshy") or {}).get("alerte_pct")
+    blender = (relu.get("blender") or {}).get("chemin")
+    if alerte != 90 or blender != "blender":
+        defauts.append(
+            f"le fichier devrait porter la valeur changée et le reste : alerte {alerte!r} (90 attendu), chemin de "
+            f"Blender {blender!r}"
+        )
+    attendu(not defauts, "le fichier des réglages après « Enregistrer » : " + " ; ".join(defauts))
+
+
+@phrase(
+    "R-23",
+    "Après « Enregistrer », le fichier des réglages, qui garde les clés de Meshy, de Claude et d'itch.io, ne se lit que "
+    "par le compte de l'utilisateur (droits 600), même s'il était lisible par tous avant.",
+    statut="validated",
+)
+def test_le_fichier_des_reglages_ne_se_lit_que_par_le_compte(atelier):
+    fichier = atelier.dossier / "config.local.yaml"
+    fichier.chmod(0o644)
+    # La clé de Meshy tapée, et « Enregistrer ».
+    r = _enregistrer(atelier, {"services.meshy.cle_api": "cle-de-meshy-abcd"})
+    attendu(r.code == 200, f"la clé de Meshy devrait s'enregistrer : {r!r}")
+    droits = stat.S_IMODE(fichier.stat().st_mode)
+    attendu(
+        droits == 0o600 and "cle-de-meshy-abcd" in fichier.read_text(encoding="utf-8"),
+        f"le fichier des réglages, qui garde la clé, ne devrait se lire que par le compte de l'utilisateur (droits "
+        f"600) : droits {oct(droits)[2:]}",
+    )
+
+
+@phrase(
+    "R-24",
+    "Depuis un téléphone accepté, « Tester » et « Utiliser » sur le chemin de Blender sont refusés avec « Le chemin "
+    "d'un outil se change sur l'ordinateur où tourne l'app », et rien n'est lancé ; « Enregistrer » depuis le téléphone "
+    "garde le chemin enregistré ; la carte de Blender, lue depuis le téléphone, le dit avec cette phrase ; « Relancer » "
+    "marche depuis le téléphone.",
+    statut="validated",
+)
+def test_le_chemin_d_un_outil_se_change_sur_l_ordinateur(atelier):
+    telephone = _telephone_accepte(atelier)
+    # Un programme qui existe, que « Tester » lancerait : la doublure de Blender, par son chemin complet.
+    autre = str(atelier.dossier / "bin" / "blender")
+    (enregistre,) = _relu(atelier, "outils.blender.chemin")
+    lances = len(atelier.appels("blender"))
+    defauts = []
+    for geste, chemin in (("« Tester »", "/reglages/tester/blender"), ("« Utiliser »", "/reglages/utiliser/blender")):
+        r = telephone.appeler("POST", chemin, json={"chemin": autre})
+        refus = _sans_insecables(str(r.corps.get("erreur") or "")) if isinstance(r.corps, dict) else str(r.corps)
+        if not 400 <= r.code < 500 or SUR_L_ORDINATEUR not in refus:
+            defauts.append(
+                f"{geste} sur le chemin de Blender devrait être refusé avec « {SUR_L_ORDINATEUR} » : l'app répond "
+                f"{r.code} {r.corps!r}"[:400]
+            )
+    if lances := len(atelier.appels("blender")) - lances:
+        defauts.append(f"rien ne devrait être lancé : Blender l'a été {lances} fois")
+
+    # « Enregistrer » depuis le téléphone, le chemin de Blender changé dans la page.
+    page = telephone.lire("/reglages")
+    page["outils"]["blender"]["chemin"] = autre
+    telephone.appeler("PUT", "/reglages", json=page)
+    if (chemin := _relu(atelier, "outils.blender.chemin")[0]) != enregistre:
+        defauts.append(
+            f"« Enregistrer » depuis le téléphone devrait garder le chemin de Blender enregistré, « {enregistre} » : il "
+            f"devient « {chemin} »"
+        )
+    carte = _carte(telephone.lire("/reglages"), "blender")
+    if not _dit(carte, SUR_L_ORDINATEUR):
+        defauts.append(
+            f"lue depuis le téléphone, la carte de Blender devrait dire « {SUR_L_ORDINATEUR} » : elle dit "
+            f"{_tous_les_textes(carte)}"
+        )
+    r = telephone.appeler("POST", "/worker/relancer")
+    if not 200 <= r.code < 300:
+        defauts.append(f"« Relancer » devrait marcher depuis le téléphone : {r!r}")
+    attendu(not defauts, "le chemin d'un outil, depuis le téléphone : " + " ; ".join(defauts))
+
+
+@phrase(
+    "R-25",
+    "Ouverte au réseau, l'app ne sert un nouvel appareil qu'une fois accepté depuis l'ordinateur : le téléphone voit "
+    "« En attente de ton accord sur l'ordinateur » et ne lit ni ne change rien ; l'ordinateur reçoit « Un appareil "
+    "demande l'accès » avec « Accepter » et « Refuser » ; accepté, le téléphone se sert de l'app ; Réglages dit "
+    "« Ouverte aux appareils de ton réseau » avec cet appareil, et « Retirer » lui ferme l'app de nouveau. Un appareil "
+    "refusé reste dehors.",
+    statut="validated",
+)
+def test_l_app_ne_sert_que_les_appareils_acceptes(atelier):
+    telephone = atelier.telephone(TELEPHONE)
+    # Le téléphone ouvre l'app, puis tente de lire les projets et de changer un réglage.
+    accueil = telephone.appeler("GET", "/menu")
+    projets = telephone.appeler("GET", "/lots")
+    page = atelier.lire("/reglages")
+    page["services"]["meshy"]["alerte_pct"] = 90
+    change = telephone.appeler("PUT", "/reglages", json=page)
+    (alerte,) = _relu(atelier, "services.meshy.alerte_pct")
+    attendu(
+        400 <= accueil.code < 500
+        and _dit(accueil.corps, EN_ATTENTE)
+        and 400 <= projets.code < 500
+        and 400 <= change.code < 500
+        and alerte == 80,
+        f"pas encore accepté, le téléphone devrait voir « {EN_ATTENTE} », sans rien lire ni changer : l'accueil lui "
+        f"répond {accueil.code} {accueil.corps!r}"[:300]
+        + f" ; les projets, {projets.code} ; « Enregistrer », {change.code} ; l'alerte vaut {alerte!r} (80 avant)",
+    )
+
+    # L'ordinateur reçoit la demande ; « Accepter ».
+    demande = _demande_d_acces(atelier) or {}
+    accepter, refuser = _boutons_de(demande, ACCEPTER), _boutons_de(demande, REFUSER)
+    attendu(
+        demande and accepter and refuser,
+        f"l'ordinateur devrait recevoir « {DEMANDE_D_ACCES} » avec « {ACCEPTER} » et « {REFUSER} » : l'accueil dit "
+        f"{_textes(atelier.lire('/menu').get('bandeaux'))}",
+    )
+    r = _cliquer(atelier, accepter[0])
+    accueil, projets = telephone.appeler("GET", "/menu"), telephone.appeler("GET", "/lots")
+    attendu(
+        200 <= r.code < 300 and accueil.code == 200 and projets.code == 200,
+        f"accepté, le téléphone devrait se servir de l'app : « {ACCEPTER} » reçoit {r.code} ; le téléphone lit "
+        f"l'accueil ({accueil.code}) et les projets ({projets.code})",
+    )
+    reglages = atelier.lire("/reglages")
+    retirer = _boutons_de(reglages, RETIRER)
+    attendu(
+        _dit(reglages, OUVERTE_AU_RESEAU) and len(retirer) == 1,
+        f"Réglages devrait dire « {OUVERTE_AU_RESEAU} », avec cet appareil et « {RETIRER} » : il dit "
+        f"{[t for t in _tous_les_textes(reglages) if 'appareil' in t.casefold() or 'réseau' in t.casefold()]}, "
+        f"{len(retirer)} bouton(s) « {RETIRER} »",
+    )
+
+    # Un autre appareil demande l'accès ; « Refuser ».
+    autre = atelier.telephone(AUTRE_TELEPHONE)
+    attente = autre.appeler("GET", "/menu")
+    refuser = _boutons_de(_demande_d_acces(atelier) or {}, REFUSER)
+    attendu(
+        400 <= attente.code < 500 and refuser,
+        f"un autre appareil devrait attendre, et l'ordinateur pouvoir le refuser : il reçoit {attente.code} ; boutons "
+        f"« {REFUSER} » : {len(refuser)}",
+    )
+    _cliquer(atelier, refuser[0])
+    dehors = [autre.appeler("GET", chemin).code for chemin in ("/menu", "/lots")]
+    attendu(
+        all(400 <= code < 500 for code in dehors),
+        f"refusé, l'autre appareil devrait rester dehors : l'accueil et les projets lui répondent {dehors}",
+    )
+
+    # « Retirer » le téléphone accepté.
+    r = _cliquer(atelier, retirer[0])
+    projets = telephone.appeler("GET", "/lots")
+    attendu(
+        200 <= r.code < 300 and 400 <= projets.code < 500,
+        f"« {RETIRER} » devrait fermer l'app au téléphone de nouveau : « {RETIRER} » reçoit {r.code}, le téléphone lit "
+        f"les projets ({projets.code})",
+    )
