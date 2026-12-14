@@ -151,6 +151,10 @@ describe("Génération", () => {
       screen.getByRole("button", { name: "Valider les objets · 0 prêt →" }),
     ).toBeDisabled();
 
+    // Un seul mot pour le travail de l'app : « Travaux du projet », jamais « tâche ».
+    expect(
+      screen.getByRole("heading", { name: "Travaux du projet" }),
+    ).toBeInTheDocument();
     expect(screen.getByText(PROPOSITION.libelle)).toBeInTheDocument();
     expect(screen.getByText("Terminée")).toBeInTheDocument();
     expect(
@@ -161,12 +165,17 @@ describe("Génération", () => {
     );
     const journal = within(
       await screen.findByRole("list", {
-        name: `Journal de la tâche ${PROPOSITION.id}`,
+        name: `Journal du travail ${PROPOSITION.id}`,
       }),
     );
     expect(
       await journal.findByText(new RegExp(JOURNAL.evenements[0]!.titre)),
     ).toBeInTheDocument();
+    // Le journal dit le travail, puis ce qui lui arrive : « Proposition de la liste par Claude : créé ».
+    expect(JOURNAL.evenements.map((e) => e.titre)).toContain(
+      `${PROPOSITION.libelle} : terminé`,
+    );
+    expect(journal.queryByText(/[Tt]âche/)).not.toBeInTheDocument();
     expect(journal.getAllByRole("listitem")).toHaveLength(
       JOURNAL.evenements.length,
     );
@@ -976,7 +985,7 @@ describe("Génération · un objet en échec", () => {
       await screen.findByRole("button", { name: "Relancer" }),
     );
     expect(REFUS_RELANCE.erreur).toMatch(
-      /une fabrication ne se relance pas depuis sa tâche : fais repartir l'objet depuis sa carte/,
+      /une fabrication ne se relance pas depuis la liste des travaux : fais repartir l'objet depuis sa carte/,
     );
     expect(await screen.findByRole("alert")).toHaveTextContent(
       REFUS_RELANCE.erreur,
@@ -1018,6 +1027,10 @@ describe("Réglages · File de tâches et dépenses", () => {
         "0,0312 $ · 2 listes, 0 avis · 3 appels simulés, gratuits",
       ),
     ).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { name: "Travaux récents" }),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/Tâches récentes/)).not.toBeInTheDocument();
     for (const t of TACHES_RECENTES.taches.filter((x) => x.contexte)) {
       const liens = screen
         .getAllByRole("link", { name: t.contexte!.libelle })

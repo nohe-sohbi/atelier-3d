@@ -3,7 +3,8 @@
 -- Ne change que des données (UPDATE seulement) : chaque instruction ne vise que les textes que l'app d'avant écrivait,
 -- et se rejoue sans rien changer à un texte d'aujourd'hui. La base est copiée avant toute migration (api/db.py).
 -- Ce qui demande le code de l'app passe juste après, dans 022_mots_d_aujourdhui.py : les noms que Claude simulé
--- donnait d'office, et le texte d'une tâche en échec, dit sans nom d'erreur (`taches.en_clair`).
+-- donnait d'office, le texte d'une tâche en échec, dit sans nom d'erreur (`taches.en_clair`), et le journal d'un
+-- travail, dit comme aujourd'hui (`taches.titre_au_journal`).
 
 -- 1. Les projets nommés par leur numéro --------------------------------------------------------------------
 -- Un titre qui nommait le projet par son numéro : « … · lot 3 » devient « … · Projet n° 3 ».
@@ -23,29 +24,9 @@ WHERE substr(titre, 1, length('Revue prête')) = 'Revue prête';
 UPDATE evenements SET titre = 'Prêt à valider' || substr(titre, length('Prêt pour la revue') + 1)
 WHERE substr(titre, 1, length('Prêt pour la revue')) = 'Prêt pour la revue';
 
--- 3. Le journal des tâches : le nom de chaque travail en mots de l'écran (`taches.LIBELLES`) -----------------------
-UPDATE evenements SET titre = 'Tâche « Proposition de la liste par Claude » ' || substr(titre, length('Tâche proposer_liste ') + 1)
-WHERE substr(titre, 1, length('Tâche proposer_liste ')) = 'Tâche proposer_liste ';
-UPDATE evenements SET titre = 'Tâche « Planche de style (images Meshy) » ' || substr(titre, length('Tâche planche_style ') + 1)
-WHERE substr(titre, 1, length('Tâche planche_style ')) = 'Tâche planche_style ';
-UPDATE evenements SET titre = 'Tâche « Fabrication par script (Blender) » ' || substr(titre, length('Tâche fabriquer_code ') + 1)
-WHERE substr(titre, 1, length('Tâche fabriquer_code ')) = 'Tâche fabriquer_code ';
-UPDATE evenements SET titre = 'Tâche « Images du look (Meshy) » ' || substr(titre, length('Tâche references_images ') + 1)
-WHERE substr(titre, 1, length('Tâche references_images ')) = 'Tâche references_images ';
-UPDATE evenements SET titre = 'Tâche « Versions du look (Blender) » ' || substr(titre, length('Tâche references_variantes ') + 1)
-WHERE substr(titre, 1, length('Tâche references_variantes ')) = 'Tâche references_variantes ';
-UPDATE evenements SET titre = 'Tâche « Objet 3D par IA (Meshy) » ' || substr(titre, length('Tâche generer_ia ') + 1)
-WHERE substr(titre, 1, length('Tâche generer_ia ')) = 'Tâche generer_ia ';
-UPDATE evenements SET titre = 'Tâche « Finition d''un objet fait par IA (Blender) » ' || substr(titre, length('Tâche finir_ia ') + 1)
-WHERE substr(titre, 1, length('Tâche finir_ia ')) = 'Tâche finir_ia ';
-UPDATE evenements SET titre = 'Tâche « Avis de l''IA (Claude) » ' || substr(titre, length('Tâche avis_ia ') + 1)
-WHERE substr(titre, 1, length('Tâche avis_ia ')) = 'Tâche avis_ia ';
-UPDATE evenements SET titre = 'Tâche « Préparation du pack » ' || substr(titre, length('Tâche preparer_pack ') + 1)
-WHERE substr(titre, 1, length('Tâche preparer_pack ')) = 'Tâche preparer_pack ';
-UPDATE evenements SET titre = 'Tâche « Tâche de test (échoue exprès) » ' || substr(titre, length('Tâche echec ') + 1)
-WHERE substr(titre, 1, length('Tâche echec ')) = 'Tâche echec ';
-UPDATE evenements SET titre = 'Tâche « Tâche de test (attend) » ' || substr(titre, length('Tâche attendre ') + 1)
-WHERE substr(titre, 1, length('Tâche attendre ')) = 'Tâche attendre ';
+-- 3. Le journal des travaux ------------------------------------------------------------------------------------
+-- Le titre du journal d'une tâche (« Tâche generer_ia créée ») se dit comme aujourd'hui, le travail puis ce qui lui
+-- arrive (« Objet 3D par IA (Meshy) : créé ») : 022_mots_d_aujourdhui.py, avec le code de l'app.
 
 -- L'avancement d'une tâche ne commence plus par le nom de son travail : son journal dit déjà lequel.
 UPDATE evenements SET titre = substr(titre, length('proposer_liste : ') + 1)
@@ -102,11 +83,7 @@ WHERE type = 'tache_progression' AND titre = 'variantes rendues';
 UPDATE evenements SET titre = replace(titre, ', finition en file', ', la finition suit')
 WHERE type = 'tache_progression' AND titre LIKE '%, finition en file';
 
--- Ce que disaient la création, la reprise et l'arrêt d'une tâche.
-UPDATE evenements SET texte = 'Elle attend son tour.'
-WHERE type = 'tache_creee' AND texte LIKE 'File %.';
-UPDATE evenements SET texte = 'Elle était en cours quand l''app s''est arrêtée ; elle repart du début.'
-WHERE type = 'tache_reprise' AND texte LIKE 'Elle était en cours (verrou %) ; elle repart du début.';
+-- Ce que disait l'arrêt d'une tâche (la création et la reprise : 022_mots_d_aujourdhui.py, avec le code de l'app).
 UPDATE evenements SET texte = replace(texte, 'arrêt du worker', 'arrêt du travail de fond')
 WHERE type = 'tache_remise_en_attente' AND texte LIKE '%arrêt du worker%';
 

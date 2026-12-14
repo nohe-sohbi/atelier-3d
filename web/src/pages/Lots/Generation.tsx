@@ -382,12 +382,12 @@ export function Generation({ lotId, onChangement }: Props) {
 
           <section aria-labelledby="taches-lot-h" className="generation__carte">
             <h2 id="taches-lot-h" className="generation__h">
-              Tâches du projet
+              Travaux du projet
             </h2>
             <ListeTaches
               taches={g.taches}
               onChangement={changement}
-              vide="Aucune tâche pour ce projet pour l'instant."
+              vide="Aucun travail pour ce projet pour l'instant."
             />
           </section>
         </div>

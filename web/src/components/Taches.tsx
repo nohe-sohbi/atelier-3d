@@ -203,7 +203,7 @@ function LigneTache({
       {ouvert ? (
         <ol
           role="list"
-          aria-label={`Journal de la tâche ${t.id}`}
+          aria-label={`Journal du travail ${t.id}`}
           className="tache__journal"
         >
           {!journal ? <li className="secondaire">Chargement…</li> : null}

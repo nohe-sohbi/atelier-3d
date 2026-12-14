@@ -29,7 +29,7 @@ test.describe("Étape 4 · File de tâches et Génération", () => {
     await page.goto(`/projets/${lot.id}/fabrication`);
     await expect(page.getByText(/L.app fabrique ·/)).toBeVisible();
     await expect(
-      page.getByRole("heading", { name: "Tâches du projet" }),
+      page.getByRole("heading", { name: "Travaux du projet" }),
     ).toBeVisible();
     await expect(
       page.getByText("Proposition de la liste par Claude"),
@@ -41,11 +41,11 @@ test.describe("Étape 4 · File de tâches et Génération", () => {
       })
       .click();
     const journal = page.getByRole("list", {
-      name: `Journal de la tâche ${tache_id}`,
+      name: `Journal du travail ${tache_id}`,
     });
     await expect(
       journal.getByText(
-        /Tâche « Proposition de la liste par Claude » terminée/,
+        /Proposition de la liste par Claude : terminé/,
       ),
     ).toBeVisible();
 

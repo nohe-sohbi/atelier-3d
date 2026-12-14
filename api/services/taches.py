@@ -23,8 +23,8 @@ from api import db
 from api.services import adresses, evenements
 
 FILES = ("gpu", "meshy", "blender", "api")
-# Le nom de chaque travail, tel que l'écran le dit (la liste des tâches, son journal, la notification d'un échec) :
-# jamais le nom que le code lui donne (« generer_ia »).
+# Le nom de chaque travail, tel que l'écran le dit (la liste des travaux, son journal, la notification d'un échec) :
+# jamais le nom que le code lui donne (« generer_ia »). L'écran dit « travail », jamais « tâche ».
 LIBELLES = {
     "proposer_liste": "Proposition de la liste par Claude",
     "planche_style": "Planche de style (images Meshy)",
@@ -35,14 +35,14 @@ LIBELLES = {
     "finir_ia": "Finition d'un objet fait par IA (Blender)",
     "avis_ia": "Avis de l'IA (Claude)",
     "preparer_pack": "Préparation du pack",
-    "echec": "Tâche de test (échoue exprès)",
-    "attendre": "Tâche de test (attend)",
+    "echec": "Travail de test (échoue exprès)",
+    "attendre": "Travail de test (attend)",
 }
 TRAVAIL_INCONNU = "Travail de l'app"
 # La raison d'une tâche remise en attente quand le travail de fond s'arrête.
 ARRET_DU_TRAVAIL_DE_FOND = "arrêt du travail de fond"
-EN_ATTENTE_DE_SON_TOUR = "Elle attend son tour."
-REPART_DU_DEBUT = "Elle était en cours quand l'app s'est arrêtée ; elle repart du début."
+EN_ATTENTE_DE_SON_TOUR = "Ce travail attend son tour."
+REPART_DU_DEBUT = "Ce travail était en cours quand l'app s'est arrêtée ; il repart du début."
 
 
 def libelle(type_: str) -> str:
@@ -50,9 +50,11 @@ def libelle(type_: str) -> str:
     return LIBELLES.get(type_, TRAVAIL_INCONNU)
 
 
-def _nommee(t: dict) -> str:
-    """« Tâche « Images du look (Meshy) » » : le début des titres du journal d'une tâche."""
-    return f"Tâche « {libelle(t['type'])} »"
+def titre_au_journal(type_: str, etat: str) -> str:
+    """Le titre d'un événement du journal d'un travail, dans la cloche comme dans le journal : le travail, puis ce qui
+    lui arrive, au masculin du mot « travail » (« Images du look (Meshy) : impossible », « … : terminé »).
+    """
+    return f"{libelle(type_)} : {etat}"
 
 
 # Ce qu'une tentative échouée dit, en français, d'après le nom de l'erreur que la file garde (« DelaiDepasse: … ») :
@@ -129,9 +131,17 @@ VERROU_PERIME_S = 120
 # depuis sa carte, à l'écran Fabrication, au prix qu'elle affiche.
 TYPES_FABRICATION = ("fabriquer_code", "generer_ia", "finir_ia")
 PAR_LA_CARTE = (
-    "une fabrication ne se relance pas depuis sa tâche : fais repartir l'objet depuis sa carte, à l'écran "
-    "Fabrication, au prix qu'elle affiche"
+    "une fabrication ne se relance pas depuis la liste des travaux : fais repartir l'objet depuis sa carte, à "
+    "l'écran Fabrication, au prix qu'elle affiche"
 )
+# L'état d'un travail, tel qu'un refus de « Relancer » ou d'« Annuler » le dit (jamais le nom gardé en base).
+ETATS_EN_MOTS = {
+    "en_attente": "est en attente",
+    "en_cours": "est en cours",
+    "terminee": "est terminé",
+    "echouee": "a échoué",
+    "annulee": "est annulé",
+}
 
 
 class TacheIntrouvable(LookupError):
@@ -265,7 +275,7 @@ def inserer_tache(
     evenements.ecrire(
         conn,
         "tache_creee",
-        f"{_nommee({'type': type})} créée",
+        titre_au_journal(type, "créé"),
         EN_ATTENTE_DE_SON_TOUR,
         niveau="debug",
         lot_id=lot_id,
@@ -313,7 +323,7 @@ def prendre_tache(conn: sqlite3.Connection, file: str, verrou: str, limite: int)
         evenements.ecrire(
             conn,
             "tache_debutee",
-            f"{_nommee(t)} démarrée",
+            titre_au_journal(t["type"], "démarré"),
             f"Tentative {t['tentatives']} sur {t['max_tentatives']}.",
             niveau="debug",
             lot_id=t["lot_id"],
@@ -401,7 +411,7 @@ def terminer_tache(conn: sqlite3.Connection, tache_id: int, resultat: dict | Non
         evenements.ecrire(
             conn,
             "tache_terminee",
-            f"{_nommee(t)} terminée",
+            titre_au_journal(t["type"], "terminé"),
             niveau="succes",
             lot_id=t["lot_id"],
             objet_id=t["objet_id"],
@@ -441,7 +451,7 @@ def echouer_tache(
             evenements.ecrire(
                 conn,
                 "tache_relancee",
-                f"{_nommee(t)} relancée",
+                titre_au_journal(t["type"], "relancé"),
                 f"Tentative {t['tentatives']} échouée : {en_clair(erreur)}. "
                 f"Nouvelle tentative dans {delai:.0f} s.",
                 niveau="alerte",
@@ -459,7 +469,9 @@ def echouer_tache(
         evenements.ecrire(
             conn,
             evenements.TACHE_ECHEC_FINAL,
-            f"{_nommee(t)} en échec après {relances} relance{'s' if relances > 1 else ''}",
+            titre_au_journal(
+                t["type"], f"en échec après {relances} relance{'s' if relances > 1 else ''}"
+            ),
             en_clair(erreur),
             niveau="erreur",
             lien=adresses.projet(t["lot_id"], "generation") if t["lot_id"] else None,
@@ -489,7 +501,7 @@ def echouer_definitivement(
         evenements.ecrire(
             conn,
             evenements.TACHE_ECHEC_FINAL,
-            f"{_nommee(t)} impossible",
+            titre_au_journal(t["type"], "impossible"),
             en_clair(erreur),
             niveau="erreur",
             lien=adresses.projet(t["lot_id"], "generation") if t["lot_id"] else None,
@@ -505,7 +517,9 @@ def annuler_tache(conn: sqlite3.Connection, tache_id: int) -> dict:
     with db.transaction(conn):
         t = lire_tache(conn, tache_id)
         if t["etat"] in ETATS_FINAUX:
-            raise TransitionInterdite(f"tâche {tache_id} déjà {t['etat']}")
+            raise TransitionInterdite(
+                f"ce travail {ETATS_EN_MOTS[t['etat']]} : il ne s'annule plus"
+            )
         conn.execute(
             """UPDATE taches SET etat = 'annulee', fini_le = ?, verrou = NULL, verrou_le = NULL
                         WHERE id = ?""",
@@ -514,7 +528,7 @@ def annuler_tache(conn: sqlite3.Connection, tache_id: int) -> dict:
         evenements.ecrire(
             conn,
             "tache_annulee",
-            f"{_nommee(t)} annulée",
+            titre_au_journal(t["type"], "annulé"),
             niveau="info",
             lot_id=t["lot_id"],
             objet_id=t["objet_id"],
@@ -577,13 +591,13 @@ def relancer_tache(conn: sqlite3.Connection, tache_id: int) -> dict:
         t = lire_tache(conn, tache_id)
         if t["etat"] not in ("echouee", "annulee"):
             raise TransitionInterdite(
-                f"tâche {tache_id} est {t['etat']} : seule une tâche échouée ou annulée se relance"
+                f"ce travail {ETATS_EN_MOTS[t['etat']]} : seul un travail échoué ou annulé se relance"
             )
         if t["type"] in TYPES_FABRICATION:
             raise TransitionInterdite(PAR_LA_CARTE)
         if fabrication_remplacee(conn, t):
             raise TransitionInterdite(
-                "cette fabrication a été remplacée par une plus récente : sa tâche ne se relance plus"
+                "cette fabrication a été remplacée par une plus récente : son travail ne se relance plus"
             )
         if objet_retire(conn, t):
             raise TransitionInterdite(
@@ -601,7 +615,7 @@ def relancer_tache(conn: sqlite3.Connection, tache_id: int) -> dict:
         evenements.ecrire(
             conn,
             "tache_relancee",
-            f"{_nommee(t)} relancée à la main",
+            titre_au_journal(t["type"], "relancé à la main"),
             niveau="info",
             lot_id=t["lot_id"],
             objet_id=t["objet_id"],
@@ -637,7 +651,7 @@ def reprendre_apres_coupure(
             evenements.ecrire(
                 conn,
                 "tache_reprise",
-                f"{_nommee(t)} reprise après coupure",
+                titre_au_journal(t["type"], "repris après coupure"),
                 REPART_DU_DEBUT,
                 niveau="alerte",
                 lot_id=t["lot_id"],
@@ -664,7 +678,7 @@ def remettre_en_attente(
         evenements.ecrire(
             conn,
             "tache_remise_en_attente",
-            f"{_nommee(t)} remise en attente",
+            titre_au_journal(t["type"], "remis en attente"),
             raison,
             niveau="info",
             lot_id=t["lot_id"],

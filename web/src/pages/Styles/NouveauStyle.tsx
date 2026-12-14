@@ -283,7 +283,8 @@ export function NouveauStyle({
         },
         { signal: controle.signal },
       );
-      if (t.etat !== "terminee") setErreur(t.erreur ?? `tâche ${t.etat}`);
+      if (t.etat !== "terminee")
+        setErreur(t.erreur ?? "La planche s'est arrêtée avant la fin");
       setCree(
         await api<StyleDetail>(`/styles/${styleId}`, {
           signal: controle.signal,

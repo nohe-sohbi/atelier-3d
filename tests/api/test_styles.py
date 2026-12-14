@@ -415,7 +415,7 @@ def test_planche_credits_insuffisants_echec_sans_relance(client, conn, cfg, atel
         conn.execute("SELECT titre FROM evenements WHERE type = 'tache_echec_final'").fetchone()[
             "titre"
         ]
-        == "Tâche « Planche de style (images Meshy) » impossible"
+        == "Planche de style (images Meshy) : impossible"
     )
 
 

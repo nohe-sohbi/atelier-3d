@@ -45,7 +45,8 @@ def test_une_tentative_echouee_se_dit_sans_nom_d_erreur(conn):
     journal = conn.execute(
         "SELECT titre, texte FROM evenements WHERE tache_id = ? AND type = 'tache_relancee'", (tid,)
     ).fetchone()
-    assert journal["titre"] == "Tâche « Finition d'un objet fait par IA (Blender) » relancée"
+    # Le journal dit le travail, puis ce qui lui arrive, sans le mot « tâche ».
+    assert journal["titre"] == "Finition d'un objet fait par IA (Blender) : relancé"
     assert journal["texte"].startswith(
         "Tentative 1 échouée : Blender a mis trop de temps (délai dépassé)."
     )

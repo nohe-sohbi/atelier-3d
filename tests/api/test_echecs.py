@@ -307,7 +307,7 @@ def test_blender_introuvable_l_objet_est_en_echec_partout(client, conn, cfg):
         (evenements.TACHE_ECHEC_FINAL,),
     )
     assert (journal["titre"], journal["notification"]) == (
-        "Tâche « Finition d'un objet fait par IA (Blender) » impossible",
+        "Finition d'un objet fait par IA (Blender) : impossible",
         0,
     )
 
@@ -1311,7 +1311,7 @@ def test_le_travail_d_une_fabrication_remplacee_ne_se_relance_plus(client, conn,
     _refuse_de_relancer(
         client,
         tid,
-        "cette fabrication a été remplacée par une plus récente : sa tâche ne se relance plus",
+        "cette fabrication a été remplacée par une plus récente : son travail ne se relance plus",
     )
 
 

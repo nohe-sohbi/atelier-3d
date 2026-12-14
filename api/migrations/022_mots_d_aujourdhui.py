@@ -9,6 +9,9 @@
    nom proposé (« lot-simule-9cb4.zip ») prend le nom que le pack portera une fois refait (`pack.nom_de_dossier`).
 2. Le texte d'une tâche en échec, et celui de ses tentatives au journal, se dit comme aujourd'hui (`taches.en_clair`) :
    ni nom d'erreur ni texte brut, qui reste dans `taches.erreur`, replié sous « Détails » sur la carte d'un objet.
+3. Le journal d'un travail, notifications comprises, se dit comme aujourd'hui (`taches.titre_au_journal`) : le travail,
+   puis ce qui lui arrive, sans le mot « tâche » (« Tâche generer_ia en échec après 3 relances » devient « Objet 3D par
+   IA (Meshy) : en échec après 3 relances ») ; sa création et sa reprise se racontent de même.
 
 Rejouée, elle ne change rien : le nom proposé d'office s'efface au premier passage, et un texte dit en clair le reste.
 """
@@ -28,11 +31,27 @@ TYPES_PACK = ("pack_pret", "pack_telecharge")
 TENTATIVE = re.compile(
     r"^(Tentative \d+ échouée : )(.*)(\. Nouvelle tentative dans \d+ s\.)$", re.DOTALL
 )
+# Le journal d'une tâche, à l'app d'avant : « Tâche generer_ia en échec après 3 relances ».
+TITRE_D_AVANT = re.compile(r"Tâche (\w+) (.+)", re.DOTALL)
+# Ce qui arrivait à une tâche, dit d'elle, et ce qui arrive aujourd'hui à un travail.
+ETATS_D_AVANT = {
+    "créée": "créé",
+    "démarrée": "démarré",
+    "terminée": "terminé",
+    "relancée": "relancé",
+    "impossible": "impossible",
+    "annulée": "annulé",
+    "relancée à la main": "relancé à la main",
+    "reprise après coupure": "repris après coupure",
+    "remise en attente": "remis en attente",
+}
+EN_ECHEC_D_AVANT = re.compile(r"en échec après \d+ relances?")
 
 
 def migrer(conn: sqlite3.Connection) -> None:
     _noms_donnes_d_office(conn)
     _echecs_en_clair(conn)
+    _journal_des_travaux(conn)
 
 
 def _nommer(texte: str, ancien: re.Pattern, nouveau: str, gardes: list[str]) -> str:
@@ -118,3 +137,28 @@ def _echecs_en_clair(conn: sqlite3.Connection) -> None:
             clair = texte
         if clair != texte:
             conn.execute("UPDATE evenements SET texte = ? WHERE id = ?", (clair, e["id"]))
+
+
+def _journal_des_travaux(conn: sqlite3.Connection) -> None:
+    for e in conn.execute(
+        "SELECT id, titre FROM evenements WHERE substr(titre, 1, 6) = 'Tâche '"
+    ).fetchall():
+        m = TITRE_D_AVANT.fullmatch(e["titre"])
+        if not m or m[1] not in taches.LIBELLES:
+            continue  # un titre d'aujourd'hui, ou qui ne vient pas du journal d'une tâche
+        etat = ETATS_D_AVANT.get(m[2]) or (m[2] if EN_ECHEC_D_AVANT.fullmatch(m[2]) else None)
+        if etat is not None:
+            conn.execute(
+                "UPDATE evenements SET titre = ? WHERE id = ?",
+                (taches.titre_au_journal(m[1], etat), e["id"]),
+            )
+    # Sa création et sa reprise après une coupure, comme le journal les dit aujourd'hui.
+    conn.execute(
+        "UPDATE evenements SET texte = ? WHERE type = 'tache_creee' AND texte LIKE 'File %.'",
+        (taches.EN_ATTENTE_DE_SON_TOUR,),
+    )
+    conn.execute(
+        "UPDATE evenements SET texte = ? WHERE type = 'tache_reprise' "
+        "AND texte LIKE 'Elle était en cours (verrou %) ; elle repart du début.'",
+        (taches.REPART_DU_DEBUT,),
+    )

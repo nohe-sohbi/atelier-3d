@@ -4832,15 +4832,15 @@
         "date": "2026-10-18T08:00:00Z",
         "type": "tache_creee",
         "niveau": "debug",
-        "titre": "Tâche « Proposition de la liste par Claude » créée",
-        "texte": "Elle attend son tour."
+        "titre": "Proposition de la liste par Claude : créé",
+        "texte": "Ce travail attend son tour."
       },
       {
         "id": 19,
         "date": "2026-10-18T08:00:00Z",
         "type": "tache_debutee",
         "niveau": "debug",
-        "titre": "Tâche « Proposition de la liste par Claude » démarrée",
+        "titre": "Proposition de la liste par Claude : démarré",
         "texte": "Tentative 1 sur 4."
       },
       {
@@ -4872,7 +4872,7 @@
         "date": "2026-10-18T08:00:00Z",
         "type": "tache_terminee",
         "niveau": "succes",
-        "titre": "Tâche « Proposition de la liste par Claude » terminée",
+        "titre": "Proposition de la liste par Claude : terminé",
         "texte": ""
       }
     ]
@@ -4960,7 +4960,7 @@
       {
         "id": 2,
         "type": "echec",
-        "libelle": "Tâche de test (échoue exprès)",
+        "libelle": "Travail de test (échoue exprès)",
         "file": "api",
         "libelle_file": "Atelier 3D",
         "etat": "echouee",
@@ -11499,7 +11499,7 @@
     }
   },
   "POST /api/taches/{id}/relancer#409": {
-    "erreur": "une fabrication ne se relance pas depuis sa tâche : fais repartir l'objet depuis sa carte, à l'écran Fabrication, au prix qu'elle affiche",
+    "erreur": "une fabrication ne se relance pas depuis la liste des travaux : fais repartir l'objet depuis sa carte, à l'écran Fabrication, au prix qu'elle affiche",
     "detail": null
   },
   "GET /api/reglages#blender_ailleurs": {

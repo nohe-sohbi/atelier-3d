@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from api import db
 from api.services import lots as lots_svc
-from api.services import pack
+from api.services import pack, taches
 
 MIGRATION = 22
 DEMANDE = "Des contenants et un peu de décor pour un port romain."
@@ -136,12 +136,12 @@ def test_les_textes_et_les_liens_d_avant_disent_les_mots_d_aujourd_hui(conn):
             "MeshyEnRetard: Meshy ne finit pas",
             f"/lots/{lot_id}/generation",
         ): (
-            "Tâche « Objet 3D par IA (Meshy) » en échec après 3 relances",
+            "Objet 3D par IA (Meshy) : en échec après 3 relances",
             "Meshy n'a pas encore livré l'objet",  # dit comme aujourd'hui, sans nom d'erreur
             f"/projets/{lot_id}/fabrication",
         ),
         ("tache_echec_final", "Tâche preparer_pack impossible", "RuntimeError: boom", None): (
-            "Tâche « Préparation du pack » impossible",
+            "Préparation du pack : impossible",
             "boom",
             None,
         ),
@@ -172,8 +172,8 @@ def test_les_textes_et_les_liens_d_avant_disent_les_mots_d_aujourd_hui(conn):
             f"/projets/{lot_id}/fabrication?objet=4",
         ),
         ("tache_creee", "Tâche references_images créée", "File meshy.", None): (
-            "Tâche « Images du look (Meshy) » créée",
-            "Elle attend son tour.",
+            "Images du look (Meshy) : créé",
+            "Ce travail attend son tour.",
             None,
         ),
         ("tache_progression", "finir_ia : prêt pour la revue", "100 %", None): (
@@ -203,8 +203,8 @@ def test_les_textes_et_les_liens_d_avant_disent_les_mots_d_aujourd_hui(conn):
             "Elle était en cours (verrou w-1) ; elle repart du début.",
             None,
         ): (
-            "Tâche « Finition d'un objet fait par IA (Blender) » reprise après coupure",
-            "Elle était en cours quand l'app s'est arrêtée ; elle repart du début.",
+            "Finition d'un objet fait par IA (Blender) : repris après coupure",
+            "Ce travail était en cours quand l'app s'est arrêtée ; il repart du début.",
             None,
         ),
         (
@@ -213,7 +213,7 @@ def test_les_textes_et_les_liens_d_avant_disent_les_mots_d_aujourd_hui(conn):
             "arrêt du worker avant la fin",
             None,
         ): (
-            "Tâche « Avis de l'IA (Claude) » remise en attente",
+            "Avis de l'IA (Claude) : remis en attente",
             "arrêt du travail de fond avant la fin",
             None,
         ),
@@ -262,9 +262,9 @@ def test_les_textes_et_les_liens_d_avant_disent_les_mots_d_aujourd_hui(conn):
             "dans Quai",
             f"/projets/{lot_id}/validation",
         ),
-        ("tache_creee", "Tâche « Préparation du pack » créée", "Elle attend son tour.", None): (
-            "Tâche « Préparation du pack » créée",
-            "Elle attend son tour.",
+        ("tache_creee", "Préparation du pack : créé", "Ce travail attend son tour.", None): (
+            "Préparation du pack : créé",
+            "Ce travail attend son tour.",
             None,
         ),
     }
@@ -318,6 +318,15 @@ def test_les_textes_et_les_liens_d_avant_disent_les_mots_d_aujourd_hui(conn):
         conn.execute("SELECT id, titre, texte, lien FROM evenements ORDER BY id").fetchall()
         == avant
     )
+    # Le journal d'une tâche d'avant se lit comme celui d'un travail d'aujourd'hui : sa création, telle que l'app
+    # l'écrit maintenant, sans le mot « tâche ».
+    aujourd_hui = taches.creer_tache(conn, "references_images", "meshy")
+    cree = conn.execute(
+        "SELECT titre, texte FROM evenements WHERE tache_id = ? AND type = 'tache_creee'",
+        (aujourd_hui,),
+    ).fetchone()
+    d_avant = anciens[("tache_creee", "Tâche references_images créée", "File meshy.", None)]
+    assert (cree["titre"], cree["texte"]) == d_avant[:2]
 
 
 def _notification(conn, lot_id: int, type_: str, titre: str, texte: str = "") -> int:
