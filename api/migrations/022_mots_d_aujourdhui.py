@@ -1,22 +1,26 @@
 """022, la suite en Python : ce qui demande le code de l'app. `api/db.py` la joue juste après
 022_mots_d_aujourdhui.sql, dans la même transaction (la base est copiée avant).
 
-1. Les projets que Claude simulé avait nommés d'office (« Lot simulé 9cb4 ») se nomment par le début de leur demande,
-   calculé comme l'en-tête le montre (`lots.nom_ou_numero`). Seul un nom donné par le simulé change : le nom proposé
-   lui-même, ce nom suivi de « (copie) » (une copie, à l'app d'avant), un nom vide, ou un nom de la forme exacte du
-   simulé, « Lot simulé » et 4 caractères hexadécimaux, suivi ou non de « (copie) », que personne ne tape : celui
-   d'une première liste, qu'un projet gardait après « Reproposer la liste », l'app d'avant ne nommant qu'un projet
-   sans nom. Un nom choisi au crayon reste tel quel, même quand il reprend le nom proposé. Les notifications et le
-   journal d'un projet le nomment comme il se nomme aujourd'hui, une fois : un texte qui porte déjà ce nom ne change
-   pas. Le .zip qu'un pack d'avant tirait du nom proposé (« lot-simule-9cb4.zip ») prend le nom que le pack portera
-   une fois refait (`noms_de_fichiers.nom_de_dossier`).
+1. Les noms que Claude simulé donnait d'office, une seule règle pour tous. Leur forme : exactement « Lot simulé » et
+   4 caractères hexadécimaux, suivis de zéro ou plusieurs « (copie) » (une par copie, à l'app d'avant) ; personne ne
+   la tape. Le nom d'aujourd'hui d'un projet est le nom choisi au crayon s'il en a un (un nom qui n'a pas la forme
+   exacte, même s'il la contient, reste tel quel), sinon le début de sa demande, avec ses « (copie) », calculé comme
+   l'en-tête le montre (`lots.nom_ou_numero`). Dans tous les textes d'un projet (titres et textes de ses événements :
+   la cloche et le journal), toute occurrence de la forme, la plus longue d'abord, devient son nom d'aujourd'hui, et
+   tout .zip tiré d'un tel nom (« lot-simule-9cb4-copie.zip ») prend le nom de dossier de ce nom, celui que le pack
+   portera une fois refait (`noms_de_fichiers.nom_de_dossier`). Un texte qui porte déjà le nom d'aujourd'hui ne
+   change pas : un nom choisi au crayon qui contient la forme (« Mon Lot simulé 2222 à moi ») n'est jamais doublé.
+   Le texte de « Projet dupliqué : … » nomme le projet copié, pas sa copie. Un nom proposé de la forme s'efface.
+   La règle vaut pour chaque nom du simulé que les textes portent : le nom proposé, le nom d'une première liste gardé
+   après « Reproposer la liste », un nom d'avant un renommage au crayon.
 2. Le texte d'une tâche en échec, et celui de ses tentatives au journal, se dit comme aujourd'hui (`taches.en_clair`) :
    ni nom d'erreur ni texte brut, qui reste dans `taches.erreur`, replié sous « Détails » sur la carte d'un objet.
 3. Le journal d'un travail, notifications comprises, se dit comme aujourd'hui (`taches.titre_au_journal`) : le travail,
    puis ce qui lui arrive, sans le mot « tâche » (« Tâche generer_ia en échec après 3 relances » devient « Objet 3D par
    IA (Meshy) : en échec après 3 relances ») ; sa création et sa reprise se racontent de même.
 
-Rejouée, elle ne change rien : le nom proposé d'office s'efface au premier passage, et un texte dit en clair le reste.
+Rejouée, elle ne change rien : un nom de la forme laisse la place au début de la demande au premier passage, et un
+texte ne porte plus la forme que dans un nom choisi au crayon, qu'il garde ; un texte dit en clair le reste.
 """
 
 from __future__ import annotations
@@ -27,12 +31,11 @@ import sqlite3
 # Rien de plus que ce dont elle a besoin : une base s'ouvre même là où le code de la fabrication ne s'importe pas.
 from api.services import evenements, lots, noms_de_fichiers, taches
 
-# Le nom d'une copie à l'app d'avant : « <nom> (copie) », une fois par copie.
-COPIES = r"(?: \(copie\))*"
-# Le nom que Claude simulé donnait d'office à un projet (« Lot simulé 9cb4 ») : personne ne le tape.
-D_OFFICE = r"Lot simulé [0-9a-f]{4}"
-# Ce qu'un pack écrit au journal, avec son .zip : « Je ne sais pas encore · lot-simule-9cb4.zip · 16 Ko ».
-TYPES_PACK = ("pack_pret", "pack_telecharge")
+# La forme du nom que Claude simulé donnait d'office à un projet (« Lot simulé 9cb4 »), suivie d'une « (copie) » par
+# copie à l'app d'avant (le groupe 1) : personne ne la tape.
+FORME_DU_SIMULE = re.compile(r"(?<!\w)Lot simulé [0-9a-f]{4}(?!\w)((?: \(copie\))*)")
+# Le .zip qu'un pack d'avant tirait d'un tel nom : « Je ne sais pas encore · lot-simule-9cb4-copie.zip · 16 Ko ».
+ZIP_DU_SIMULE = re.compile(r"(?<![\w.-])lot-simule-[0-9a-f]{4}(?:-copie)*\.zip(?![\w-])")
 # Une tentative échouée, au journal de sa tâche : « Tentative 1 échouée : <erreur>. Nouvelle tentative dans 5 s. »
 TENTATIVE = re.compile(
     r"^(Tentative \d+ échouée : )(.*)(\. Nouvelle tentative dans \d+ s\.)$", re.DOTALL
@@ -55,89 +58,63 @@ EN_ECHEC_D_AVANT = re.compile(r"en échec après \d+ relances?")
 
 
 def migrer(conn: sqlite3.Connection) -> None:
-    _noms_donnes_d_office(conn)
+    _noms_du_simule(conn)
     _echecs_en_clair(conn)
     _journal_des_travaux(conn)
 
 
-def _nommer(texte: str, ancien: re.Pattern, nouveau: str, gardes: list[str]) -> str:
-    """Chaque mention du nom donné d'office devient `nouveau`, sauf dans un nom choisi au crayon qui le reprend
-    (`gardes`) : celui-là est déjà le nom d'aujourd'hui."""
+def _nommer(texte: str, nom: str) -> str:
+    """Chaque .zip tiré de la forme du simulé devient le .zip de `nom`, chaque occurrence de la forme devient `nom` ; ce
+    qui porte déjà `nom` (un nom choisi au crayon qui contient la forme) ne change pas."""
     if not texte:
         return texte
-    morceaux = [texte]
-    if gardes:
-        tries = sorted(gardes, key=len, reverse=True)
-        morceaux = re.split("(" + "|".join(map(re.escape, tries)) + ")", texte)
-    return "".join(m if i % 2 else ancien.sub(lambda _: nouveau, m) for i, m in enumerate(morceaux))
+    zip_ = f"{noms_de_fichiers.nom_de_dossier(nom)}.zip"
+    texte = ZIP_DU_SIMULE.sub(lambda _: zip_, texte)
+    return nom.join(FORME_DU_SIMULE.sub(lambda _: nom, morceau) for morceau in texte.split(nom))
 
 
-def _noms_donnes_d_office(conn: sqlite3.Connection) -> None:
+def _noms_du_simule(conn: sqlite3.Connection) -> None:
     projets = {
         p["id"]: p
         for p in conn.execute(
-            "SELECT id, nom, nom_propose, besoin, duplique_de_id, "
-            "nom_propose LIKE 'Lot simulé %' AS propose_d_office FROM lots "
-            "WHERE nom_propose LIKE 'Lot simulé %' OR nom LIKE 'Lot simulé %'"
+            "SELECT id, nom, nom_propose, besoin, duplique_de_id FROM lots"
         ).fetchall()
     }
-    # Pour chaque projet : les noms donnés d'office tels que ses textes les disent, ce qu'ils deviennent, et son .zip
-    # d'avant.
-    donnes: dict[int, list[str]] = {}
-    noms: dict[int, tuple[re.Pattern, str]] = {}
-    zips: dict[int, tuple[re.Pattern, str]] = {}
-    # Les noms choisis au crayon qui reprennent un nom proposé (le projet, ses copies, qui ont le même nom proposé).
-    gardes: dict[str, list[str]] = {}
+    # Le nom d'aujourd'hui de chaque projet : un nom de la forme laisse la place au début de sa demande, une copie garde
+    # ses « (copie) » ; tout autre nom a été choisi au crayon, il reste.
+    aujourd_hui: dict[int, str] = {}
     for p in projets.values():
-        propose, nom = p["nom_propose"], p["nom"] or ""
-        # Les noms que le simulé lui a donnés : celui qu'il propose, et celui d'une première liste, gardé pour nom.
-        d_office = [propose] if p["propose_d_office"] else []
-        if (premier := re.fullmatch(f"({D_OFFICE}){COPIES}", nom)) and premier[1] not in d_office:
-            d_office.append(premier[1])
-        if not d_office:
-            continue  # un nom choisi au crayon, sans nom donné par le simulé : rien ne change
-        donnes[p["id"]] = d_office
-        donne = re.fullmatch("(" + "|".join(map(re.escape, d_office)) + ")" + COPIES, nom)
-        if not nom.strip() or donne:
-            # Donné par le simulé : le début de la demande prend sa place ; une copie garde ses « (copie) ».
+        nom = p["nom"] or ""
+        if forme := FORME_DU_SIMULE.fullmatch(nom):
             debut = lots.nom_ou_numero({"id": p["id"], "nom": "", "besoin": p["besoin"]})
-            nom = debut + nom[len(donne[1]) :] if donne and nom != donne[1] else ""
+            nom = debut + forme[1] if forme[1] else ""
             if nom != p["nom"]:
                 conn.execute("UPDATE lots SET nom = ? WHERE id = ?", (nom, p["id"]))
-            noms[p["id"]] = (re.compile("|".join(map(re.escape, d_office))), debut)
-        else:
-            noms[p["id"]] = (re.compile(re.escape(propose) + COPIES), nom)
-            if propose in nom:
-                gardes.setdefault(propose, []).append(nom)
-        aujourd_hui = lots.nom_ou_numero({"id": p["id"], "nom": nom, "besoin": p["besoin"]})
-        dossiers = "|".join(re.escape(noms_de_fichiers.nom_de_dossier(n)) for n in d_office)
-        zips[p["id"]] = (
-            re.compile(rf"(?<= · )(?:{dossiers})(?:-copie)*\.zip(?= · |$)"),
-            f"{noms_de_fichiers.nom_de_dossier(aujourd_hui)}.zip",
+        # Le nom proposé de la forme s'en va : plus rien ne le montre.
+        if FORME_DU_SIMULE.fullmatch(p["nom_propose"] or ""):
+            conn.execute("UPDATE lots SET nom_propose = '' WHERE id = ?", (p["id"],))
+        aujourd_hui[p["id"]] = lots.nom_ou_numero(
+            {"id": p["id"], "nom": nom, "besoin": p["besoin"]}
         )
 
+    # Chaque texte d'un projet qui porte la forme, ou un .zip tiré d'elle : il le nomme comme il se nomme aujourd'hui.
     for e in conn.execute(
-        "SELECT id, type, titre, texte, lot_id FROM evenements WHERE lot_id IN "
-        f"({', '.join('?' * len(noms))})",
-        tuple(noms),
+        "SELECT id, type, titre, texte, lot_id FROM evenements WHERE lot_id IS NOT NULL AND ("
+        "instr(titre, 'Lot simulé ') OR instr(texte, 'Lot simulé ') "
+        "OR instr(titre, 'lot-simule-') OR instr(texte, 'lot-simule-'))"
     ).fetchall():
         nomme = e["lot_id"]
+        if nomme not in projets:
+            continue
         # « Projet dupliqué : … » nomme le projet copié, pas sa copie.
-        if e["type"] == "lot_duplique" and projets[nomme]["duplique_de_id"] in noms:
+        if e["type"] == "lot_duplique" and projets[nomme]["duplique_de_id"] in projets:
             nomme = projets[nomme]["duplique_de_id"]
-        ancien, nouveau = noms[nomme]
-        a_garder = [g for n in donnes[nomme] for g in gardes.get(n, [])]
-        titre = _nommer(e["titre"], ancien, nouveau, a_garder)
-        texte = _nommer(e["texte"], ancien, nouveau, a_garder)
-        if e["type"] in TYPES_PACK and texte:
-            zip_d_avant, zip_d_aujourd_hui = zips[e["lot_id"]]
-            texte = zip_d_avant.sub(lambda _, z=zip_d_aujourd_hui: z, texte)
+        titre = _nommer(e["titre"], aujourd_hui[nomme])
+        texte = _nommer(e["texte"], aujourd_hui[nomme])
         if (titre, texte) != (e["titre"], e["texte"]):
             conn.execute(
                 "UPDATE evenements SET titre = ?, texte = ? WHERE id = ?", (titre, texte, e["id"])
             )
-    # Le nom proposé d'office s'en va : plus rien ne le montre.
-    conn.execute("UPDATE lots SET nom_propose = '' WHERE nom_propose LIKE 'Lot simulé %'")
 
 
 def _echecs_en_clair(conn: sqlite3.Connection) -> None:

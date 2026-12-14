@@ -68,67 +68,264 @@ def _evt(conn, evt_id: int) -> dict:
     ).fetchone()
 
 
-def test_les_noms_donnes_d_office_par_le_simule_laissent_la_place_a_la_demande(conn, client):
-    a = _lot(conn, "Lot simulé 9cb4", "Lot simulé 9cb4")
-    b = _lot(conn, "Port de pêche", "Lot simulé 51a0")
-    copie = _lot(conn, "Lot simulé 9cb4 (copie)", "Lot simulé 9cb4")
-    longue = _lot(conn, "Lot simulé 77aa", "Lot simulé 77aa", besoin=LONGUE)
-    choisi = _lot(conn, "Quai", "Quai")
-    looks = _evenement(
-        conn,
-        "references_pretes",
-        "Looks prêts · Lot simulé 9cb4",
-        "2 objets : choisis une référence pour chacun",
-        f"/lots/{a}/references",
-        a,
-        1,
-    )
-    ancien_nom_de_b = _evenement(
-        conn, "references_pretes", "Looks prêts · Lot simulé 51a0", "", None, b, 1
-    )
-    copie_creee = _evenement(conn, "lot_cree", "Lot Lot simulé 9cb4 (copie) créé", "", None, copie)
-    pack_pret = _evenement(
-        conn,
-        "pack_pret",
-        "Pack prêt · Lot simulé 9cb4",
-        "Je ne sais pas encore · lot-simule-9cb4.zip · 16 Ko",
-        f"/lots/{a}/jeu",
-        a,
-        1,
-    )
+def _notification(conn, lot_id: int, type_: str, titre: str, texte: str = "") -> int:
+    return _evenement(conn, type_, titre, texte, None, lot_id, 1)
+
+
+def _nom(client, lot_id: int) -> str:
+    """Le nom du projet tel que son en-tête le montre."""
+    return client.get(f"/api/lots/{lot_id}").json()["nom"]
+
+
+# La forme des noms que Claude simulé donnait d'office : exactement « Lot simulé » et 4 caractères hexadécimaux, suivis
+# de zéro ou plusieurs « (copie) ». Un nom de cette forme laisse la place au début de la demande ; tout autre nom a été
+# choisi au crayon et reste, même s'il contient la forme ; un nom proposé de cette forme s'efface.
+JARRES = "Des jarres"
+NOMS = {
+    # (nom, nom proposé, demande) : (nom gardé, nom proposé gardé, nom affiché)
+    ("Lot simulé 9cb4", "Lot simulé 9cb4", DEMANDE): ("", "", DEBUT),
+    ("Lot simulé 9cb4 (copie)", "Lot simulé 9cb4", DEMANDE): (
+        f"{DEBUT} (copie)",
+        "",
+        f"{DEBUT} (copie)",
+    ),
+    ("Lot simulé 9cb4 (copie) (copie)", "Lot simulé 9cb4", DEMANDE): (
+        f"{DEBUT} (copie) (copie)",
+        "",
+        f"{DEBUT} (copie) (copie)",
+    ),
+    ("", "Lot simulé abcd", DEMANDE): ("", "", DEBUT),
+    ("Lot simulé 77aa", "Lot simulé 77aa", LONGUE): ("", "", lots_svc.nom_provisoire(LONGUE)),
+    # « Reproposer la liste » : le nom d'une première liste, le nom proposé de la seconde.
+    ("Lot simulé 8ea4", "Lot simulé 8b87", LONGUE): ("", "", lots_svc.nom_provisoire(LONGUE)),
+    # La seconde liste venue du vrai Claude : son nom proposé reste.
+    ("Lot simulé 4444", "Jarres du port", JARRES): ("", "Jarres du port", JARRES),
+    # Choisis au crayon.
+    ("Port de pêche", "Lot simulé 51a0", DEMANDE): ("Port de pêche", "", "Port de pêche"),
+    ("Entrepôt du port", "Lot simulé e12b", LONGUE): ("Entrepôt du port", "", "Entrepôt du port"),
+    ("Lot simulé 77aa — version finale", "Lot simulé 77aa", DEMANDE): (
+        "Lot simulé 77aa — version finale",
+        "",
+        "Lot simulé 77aa — version finale",
+    ),
+    ("Mon Lot simulé 2222 à moi", "Lot simulé 2222", DEMANDE): (
+        "Mon Lot simulé 2222 à moi",
+        "",
+        "Mon Lot simulé 2222 à moi",
+    ),
+    ("Quai", "Quai", DEMANDE): ("Quai", "Quai", "Quai"),
+    # Ce qui n'est pas exactement la forme, quelqu'un l'a tapé.
+    ("Lot simulé 44444", "", JARRES): ("Lot simulé 44444", "", "Lot simulé 44444"),
+    ("Lot simulé ABCD", "", JARRES): ("Lot simulé ABCD", "", "Lot simulé ABCD"),
+    ("Lot simulé 4444 bis", "", JARRES): ("Lot simulé 4444 bis", "", "Lot simulé 4444 bis"),
+    ("lot simulé 7777", "lot simulé 7777", JARRES): (
+        "lot simulé 7777",
+        "lot simulé 7777",
+        "lot simulé 7777",
+    ),
+}
+
+
+def test_un_nom_de_la_forme_du_simule_laisse_la_place_au_debut_de_la_demande(conn, client):
+    ids = {cle: _lot(conn, *cle) for cle in NOMS}
     _rejouer(conn)
 
-    noms = {
-        i: conn.execute("SELECT nom, nom_propose FROM lots WHERE id = ?", (i,)).fetchone()
-        for i in (a, b, copie, longue, choisi)
-    }
-    assert noms[a] == {"nom": "", "nom_propose": ""}
-    assert noms[b] == {"nom": "Port de pêche", "nom_propose": ""}
-    assert noms[copie] == {"nom": f"{DEBUT} (copie)", "nom_propose": ""}
-    assert noms[longue]["nom"] == "" and noms[choisi] == {"nom": "Quai", "nom_propose": "Quai"}
-    # Le projet s'affiche par le début de sa demande, partout : en-tête, Projets, recherche.
-    assert client.get(f"/api/lots/{a}").json()["nom"] == DEBUT
-    assert client.get(f"/api/lots/{longue}").json()["nom"] == lots_svc.nom_provisoire(LONGUE)
+    for cle, attendu in NOMS.items():
+        lu = conn.execute("SELECT nom, nom_propose FROM lots WHERE id = ?", (ids[cle],)).fetchone()
+        assert (lu["nom"], lu["nom_propose"], _nom(client, ids[cle])) == attendu, cle
+    # Le projet s'affiche par le début de sa demande partout : en-tête, Projets, recherche.
+    a = ids[("Lot simulé 9cb4", "Lot simulé 9cb4", DEMANDE)]
     ligne = next(x for x in client.get("/api/lots").json()["lots"] if x["id"] == a)
     assert ligne["nom"] == DEBUT
     trouves = [
         r for r in client.get("/api/recherche?q=contenants").json()["resultats"] if r["id"] == a
     ]
     assert [r["titre"] for r in trouves] == [DEBUT]
-    # Ses notifications et son journal le nomment ainsi ; le nom choisi au crayon reste.
-    assert _evt(conn, looks) == {
-        "titre": f"Looks prêts · {DEBUT}",
-        "texte": "2 objets : choisis un look pour chacun",
-        "lien": f"/projets/{a}/look",
+
+
+def test_chaque_texte_d_un_projet_le_nomme_comme_il_se_nomme_aujourd_hui(conn, client):
+    """Dans la cloche comme dans le journal, toute occurrence de la forme devient le nom d'aujourd'hui du projet, une
+    fois, et tout .zip tiré d'elle le .zip de ce nom, quel que soit le nom du simulé que le texte porte : le nom proposé,
+    le nom d'une première liste gardé après « Reproposer la liste », un nom d'avant le crayon. Un texte qui porte déjà le
+    nom d'aujourd'hui ne change pas."""
+    simule = _lot(conn, "Lot simulé 9cb4", "Lot simulé 9cb4")
+    copie = _lot(conn, "Lot simulé 9cb4 (copie)", "Lot simulé 9cb4")
+    renomme = _lot(conn, "Port de pêche", "Lot simulé 51a0")
+    # Reproposé puis renommé au crayon : ses textes d'avant le crayon portent le nom de sa première liste, ni son nom
+    # proposé (celui de la seconde) ni son nom.
+    entrepot = _lot(conn, "Entrepôt du port", "Lot simulé e12b", besoin=LONGUE)
+    # Une première liste du simulé, la seconde du vrai Claude, puis le crayon : aucun de ses noms n'a plus la forme.
+    quai = _lot(conn, "Quai", "Jarres du port", besoin=JARRES)
+    en_tete = _lot(conn, "Lot simulé 77aa — version finale", "Lot simulé 77aa")
+    au_milieu = _lot(conn, "Mon Lot simulé 2222 à moi", "Lot simulé 2222")
+    original = _lot(conn, "Lot simulé 5555", "Lot simulé 5555")
+    copie_renommee = _lot(conn, "Quai du Lot simulé 5555", "Lot simulé 5555")
+    tape = _lot(conn, "Lot simulé 44444", "", besoin=JARRES)
+    for c, o in ((copie, simule), (copie_renommee, original)):
+        conn.execute("UPDATE lots SET duplique_de_id = ? WHERE id = ?", (o, c))
+    choisir = "1 objet : choisis une référence pour chacun"
+    # (projet, type, titre, texte) d'avant : (titre, texte) d'aujourd'hui ; {nom} : le nom d'aujourd'hui du projet que
+    # le texte nomme, {zip} : le .zip que son pack portera une fois refait.
+    textes = {
+        (simule, "references_pretes", "Looks prêts · Lot simulé 9cb4", choisir): (
+            "Looks prêts · {nom}",
+            "1 objet : choisis son look",
+        ),
+        (simule, "brief_valide", "Brief validé : Lot simulé 9cb4", "3 objets retenus."): (
+            "Liste validée : {nom}",
+            "3 objets retenus.",
+        ),
+        (simule, "objet_echec", "Amphore (Lot simulé 9cb4) a échoué", "Refaire"): (
+            "Amphore ({nom}) a échoué",
+            "Refaire",
+        ),
+        (simule, "objet_garde", "Amphore gardé", "dans Lot simulé 9cb4"): (
+            "« Amphore » : objet gardé",
+            "dans {nom}",
+        ),
+        (
+            simule,
+            "pack_pret",
+            "Pack prêt · Lot simulé 9cb4",
+            "Je ne sais pas encore · lot-simule-9cb4.zip · 16 Ko",
+        ): ("Pack prêt · {nom}", "Je ne sais pas encore · {zip} · 16 Ko"),
+        (
+            simule,
+            "pack_telecharge",
+            "Pack téléchargé · Lot simulé 9cb4",
+            "Godot · lot-simule-9cb4.zip",
+        ): (
+            "Pack téléchargé · {nom}",
+            "Godot · {zip}",
+        ),
+        (copie, "references_pretes", "Looks prêts · Lot simulé 9cb4 (copie)", ""): (
+            "Looks prêts · {nom}",
+            "",
+        ),
+        (
+            copie,
+            "pack_pret",
+            "Pack prêt · Lot simulé 9cb4 (copie)",
+            "Unity · lot-simule-9cb4-copie.zip · 2 Ko",
+        ): ("Pack prêt · {nom}", "Unity · {zip} · 2 Ko"),
+        (copie, "lot_cree", "Lot Lot simulé 9cb4 (copie) créé", ""): ("Projet créé : {nom}", ""),
+        (renomme, "references_pretes", "Looks prêts · Lot simulé 51a0", ""): (
+            "Looks prêts · {nom}",
+            "",
+        ),
+        (
+            renomme,
+            "pack_pret",
+            "Pack prêt · Lot simulé 51a0",
+            "Unreal · lot-simule-51a0.zip · 1 Ko",
+        ): (
+            "Pack prêt · {nom}",
+            "Unreal · {zip} · 1 Ko",
+        ),
+        # Préparé après le crayon : il nomme déjà le projet et le .zip d'aujourd'hui.
+        (renomme, "pack_pret", "Pack prêt · Port de pêche", "Godot · port-de-peche.zip · 19 Ko"): (
+            "Pack prêt · {nom}",
+            "Godot · {zip} · 19 Ko",
+        ),
+        (entrepot, "references_pretes", "Looks prêts · Lot simulé aed9", choisir): (
+            "Looks prêts · {nom}",
+            "1 objet : choisis son look",
+        ),
+        (
+            entrepot,
+            "pack_pret",
+            "Pack prêt · Lot simulé aed9",
+            "Je ne sais pas encore · lot-simule-aed9.zip · 16 Ko",
+        ): ("Pack prêt · {nom}", "Je ne sais pas encore · {zip} · 16 Ko"),
+        (entrepot, "brief_valide", "Brief validé : Lot simulé aed9", "1 objet retenu."): (
+            "Liste validée : {nom}",
+            "1 objet retenu.",
+        ),
+        (
+            entrepot,
+            "liste_proposee",
+            "Liste proposée (simulée) : Lot simulé aed9",
+            "6 objets classés et routés.",
+        ): ("Liste proposée (simulée) : {nom}", "6 objets proposés."),
+        (quai, "references_pretes", "Looks prêts · Lot simulé 4444", ""): (
+            "Looks prêts · {nom}",
+            "",
+        ),
+        # Un nom choisi au crayon qui contient la forme : un texte d'avant le crayon le prend, un texte qui le porte
+        # déjà ne change pas.
+        (en_tete, "references_pretes", "Looks prêts · Lot simulé 77aa", ""): (
+            "Looks prêts · {nom}",
+            "",
+        ),
+        (
+            en_tete,
+            "revue_prete",
+            "1 objet à valider · Lot simulé 77aa — version finale",
+            "Amphore",
+        ): (
+            "1 objet à valider · {nom}",
+            "Amphore",
+        ),
+        (au_milieu, "references_pretes", "Looks prêts · Lot simulé 2222", ""): (
+            "Looks prêts · {nom}",
+            "",
+        ),
+        (au_milieu, "objet_echec", "Amphore (Mon Lot simulé 2222 à moi) a échoué", "Refaire"): (
+            "Amphore ({nom}) a échoué",
+            "Refaire",
+        ),
+        (
+            au_milieu,
+            "brief_valide",
+            "Brief validé : Mon Lot simulé 2222 à moi",
+            "3 objets retenus.",
+        ): (
+            "Liste validée : {nom}",
+            "3 objets retenus.",
+        ),
+        (copie_renommee, "references_pretes", "Looks prêts · Lot simulé 5555 (copie)", ""): (
+            "Looks prêts · {nom}",
+            "",
+        ),
+        (copie_renommee, "revue_prete", "1 objet à valider · Quai du Lot simulé 5555", "Amphore"): (
+            "1 objet à valider · {nom}",
+            "Amphore",
+        ),
+        # Ce qui n'est pas exactement la forme, quelqu'un l'a tapé : rien ne change.
+        (tape, "references_pretes", "Looks prêts · Lot simulé 44444", ""): (
+            "Looks prêts · {nom}",
+            "",
+        ),
     }
-    assert _evt(conn, ancien_nom_de_b)["titre"] == "Looks prêts · Port de pêche"
-    assert _evt(conn, copie_creee)["titre"] == f"Projet créé : {DEBUT} (copie)"
-    # La notification d'un pack préparé avant nomme le projet d'aujourd'hui, et le .zip qu'il portera une fois refait.
-    assert _evt(conn, pack_pret) == {
-        "titre": f"Pack prêt · {DEBUT}",
-        "texte": f"Je ne sais pas encore · {pack.nom_de_dossier(DEBUT)}.zip · 16 Ko",
-        "lien": f"/projets/{a}/jeu",
+    # « Projet dupliqué : … » nomme le projet copié, pas sa copie.
+    dupliques = {
+        _evenement(conn, "lot_duplique", "Lot Lot simulé 9cb4 dupliqué", "", None, copie): simule,
+        _evenement(
+            conn, "lot_duplique", "Lot Lot simulé 5555 dupliqué", "", None, copie_renommee
+        ): (original),
     }
+    ids = {cle: _notification(conn, cle[0], cle[1], cle[2], cle[3]) for cle in textes}
+    _rejouer(conn)
+
+    for cle, (titre, texte) in textes.items():
+        nom = _nom(client, cle[0])
+        zip_ = f"{pack.nom_de_dossier(nom)}.zip"
+        lu = _evt(conn, ids[cle])
+        assert (lu["titre"], lu["texte"]) == (
+            titre.format(nom=nom),
+            texte.format(nom=nom, zip=zip_),
+        ), cle
+        # Une fois : jamais de nom doublé.
+        assert "{nom}" not in titre or lu["titre"].count(nom) == 1, cle
+    for evt_id, nomme in dupliques.items():
+        assert _evt(conn, evt_id)["titre"] == f"Projet dupliqué : {_nom(client, nomme)}"
+    assert _nom(client, original) == DEBUT
+    # Le .zip d'aujourd'hui du projet reproposé puis renommé : le nom de dossier de son nom choisi.
+    assert pack.nom_de_dossier(_nom(client, entrepot)) == "entrepot-du-port"
+    # Rejouée, elle ne change rien de plus.
+    premier = _instantane(conn)
+    _rejouer(conn)
+    assert _instantane(conn) == premier
 
 
 def test_les_textes_et_les_liens_d_avant_disent_les_mots_d_aujourd_hui(conn):
@@ -331,237 +528,6 @@ def test_les_textes_et_les_liens_d_avant_disent_les_mots_d_aujourd_hui(conn):
     ).fetchone()
     d_avant = anciens[("tache_creee", "Tâche references_images créée", "File meshy.", None)]
     assert (cree["titre"], cree["texte"]) == d_avant[:2]
-
-
-def _notification(conn, lot_id: int, type_: str, titre: str, texte: str = "") -> int:
-    return _evenement(conn, type_, titre, texte, None, lot_id, 1)
-
-
-def _nom(client, lot_id: int) -> str:
-    """Le nom du projet tel que son en-tête le montre."""
-    return client.get(f"/api/lots/{lot_id}").json()["nom"]
-
-
-def test_un_nom_choisi_au_crayon_reste_tel_quel_meme_quand_il_commence_par_le_nom_propose(
-    conn, client
-):
-    # Seul un nom donné par le simulé change : le nom proposé, ce nom suivi d'une ou plusieurs « (copie) », un nom vide.
-    choisi = _lot(conn, "Lot simulé 77aa — version finale", "Lot simulé 77aa")
-    deux_copies = _lot(conn, "Lot simulé 9cb4 (copie) (copie)", "Lot simulé 9cb4")
-    sans_nom = _lot(conn, "", "Lot simulé abcd")
-    avant_le_crayon = _notification(
-        conn, choisi, "references_pretes", "Looks prêts · Lot simulé 77aa"
-    )
-    apres_le_crayon = _notification(
-        conn,
-        choisi,
-        "revue_prete",
-        "1 objet à valider · Lot simulé 77aa — version finale",
-        "Amphore",
-    )
-    de_la_copie = _notification(
-        conn,
-        deux_copies,
-        "revue_prete",
-        "1 objet à valider · Lot simulé 9cb4 (copie) (copie)",
-        "Amphore",
-    )
-    du_sans_nom = _notification(
-        conn, sans_nom, "references_pretes", "Looks prêts · Lot simulé abcd"
-    )
-    _rejouer(conn)
-
-    assert _nom(client, choisi) == "Lot simulé 77aa — version finale"
-    assert _nom(client, deux_copies) == f"{DEBUT} (copie) (copie)"
-    assert _nom(client, sans_nom) == DEBUT
-    # Ses notifications le nomment comme il se nomme aujourd'hui.
-    assert _evt(conn, avant_le_crayon)["titre"] == "Looks prêts · Lot simulé 77aa — version finale"
-    assert (
-        _evt(conn, apres_le_crayon)["titre"]
-        == "1 objet à valider · Lot simulé 77aa — version finale"
-    )
-    assert _evt(conn, de_la_copie)["titre"] == f"1 objet à valider · {DEBUT} (copie) (copie)"
-    assert _evt(conn, du_sans_nom)["titre"] == f"Looks prêts · {DEBUT}"
-
-
-def test_un_nom_de_la_forme_du_simule_vient_toujours_de_lui(conn, client):
-    # « Reproposer la liste » : l'app d'avant ne nommait qu'un projet sans nom ; il gardait le nom de sa première liste,
-    # et son nom proposé était celui de la seconde. Sa copie prenait ce nom suivi de « (copie) », et le même nom
-    # proposé ; une copie dont la demande a changé ensuite reçoit le nom proposé d'une autre liste.
-    repropose = _lot(conn, "Lot simulé 8ea4", "Lot simulé 8b87", besoin=LONGUE)
-    copie = _lot(conn, "Lot simulé 8ea4 (copie)", "Lot simulé 8b87", besoin=LONGUE)
-    copie_changee = _lot(
-        conn, "Lot simulé 8ea4 (copie)", "Lot simulé 8af5", besoin="Trois amphores et un étal"
-    )
-    for i in (copie, copie_changee):
-        conn.execute("UPDATE lots SET duplique_de_id = ? WHERE id = ?", (repropose, i))
-    # Le nom de la première liste, gardé quand la suivante est venue du vrai Claude.
-    reel = _lot(conn, "Lot simulé 4444", "Jarres du port", besoin="Des jarres")
-    # Ce qui n'est pas exactement la forme du simulé, quelqu'un l'a tapé : cela reste.
-    tapes = ["Lot simulé 44444", "Lot simulé ABCD", "Lot simulé 4444 bis"]
-    au_crayon = [_lot(conn, nom, "", besoin="Des jarres") for nom in tapes]
-    textes = {
-        "looks": _notification(
-            conn, repropose, "references_pretes", "Looks prêts · Lot simulé 8ea4"
-        ),
-        "liste": _evenement(
-            conn,
-            "liste_proposee",
-            "Liste proposée (simulée) : Lot simulé 8ea4",
-            "6 objets classés et routés.",
-            None,
-            repropose,
-        ),
-        "looks de la copie": _notification(
-            conn, copie, "references_pretes", "Looks prêts · Lot simulé 8ea4 (copie)"
-        ),
-        "copie faite": _evenement(
-            conn, "lot_duplique", "Lot Lot simulé 8ea4 dupliqué", "", None, copie
-        ),
-        "pack de la copie": _notification(
-            conn,
-            copie,
-            "pack_pret",
-            "Pack prêt · Lot simulé 8ea4 (copie)",
-            "Godot · lot-simule-8ea4-copie.zip · 16 Ko",
-        ),
-        "liste de la copie changée": _evenement(
-            conn,
-            "liste_proposee",
-            "Liste proposée (simulée) : Lot simulé 8ea4 (copie)",
-            "",
-            None,
-            copie_changee,
-        ),
-        "looks du réel": _notification(
-            conn, reel, "references_pretes", "Looks prêts · Lot simulé 4444"
-        ),
-        "tapé": _notification(
-            conn, au_crayon[0], "references_pretes", "Looks prêts · Lot simulé 44444"
-        ),
-    }
-    _rejouer(conn)
-
-    debut = lots_svc.nom_provisoire(LONGUE)
-    assert _nom(client, repropose) == debut
-    assert _nom(client, copie) == f"{debut} (copie)"
-    assert _nom(client, copie_changee) == "Trois amphores et un étal (copie)"
-    assert _nom(client, reel) == "Des jarres"
-    assert [_nom(client, i) for i in au_crayon] == tapes
-    # Ses notifications et son journal le nomment comme il se nomme aujourd'hui, une fois, mot pour mot.
-    assert {quoi: _evt(conn, i)["titre"] for quoi, i in textes.items()} == {
-        "looks": f"Looks prêts · {debut}",
-        "liste": f"Liste proposée (simulée) : {debut}",
-        "looks de la copie": f"Looks prêts · {debut} (copie)",
-        "copie faite": f"Projet dupliqué : {debut}",
-        "pack de la copie": f"Pack prêt · {debut} (copie)",
-        "liste de la copie changée": "Liste proposée (simulée) : Trois amphores et un étal (copie)",
-        "looks du réel": "Looks prêts · Des jarres",
-        "tapé": "Looks prêts · Lot simulé 44444",
-    }
-    assert _evt(conn, textes["pack de la copie"])["texte"] == (
-        f"Godot · {pack.nom_de_dossier(f'{debut} (copie)')}.zip · 16 Ko"
-    )
-    # Rejouée, elle ne change rien de plus.
-    premier = _instantane(conn)
-    _rejouer(conn)
-    assert _instantane(conn) == premier
-
-
-def test_aucune_notification_ne_double_un_nom(conn, client):
-    # Un nom choisi au crayon qui reprend le nom proposé au milieu : ce qui le porte déjà ne change pas.
-    choisi = "Mon Lot simulé 2222 à moi"
-    lot_id = _lot(conn, choisi, "Lot simulé 2222")
-    avant = _notification(conn, lot_id, "references_pretes", "Looks prêts · Lot simulé 2222")
-    apres = [
-        _notification(conn, lot_id, "revue_prete", f"1 objet à valider · {choisi}", "Amphore"),
-        _notification(conn, lot_id, "objet_echec", f"Amphore ({choisi}) a échoué", "Refaire"),
-        _evenement(
-            conn, "brief_valide", f"Brief validé : {choisi}", "3 objets retenus.", None, lot_id
-        ),
-    ]
-    # La copie d'un projet nommé par le simulé, renommée au crayon : « Projet dupliqué » nomme le projet copié.
-    original = _lot(conn, "Lot simulé 5555", "Lot simulé 5555")
-    copie = _lot(conn, "Quai du Lot simulé 5555", "Lot simulé 5555")
-    conn.execute("UPDATE lots SET duplique_de_id = ? WHERE id = ?", (original, copie))
-    dupliquee = _evenement(conn, "lot_duplique", "Lot Lot simulé 5555 dupliqué", "", None, copie)
-    copie_avant = _notification(
-        conn, copie, "references_pretes", "Looks prêts · Lot simulé 5555 (copie)"
-    )
-    copie_apres = _notification(
-        conn, copie, "revue_prete", "1 objet à valider · Quai du Lot simulé 5555", "Amphore"
-    )
-    _rejouer(conn)
-
-    assert _nom(client, lot_id) == choisi and _nom(client, copie) == "Quai du Lot simulé 5555"
-    assert _evt(conn, avant)["titre"] == f"Looks prêts · {choisi}"
-    assert [_evt(conn, i)["titre"] for i in apres] == [
-        f"1 objet à valider · {choisi}",
-        f"Amphore ({choisi}) a échoué",
-        f"Liste validée : {choisi}",
-    ]
-    assert _evt(conn, dupliquee)["titre"] == f"Projet dupliqué : {_nom(client, original)}"
-    assert _evt(conn, copie_avant)["titre"] == "Looks prêts · Quai du Lot simulé 5555"
-    assert _evt(conn, copie_apres)["titre"] == "1 objet à valider · Quai du Lot simulé 5555"
-
-
-def test_un_pack_d_avant_nomme_le_zip_qu_il_portera_une_fois_refait(conn, client):
-    simule = _lot(conn, "Lot simulé 9cb4", "Lot simulé 9cb4")
-    copie = _lot(conn, "Lot simulé 9cb4 (copie)", "Lot simulé 9cb4")
-    renomme = _lot(conn, "Port de pêche", "Lot simulé 51a0")
-    evenements = {
-        (
-            "pack_pret",
-            "Pack prêt · Lot simulé 9cb4",
-            "Je ne sais pas encore · lot-simule-9cb4.zip · 16 Ko",
-            simule,
-        ): (
-            "Pack prêt · {nom}",
-            "Je ne sais pas encore · {zip} · 16 Ko",
-        ),
-        (
-            "pack_telecharge",
-            "Pack téléchargé · Lot simulé 9cb4",
-            "Godot · lot-simule-9cb4.zip",
-            simule,
-        ): (
-            "Pack téléchargé · {nom}",
-            "Godot · {zip}",
-        ),
-        (
-            "pack_pret",
-            "Pack prêt · Lot simulé 9cb4 (copie)",
-            "Unity · lot-simule-9cb4-copie.zip · 2 Ko",
-            copie,
-        ): (
-            "Pack prêt · {nom}",
-            "Unity · {zip} · 2 Ko",
-        ),
-        # Préparé avant le crayon, puis après : celui d'après nomme déjà le .zip d'aujourd'hui.
-        (
-            "pack_pret",
-            "Pack prêt · Lot simulé 51a0",
-            "Unreal · lot-simule-51a0.zip · 1 Ko",
-            renomme,
-        ): (
-            "Pack prêt · {nom}",
-            "Unreal · {zip} · 1 Ko",
-        ),
-        ("pack_pret", "Pack prêt · Port de pêche", "Godot · port-de-peche.zip · 19 Ko", renomme): (
-            "Pack prêt · {nom}",
-            "Godot · {zip} · 19 Ko",
-        ),
-    }
-    ids = {cle: _notification(conn, cle[3], cle[0], cle[1], cle[2]) for cle in evenements}
-    _rejouer(conn)
-
-    for cle, (titre, texte) in evenements.items():
-        nom = _nom(client, cle[3])
-        # Le nom du .zip que le pack portera une fois refait : celui de son dossier, tiré du nom d'aujourd'hui.
-        zip_ = f"{pack.nom_de_dossier(nom)}.zip"
-        assert _evt(conn, ids[cle])["titre"] == titre.format(nom=nom), cle
-        assert _evt(conn, ids[cle])["texte"] == texte.format(zip=zip_), cle
-    assert pack.nom_de_dossier(_nom(client, copie)).endswith("-copie")
 
 
 def test_une_tache_en_echec_d_avant_se_dit_sans_nom_d_erreur(conn):
