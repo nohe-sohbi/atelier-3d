@@ -2,6 +2,7 @@ import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  ESTIMATION_PROPOSITION,
   LOTS_A_TOI,
   LOTS_VIDES,
   LOT_CREE,
@@ -23,6 +24,7 @@ const BASE = {
   "GET /api/notifications": NOTIFICATIONS_VIDES,
   "GET /api/styles": STYLES,
   "GET /api/lots": LOTS_VIDES,
+  "POST /api/lots/estimation-proposition": ESTIMATION_PROPOSITION,
 };
 
 afterEach(() => vi.unstubAllGlobals());
@@ -48,6 +50,34 @@ describe("Créer", () => {
     expect(
       screen.getByRole("button", { name: /Proposer les objets/ }),
     ).toBeDisabled();
+  });
+
+  it("« Proposer les objets » dit son prix avant le clic, donné par l'API pour la phrase et le style, la flèche au bout", async () => {
+    expect(ESTIMATION_PROPOSITION.proposer).toBe(
+      "Proposer les objets · simulé, gratuit",
+    );
+    const { appels } = mockApi(BASE);
+    const utilisateur = userEvent.setup();
+    rendreApp("/");
+    await screen.findByRole("radiogroup", { name: "Style" });
+    await utilisateur.type(screen.getByLabelText("Ta demande"), "Une lanterne");
+    expect(
+      await screen.findByRole("button", {
+        name: "Proposer les objets · simulé, gratuit →",
+      }),
+    ).toBeEnabled();
+    // Le prix suit ce qui est tapé et le style choisi : l'API le chiffre, rien n'est enregistré.
+    await waitFor(() =>
+      expect(
+        appels
+          .filter((a) => a.chemin === "/api/lots/estimation-proposition")
+          .at(-1)?.corps,
+      ).toEqual({
+        besoin: "Une lanterne",
+        style_id: STYLES.styles.find((s) => s.etat === "valide")!.id,
+      }),
+    );
+    expect(appels.some((a) => a.chemin === "/api/lots")).toBe(false);
   });
 
   it("crée le projet avec la phrase et le style, demande la liste d'objets, puis ouvre l'écran Objets", async () => {
@@ -145,7 +175,7 @@ describe("Créer", () => {
     // Le même groupe que la pastille « Projets » du menu : rien n'est recompté ici.
     expect(
       appels
-        .filter((a) => a.chemin.startsWith("/api/lots"))
+        .filter((a) => a.methode === "GET" && a.chemin.startsWith("/api/lots"))
         .map((a) => a.chemin),
     ).toEqual(["/api/lots?groupe=a_toi"]);
     expect(LOTS_A_TOI.lots.length).toBeGreaterThan(3);
@@ -328,7 +358,12 @@ describe("Créer", () => {
     ).toBeChecked();
 
     // « Réessayer » : la même demande repart, telle quelle.
-    await utilisateur.click(screen.getByRole("button", { name: "Réessayer" }));
+    // Il renvoie la même demande : il dit le même prix que « Proposer les objets ».
+    await utilisateur.click(
+      await screen.findByRole("button", {
+        name: ESTIMATION_PROPOSITION.reessayer,
+      }),
+    );
     expect(
       await screen.findByRole("heading", {
         level: 2,
@@ -366,15 +401,25 @@ describe("Créer", () => {
       screen.getByRole("button", { name: /Proposer les objets/ }),
     );
     await screen.findByText("une proposition est déjà en cours");
-    await utilisateur.click(screen.getByRole("button", { name: "Réessayer" }));
+    // Il renvoie la même demande : il dit le même prix que « Proposer les objets ».
+    await utilisateur.click(
+      await screen.findByRole("button", {
+        name: ESTIMATION_PROPOSITION.reessayer,
+      }),
+    );
     expect(
       await screen.findByRole("heading", {
         level: 2,
         name: "Ta demande et ton style",
       }),
     ).toBeInTheDocument();
+    // Les envois (le prix de la demande, lu avant le clic, n'en est pas un).
     const posts = appels
-      .filter((a) => a.methode === "POST")
+      .filter(
+        (a) =>
+          a.methode === "POST" &&
+          a.chemin !== "/api/lots/estimation-proposition",
+      )
       .map((a) => a.chemin);
     expect(posts).toEqual([
       "/api/lots",

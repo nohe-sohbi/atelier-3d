@@ -1652,6 +1652,10 @@
     },
     "resultat": null
   },
+  "POST /api/lots/estimation-proposition": {
+    "proposer": "Proposer les objets · simulé, gratuit",
+    "reessayer": "Réessayer · simulé, gratuit"
+  },
   "POST /api/lots": {
     "id": 5,
     "nom": "",

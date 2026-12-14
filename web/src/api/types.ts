@@ -613,6 +613,14 @@ export interface ObjetsLot {
   proposer: string;
 }
 
+/** POST /api/lots/estimation-proposition : Créer dit le prix de sa demande avant le clic, par la règle de
+ *  « Proposer la liste » (« Proposer les objets · simulé, gratuit », en réel « · 0,12 $ au plus »). */
+export interface EstimationProposition {
+  proposer: string;
+  /** « Réessayer » après un envoi raté : la même demande, au même prix. */
+  reessayer: string;
+}
+
 /** GET/POST /api/lots/{id}/objets/{oid}/demande : la fenêtre « Demande pour Claude Code ». */
 export interface DemandeClaudeCode {
   lot_id: number;

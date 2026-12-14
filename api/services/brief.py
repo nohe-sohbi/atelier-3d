@@ -226,23 +226,37 @@ def prix_au_plus(conn: sqlite3.Connection, cfg: dict, lot: dict) -> float | None
     return None if usd is None else math.ceil(round(usd * 100, 6)) / 100
 
 
-def bouton(conn: sqlite3.Connection, cfg: dict, lot: dict, objets: list[dict]) -> str:
-    """Le bouton de la demande de liste, avec son prix avant le clic : « Proposer la liste · simulé, gratuit » quand
-    Claude est simulé ; en réel, son prix au plus (« Proposer la liste · 0,12 $ au plus »). « Reproposer la liste »
-    quand une liste est déjà là."""
-    geste = "Reproposer la liste" if objets else "Proposer la liste"
+def prix_d_une_demande(conn: sqlite3.Connection, cfg: dict, lot: dict) -> str | None:
+    """Ce que coûte une demande de liste, tel qu'un bouton le dit après « · » : « simulé, gratuit » quand Claude est
+    simulé ; en réel, son prix au plus (« 0,12 $ au plus », `prix_au_plus`), ou « prix inconnu (tarif du modèle
+    absent) ». None tant que la demande ou le style manquent, ou que le style ne se lit plus : la demande le dira au
+    clic. `lot` : le projet, ou ce que Créer va en faire (sa demande et son style)."""
     if cfgmod.mode(cfg, "claude") != "reel":
-        return f"{geste} · simulé, gratuit"
-    if lot["style_id"] is None or not (lot["besoin"] or "").strip():
-        return geste
+        return avis.SIMULE_GRATUIT
+    if lot.get("style_id") is None or not (lot.get("besoin") or "").strip():
+        return None
     try:
         prix = prix_au_plus(conn, cfg, lot)
     except (TypeError, OSError, ValueError):
-        # Le style du projet n'existe plus, ou son fichier ne se lit pas : la demande le dira au clic.
-        return geste
-    if prix is None:
-        return f"{geste} · prix inconnu (tarif du modèle absent)"
-    return f"{geste} · {avis.dollars(prix)} au plus"
+        # Le style n'existe plus, ou son fichier ne se lit pas.
+        return None
+    return avis.PRIX_INCONNU if prix is None else avis.au_plus(prix)
+
+
+def bouton(
+    conn: sqlite3.Connection,
+    cfg: dict,
+    lot: dict,
+    objets: list[dict],
+    geste: str | None = None,
+) -> str:
+    """Un bouton qui envoie une demande de liste, avec son prix avant le clic (`prix_d_une_demande`) : « Proposer la
+    liste · simulé, gratuit », en réel « Proposer la liste · 0,12 $ au plus » ; « Reproposer la liste » quand une
+    liste est déjà là. `geste` : les mots d'un autre bouton qui envoie la même demande (« Proposer les objets » de
+    Créer, « Réessayer » après un envoi raté)."""
+    geste = geste or ("Reproposer la liste" if objets else "Proposer la liste")
+    prix = prix_d_une_demande(conn, cfg, lot)
+    return f"{geste} · {prix}" if prix else geste
 
 
 def proposer(conn: sqlite3.Connection, cfg: dict, lot_id: int) -> int:

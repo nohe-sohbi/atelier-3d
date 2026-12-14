@@ -400,3 +400,46 @@ def test_proposer_la_liste_dit_son_prix_avant_le_clic(client, conn, atelier):
         client.get(f"/api/lots/{lot['id']}/objets").json()["proposer"]
         == "Proposer la liste · prix inconnu (tarif du modèle absent)"
     )
+
+
+def test_creer_dit_le_prix_de_proposer_les_objets_avant_le_clic(client, conn, atelier):
+    """Créer n'a pas encore de projet : l'API dit le prix de « Proposer les objets » (et de « Réessayer » après un envoi
+    raté) pour la demande tapée et le style choisi, par la même fonction que « Proposer la liste ». Rien n'est
+    enregistré ni demandé à Claude."""
+    from api import db
+    from api.services import couts
+    from tests.conftest import ecrire_config
+
+    style_id = client.get("/api/styles").json()["styles"][0]["id"]
+    demande = {"besoin": BESOIN, "style_id": style_id}
+    projets = db.une(conn, "SELECT COUNT(*) AS n FROM lots")["n"]
+    assert client.post("/api/lots/estimation-proposition", json=demande).json() == {
+        "proposer": "Proposer les objets · simulé, gratuit",
+        "reessayer": "Réessayer · simulé, gratuit",
+    }
+    modele = next(iter(couts.TARIFS_CLAUDE))
+    ecrire_config(
+        atelier.config,
+        lambda c: c["services"]["claude"].update(
+            {"mode": "reel", "cle_api": "k-secret", "modele": modele}
+        ),
+    )
+    estime = client.post("/api/lots/estimation-proposition", json=demande).json()
+    # Le même prix que « Proposer la liste » d'un projet de cette demande dans ce style.
+    lot = _lot(client, theme="", style_id=style_id)
+    proposer = client.get(f"/api/lots/{lot['id']}/objets").json()["proposer"]
+    prix = proposer.removeprefix("Proposer la liste · ")
+    assert prix.endswith(" $ au plus") and proposer != prix
+    assert estime == {
+        "proposer": f"Proposer les objets · {prix}",
+        "reessayer": f"Réessayer · {prix}",
+    }
+    # Sans demande tapée, rien à chiffrer : le bouton attend la phrase.
+    vide = client.post(
+        "/api/lots/estimation-proposition", json={"besoin": " ", "style_id": style_id}
+    )
+    assert vide.json()["proposer"] == "Proposer les objets"
+    assert (
+        db.une(conn, "SELECT COUNT(*) AS n FROM lots")["n"] == projets + 1
+    )  # le seul créé ici, par le test
+    assert not db.une(conn, "SELECT 1 FROM taches WHERE type = 'proposer_liste'")

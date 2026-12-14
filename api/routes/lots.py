@@ -41,6 +41,12 @@ class LotIn(_Modele):
     style_id: int | None = None
 
 
+class DemandeEnvisagee(_Modele):
+    # Ce que Créer va envoyer : la demande tapée et le style choisi.
+    besoin: str = Field("", max_length=4000)
+    style_id: int | None = None
+
+
 class LotModif(_Modele):
     # 120 caractères au plus ; vide ou fait d'espaces, le service le refuse (« Donne un nom au projet »).
     nom: str | None = Field(None, max_length=lots_svc.NOM_MAX)
@@ -129,6 +135,19 @@ def lister(conn: Db, groupe: Groupe = "tous") -> dict:
 @router.post("", status_code=201)
 def creer(lot: LotIn, conn: Db) -> dict:
     return _erreurs(lots_svc.creer, conn, lot.nom, lot.theme, lot.besoin, lot.style_id)
+
+
+@router.post("/estimation-proposition")
+def estimation_proposition(corps: DemandeEnvisagee, conn: Db, cfg: Config) -> dict:
+    """Créer : le prix de « Proposer les objets » avant le clic, par la règle de « Proposer la liste » (en simulé « ·
+    simulé, gratuit », en réel le prix au plus d'un appel à Claude pour cette demande dans ce style), et celui de
+    « Réessayer » après un envoi raté, qui renvoie la même demande. Rien n'est enregistré ni demandé à Claude.
+    """
+    lot = {"style_id": corps.style_id, "besoin": corps.besoin, "theme": ""}
+    return {
+        "proposer": brief.bouton(conn, cfg, lot, [], "Proposer les objets"),
+        "reessayer": brief.bouton(conn, cfg, lot, [], "Réessayer"),
+    }
 
 
 @router.get("/{lot_id}")

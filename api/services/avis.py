@@ -118,6 +118,17 @@ def dollars(usd: float) -> str:
     return f"{usd:.2f}".replace(".", ",") + " $"
 
 
+# Le prix d'un appel à Claude, tel qu'un bouton le dit après « · » : en simulé, rien n'est payé ; en réel, son prix au
+# plus ; sans tarif connu pour le modèle, pas de prix inventé.
+SIMULE_GRATUIT = "simulé, gratuit"
+PRIX_INCONNU = "prix inconnu (tarif du modèle absent)"
+
+
+def au_plus(usd: float) -> str:
+    """« 0,12 $ au plus » : le prix au plus d'un appel réel à Claude."""
+    return f"{dollars(usd)} au plus"
+
+
 def _sans_tarif(modele: str) -> str:
     return (
         f"pas de tarif connu pour le modèle {modele} : renseigne-le dans config.local.yaml "
@@ -198,7 +209,7 @@ def vue(conn: sqlite3.Connection, cfg: dict | None, essai: dict) -> dict[str, An
             "conseil": CONSEILS[pret["garder"]],
             "phrase": str(pret.get("phrase") or "") or None,
             "prix": (
-                "simulé, gratuit"
+                SIMULE_GRATUIT
                 if simule
                 else (
                     "prix inconnu (tarif du modèle absent)"
@@ -218,13 +229,13 @@ def vue(conn: sqlite3.Connection, cfg: dict | None, essai: dict) -> dict[str, An
     if manquantes:
         base["erreur"] = f"il manque des vues de l'objet : {', '.join(manquantes)}"
     elif not reel:
-        prix_texte = "simulé, gratuit"
+        prix_texte = SIMULE_GRATUIT
     else:
         prix = prix_au_plus(cfg, claude.modele, images, _contexte(conn, essai))
         if prix is None:
             base["erreur"] = _sans_tarif(claude.modele)
         else:
-            prix_texte = f"{dollars(prix)} au plus"
+            prix_texte = au_plus(prix)
     if prix_texte:
         base["bouton"] = f"{RELANCE if echec else BOUTON} · {prix_texte}"
     if echec:

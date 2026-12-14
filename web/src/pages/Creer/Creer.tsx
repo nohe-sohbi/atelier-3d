@@ -15,6 +15,7 @@ import {
 import type {
   Bandeau as BandeauApi,
   EnTeteLot,
+  EstimationProposition,
   LotResume,
   Lots,
   Menu,
@@ -56,6 +57,34 @@ export function Creer() {
     styleId: number;
   } | null>(null);
   const [occupe, setOccupe] = useState(false);
+  // Le prix de la demande, avant le clic : l'API le dit pour la phrase tapée et le style choisi (en simulé « simulé,
+  // gratuit », en réel le prix au plus d'un appel à Claude). Sans lui, le bouton ne dit pas de prix inventé.
+  const [estimation, setEstimation] = useState<EstimationProposition | null>(
+    null,
+  );
+
+  useEffect(() => {
+    if (styleId === null) return;
+    const controle = new AbortController();
+    const minuteur = window.setTimeout(
+      () => {
+        api<EstimationProposition>("/lots/estimation-proposition", {
+          method: "POST",
+          body: JSON.stringify({ besoin: besoin.trim(), style_id: styleId }),
+          signal: controle.signal,
+        })
+          .then(setEstimation)
+          .catch(() => {
+            if (!controle.signal.aborted) setEstimation(null);
+          });
+      },
+      besoin ? 300 : 0,
+    );
+    return () => {
+      window.clearTimeout(minuteur);
+      controle.abort();
+    };
+  }, [besoin, styleId]);
 
   // Les bandeaux suivent l'app sans recharger la page : ils se relisent comme le menu. Sans réponse, l'accueil
   // garde ce qu'il montrait : le formulaire ne dépend pas d'eux.
@@ -251,6 +280,7 @@ export function Creer() {
           <Erreur
             message={erreur}
             onReessayer={occupe ? undefined : envoiRate ? envoyer : charger}
+            reessayer={envoiRate ? estimation?.reessayer : undefined}
           />
         ) : null}
 
@@ -260,7 +290,9 @@ export function Creer() {
             className="bouton bouton--primaire"
             disabled={!besoin.trim() || styleId === null || occupe}
           >
-            {occupe ? "Préparation…" : "Proposer les objets →"}
+            {occupe
+              ? "Préparation…"
+              : `${estimation?.proposer ?? "Proposer les objets"} →`}
           </button>
           <span className="creer__note">
             L'app lit ta phrase et te propose une liste d'objets : tu la valides

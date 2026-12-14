@@ -5,6 +5,7 @@ import type {
   EssaiVue,
   EstimationAppliquerStyle,
   EstimationPlanche,
+  EstimationProposition,
   EtatWorker,
   Generation,
   JeuVue,
@@ -165,6 +166,10 @@ export const REGLAGES_RELANCES = depuis<Reglages & { taches: number[] }>(
    demande pour Claude Code écrite, un objet décoché, validation refusée puis acceptée, version plus récente du style. */
 export const LOTS_VIDES = depuis<Lots>("GET /api/lots");
 export const LOTS = depuis<Lots>("GET /api/lots#rempli");
+/** Créer, avant le clic : le prix de « Proposer les objets », et de « Réessayer » après un envoi raté. */
+export const ESTIMATION_PROPOSITION = depuis<EstimationProposition>(
+  "POST /api/lots/estimation-proposition",
+);
 export const LOT_CREE = depuis<EnTeteLot>("POST /api/lots");
 export const LOT_MODIFIE = depuis<EnTeteLot>("PATCH /api/lots/{id}");
 export const LOT_ENTETE = depuis<EnTeteLot>("GET /api/lots/{id}");

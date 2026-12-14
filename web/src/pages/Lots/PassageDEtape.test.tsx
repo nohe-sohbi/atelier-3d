@@ -2,6 +2,7 @@ import { screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   ESSAI,
+  ESTIMATION_PROPOSITION,
   ESSAI_ACCEPTE,
   GENERATION,
   JEU,
@@ -86,11 +87,18 @@ function revenir(el: HTMLElement) {
 }
 
 describe("Passer d'une étape à l'autre", () => {
-  it("Créer et Objets : « Proposer les objets → », « Choisir les looks → »", async () => {
-    mockApi({ ...COMMUN, "GET /api/lots": LOTS_VIDES });
+  it("Créer et Objets : « Proposer les objets · … → », « Choisir les looks · … → »", async () => {
+    mockApi({
+      ...COMMUN,
+      "GET /api/lots": LOTS_VIDES,
+      "POST /api/lots/estimation-proposition": ESTIMATION_PROPOSITION,
+    });
     const { unmount } = rendreApp("/");
+    // Son prix, donné par l'API, passe avant la flèche : « Proposer les objets · simulé, gratuit → ».
     avancer(
-      await screen.findByRole("button", { name: "Proposer les objets →" }),
+      await screen.findByRole("button", {
+        name: `${ESTIMATION_PROPOSITION.proposer} →`,
+      }),
     );
     expect(ecartsDesRoles()).toEqual([]);
     unmount();

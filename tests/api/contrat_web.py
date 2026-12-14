@@ -183,6 +183,11 @@ def _lots(client, contrat: dict, pilote: int) -> None:
     """Un lot de bout en bout : créé vide, brief rempli, liste proposée (Claude simulé, vrai worker), demande pour
     Claude Code, un objet décoché, un refus de validation, l'« À créer » passé en IA, brief validé ; puis une
     version plus récente du style, pour « Appliquer la v1 »."""
+    # Créer, avant le clic : le prix de « Proposer les objets » pour la demande tapée et le style choisi.
+    contrat["POST /api/lots/estimation-proposition"] = client.post(
+        "/api/lots/estimation-proposition",
+        json={"besoin": "Des tonneaux et des caisses.", "style_id": pilote},
+    ).json()
     lot = client.post("/api/lots", json={}).json()
     contrat["POST /api/lots"] = lot
     lid = lot["id"]
