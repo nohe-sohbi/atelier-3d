@@ -135,10 +135,15 @@ def test_etape_calculee_depuis_l_objet_le_moins_avance(client, conn):
         and e["ton"] == "warn"
         and e["actions"] == [{"texte": "Choisir", "vers": f"/projets/{lid}/look"}]
     )
+    # Les objets sans look à choisir se disent en clair, seulement s'il y en a.
     assert (
-        e["ligne_etat"]
-        == "3 objets · 1 look choisi · 1 sans look à choisir (import, réutilisation)"
+        e["ligne_etat"] == "3 objets · 1 look choisi · 1 objet réutilisé n'a pas de look à choisir"
     )
+    conn.execute("UPDATE objets SET retire = 1 WHERE voie = 'reutilise' AND lot_id = ?", (lid,))
+    assert client.get(f"/api/lots/{lid}?etape=references").json()["ligne_etat"] == (
+        "2 objets · 1 look choisi"
+    )
+    conn.execute("UPDATE objets SET retire = 0 WHERE voie = 'reutilise' AND lot_id = ?", (lid,))
     assert [x["atteinte"] for x in e["etapes"]] == [
         True,
         True,

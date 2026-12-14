@@ -479,9 +479,17 @@ def ligne_etat(lot: dict, objets: list[dict], etape_courante: str) -> str:
         # Sans liste (Claude l'écrit, ou rien n'est encore demandé), l'en-tête ne compte pas « 0 objet ».
         return f"{n} · {cree}" if c["total"] else cree
     if etape_courante == "references":
-        sans = c["reutilises"] + c["hors_perimetre"] + c["cc0"]
         choisies = _pluriel(c["references_choisies"], "look choisi", "looks choisis")
-        return f"{n} · {choisies} · {sans} sans look à choisir (import, réutilisation)"
+        # Les objets sans look à choisir ne se disent que s'il y en a, et en clair.
+        sans = []
+        for k, un, plusieurs in (
+            (c["reutilises"], "objet réutilisé", "objets réutilisés"),
+            (c["hors_perimetre"] + c["cc0"], "autre objet", "autres objets"),
+        ):
+            if k:
+                verbe = "n'ont" if k > 1 else "n'a"
+                sans.append(f"{_pluriel(k, un, plusieurs)} {verbe} pas de look à choisir")
+        return " · ".join([n, choisies, *sans])
     if etape_courante == "generation":
         prets = _pluriel(c["prets_revue"] + c["finis"], "prêt", "prêts")
         en_echec = f" · {c['en_echec']} en échec" if c["en_echec"] else ""

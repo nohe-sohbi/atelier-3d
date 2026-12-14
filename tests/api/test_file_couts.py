@@ -240,10 +240,10 @@ def test_generation_avant_la_fabrication(client, conn, cfg):
         # Rien n'est payé ; prévu : ce qui est lancé, les 4 images de look de chaque objet (12 crédits la série).
         "credits_prevus": 12 * len(g["objets"]),
     }
-    assert [x["nom"] for x in g["generateurs"]] == [
-        "Générateurs par code",
-        "Meshy",
-        "ComfyUI",
+    # Ce qui fabrique les objets, en mots de l'écran ; la carte graphique (ComfyUI) n'y est pas : rien n'y passe.
+    assert [(x["nom"], x["detail"]) for x in g["generateurs"]] == [
+        ("Scripts", "Par script · aucun script pour l'instant"),
+        ("Meshy", "Par IA · 30 crédits par objet"),
     ]
     assert g["generateurs"][1]["etat"] == "Simulé" and g["generateurs"][0]["etat"] == "Aucun script"
 
