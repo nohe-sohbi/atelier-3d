@@ -7,7 +7,7 @@ import {
 } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { adresseProjet } from "../../adresses";
-import { api, messageErreur } from "../../api/client";
+import { api, champsRefuses, messageErreur } from "../../api/client";
 import {
   signalerChangement,
   surChangementEtPeriodique,
@@ -22,6 +22,7 @@ import type {
   Styles,
 } from "../../api/types";
 import { Bandeau, NeFabriquePlus } from "../../components/Bandeau";
+import { ZoneDeTexte } from "../../components/Champ";
 import { Erreur } from "../../components/Etats";
 import { nomDuLot } from "../Lots/commun";
 import "./Creer.css";
@@ -29,6 +30,8 @@ import "./Creer.css";
 /** « À toi de jouer » montre les premiers projets qui attendent un geste : l'API dit lesquels (`groupe=a_toi` : un
  *  objet en échec, des objets à valider, un look à choisir, un pack à télécharger), la pastille du menu les compte. */
 const MONTRES = 3;
+/** Une demande : 4 000 caractères au plus (la règle de l'API). */
+const DEMANDE_MAX = 4000;
 
 /**
  * Créer (la page d'accueil) : une phrase, un style, et l'app propose la liste des objets.
@@ -43,6 +46,8 @@ export function Creer() {
   const [attente, setAttente] = useState<LotResume[]>([]);
   const [bandeaux, setBandeaux] = useState<BandeauApi[]>([]);
   const [erreur, setErreur] = useState<string | null>(null);
+  // La demande refusée (trop longue) : dit sous son champ.
+  const [refusDemande, setRefusDemande] = useState<string | null>(null);
   // Ce qui a échoué : l'envoi de la demande (« Réessayer » la renvoie telle quelle) ou la lecture de l'écran.
   const [envoiRate, setEnvoiRate] = useState(false);
   const projetCree = useRef<{
@@ -108,8 +113,12 @@ export function Creer() {
       signalerChangement();
       naviguer(adresseProjet(cree.id, "brief"));
     } catch (err) {
-      setErreur(messageErreur(err));
-      setEnvoiRate(true);
+      const sousLaDemande = champsRefuses(err).besoin;
+      if (sousLaDemande) setRefusDemande(sousLaDemande);
+      else {
+        setErreur(messageErreur(err));
+        setEnvoiRate(true);
+      }
       setOccupe(false);
     }
   };
@@ -180,13 +189,19 @@ export function Creer() {
           <label htmlFor="creer-besoin" className="creer__etiquette">
             Ta demande
           </label>
-          <textarea
+          <ZoneDeTexte
             id="creer-besoin"
             className="creer__saisie"
             rows={3}
-            value={besoin}
+            large
+            max={DEMANDE_MAX}
+            valeur={besoin}
+            erreur={refusDemande}
             placeholder="Ex. des tonneaux, des caisses et une lanterne pour un petit port de pêche, un peu usés"
-            onChange={(e) => setBesoin(e.target.value)}
+            onChange={(v) => {
+              setBesoin(v);
+              setRefusDemande(null);
+            }}
           />
         </div>
 

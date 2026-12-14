@@ -1,4 +1,5 @@
 import {
+  forwardRef,
   useEffect,
   useState,
   type InputHTMLAttributes,
@@ -120,29 +121,37 @@ export function ChampTexte({
   );
 }
 
-/** Une zone de texte sur plusieurs lignes, avec les mêmes règles qu'un champ de texte. */
-export function ZoneDeTexte({
-  id,
-  valeur,
-  onChange,
-  erreur,
-  aide,
-  large,
-  max,
-  compteur = false,
-  ...autres
-}: Commun &
-  AttributsZone & {
-    valeur: string;
-    onChange: (valeur: string) => void;
-    max?: number;
-    compteur?: boolean;
-  }) {
+/** Une zone de texte sur plusieurs lignes, avec les mêmes règles qu'un champ de texte. Elle donne sa zone de texte à
+ *  qui la demande (`ref`) : un geste peut y mettre le focus (« Décrire le défaut sans pointer »). */
+export const ZoneDeTexte = forwardRef<
+  HTMLTextAreaElement,
+  Commun &
+    AttributsZone & {
+      valeur: string;
+      onChange: (valeur: string) => void;
+      max?: number;
+      compteur?: boolean;
+    }
+>(function ZoneDeTexte(
+  {
+    id,
+    valeur,
+    onChange,
+    erreur,
+    aide,
+    large,
+    max,
+    compteur = false,
+    ...autres
+  },
+  ref,
+) {
   const compte = compteDe(valeur, max, compteur);
   return (
     <span className={bloc(large)}>
       <textarea
         {...autres}
+        ref={ref}
         id={id}
         value={valeur}
         maxLength={max}
@@ -158,7 +167,7 @@ export function ZoneDeTexte({
       <Dessous id={id} erreur={erreur} aide={aide} compte={compte} />
     </span>
   );
-}
+});
 
 /** Un champ de nombre : ce qui est tapé reste tel quel (vidé, il reste vide ; « 500 », jamais « 0500 ») ; la valeur
  *  donnée à l'écran est null tant que le champ est vide ou mal tapé, et l'écran refuse alors d'enregistrer

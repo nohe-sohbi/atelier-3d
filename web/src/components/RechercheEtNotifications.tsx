@@ -139,6 +139,8 @@ export function RechercheGlobale() {
         className="recherche__champ"
         placeholder="Rechercher un objet, un projet, une étiquette…"
         autoComplete="off"
+        // La règle de l'API : une recherche compte 200 caractères au plus.
+        maxLength={200}
         role="combobox"
         aria-expanded={ouverte}
         aria-controls={idListe}

@@ -8,7 +8,12 @@ import {
 } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { adresseProjet } from "../../adresses";
-import { api, messageErreur } from "../../api/client";
+import {
+  api,
+  champsRefuses,
+  messageErreur,
+  type ChampsRefuses,
+} from "../../api/client";
 import { signalerChangement } from "../../api/rafraichissement";
 import type {
   AvisObjet,
@@ -17,12 +22,17 @@ import type {
   ObjetValidation,
   ValidationVue,
 } from "../../api/types";
+import { ZoneDeTexte } from "../../components/Champ";
+import { allerAuPremierChampEnErreur } from "../../components/champs";
 import { Chargement, Erreur, EtatVide } from "../../components/Etats";
 import { Fenetre } from "../../components/Fenetre";
 import { BoutonAction } from "./BoutonAction";
 import type { OutilsScene } from "./Scene3D";
 import { pluriel } from "./commun";
 import "./Validation.css";
+
+/** Tes remarques pour « Corriger » : 600 caractères au plus (la règle de l'API). */
+const REMARQUES_MAX = 600;
 
 interface Props {
   lotId: number;
@@ -105,6 +115,8 @@ export function Validation({ lotId, onChangement }: Props) {
   const [notification, setNotification] = useState<Notification | null>(null);
   const [occupe, setOccupe] = useState(false);
   const [alerte, setAlerte] = useState<string | null>(null);
+  // Ce que le refus d'une décision dit sous ses champs (« texte » : tes remarques, « notes » : les défauts pointés).
+  const [champsDecision, setChampsDecision] = useState<ChampsRefuses>({});
   // « Revenir dessus » sur un projet dont l'essai est accepté : l'objet attend la confirmation.
   const [retour, setRetour] = useState<ObjetValidation | null>(null);
   const fermerRetour = useCallback(() => setRetour(null), []);
@@ -176,6 +188,7 @@ export function Validation({ lotId, onChangement }: Props) {
     }
     setOccupe(true);
     setAlerte(null);
+    setChampsDecision({});
     try {
       await api<ObjetValidation>(`/lots/${lotId}/objets/${objet.id}/decision`, {
         method: "POST",
@@ -219,7 +232,12 @@ export function Validation({ lotId, onChangement }: Props) {
           });
       }
     } catch (e) {
-      setAlerte(messageErreur(e));
+      // Une remarque refusée se dit sous son champ ; un autre refus, sous les décisions.
+      const sousLesChamps = champsRefuses(e);
+      setChampsDecision(sousLesChamps);
+      setAlerte(
+        Object.keys(sousLesChamps).length > 0 ? null : messageErreur(e),
+      );
     } finally {
       setOccupe(false);
     }
@@ -380,6 +398,7 @@ export function Validation({ lotId, onChangement }: Props) {
         collection={donnees.collection}
         occupe={occupe}
         alerte={alerte}
+        champs={champsDecision}
         onDecider={(d, c) => decider(courant, d, c)}
         onRelire={charger}
       />
@@ -523,6 +542,8 @@ interface FicheProps {
   collection: string;
   occupe: boolean;
   alerte: string | null;
+  /** Ce que le refus d'une décision dit sous ses champs. */
+  champs: ChampsRefuses;
   onDecider: (d: DecisionObjet, corps?: CorpsDecision) => void;
   /** L'écran se relit (un avis de l'IA demandé). */
   onRelire: () => void;
@@ -535,6 +556,7 @@ function FicheObjet({
   collection,
   occupe,
   alerte,
+  champs,
   onDecider,
   onRelire,
 }: FicheProps) {
@@ -557,6 +579,12 @@ function FicheObjet({
   const panneauRef = useRef<HTMLDivElement>(null);
   const sceneRef = useRef<HTMLDivElement>(null);
   const remarquesRef = useRef<HTMLTextAreaElement>(null);
+
+  // Une remarque refusée : la page descend jusqu'à son champ, qui reçoit le focus.
+  useEffect(() => {
+    if ((champs.texte || champs.notes) && panneauRef.current)
+      allerAuPremierChampEnErreur(panneauRef.current);
+  }, [champs]);
 
   const decide = objet.etat !== "a_valider";
   const verdict = objet.verdict;
@@ -1070,17 +1098,24 @@ function FicheObjet({
                           montrer où ça ne va pas.
                         </p>
                       )}
-                      <label className="validation__champ">
-                        Tes remarques
-                        <textarea
+                      <div className="validation__champ">
+                        <label htmlFor={`remarques-${objet.id}`}>
+                          Tes remarques
+                        </label>
+                        <ZoneDeTexte
                           ref={remarquesRef}
+                          id={`remarques-${objet.id}`}
                           className="champ"
                           rows={3}
-                          value={texte}
+                          large
+                          max={REMARQUES_MAX}
+                          compteur
+                          valeur={texte}
+                          erreur={champs.texte ?? champs.notes}
                           placeholder="Ex. terre cuite plus claire, anses plus épaisses"
-                          onChange={(e) => setTexte(e.target.value)}
+                          onChange={setTexte}
                         />
-                      </label>
+                      </div>
                       <button
                         type="button"
                         className="bouton bouton--primaire"
