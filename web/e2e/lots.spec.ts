@@ -52,8 +52,11 @@ test.describe("Étape 3 · Projets et Objets", () => {
     await expect(page.getByRole("heading", { level: 1 })).not.toHaveText(
       "Projet sans nom",
     ); // le nom proposé par Claude
-    // L'étape Objets reprend la demande de Créer, sans champ « Thème ».
-    await expect(page.getByLabel("Ta demande")).toBeVisible();
+    // L'étape Objets reprend la demande de Créer, sans champ « Thème ». Le champ, pas sa section (« Ta demande et ton
+    // style ») : les deux portent ces mots.
+    await expect(
+      page.getByRole("textbox", { name: "Ta demande" }),
+    ).toBeVisible();
     await expect(page.getByLabel("Thème")).toHaveCount(0);
 
     // Décocher un objet fabriqué : le compteur suit.
