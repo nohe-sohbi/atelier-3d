@@ -2,7 +2,8 @@
 
 Ses textes, ses liens et les noms que Claude simulé donnait d'office sont réécrits, le texte d'une tâche en échec se
 dit en clair ; ce que l'app d'aujourd'hui écrit, et un nom choisi au crayon, ne bougent pas. Elle se rejoue sans rien
-changer de plus. La 024 rejoue sa part en Python sur une base qui a reçu une 22 d'essai, et ne change rien ailleurs.
+changer de plus. La 024 donne la règle d'aujourd'hui à une base qui a reçu une 22 d'essai, ce que son .sql écrivait
+compris, et ne change rien ailleurs.
 """
 
 from __future__ import annotations
@@ -790,6 +791,89 @@ def test_une_base_qui_a_recu_une_22_d_essai_prend_la_regle_d_aujourd_hui(conn, c
         DEBUT,
         "Lot",
     ]
+
+
+def test_le_journal_qu_une_22_d_essai_ecrivait_finit_comme_la_22_d_aujourd_hui_le_dit(conn):
+    """Le .sql des 22 d'essai de 450aed9, 2062fa9 et b0165dc nommait le travail dans le titre de son journal (« Tâche
+    « Images du look (Meshy) » créée ») et disait sa création et sa reprise à sa façon. La 024 les dit exactement comme
+    la 22 d'aujourd'hui dit les textes de l'app d'avant qu'ils remplaçaient ; rejouée, elle ne change plus rien.
+    """
+    lot_id = _lot(conn, "Quai", "Quai")
+    # (type, (titre, texte) de l'app d'avant, (titre, texte) qu'une 22 d'essai en avait fait)
+    paires = [
+        (
+            "tache_creee",
+            ("Tâche references_images créée", "File meshy."),
+            ("Tâche « Images du look (Meshy) » créée", "Elle attend son tour."),
+        ),
+        (
+            "tache_reprise",
+            (
+                "Tâche finir_ia reprise après coupure",
+                "Elle était en cours (verrou w-1) ; elle repart du début.",
+            ),
+            (
+                "Tâche « Finition d'un objet fait par IA (Blender) » reprise après coupure",
+                "Elle était en cours quand l'app s'est arrêtée ; elle repart du début.",
+            ),
+        ),
+        (
+            "tache_echec_final",
+            ("Tâche generer_ia en échec après 3 relances", "MeshyEnRetard: Meshy ne finit pas"),
+            (
+                "Tâche « Objet 3D par IA (Meshy) » en échec après 3 relances",
+                "MeshyEnRetard: Meshy ne finit pas",
+            ),
+        ),
+        (
+            "tache_relancee",
+            ("Tâche avis_ia relancée à la main", ""),
+            ("Tâche « Avis de l'IA (Claude) » relancée à la main", ""),
+        ),
+        (
+            "tache_remise_en_attente",
+            ("Tâche preparer_pack remise en attente", "arrêt du worker avant la fin"),
+            (
+                "Tâche « Préparation du pack » remise en attente",
+                "arrêt du travail de fond avant la fin",
+            ),
+        ),
+        # Les travaux de test, que l'essai nommait « Tâche de test ».
+        (
+            "tache_debutee",
+            ("Tâche echec démarrée", ""),
+            ("Tâche « Tâche de test (échoue exprès) » démarrée", ""),
+        ),
+        (
+            "tache_terminee",
+            ("Tâche attendre terminée", ""),
+            ("Tâche « Tâche de test (attend) » terminée", ""),
+        ),
+    ]
+    ids = [
+        (_evenement(conn, t, *avant, None, lot_id), _evenement(conn, t, *essai, None, lot_id))
+        for t, avant, essai in paires
+    ]
+    # La 22 d'aujourd'hui dit les textes de l'app d'avant ; ceux d'une 22 d'essai, elle ne les reconnaît pas.
+    _rejouer(conn)
+    assert all(_evt(conn, essai)["titre"].startswith("Tâche « ") for _, essai in ids)
+
+    assert _rejouer_la_024(conn) == [REJOUEE]
+    for (avant, essai), (t, _, _) in zip(ids, paires, strict=True):
+        assert _evt(conn, essai) == _evt(conn, avant), t
+    assert [_evt(conn, avant)["titre"] for avant, _ in ids] == [
+        "Images du look (Meshy) : créé",
+        "Finition d'un objet fait par IA (Blender) : repris après coupure",
+        "Objet 3D par IA (Meshy) : en échec après 3 relances",
+        "Avis de l'IA (Claude) : relancé à la main",
+        "Préparation du pack : remis en attente",
+        "Travail de test (échoue exprès) : démarré",
+        "Travail de test (attend) : terminé",
+    ]
+    # Rejouée, elle ne change plus rien.
+    apres = _instantane(conn)
+    _rejouer_la_024(conn)
+    assert _instantane(conn) == apres
 
 
 def test_la_024_ne_change_rien_a_une_base_neuve_ni_a_une_base_passee_par_la_22_d_aujourd_hui(conn):

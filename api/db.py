@@ -195,7 +195,7 @@ def appliquer_migrations(conn: sqlite3.Connection) -> list[int]:
                     conn.execute("ROLLBACK")
                     continue
                 _executer_script(conn, fichier.read_text(encoding="utf-8"))
-                _executer_suite_en_python(conn, fichier)
+                executer_suite_en_python(conn, fichier)
                 conn.execute(
                     "INSERT INTO migrations(version, nom, applique_le) VALUES (?, ?, ?)",
                     (version, nom, maintenant()),
@@ -208,9 +208,10 @@ def appliquer_migrations(conn: sqlite3.Connection) -> list[int]:
         return appliquees
 
 
-def _executer_suite_en_python(conn: sqlite3.Connection, fichier: Path) -> None:
+def executer_suite_en_python(conn: sqlite3.Connection, fichier: Path) -> None:
     """La part en Python d'une migration, quand elle en a une (NNN_nom.py à côté de son .sql) : `migrer(conn)`, dans
-    la transaction courante. Elle ne fait ni BEGIN ni COMMIT ; une exception annule toute la migration.
+    la transaction courante. Elle ne fait ni BEGIN ni COMMIT ; une exception annule toute la migration. Une migration
+    rejoue ainsi la part d'une autre (la 024, celle de la 022).
     """
     chemin = fichier.with_suffix(".py")
     if not chemin.is_file():
