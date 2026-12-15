@@ -18,7 +18,7 @@ jamais « en cours ». La ligne d'un projet dit ce qui l'attend, dans l'ordre : 
 un look à choisir, un pack à télécharger ; sinon l'app travaille seule (« En fabrication »). « À toi de jouer » (le
 filtre `a_toi`, l'accueil, le badge du menu) : les projets en cours qui attendent un geste.
 
-Un projet dont tous les objets sont retirés depuis leur carte en échec reste à la Fabrication, où ils se remettent :
+Un projet dont tous les objets sont retirés après leur lancement reste à la Fabrication, où ils se remettent :
 sa ligne dit « Tous ses objets sont retirés », avec « Reprendre ».
 """
 
@@ -35,7 +35,7 @@ from api.adapters.meshy.base import (
     CREDITS_IMAGE,
     IMAGES_REFERENCE_PAR_OBJET,
 )
-from api.services import accords, adresses, evenements, gestes, plafond, refus, styles
+from api.services import accords, adresses, couts, evenements, gestes, plafond, refus, styles
 from api.services.routage import (
     RAISONS_A_LA_MAIN,
     VOIES_PAS_CONSTRUITES,
@@ -169,12 +169,19 @@ def _repris(objets: list[dict]) -> list[dict]:
     ]
 
 
+def est_lance(o: dict) -> bool:
+    """L'objet est parti à la Fabrication (en fabrication, en échec, à valider ou décidé) : il a pu coûter, et le
+    retirer du projet se confirme (`question_decoche`)."""
+    return RANG.get(o["etape"], 1) >= 3
+
+
 def tous_retires(objets: list[dict]) -> list[dict]:
-    """Les objets retirés depuis leur carte en échec, quand le projet n'en a plus d'autre (ni à fabriquer, ni repris
-    de la Bibliothèque) : il reste à la Fabrication, où ils se remettent. Vide sinon."""
+    """Les objets retirés du projet après leur lancement (leur carte en échec, ou leur case à l'étape Objets), quand le
+    projet n'en a plus d'autre (ni à fabriquer, ni repris de la Bibliothèque) : il reste à la Fabrication, où ils se
+    remettent. Vide sinon."""
     if _fabriques(objets) or _repris(objets):
         return []
-    return [o for o in objets if o["retire"] and o.get("en_echec")]
+    return [o for o in objets if o["retire"] and est_lance(o)]
 
 
 def dernier_objet(objets: list[dict], objet_id: int) -> bool:
@@ -186,7 +193,7 @@ def etape_du_lot(objets: list[dict], lot: dict | None = None) -> int:
     """1 Objets, 2 Look, 3 Fabrication, 4 Validation : celle de l'objet le moins avancé. Tous décidés : 5 Essai,
     puis 6 Jeu quand l'essai est accepté, puis 7 Terminé quand le pack est téléchargé. Un objet repris de la
     Bibliothèque ne fait pas attendre l'étape : une liste validée faite seulement d'objets repris est à l'Essai.
-    Un projet dont tous les objets sont retirés depuis leur carte en échec reste à la Fabrication (`tous_retires`).
+    Un projet dont tous les objets sont retirés après leur lancement reste à la Fabrication (`tous_retires`).
     """
     fab = _fabriques(objets)
     if not fab and not _repris(objets):
@@ -1066,21 +1073,21 @@ def retenir_objet(
 ) -> dict:
     """Case à cocher (retire l'objet du lot) et choix manuel de la voie (« Passer en voie IA »). La voie ne se choisit
     ici que tant que la liste n'est pas validée : ensuite l'objet change de façon depuis sa carte ou depuis la
-    Validation, au prix affiché et après confirmation (api/services/facons.py). Décoché après le lancement, plus
-    aucun travail ne part pour sa fabrication (`_arreter_sa_fabrication`). Dans un projet dont l'essai est accepté,
-    la case se confirme d'abord, cochée comme « Remettre dans le projet » (`question_remise`), décochée comme
-    « Retirer du projet » (`question_decoche`) : sans `confirme`, refusé avec la question, et rien ne change. Hors
-    de toute transaction.
+    Validation, au prix affiché et après confirmation (api/services/facons.py). Décocher un objet lancé, c'est le
+    retirer du projet : la case se confirme d'abord, avec ce qui est perdu (`question_decoche`), et plus aucun travail
+    ne part pour sa fabrication (`_arreter_sa_fabrication`). Dans un projet dont l'essai est accepté, la case cochée
+    se confirme aussi, comme « Remettre dans le projet » (`question_remise`). Sans `confirme`, refusé avec la
+    question, et rien ne change. Hors de toute transaction.
     """
-    avant = db.une(
-        conn,
-        "SELECT nom, retire FROM objets WHERE id = ? AND lot_id = ?",
-        (objet_id, lot_id),
-    )
+    avant = next((x for x in objets_du_lot(conn, lot_id) if x["id"] == objet_id), None)
     # La case change vraiment quelque chose : l'objet est retiré du projet, ou y revient.
     change = retenu is not None and avant is not None and bool(avant["retire"]) == retenu
     if change and not confirme:
-        question = (question_remise if retenu else question_decoche)(conn, lot_id, avant["nom"])
+        question = (
+            question_remise(conn, lot_id, avant["nom"])
+            if retenu
+            else question_decoche(conn, lot_id, avant)
+        )
         if question:
             raise RetraitImpossible(question)
     o = _retenir(conn, lot_id, objet_id, retenu, voie)
@@ -1160,13 +1167,38 @@ def question_remise(conn: sqlite3.Connection, lot_id: int, nom: str) -> str | No
     return f"Remettre « {nom} » dans le projet ? {ESSAI_A_REFAIRE}"
 
 
-def question_decoche(conn: sqlite3.Connection, lot_id: int, nom: str) -> str | None:
-    """Ce que la case décochée de l'étape Objets demande avant d'agir, quand l'essai du projet est accepté : l'objet,
-    gardé ou non, sort du projet, et l'essai accepté valait pour les objets d'alors. None quand l'essai n'est pas
-    accepté : l'objet se décoche sans question."""
-    if not essai_accepte(conn, lot_id):
+def ce_qui_est_perdu(conn: sqlite3.Connection, lot_id: int, o: dict) -> str:
+    """Ce que dit la question de retirer un objet lancé : ce qu'il a coûté chez Meshy (ses images et ses
+    fabrications, `couts.credits_meshy_objet`), qui ne revient pas, ou « Rien n'est dépensé » ; et qu'il se remet sans
+    rien payer. Accordé au genre de son nom quand l'app le connaît."""
+    credits = couts.credits_meshy_objet(conn, lot_id, o["id"])["credits"]
+    lui = accords.accorde(o.get("genre_nom"), "lui", "elle")
+    le = accords.accorde(o.get("genre_nom"), "le", "la")
+    if credits:
+        un = credits == 1
+        perdu = (
+            f"{prix_texte(credits)} {'dépensé' if un else 'dépensés'} pour {lui} ne "
+            f"{'revient' if un else 'reviennent'} pas"
+        )
+    else:
+        perdu = f"Rien n'est dépensé pour {lui}"
+    return f"{perdu} ; tu peux {le} remettre sans rien payer."
+
+
+def question_decoche(conn: sqlite3.Connection, lot_id: int, o: dict) -> str | None:
+    """Ce que la case décochée de l'étape Objets demande avant d'agir. Un objet lancé (`est_lance`) sort du projet :
+    la question dit ce qui est perdu (`ce_qui_est_perdu`). Dans un projet dont l'essai est accepté, l'objet, gardé ou
+    non, sort aussi du projet, et l'essai accepté valait pour les objets d'alors : la question le dit. None quand
+    l'objet se décoche sans question (pas encore lancé, l'essai pas accepté)."""
+    essai = essai_accepte(conn, lot_id)
+    if not (est_lance(o) or essai):
         return None
-    return f"Retirer « {nom} » du projet ? {ESSAI_A_REFAIRE}"
+    question = f"Retirer « {o['nom']} » du projet ?"
+    if est_lance(o):
+        question += f" {ce_qui_est_perdu(conn, lot_id, o)}"
+    if essai:
+        question += f" {ESSAI_A_REFAIRE}"
+    return question
 
 
 def _demander_avant_de_remettre(
@@ -1235,13 +1267,14 @@ def retirer_objet(
 def remettre_objet(
     conn: sqlite3.Connection, lot_id: int, objet_id: int, confirme: bool = False
 ) -> dict:
-    """« Remettre dans le projet » un objet retiré depuis la Fabrication : il y revient dans l'état où il était,
-    en échec. Dans un projet dont l'essai est accepté, le projet revient à la Fabrication et son essai sera à
-    refaire : sans confirmation, refusé avec la question à poser (`question_remise`), et rien ne change.
+    """« Remettre dans le projet » un objet retiré après son lancement (depuis sa carte en échec, ou décoché à l'étape
+    Objets) : il revient là où il en était, sans rien payer ni rien lancer (en échec, ou prêt : à valider). Dans un
+    projet dont l'essai est accepté, le projet revient en arrière et son essai sera à refaire : sans confirmation,
+    refusé avec la question à poser (`question_remise`), et rien ne change.
     """
     o = _objet(conn, lot_id, objet_id)
-    if not o["retire"] or not o["en_echec"]:
-        raise RetraitImpossible("seul un objet retiré du projet depuis la Fabrication s'y remet")
+    if not o["retire"] or not est_lance(o):
+        raise RetraitImpossible("seul un objet retiré du projet après son lancement s'y remet")
     _demander_avant_de_remettre(conn, lot_id, o["nom"], confirme)
     with db.transaction(conn):
         _retenir(conn, lot_id, objet_id, retenu=True)

@@ -209,9 +209,10 @@ def _objets(conn, cfg: dict, lot_id: int) -> dict:
         o["confirmation_remise"] = (
             lots_svc.question_remise(conn, lot_id, o["nom"]) if o["retire"] else None
         )
-        # Le décocher, gardé ou non, aussi : il sort du projet, et l'essai accepté sera à refaire.
+        # Le décocher : un objet lancé sort du projet, et la question dit ce qui est perdu (« 42 crédits dépensés pour
+        # lui ne reviennent pas ») ; dans un projet dont l'essai est accepté, qu'il sera à refaire.
         o["confirmation_retrait"] = (
-            None if o["retire"] else lots_svc.question_decoche(conn, lot_id, o["nom"])
+            None if o["retire"] else lots_svc.question_decoche(conn, lot_id, o)
         )
     tache = None
     if lot["proposition_tache_id"]:

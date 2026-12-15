@@ -583,8 +583,10 @@ export interface ObjetLot {
   /** Un objet retiré d'un projet dont l'essai est accepté : la question à poser avant de le recocher (« L'essai
    *  accepté sera à refaire. ») ; null quand il se recoche sans question. */
   confirmation_remise: string | null;
-  /** Un objet du projet (gardé ou non) dont l'essai est accepté : la question à poser avant de le décocher
-   *  (« Retirer « … » du projet ? L'essai accepté sera à refaire. ») ; null quand il se décoche sans question. */
+  /** La question à poser avant de le décocher : un objet lancé sort du projet, et elle dit ce qui est perdu
+   *  (« Retirer « … » du projet ? 42 crédits dépensés pour lui ne reviennent pas ; tu peux le remettre sans rien
+   *  payer. »), et, dans un projet dont l'essai est accepté, « L'essai accepté sera à refaire. » ; null quand il se
+   *  décoche sans question. */
   confirmation_retrait: string | null;
   voie_forcee: boolean;
   retire: boolean;

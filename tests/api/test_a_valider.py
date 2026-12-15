@@ -187,8 +187,8 @@ def test_s_il_en_existe_plusieurs_il_n_en_reste_qu_une(client, conn, atelier):
 
 
 def _cocher(client, lid: int, oid: int, retenu: bool) -> None:
-    """La case de l'objet, à l'étape Objets."""
-    r = client.patch(f"/api/lots/{lid}/objets/{oid}", json={"retenu": retenu})
+    """La case de l'objet, à l'étape Objets ; décocher un objet lancé passe la confirmation de sa question."""
+    r = client.patch(f"/api/lots/{lid}/objets/{oid}", json={"retenu": retenu, "confirme": True})
     assert r.status_code == 200, r.text
 
 

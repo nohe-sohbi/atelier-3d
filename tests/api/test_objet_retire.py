@@ -29,6 +29,7 @@ from tests.api.test_fabrication_ia import (
     _worker_tourne,
 )
 from tests.api.test_prevision_credits import _tuile
+from tests.api.test_validation import _depenser, _projet
 
 ARRETEE = "Tu as arrêté cette fabrication · Refaire"
 
@@ -65,7 +66,9 @@ def _travaux(conn) -> int:
 
 
 def _decocher(client, lid, oid, retenu: bool = False) -> None:
-    r = client.patch(f"/api/lots/{lid}/objets/{oid}", json={"retenu": retenu})
+    """La case de l'objet à l'étape Objets. Décocher un objet lancé, c'est le retirer du projet : le geste passe la
+    confirmation de sa question (« Retirer … du projet ? »)."""
+    r = client.patch(f"/api/lots/{lid}/objets/{oid}", json={"retenu": retenu, "confirme": True})
     assert r.status_code == 200, r.text
 
 
@@ -281,3 +284,72 @@ def test_retirer_du_projet_dit_aussi_que_l_essai_accepte_sera_a_refaire(client, 
     assert r.status_code == 200
     assert _carte(client, lid, oid)["statut"] == "Retiré"
     assert _essai_fait(conn, lid) == 0
+
+
+# --- décocher un objet lancé se confirme, quel que soit son état ---------------------------------------------
+
+
+def test_decocher_un_objet_pret_le_retire_et_le_remettre_le_ramene_a_valider(client, conn, atelier):
+    """Un objet prêt, à valider, décoché à l'étape Objets : sa question dit ce qui est perdu, et sans le oui rien ne
+    change ; confirmé, il est « Retiré » à la Fabrication (le projet, sans autre objet lancé, y reste), et « Remettre
+    dans le projet » le ramène à valider, sans rien payer. Un objet pas encore lancé (au Look) se décoche sans
+    question."""
+    lid, pret, _ = _projet(client, conn, atelier)
+    _depenser(conn, lid, pret)
+    conn.execute(
+        "INSERT INTO objets(lot_id, nom, type_objet, etape, voie, generateur) "
+        "VALUES (?, 'Caisse', 'caisse', 'references', 'ia', 'meshy')",
+        (lid,),
+    )
+    au_look = conn.execute("SELECT last_insert_rowid() AS id").fetchone()["id"]
+    conn.commit()
+
+    def ligne(oid: int) -> dict:
+        return next(
+            o for o in client.get(f"/api/lots/{lid}/objets").json()["objets"] if o["id"] == oid
+        )
+
+    def etape() -> str:
+        return client.get(f"/api/lots/{lid}").json()["libelle_etape"]
+
+    def depense() -> tuple:
+        return (
+            db.une(conn, "SELECT COUNT(*) AS n, SUM(credits) AS c FROM couts")["c"],
+            _travaux(conn),
+        )
+
+    # Au Look, rien n'est lancé : la case se décoche sans question.
+    assert ligne(au_look)["confirmation_retrait"] is None
+    r = client.patch(f"/api/lots/{lid}/objets/{au_look}", json={"retenu": False})
+    assert r.status_code == 200 and ligne(au_look)["retire"] is True
+
+    # Prêt, à valider : sans le oui, refusé avec la question, et rien ne change.
+    question = (
+        "Retirer « Amphore » du projet ? 42 crédits dépensés pour lui ne reviennent pas ; tu peux le remettre sans "
+        "rien payer."
+    )
+    assert ligne(pret)["confirmation_retrait"] == question
+    r = client.patch(f"/api/lots/{lid}/objets/{pret}", json={"retenu": False})
+    assert r.status_code == 409 and r.json()["erreur"] == question
+    assert ligne(pret)["retire"] is False and etape() == "Étape 4 sur 6 · Validation"
+    avant = depense()
+
+    # Confirmé : « Retiré » à la Fabrication, où le projet reste, avec « Remettre dans le projet ».
+    r = client.patch(f"/api/lots/{lid}/objets/{pret}", json={"retenu": False, "confirme": True})
+    assert r.status_code == 200
+    carte = _carte(client, lid, pret)
+    assert carte["statut"] == "Retiré" and _boutons(carte) == [REMETTRE]
+    assert etape() == "Étape 3 sur 6 · Fabrication"
+    en_tete = client.get(f"/api/lots/{lid}").json()
+    assert en_tete["statut"] == "Tous ses objets sont retirés"
+
+    # Remis : de nouveau à valider, sans rien payer ni rien lancer.
+    r = client.post(f"/api/lots/{lid}/objets/{pret}/remettre")
+    assert r.status_code == 200
+    assert ligne(pret)["retire"] is False and etape() == "Étape 4 sur 6 · Validation"
+    validation = client.get(f"/api/lots/{lid}/validation").json()["objets"]
+    assert [(o["id"], o["etat"]) for o in validation] == [(pret, "a_valider")]
+    assert depense() == avant
+    # Un objet dans le projet ne se remet pas : il n'en est pas sorti.
+    r = client.post(f"/api/lots/{lid}/objets/{pret}/remettre")
+    assert r.status_code == 409

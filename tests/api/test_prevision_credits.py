@@ -107,9 +107,9 @@ def test_la_prevision_suit_un_refaire_payant_une_autre_image_et_un_objet_retire(
     assert r.status_code == 200, r.text
     assert _tuile(client, lid) == (126, 156)
 
-    # L'objet refait est décoché à son tour, sa commande encore dans la file : elle est annulée, et la prévision ne
-    # la compte plus.
-    lots_svc.retenir_objet(conn, lid, refait, retenu=False)
+    # L'objet refait est décoché à son tour, sa commande encore dans la file (la question de sa case confirmée) :
+    # elle est annulée, et la prévision ne la compte plus.
+    lots_svc.retenir_objet(conn, lid, refait, retenu=False, confirme=True)
     assert _tuile(client, lid) == (126, 126)
 
     # Le travail de fond va au bout : rien n'est commandé à Meshy pour un objet décoché (ni objet 3D, ni série

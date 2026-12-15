@@ -58,7 +58,8 @@ export function Brief({ lotId, onChangement }: Props) {
   const refRefus = useRef<HTMLParagraphElement>(null);
   const [occupe, setOccupe] = useState(false);
   const [demande, setDemande] = useState<ObjetLot | null>(null);
-  /** L'objet qu'on coche ou décoche dans un projet dont l'essai est accepté : sa question est à l'écran. */
+  /** L'objet dont la case pose d'abord sa question (un objet lancé qu'on décoche, un projet dont l'essai est
+   *  accepté) : elle est à l'écran. */
   const [aConfirmer, setAConfirmer] = useState<ObjetLot | null>(null);
   const attente = useRef<AbortController | null>(null);
   // La demande déjà envoyée, et l'enregistrement en cours : la proposition l'attend et ne renvoie rien en double.
@@ -207,7 +208,8 @@ export function Brief({ lotId, onChangement }: Props) {
 
   const basculer = async (o: ObjetLot, confirme = false) => {
     setAlerte(null);
-    // Cocher ou décocher un objet d'un projet dont l'essai est accepté : la question se pose d'abord, rien ne part.
+    // Une case qui pose sa question (un objet lancé qu'on décoche, un projet dont l'essai est accepté) : la question
+    // d'abord, rien ne part.
     if (questionDeLaCase(o) && !confirme) {
       setAConfirmer(o);
       return;
@@ -591,7 +593,7 @@ export function Brief({ lotId, onChangement }: Props) {
         onFermer={fermerDemande}
         onVoieChangee={voieChangee}
       />
-      {/* Cocher ou décocher un objet d'un projet dont l'essai est accepté : sa question, avant que rien ne parte. */}
+      {/* La question d'une case (un objet lancé décoché, l'essai accepté), avant que rien ne parte. */}
       <Fenetre
         ouverte={aConfirmer !== null}
         titre={gesteDeLaCase(aConfirmer)}
@@ -622,8 +624,9 @@ export function Brief({ lotId, onChangement }: Props) {
   );
 }
 
-/** Ce que la case d'un objet demande avant de changer, dans un projet dont l'essai est accepté : le recocher le remet
- *  dans le projet, le décocher l'en retire. null : elle change sans question. */
+/** Ce que la case d'un objet demande avant de changer : décocher un objet lancé le retire du projet (la question dit
+ *  ce qui est perdu) ; dans un projet dont l'essai est accepté, le recocher l'y remet. null : elle change sans
+ *  question. */
 function questionDeLaCase(o: ObjetLot): string | null {
   return o.retire ? o.confirmation_remise : o.confirmation_retrait;
 }

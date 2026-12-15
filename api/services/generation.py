@@ -8,9 +8,9 @@ et sa carte propose de le refaire par IA ou par script (api/services/facons.py).
 Un objet en échec (`lots.objets_du_lot`) dit « En échec », son motif (api/services/echecs.py : ce qui ne va pas · quoi
 faire) et ses boutons, chacun avec son prix : « Refaire » est gratuit quand il reprend l'objet déjà reçu ou la
 commande déjà passée (`fabrication_ia.reprend_sans_commander`, la règle que suit le lancement), sinon au tarif de
-Meshy. Retiré du projet depuis sa carte, il reste visible « Retiré », avec « Remettre dans le projet ». L'écran
-commence par l'annonce des objets en échec, et son aide dit ce que l'app fait d'un échec : elle réessaie seule, ou
-l'objet attend.
+Meshy. Retiré du projet après son lancement (depuis sa carte, ou décoché à l'étape Objets), un objet reste visible
+« Retiré », quel que soit son état, avec « Remettre dans le projet ». L'écran commence par l'annonce des objets en
+échec, et son aide dit ce que l'app fait d'un échec : elle réessaie seule, ou l'objet attend.
 """
 
 from __future__ import annotations
@@ -130,12 +130,11 @@ def _statut(o: dict, essai: dict | None = None) -> tuple[str, str, int]:
     texte est l'étape où il en est, seule : « Meshy », « Script », « Import », « Finition », « Contrôles »,
     « Rendus »."""
     etapes, rang = _parcours(o, essai)
+    if o["retire"]:
+        # Retiré du projet après son lancement, quel que soit son état (en échec, prêt, en cours) : il se remet.
+        return RETIRE, "idle", round(100 * max(rang, 0) / len(etapes))
     if o.get("en_echec"):
-        return (
-            RETIRE if o["retire"] else EN_ECHEC,
-            "idle" if o["retire"] else "echec",
-            round(100 * max(rang, 0) / len(etapes)),
-        )
+        return EN_ECHEC, "echec", round(100 * max(rang, 0) / len(etapes))
     if o["etape"] in FINIES:
         return "Prêt à valider", "good", 100
     if o["etape"] == "generation" and essai is None and o["voie"] != "code":
@@ -521,8 +520,9 @@ def vue(conn: sqlite3.Connection, cfg: dict, lot_id: int) -> dict:
     tous = lots_svc.objets_du_lot(conn, lot_id)
     objets = [o for o in tous if not o["retire"]]
     fabriques = [o for o in objets if o["voie"] not in VOIES_SANS_FABRICATION]
-    # Un objet retiré du projet depuis sa carte en échec reste visible, « Retiré » : on peut le remettre.
-    retires = [o for o in tous if o["retire"] and o["en_echec"]]
+    # Un objet retiré du projet après son lancement (sa carte en échec, sa case à l'étape Objets) reste visible,
+    # « Retiré », quel que soit son état : on peut le remettre.
+    retires = [o for o in tous if o["retire"] and lots_svc.est_lance(o)]
     # Tous retirés : le projet reste à la Fabrication, où ils se remettent.
     tous_retires = bool(lots_svc.tous_retires(tous))
     meshy_simule = cfgmod.mode(cfg, "meshy") == "simule"
