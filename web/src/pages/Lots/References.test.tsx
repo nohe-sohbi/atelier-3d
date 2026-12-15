@@ -208,6 +208,21 @@ describe("Références", () => {
     ).toHaveAttribute("href", `/projets/${LID}/fabrication`);
   });
 
+  it("sous le lancement, ce que l'app peut commander seule ensuite, tel que l'API le dit", async () => {
+    const ENSUITE =
+      "Ensuite, si les contrôles ratent, l'app commande seule un nouvel objet : 30 crédits, 3 fois au plus.";
+    expect(REFERENCES_CHOIX.lancer.ensuite).toBe(ENSUITE);
+    mockApi({
+      ...BASE,
+      [`GET /api/lots/${LID}/references`]: REFERENCES_CHOIX,
+    });
+    rendreApp(`/projets/${LID}/look`);
+    const bouton = await screen.findByRole("button", {
+      name: "Lancer la fabrication 3D · 60 crédits →",
+    });
+    expect(bouton.parentElement).toHaveTextContent(ENSUITE);
+  });
+
   it("réécrire la consigne : la phrase de l'app s'affiche, ta version part avec « Refaire 4 images »", async () => {
     let r = REFERENCES;
     const { appels } = mockApi({

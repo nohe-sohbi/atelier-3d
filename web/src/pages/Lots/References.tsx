@@ -608,6 +608,9 @@ export function References({ lotId, onChangement }: Props) {
             {r.lancer.note ? (
               <span className="references__manque">{r.lancer.note}</span>
             ) : null}
+            {r.lancer.ensuite ? (
+              <p className="generation__ensuite">{r.lancer.ensuite}</p>
+            ) : null}
           </div>
         </div>
       </div>

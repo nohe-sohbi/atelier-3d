@@ -894,6 +894,9 @@ export interface BoutonLancer {
   corps?: { prix: number } | null;
   vers?: string;
   note: string | null;
+  /** Sous le bouton : ce que l'app peut commander seule ensuite (« Ensuite, si les contrôles ratent… »), quand il
+   *  lance un objet fait par IA ; null sinon. */
+  ensuite?: string | null;
 }
 
 /** POST /api/lots/{id}/lancer */

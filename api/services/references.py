@@ -1107,8 +1107,10 @@ def lancer(conn: sqlite3.Connection, cfg: dict, lot_id: int, prix: int | None = 
 
 def bouton_lancer(conn: sqlite3.Connection, cfg: dict, lot_id: int) -> dict:
     """Le bouton de lancement du Look, tel que l'API le donne : son texte avec son prix (« Lancer la fabrication 3D ·
-    60 crédits », « · gratuit »), le prix que son clic porte (`corps.prix`, vérifié par `lancer`), et sous lui ce que
-    Blender introuvable change. Tout lancé, il devient « Fabrication lancée · La suivre », vers la Fabrication.
+    60 crédits », « · gratuit »), le prix que son clic porte (`corps.prix`, vérifié par `lancer`), sous lui ce que
+    Blender introuvable change, et ce que l'app peut commander seule ensuite quand il lance un objet fait par IA
+    (`ensuite`, `facons.ensuite` : rien pour un projet fait tout par script, ni quand les relances valent 0). Tout
+    lancé, il devient « Fabrication lancée · La suivre », vers la Fabrication.
     """
     from api.services import bandeaux
 
@@ -1118,14 +1120,16 @@ def bouton_lancer(conn: sqlite3.Connection, cfg: dict, lot_id: int) -> dict:
     if not a_lancer:
         return {"texte": LANCER, "prix": None, "corps": None, "note": None}
     prix = prix_du_lancement(conn, a_lancer, get_meshy(cfg).credits_3d)
+    ia = any(o["voie"] == "ia" for o in a_lancer)
     note = None
     if bandeaux.blender_introuvable(conn, cfg):
-        note = SANS_BLENDER_IA if any(o["voie"] == "ia" for o in a_lancer) else SANS_BLENDER
+        note = SANS_BLENDER_IA if ia else SANS_BLENDER
     return {
         "texte": f"{LANCER} · {lots_svc.prix_texte(prix)}",
         "prix": prix,
         "corps": {"prix": prix},
         "note": note,
+        "ensuite": facons.ensuite(cfg) if ia else None,
     }
 
 
