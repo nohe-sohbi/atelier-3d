@@ -13,6 +13,7 @@ import { ModifierStyle } from "./ModifierStyle";
 import { NouveauStyle } from "./NouveauStyle";
 import {
   coutPlanche,
+  depassePlanche,
   dateCourte,
   formatNombre,
   libelleEtat,
@@ -309,7 +310,9 @@ export function Styles() {
                         onClick={() =>
                           reessayerPlanche(detail.planche_en_echec!)
                         }
-                        disabled={relance}
+                        disabled={
+                          relance || Boolean(detail.planche_en_echec.desactive)
+                        }
                       >
                         {detail.planche_en_echec.relancer}
                       </button>
@@ -337,6 +340,10 @@ export function Styles() {
                           type="button"
                           className="bouton bouton--petit"
                           onClick={() => setFenetre("planche")}
+                          disabled={
+                            depassePlanche(detail.images_planche, estimation) >
+                            0
+                          }
                         >
                           Dessiner la planche ·{" "}
                           {coutPlanche(detail.images_planche, estimation)}

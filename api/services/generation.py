@@ -33,6 +33,7 @@ from api.services import (
     facons,
     generateurs_registre,
     images_meshy,
+    plafond,
     styles,
     taches,
     workers,
@@ -256,12 +257,15 @@ def _actions(
     credits_3d: int,
     dernier: bool = False,
     autres_facons: list[dict] | None = None,
+    depasse_3d: int = 0,
 ) -> list[dict]:
     """Les boutons de la carte d'un objet, le geste que nomme son motif en premier. Les boutons de reprise disent
     leur prix : « Refaire » est gratuit pour un objet fait par script et quand il reprend l'objet déjà reçu de
     Meshy, ou la commande déjà passée ; une autre image commande un nouvel objet, une autre version du script est
     gratuite. Pas de « Refaire »
-    quand le script de l'objet a échoué : avec les mêmes réglages, il échouerait de même.
+    quand le script de l'objet a échoué : avec les mêmes réglages, il échouerait de même. `depasse_3d` : de combien
+    un objet 3D de plus ferait passer le plafond Meshy ; un bouton qui en commanderait un le dit
+    (« · dépasse ton plafond Meshy de 10 ») et ne se clique pas (`desactive`).
     """
     objet = f"/api/lots/{lot_id}/objets/{o['id']}"
     if o["retire"]:
@@ -276,23 +280,27 @@ def _actions(
     reprises = []
     if peut_fabriquer and essai is not None and cause != echecs.SCRIPT:
         prix = prix_refaire(conn, o, credits_3d)
+        depasse = depasse_3d if prix else 0
         reprises.append(
             {
-                "texte": f"Refaire · {lots_svc.prix_texte(prix)}",
+                "texte": f"Refaire · {lots_svc.prix_texte(prix)}{plafond.suffixe(depasse)}",
                 "post": f"/api/lots/{lot_id}/fabriquer",
                 # Le prix affiché part avec le clic : il est refusé si ce n'est plus celui du geste.
                 "corps": {"objet_id": o["id"], "prix": prix},
+                **({"desactive": True} if depasse else {}),
             }
         )
     if peut_rechoisir:
         autre = {
             "texte": (
                 f"Choisir une autre image · {lots_svc.prix_texte(credits_3d)}"
+                f"{plafond.suffixe(depasse_3d)}"
                 if ia
                 else f"Choisir une autre version · {lots_svc.prix_texte(0)}"
             ),
             "post": f"{objet}/rouvrir",
             "puis": adresses.projet(lot_id, "references"),
+            **({"desactive": True} if ia and depasse_3d else {}),
         }
         # Des contrôles qui ratent encore : refaire redonnerait un objet du même look, le motif dit d'en changer.
         reprises.insert(0 if cause == echecs.CONTROLES else len(reprises), autre)
@@ -401,9 +409,13 @@ def bouton_relancer(conn: sqlite3.Connection, cfg: dict, t: dict) -> dict | None
     prix = prix_de_la_relance(conn, cfg, t)
     if prix is None:
         return {"texte": "Relancer"}
-    bouton = {"texte": f"Relancer · {prix['texte']}"}
+    # Des images que Meshy n'a pas rendues : au-delà du plafond, le bouton le dit et ne se clique pas.
+    depasse = plafond.depassement(conn, cfg, plafond.cout(conn, cfg, t)) if prix["prix"] else 0
+    bouton = {"texte": f"Relancer · {prix['texte']}{plafond.suffixe(depasse)}"}
     if prix["prix"] is not None:
         bouton["corps"] = {"prix": prix["prix"]}
+    if depasse:
+        bouton["desactive"] = True
     return bouton
 
 
@@ -414,8 +426,13 @@ def relancer(conn: sqlite3.Connection, cfg: dict, tache_id: int, prix: float | N
     travail échoué ou annulé ne bouge pas entre les deux, et la relance elle-même se décide dans sa transaction (un
     double clic ne relance qu'une fois)."""
     t = taches.lire_tache(conn, tache_id)
-    if prix is not None and taches.peut_relancer(conn, t):
-        _verifier_le_prix(prix, prix_de_la_relance(conn, cfg, t))
+    if taches.peut_relancer(conn, t):
+        if prix is not None:
+            _verifier_le_prix(prix, prix_de_la_relance(conn, cfg, t))
+        if t["type"] in TRAVAUX_MESHY:
+            # Ce que la relance commandera à Meshy (toutes les images de la série, qui se notent ensemble) ne passe
+            # pas le plafond.
+            plafond.verifier(conn, cfg, plafond.cout(conn, cfg, t))
     return taches.relancer_tache(conn, tache_id)
 
 
@@ -505,6 +522,8 @@ def vue(conn: sqlite3.Connection, cfg: dict, lot_id: int) -> dict:
     meshy_simule = cfgmod.mode(cfg, "meshy") == "simule"
     meshy = get_meshy(cfg)
     credits_3d = meshy.credits_3d
+    # Un objet 3D de plus ferait-il passer le plafond Meshy ? « Refaire » et « Choisir une autre image » le disent.
+    depasse_3d = plafond.depassement(conn, cfg, credits_3d)
     manifestes, _ = generateurs_registre.manifestes()
     lignes = []
     for o in sorted(fabriques + retires, key=lambda x: (x["ordre"], x["id"])):
@@ -559,6 +578,7 @@ def vue(conn: sqlite3.Connection, cfg: dict, lot_id: int) -> dict:
             lots_svc.dernier_objet(tous, o["id"]),
             # L'autre façon se propose ici pour un objet en échec ; pour un objet jeté, à la Validation.
             facons.actions(conn, cfg, lot_id, o, manifestes) if o["en_echec"] else [],
+            depasse_3d,
         )
         # Un objet fait par IA qui repart peut encore rater ses contrôles : l'app en commande alors un autre, seule.
         # L'avertissement suit le bouton, quel que soit l'état de l'objet : en échec, ou revenu au Look avec

@@ -6,7 +6,7 @@ from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel, ConfigDict, Field
 
 from api.dependances import Config, Db
-from api.services import fabrication, facons, generation, taches
+from api.services import fabrication, facons, generation, plafond, taches
 
 router = APIRouter(prefix="/taches", tags=["taches"])
 Etat = Literal["en_attente", "en_cours", "terminee", "echouee", "annulee"]
@@ -73,7 +73,7 @@ def relancer(tache_id: int, conn: Db, cfg: Config, corps: RelanceIn | None = Non
         return generation.relancer(conn, cfg, tache_id, corps.prix if corps else None)
     except taches.TacheIntrouvable as e:
         raise HTTPException(404, str(e)) from e
-    except (taches.TransitionInterdite, facons.PrixChange) as e:
+    except (taches.TransitionInterdite, facons.PrixChange, plafond.PlafondDepasse) as e:
         raise HTTPException(409, str(e)) from e
 
 

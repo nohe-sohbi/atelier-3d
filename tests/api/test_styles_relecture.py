@@ -359,7 +359,7 @@ def test_m4_import_dans_l_ordre_des_versions(atelier, conn):
 
 def test_i8_estimation_et_202_suivent_le_tarif_de_l_adaptateur(client, monkeypatch):
     e = client.get("/api/styles/estimation-planche").json()
-    assert e == {"credits_par_image": 3, "images_max": 6, "simule": True}
+    assert e == {"credits_par_image": 3, "images_max": 6, "simule": True, "plafond_restant": 1000}
     monkeypatch.setattr(MeshySimule, "credits_image", 5)
     assert client.get("/api/styles/estimation-planche").json()["credits_par_image"] == 5
     d = _nouveau(client)
@@ -597,10 +597,15 @@ def test_m15_valeurs_negatives_refusees(client, champs):
 
 
 def test_routes_taches_en_http(client, conn, cfg, atelier):
+    from api import config as cfgmod
+
     ecrire_config(
         atelier.config,
-        lambda c: c["services"]["meshy"].update({"credits_mensuels": 10}),
+        lambda c: c["services"]["meshy"].update({"credits_mensuels": 20}),
     )
+    # 15 crédits dépensés chez Meshy hors de l'app (un autre outil, le site de Meshy) : la planche (18) passe le
+    # plafond de l'app, qui ne compte que ses dépenses, et Meshy la refusera faute de crédits.
+    get_meshy(cfgmod.charger()).image_vers_image("ailleurs", None, 5)
     d = _nouveau(client)
     tid = client.post(f"/api/styles/{d['id']}/planche").json()["tache_id"]
     assert [
@@ -613,9 +618,7 @@ def test_routes_taches_en_http(client, conn, cfg, atelier):
     assert client.post(f"/api/taches/{tid}/annuler").status_code == 409
     t = client.post(f"/api/taches/{tid}/relancer").json()
     assert t["etat"] == "en_attente" and t["tentatives"] == 0
-    from api import config as cfgmod
-
-    _worker_tourne(cfgmod.charger())  # 10 crédits pour 18 : échec définitif
+    _worker_tourne(cfgmod.charger())  # 5 crédits chez Meshy pour 18 : échec définitif
     assert client.get("/api/taches", params={"etat": "echouee"}).json()["taches"][0]["id"] == tid
     assert client.get("/api/taches/999").status_code == 404
     assert client.post("/api/taches/999/annuler").status_code == 404

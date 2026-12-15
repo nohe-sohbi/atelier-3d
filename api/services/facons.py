@@ -24,7 +24,7 @@ from api import config as cfgmod
 from api import db
 from api.adapters import get_meshy
 from api.adapters.meshy.base import IMAGES_REFERENCE_PAR_OBJET
-from api.services import adresses, echecs, evenements
+from api.services import adresses, echecs, evenements, plafond
 from api.services import generateurs_registre as registre
 from api.services import lots as lots_svc
 from api.services.routage import GENERATEUR_IA, VOIES_PAS_CONSTRUITES
@@ -217,13 +217,16 @@ def actions(
         if refus(conn, o, voie, generateurs) is not None:
             continue
         prix = prix_de(voie, cfg)
+        # « Refaire par IA · 42 crédits » au-delà du plafond Meshy : il le dit et ne se clique pas.
+        depasse = plafond.depassement(conn, cfg, prix)
         boutons.append(
             {
-                "texte": f"Refaire {NOMS[voie]} · {lots_svc.prix_texte(prix)}",
+                "texte": f"Refaire {NOMS[voie]} · {lots_svc.prix_texte(prix)}{plafond.suffixe(depasse)}",
                 "post": f"/api/lots/{lot_id}/objets/{o['id']}/facon",
                 "corps": {"voie": voie, "prix": prix},
                 "confirmation": question(o, voie, cfg, essai_a_refaire),
                 "puis": adresses.projet(lot_id, "references"),
+                **({"desactive": True} if depasse else {}),
             }
         )
     return boutons
@@ -260,6 +263,7 @@ def changer(
         if motif:
             raise ChangementImpossible(motif)
         verifier_prix(prix, prix_de(voie, cfg))
+        plafond.verifier(conn, cfg, prix_de(voie, cfg))
         if not confirme:
             raise ChangementImpossible(question(o, voie, cfg, lots_svc.essai_accepte(conn, lot_id)))
         conn.execute(

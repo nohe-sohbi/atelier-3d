@@ -906,7 +906,8 @@
   "GET /api/styles/estimation-planche": {
     "credits_par_image": 3,
     "images_max": 6,
-    "simule": true
+    "simule": true,
+    "plafond_restant": 1000
   },
   "POST /api/styles/palette": {
     "palette": [

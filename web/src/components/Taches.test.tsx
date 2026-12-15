@@ -74,6 +74,29 @@ describe("L'état du travail de fond", () => {
 });
 
 describe("La liste des travaux", () => {
+  it("« Relancer » qui dépasserait le plafond Meshy le dit et ne se clique pas", () => {
+    const libre = TACHES_RECENTES.taches.find(
+      (t) => t.relancer && !t.relancer.corps,
+    )!;
+    const texte = "Relancer · 3 crédits · dépasse ton plafond Meshy de 2";
+    const payante: TacheVue = {
+      ...libre,
+      id: 9002,
+      libelle: "Images du look (Meshy)",
+      relancer: { texte, corps: { prix: 3 }, desactive: true },
+    };
+    render(
+      <MemoryRouter>
+        <ListeTaches
+          taches={[payante]}
+          onChangement={() => undefined}
+          vide="Aucun travail"
+        />
+      </MemoryRouter>,
+    );
+    expect(screen.getByRole("button", { name: texte })).toBeDisabled();
+  });
+
   it("« Relancer » dit son prix quand il commande à Meshy ou à Claude, et son clic le porte ; sinon « Relancer » tout court", async () => {
     // Le travail qui échoue exprès ne commande rien : l'API le dit « Relancer », sans prix à porter.
     const libre = TACHES_RECENTES.taches.find(

@@ -176,3 +176,93 @@ def test_la_depense_qui_compte_est_celle_de_la_periode_dans_le_mode_en_cours(con
         assert plafond.depassement(conn, cfgmod.charger(), 30) == 24
         assert plafond.depassement(conn, cfgmod.charger(), 0) == 0
         assert db.une(conn, "SELECT COUNT(*) AS n FROM taches")["n"] == 2
+
+
+def test_refaire_et_choisir_une_autre_image_au_dela_du_plafond(client, conn, cfg, monkeypatch):
+    from tests.api.test_echecs import REFAIRE_GRATUIT, _boutons, _carte, _commandes_meshy
+    from tests.api.test_prix_du_clic import _choisir, _en_panne_de_blender, _images
+
+    def bouton(debut: str) -> dict:
+        return next(a for a in _carte(client, lid, oid)["actions"] if a["texte"].startswith(debut))
+
+    # Un objet fait par IA en panne de Blender : ses 4 images et son premier objet payés, 42 crédits.
+    lid, oid = _en_panne_de_blender(client, conn, cfg, monkeypatch)
+    _regler_plafond(client, 50)
+    # « Refaire · gratuit » reprend l'objet reçu : il ne commande rien, rien à dépasser.
+    assert REFAIRE_GRATUIT in _boutons(_carte(client, lid, oid))
+    autre = bouton("Choisir une autre image")
+    assert autre["texte"] == "Choisir une autre image · 30 crédits · " + DEPASSE.format(22)
+    assert autre["desactive"] is True
+    r = client.post(autre["post"])
+    assert r.status_code == 409 and DEPASSE.format(22) in r.json()["erreur"], r.text
+    assert _carte(client, lid, oid)["statut"] == "En échec"  # il n'est pas revenu au Look
+
+    # Le plafond relevé, l'autre image se choisit ; « Refaire · 30 crédits » la commanderait.
+    _regler_plafond(client, 72)
+    autre = bouton("Choisir une autre image")
+    assert "desactive" not in autre and client.post(autre["post"]).status_code == 200
+    _choisir(client, lid, oid, _images(client, lid)[1])
+    _regler_plafond(client, 50)
+    refaire = bouton("Refaire · 30 crédits")
+    assert refaire["texte"] == "Refaire · 30 crédits · " + DEPASSE.format(22)
+    assert refaire["desactive"] is True
+    commandes = _commandes_meshy(cfg)
+    r = client.post(refaire["post"], json=refaire["corps"])
+    assert r.status_code == 409 and DEPASSE.format(22) in r.json()["erreur"], r.text
+    assert _commandes_meshy(cfg) == commandes
+
+
+def test_refaire_par_ia_au_dela_du_plafond(client, conn, cfg):
+    from tests.api.test_echecs import _carte, _objet_recu
+    from tests.api.test_facons import _lance_avant
+
+    # Un objet lancé « mixte » avant la refonte : seules ses images sont payées, 12 crédits.
+    lid, oid = _objet_recu(client, conn, cfg)
+    _lance_avant(conn, lid, oid, "mixte")
+    _regler_plafond(client, 50)
+    par_ia = next(
+        a for a in _carte(client, lid, oid)["actions"] if a["texte"].startswith("Refaire par IA")
+    )
+    assert par_ia["texte"] == "Refaire par IA · 42 crédits · " + DEPASSE.format(4)
+    assert par_ia["desactive"] is True
+    series = _travaux(conn, "references_images")
+    r = client.post(par_ia["post"], json={**par_ia["corps"], "confirme": True})
+    assert r.status_code == 409 and DEPASSE.format(4) in r.json()["erreur"], r.text
+    assert _travaux(conn, "references_images") == series
+    assert _carte(client, lid, oid)["voie"] == "mixte"
+
+
+def test_reessayer_et_relancer_une_serie_au_dela_du_plafond(client, conn, cfg, monkeypatch):
+    from api.services import plafond, taches
+    from tests.api.test_references import _objets, _une_image_ratee
+
+    # Meshy rate une image d'une série : son travail s'arrête ; ses 4 images se noteront ensemble à son rangement.
+    lid, ratee, _ = _une_image_ratee(client, conn, cfg, monkeypatch)
+    _regler_plafond(client, plafond.depense(conn, cfgmod.charger()) + 10)
+    erreur = _objets(client, lid)[ratee["objet_id"]]["erreur"]
+    assert erreur["relancer"] == "Réessayer · 3 crédits · " + DEPASSE.format(2)
+    assert erreur["desactive"] is True
+    ligne = next(
+        t for t in client.get("/api/worker/taches").json()["taches"] if t["id"] == ratee["id"]
+    )
+    assert ligne["relancer"] == {
+        "texte": "Relancer · 3 crédits · " + DEPASSE.format(2),
+        "corps": {"prix": 3},
+        "desactive": True,
+    }
+    for corps in ({"prix": 3}, None):
+        r = client.post(f"/api/taches/{ratee['id']}/relancer", json=corps)
+        assert r.status_code == 409 and DEPASSE.format(2) in r.json()["erreur"], r.text
+    assert taches.lire_tache(conn, ratee["id"])["etat"] == "echouee"
+
+
+def test_dessiner_la_planche_au_dela_du_plafond(client, conn):
+    from tests.api.test_styles_relecture import _nouveau
+
+    style = _nouveau(client)
+    _regler_plafond(client, 10)
+    assert client.get("/api/styles/estimation-planche").json()["plafond_restant"] == 10
+    for chemin in (f"/api/styles/{style['id']}/planche",):
+        r = client.post(chemin)
+        assert r.status_code == 409 and DEPASSE.format(8) in r.json()["erreur"], r.text
+    assert _travaux(conn, "planche_style") == 0

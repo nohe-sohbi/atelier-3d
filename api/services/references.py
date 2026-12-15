@@ -922,10 +922,11 @@ def fichier_public(proposition_id: int) -> Path:
     return chemin
 
 
-def rouvrir(conn: sqlite3.Connection, lot_id: int, objet_id: int) -> dict:
+def rouvrir(conn: sqlite3.Connection, lot_id: int, objet_id: int, cfg: dict | None = None) -> dict:
     """« Choisir une autre référence » depuis Génération : un objet dont la fabrication a échoué revient aux Références
     (un générateur refait toujours le même objet ; pour l'IA, une autre image change tout). Un objet retiré du projet
-    ne bouge pas tant qu'il n'est pas remis.
+    ne bouge pas tant qu'il n'est pas remis. « Choisir une autre image · 30 crédits » dit le prix de l'objet que son
+    lancement commandera : au-delà du plafond Meshy, il est refusé (`plafond.PlafondDepasse`).
     """
     from api.services import fabrication_ia
 
@@ -944,7 +945,10 @@ def rouvrir(conn: sqlite3.Connection, lot_id: int, objet_id: int) -> dict:
     )
     if essai is None or essai["etat"] != "echec" or actif:
         raise ReferenceImpossible("sa fabrication n'a pas échoué : rien à rechoisir")
+    cfg = cfg if cfg is not None else cfgmod.charger()
     with db.transaction(conn):
+        if o["voie"] == "ia":
+            plafond.verifier(conn, cfg, get_meshy(cfg).credits_3d)
         conn.execute("UPDATE objets SET etape = 'references' WHERE id = ?", (objet_id,))
         conn.execute("UPDATE pieces SET etape = 'references' WHERE objet_id = ?", (objet_id,))
         # Il repart : son échec n'est plus une nouvelle.
@@ -1187,16 +1191,21 @@ def _erreur_recente(conn: sqlite3.Connection, objet_id: int) -> dict | None:
     )
     if t is None or t["etat"] not in ("echouee", "annulee"):
         return None
-    relance = generation.prix_de_la_relance(conn, cfgmod.charger(), taches._charger(t))
+    cfg = cfgmod.charger()
+    tache = taches._charger(t)
+    relance = generation.prix_de_la_relance(conn, cfg, tache)
     prix = relance["prix"] if relance else 0
+    # Au-delà du plafond Meshy, « Réessayer » le dit et ne se clique pas.
+    depasse = plafond.depassement(conn, cfg, plafond.cout(conn, cfg, tache)) if prix else 0
     return {
         "tache_id": t["id"],
         "message": taches.en_clair(t["erreur"])
         or ("annulée" if t["etat"] == "annulee" else "échec"),
         "peut_relancer": True,
         # Le bouton dit ce que son clic commande : « Réessayer · 3 crédits », « Réessayer · gratuit ».
-        "relancer": f"Réessayer · {lots_svc.prix_texte(prix)}",
+        "relancer": f"Réessayer · {lots_svc.prix_texte(prix)}{plafond.suffixe(depasse)}",
         "prix": prix,
+        "desactive": bool(depasse),
     }
 
 

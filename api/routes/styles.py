@@ -7,9 +7,10 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, File, HTTPException, UploadFile
 from pydantic import BaseModel, ConfigDict, Field
 
+from api import config as cfgmod
 from api.adapters import get_meshy
 from api.dependances import Config, Db
-from api.services import palette, refus, style_yaml, styles
+from api.services import palette, plafond, refus, style_yaml, styles
 
 router = APIRouter(prefix="/styles", tags=["styles"])
 
@@ -111,6 +112,7 @@ def _erreurs(fn, *args, creation: bool = False):
         styles.StyleUtilise,
         styles.AucuneImageGardee,
         styles.PlancheEnCours,
+        plafond.PlafondDepasse,
     ) as e:
         raise HTTPException(409, str(e)) from e
     except style_yaml.StyleInvalide as e:
@@ -128,13 +130,16 @@ def lister(conn: Db) -> dict:
 
 
 @router.get("/estimation-planche")
-def estimation_planche(cfg: Config) -> dict:
-    """Tarif de l'adaptateur Meshy (réel ou simulé) : l'interface n'affiche que ces chiffres."""
+def estimation_planche(conn: Db, cfg: Config) -> dict:
+    """Tarif de l'adaptateur Meshy (réel ou simulé) : l'interface n'affiche que ces chiffres ; et ce que le plafond
+    Meshy laisse à dépenser dans la période (`plafond_restant`) : une planche plus chère le dit et ne se demande pas.
+    """
     meshy = get_meshy(cfg)
     return {
         "credits_par_image": meshy.credits_image,
         "images_max": styles.NB_IMAGES_PLANCHE,
         "simule": meshy.mode == "simule",
+        "plafond_restant": max(0, cfgmod.plafond_meshy(cfg) - plafond.engage(conn, cfg)),
     }
 
 

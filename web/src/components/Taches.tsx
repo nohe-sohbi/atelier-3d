@@ -179,7 +179,7 @@ function LigneTache({
               type="button"
               className="bouton bouton--petit"
               onClick={() => agir("relancer")}
-              disabled={occupe}
+              disabled={occupe || Boolean(t.relancer?.desactive)}
             >
               {t.relancer?.texte ?? "Relancer"}
             </button>

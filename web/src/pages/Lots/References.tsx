@@ -355,7 +355,7 @@ function CarteObjet({
               type="button"
               className="bouton bouton--petit"
               onClick={() => reessayer(o.erreur!.tache_id, o.erreur!.prix)}
-              disabled={occupe}
+              disabled={occupe || Boolean(o.erreur.desactive)}
             >
               {o.erreur.relancer}
             </button>

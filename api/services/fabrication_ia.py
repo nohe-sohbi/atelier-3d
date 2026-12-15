@@ -42,7 +42,7 @@ from api.adapters.meshy.base import (
     CreditsInsuffisants,
     RefusMeshy,
 )
-from api.services import adresses, couts, echecs, evenements, fabrication, facons, taches
+from api.services import adresses, couts, echecs, evenements, fabrication, facons, plafond, taches
 from api.services import lots as lots_svc
 from api.services import references as references_svc
 from api.services import styles as styles_svc
@@ -224,6 +224,10 @@ def lancer_dans(
     if prix is not None:
         # Le prix affiché engage le clic : rien quand il reprend sans commander, sinon un objet 3D au tarif de Meshy.
         facons.verifier_prix(prix, 0 if repris is not None else get_meshy(cfg).credits_3d)
+    if relance_de is None and repris is None:
+        # Un clic qui commandera un objet 3D ne passe pas le plafond Meshy ; une relance automatique, elle, attendra
+        # le plafond au moment de commander (`plafond.attendre_si_depasse`).
+        plafond.verifier(conn, cfg, get_meshy(cfg).credits_3d)
     numero = 1 + int(
         db.une(
             conn,

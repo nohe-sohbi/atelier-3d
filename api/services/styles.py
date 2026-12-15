@@ -26,7 +26,8 @@ import yaml
 
 from api import chemins, db
 from api import config as cfgmod
-from api.services import couts, images_meshy, refus, style_yaml, taches
+from api.adapters import get_meshy
+from api.services import couts, images_meshy, plafond, refus, style_yaml, taches
 
 log = logging.getLogger("api.styles")
 
@@ -799,13 +800,17 @@ def planche_en_echec(conn: sqlite3.Connection, style_id: int) -> dict | None:
     t = taches._charger(r)
     if not taches.peut_relancer(conn, t):
         return None
-    relance = generation.prix_de_la_relance(conn, cfgmod.charger(), t)
+    cfg = cfgmod.charger()
+    relance = generation.prix_de_la_relance(conn, cfg, t)
+    # Au-delà du plafond Meshy, « Réessayer » le dit et ne se clique pas.
+    depasse = plafond.depassement(conn, cfg, plafond.cout(conn, cfg, t)) if relance["prix"] else 0
     return {
         "tache_id": t["id"],
         "message": taches.en_clair(t["erreur"])
         or ("la planche a été annulée" if t["etat"] == "annulee" else "la planche s'est arrêtée"),
-        "relancer": f"Réessayer · {relance['texte']}",
+        "relancer": f"Réessayer · {relance['texte']}{plafond.suffixe(depasse)}",
         "corps": {"prix": relance["prix"]},
+        "desactive": bool(depasse),
     }
 
 
@@ -841,6 +846,8 @@ def demander_planche(
             raise PlancheEnCours(
                 "la planche de ce style se dessine déjà : attends qu'elle arrive pour la redemander"
             )
+        # Ses images, commandées à Meshy, ne passent pas le plafond.
+        plafond.verifier(conn, cfg, len(params["objets"]) * get_meshy(cfg).credits_image)
         tache_id = taches.inserer_tache(conn, TYPE_TACHE_PLANCHE, "meshy", params, cfg=cfg)
     return tache_id, len(params["objets"])
 

@@ -55,14 +55,29 @@ export function libelleEtat(etat: StyleResume["etat"]): "Actif" | "Brouillon" {
   return etat === "valide" ? "Actif" : "Brouillon";
 }
 
-/** « 6 images, 18 crédits » d'après le tarif de l'adaptateur ; sans tarif lu, le nombre d'images seul. */
+/** De combien `images` images de planche feraient passer le plafond Meshy, d'après ce qu'il laisse à dépenser
+ *  (`plafond_restant`, donné par l'API) ; 0 quand elles passent, ou sans tarif lu. */
+export function depassePlanche(
+  images: number,
+  estimation: EstimationPlanche | null,
+): number {
+  if (!estimation) return 0;
+  return Math.max(
+    0,
+    images * estimation.credits_par_image - estimation.plafond_restant,
+  );
+}
+
+/** « 6 images, 18 crédits » d'après le tarif de l'adaptateur ; sans tarif lu, le nombre d'images seul. Au-delà du
+ *  plafond Meshy, il le dit : « · dépasse ton plafond Meshy de 8 ». */
 export function coutPlanche(
   images: number,
   estimation: EstimationPlanche | null,
 ): string {
   const texte = pluriel(images, "image", "images");
   if (!estimation) return texte;
-  return `${texte}, ${pluriel(images * estimation.credits_par_image, "crédit", "crédits")}${estimation.simule ? " · simulé" : ""}`;
+  const depasse = depassePlanche(images, estimation);
+  return `${texte}, ${pluriel(images * estimation.credits_par_image, "crédit", "crédits")}${estimation.simule ? " · simulé" : ""}${depasse ? ` · dépasse ton plafond Meshy de ${depasse}` : ""}`;
 }
 
 /** « caisse 0.6 0.4 0.4 » par ligne → {caisse: [0.6, 0.4, 0.4]}. Les lignes incomplètes sont ignorées. */

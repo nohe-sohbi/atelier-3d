@@ -96,9 +96,9 @@ async def image(
 
 
 @router.post("/{lot_id}/objets/{objet_id}/rouvrir")
-def rouvrir(lot_id: int, objet_id: int, conn: Db) -> dict:
+def rouvrir(lot_id: int, objet_id: int, conn: Db, cfg: Config) -> dict:
     """« Choisir une autre version » (code) ou « une autre image » (IA) : un objet en échec revient aux Références."""
-    return _erreurs(references.rouvrir, conn, lot_id, objet_id)
+    return _erreurs(references.rouvrir, conn, lot_id, objet_id, cfg)
 
 
 @router.post("/{lot_id}/lancer", status_code=202)

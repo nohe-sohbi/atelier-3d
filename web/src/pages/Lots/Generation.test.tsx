@@ -590,6 +590,35 @@ describe("Génération · un objet en échec", () => {
     expect(within(details).getByText("Détails").tagName).toBe("SUMMARY");
   });
 
+  it("un bouton de carte qui dépasserait le plafond Meshy le dit et ne se clique pas", async () => {
+    const autre = action(ECHOUE, "Choisir une autre image");
+    const texte = `${autre.texte} · dépasse ton plafond Meshy de 22`;
+    const echoue = {
+      ...ECHOUE,
+      actions: ECHOUE.actions.map((a) =>
+        a === autre ? { ...a, texte, desactive: true } : a,
+      ),
+    };
+    mockApi({
+      ...BASE_ECHEC,
+      [`GET /api/lots/${EID}/generation`]: {
+        ...GENERATION_ECHEC,
+        objets: GENERATION_ECHEC.objets.map((o) =>
+          o.id === ECHOUE.id ? echoue : o,
+        ),
+      },
+    });
+    rendreApp(`/projets/${EID}/fabrication`);
+    await screen.findByRole("list", { name: "Objets du projet" });
+    const carte = within(document.getElementById(`objet-${ECHOUE.id}`)!);
+    expect(
+      carte.getByRole("button", { name: `${texte} : ${ECHOUE.nom}` }),
+    ).toBeDisabled();
+    expect(
+      carte.getByRole("button", { name: `Refaire · gratuit : ${ECHOUE.nom}` }),
+    ).toBeEnabled();
+  });
+
   it("sous ses boutons, la carte d'un objet fait par IA dit ce que l'app peut commander ensuite ; pas celle d'un objet retiré", async () => {
     mockApi({
       ...BASE_ECHEC,

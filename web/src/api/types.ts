@@ -369,6 +369,8 @@ export interface PlancheEnEchec {
   message: string;
   relancer: string;
   corps: { prix: number };
+  /** « Réessayer » ferait passer le plafond Meshy : il le dit et ne se clique pas. */
+  desactive?: boolean;
 }
 
 /** GET /api/styles/estimation-planche : le tarif de l'adaptateur Meshy, seul chiffre affiché. */
@@ -376,6 +378,8 @@ export interface EstimationPlanche {
   credits_par_image: number;
   images_max: number;
   simule: boolean;
+  /** Ce que le plafond Meshy laisse à dépenser dans la période : une planche plus chère le dit et ne se demande pas. */
+  plafond_restant: number;
 }
 
 export interface TacheLancee {
@@ -470,6 +474,9 @@ export interface ActionApi {
   /** Sous le bouton : ce que l'app peut commander seule après le clic, et son prix (« Relancer les 2 travaux en
    *  échec », dans Réglages). */
   ensuite?: string | null;
+  /** Le clic ferait passer le plafond Meshy : le texte le dit (« · dépasse ton plafond Meshy de 10 »), et le bouton
+   *  ne se clique pas. */
+  desactive?: boolean;
 }
 
 /** Où en est un lot : étape 1 à 6, 7 = terminé ; statut, ton et lien calculés par l'API. Le lien mène à l'écran où
@@ -711,7 +718,12 @@ export interface TacheVue {
   /** Le bouton « Relancer », donné par l'API : avec son prix quand il commande à Meshy ou à Claude (« Relancer · 3
    *  crédits », « Relancer · simulé, gratuit »), et le prix que son clic porte, refusé s'il a changé ; « Relancer »
    *  tout court sinon. null quand le travail ne se relance pas. */
-  relancer: { texte: string; corps?: { prix: number } } | null;
+  relancer: {
+    texte: string;
+    corps?: { prix: number };
+    /** La relance ferait passer le plafond Meshy : le texte le dit, et le bouton ne se clique pas. */
+    desactive?: boolean;
+  } | null;
   peut_annuler: boolean;
   /** Réglages · File de tâches : le lot ou le style de la tâche. */
   contexte?: { libelle: string; lien: string } | null;
@@ -854,6 +866,8 @@ export interface ObjetReferences {
     /** « Réessayer · 3 crédits » : ce que le clic recommande à Meshy (une image ratée ne l'est jamais sans lui). */
     relancer: string;
     prix: number;
+    /** « Réessayer » ferait passer le plafond Meshy : il le dit et ne se clique pas. */
+    desactive?: boolean;
   } | null;
 }
 

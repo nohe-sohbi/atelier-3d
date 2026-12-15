@@ -34,6 +34,7 @@ import {
   NOM_STYLE_MAX,
   NOM_STYLE_VIDE,
   coutPlanche,
+  depassePlanche,
   lireDimensions,
   lisible,
   pluriel,
@@ -750,7 +751,13 @@ export function NouveauStyle({
               type="button"
               className="bouton bouton--primaire"
               onClick={soumettre}
-              disabled={occupe || lecture || !nom.trim() || imagesAvant === 0}
+              disabled={
+                occupe ||
+                lecture ||
+                !nom.trim() ||
+                imagesAvant === 0 ||
+                depassePlanche(imagesAvant, estimation) > 0
+              }
             >
               Dessiner la première planche ·{" "}
               {coutPlanche(imagesAvant, estimation)}
@@ -813,7 +820,9 @@ export function NouveauStyle({
                   type="button"
                   className="bouton bouton--petit"
                   onClick={() => lancer(cree.id, `/styles/${cree.id}/planche`)}
-                  disabled={occupe}
+                  disabled={
+                    occupe || depassePlanche(imagesPlanche, estimation) > 0
+                  }
                 >
                   Dessiner la planche · {coutPlanche(imagesPlanche, estimation)}
                 </button>
@@ -860,7 +869,7 @@ export function NouveauStyle({
                             `/styles/${cree.id}/planche/${img.id}/refaire`,
                           )
                         }
-                        disabled={occupe}
+                        disabled={occupe || depassePlanche(1, estimation) > 0}
                       >
                         Refaire ·{" "}
                         {estimation
@@ -870,6 +879,9 @@ export function NouveauStyle({
                               "crédits",
                             )
                           : "1 image"}
+                        {depassePlanche(1, estimation)
+                          ? ` · dépasse ton plafond Meshy de ${depassePlanche(1, estimation)}`
+                          : ""}
                       </button>
                     </div>
                   </li>

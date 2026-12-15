@@ -382,6 +382,24 @@ describe("Styles", () => {
     expect(screen.queryByText(/Ce nom est déjà pris/)).toBeNull();
   });
 
+  it("une planche qui dépasserait le plafond Meshy le dit et ne se demande pas", async () => {
+    const sansPlanche: StyleDetail = { ...STYLE_PLANCHE, planche: [] };
+    mockApi({
+      ...AVEC_PLANCHE,
+      [`GET /api/styles/${SID}`]: sansPlanche,
+      "GET /api/styles/estimation-planche": {
+        ...ESTIMATION_PLANCHE,
+        plafond_restant: 10,
+      },
+    });
+    rendreApp(`/styles?style=${STYLE_PLANCHE.code}`);
+    expect(
+      await screen.findByRole("button", {
+        name: /^Dessiner la planche · 6 images, 18 crédits.* · dépasse ton plafond Meshy de 8$/,
+      }),
+    ).toBeDisabled();
+  });
+
   it("une planche qui se dessine : la page et la fenêtre disent « Planche en cours · 3 images sur 6 », sans bouton qui la repaie", async () => {
     const enCours: StyleDetail = {
       ...STYLE_PLANCHE,
