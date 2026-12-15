@@ -66,7 +66,7 @@ flowchart LR
 ### P1 · Fabriquer un objet pour son jeu
 
 - But : partir d'un besoin et finir avec un objet gardé, prêt à essayer puis à récupérer pour son jeu.
-- Touche : `api/routes`, `api/services`, `api/adapters`, `api/migrations`, `api/db.py`, `worker`, `pipeline`, `generators`, `web`
+- Touche : `api/routes`, `api/services`, `api/adapters`, `api/migrations`, `api/db.py`, `api/periode.py`, `api/config.py`, `worker`, `pipeline`, `generators`, `web`
 - Dehors : Meshy, l'API Claude ; sur la machine, Blender et glTF-Validator
 
 | Cas d'usage | Ce qui doit rester vrai | Phrases |
