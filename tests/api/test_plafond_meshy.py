@@ -360,3 +360,23 @@ def test_une_serie_et_une_planche_attendent_le_plafond_puis_repartent_au_renouve
         for tid in (serie, planche):
             t = taches.lire_tache(conn, tid)
             assert (t["etat"], t["tentatives"], t["attend_plafond"]) == ("terminee", 1, None)
+
+
+def test_redessiner_les_looks_au_dela_du_plafond_le_dit_et_ne_part_pas(client, conn, atelier):
+    from tests.api.test_validation import _decider, _depenser, _projet
+
+    # Un objet fait par IA à valider : ses 4 images et son objet 3D payés à Meshy simulé, 42 crédits.
+    lid, oid, _ = _projet(client, conn, atelier)
+    _depenser(conn, lid, oid, images_simulees=True, objet_simule=True)
+    objet = client.get(f"/api/lots/{lid}/validation").json()["objets"][0]
+    assert (objet["credits_correction"], objet["correction_depasse"]) == (12, None)
+
+    # 42 + 12 dépasseraient 50 de 4 : le bouton le dit, et « Corriger » est refusé sans rien changer.
+    _regler_plafond(client, 50)
+    objet = client.get(f"/api/lots/{lid}/validation").json()["objets"][0]
+    assert (objet["credits_correction"], objet["correction_depasse"]) == (12, DEPASSE.format(4))
+    r = _decider(client, lid, oid, "corriger", texte="terre cuite plus claire")
+    assert r.status_code == 409 and DEPASSE.format(4) in r.json()["erreur"], r.text
+    o = conn.execute("SELECT etape, consigne FROM objets WHERE id = ?", (oid,)).fetchone()
+    assert (o["etape"], o["consigne"]) == ("revue", None)
+    assert _travaux(conn, "references_images") == 0

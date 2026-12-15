@@ -27,7 +27,7 @@ from typing import Any
 
 from api import config as cfgmod
 from api import db
-from api.adapters.meshy.base import CREDITS_IMAGE
+from api.adapters import get_meshy
 from api.services import (
     a_valider,
     accords,
@@ -37,6 +37,7 @@ from api.services import (
     evenements,
     fabrication,
     facons,
+    plafond,
     references,
     refus,
 )
@@ -335,7 +336,13 @@ def _source(o: dict, essai: dict) -> str:
 
 
 def _objet_vue(conn: sqlite3.Connection, cfg: dict | None, o: dict) -> dict:
+    cfg = cfg if cfg is not None else cfgmod.charger()
     etat = _etat(o)
+    # « Redessiner les looks · 12 crédits » : les 4 images que « Corriger » commande, au tarif de Meshy. Au-delà du
+    # plafond Meshy, le bouton le dit (« dépasse ton plafond Meshy de 6 ») et ne se clique pas ; le refus du serveur
+    # suit la même règle (`references.preparer_dans`).
+    correction = get_meshy(cfg).credits_image * references.PAR_SERIE if o["voie"] == "ia" else 0
+    depasse = plafond.depassement(conn, cfg, correction)
     motif = o.get("motif_jet") if etat == "jete" and o.get("motif_jet") in MOTIFS_JET else None
     vue: dict[str, Any] = {
         "id": o["id"],
@@ -346,7 +353,8 @@ def _objet_vue(conn: sqlite3.Connection, cfg: dict | None, o: dict) -> dict:
         "motif": motif,
         "peut_annuler": etat in ("garde", "jete"),
         "peut_corriger": o["voie"] == "ia",
-        "credits_correction": (CREDITS_IMAGE * references.PAR_SERIE if o["voie"] == "ia" else 0),
+        "credits_correction": correction,
+        "correction_depasse": plafond.texte_depasse(depasse) if depasse else None,
         "modele": None,
         "reference": None,
         "vues": [],

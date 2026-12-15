@@ -1164,7 +1164,8 @@ function FicheObjet({
                         className="bouton bouton--primaire"
                         disabled={
                           occupe ||
-                          (!texte.trim() && !notes.some((n) => n.trim()))
+                          (!texte.trim() && !notes.some((n) => n.trim())) ||
+                          Boolean(objet.correction_depasse)
                         }
                         onClick={() =>
                           onDecider("corriger", {
@@ -1181,6 +1182,9 @@ function FicheObjet({
                               "crédits",
                             )
                           : "gratuit"}
+                        {objet.correction_depasse
+                          ? ` · ${objet.correction_depasse}`
+                          : ""}
                       </button>
                     </>
                   ) : (

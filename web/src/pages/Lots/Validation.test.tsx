@@ -754,6 +754,25 @@ describe("Validation", () => {
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
+  it("corriger au-delà du plafond Meshy : « Redessiner les looks » le dit et ne se clique pas", async () => {
+    const depasse = "dépasse ton plafond Meshy de 4";
+    const depart = structuredClone(VALIDATION);
+    depart.objets.find((o) => o.id === NET.id)!.correction_depasse = depasse;
+    servir({}, depart);
+    const u = userEvent.setup();
+    await ouvrir();
+    await waitFor(() => expect(derniereInstance().charger).toHaveBeenCalled());
+    await u.click(
+      within(panneau(NET.nom)).getByRole("button", { name: "Corriger" }),
+    );
+    await u.type(screen.getByLabelText("Tes remarques"), "plus claire");
+    expect(
+      screen.getByRole("button", {
+        name: `Redessiner les looks · 12 crédits · ${depasse}`,
+      }),
+    ).toBeDisabled();
+  });
+
   it("refaire ramène au Look sans rien dépenser ; un refus du serveur s'affiche tel quel", async () => {
     let refuser = true;
     const { appels } = servir({

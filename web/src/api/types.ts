@@ -1025,6 +1025,9 @@ export interface ObjetValidation {
   peut_annuler: boolean;
   peut_corriger: boolean;
   credits_correction: number;
+  /** « Corriger » ferait passer le plafond Meshy (« dépasse ton plafond Meshy de 6 ») : son bouton le dit et ne se
+   *  clique pas ; null sinon. */
+  correction_depasse?: string | null;
   essai_id: number | null;
   modele: string | null;
   reference: string | null;

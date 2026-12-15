@@ -6038,6 +6038,7 @@
         "peut_annuler": false,
         "peut_corriger": true,
         "credits_correction": 12,
+        "correction_depasse": null,
         "modele": "/api/fichiers/essais/3/modele.glb",
         "reference": null,
         "vues": [
@@ -6160,6 +6161,7 @@
         "peut_annuler": false,
         "peut_corriger": true,
         "credits_correction": 12,
+        "correction_depasse": null,
         "modele": "/api/fichiers/essais/4/modele.glb",
         "reference": null,
         "vues": [
@@ -6281,6 +6283,7 @@
     "peut_annuler": true,
     "peut_corriger": true,
     "credits_correction": 12,
+    "correction_depasse": null,
     "modele": "/api/fichiers/essais/3/modele.glb",
     "reference": null,
     "vues": [
@@ -6405,6 +6408,7 @@
     "peut_annuler": true,
     "peut_corriger": true,
     "credits_correction": 12,
+    "correction_depasse": null,
     "modele": "/api/fichiers/essais/3/modele.glb",
     "reference": null,
     "vues": [
@@ -6590,6 +6594,7 @@
     "peut_annuler": true,
     "peut_corriger": true,
     "credits_correction": 12,
+    "correction_depasse": null,
     "modele": "/api/fichiers/essais/4/modele.glb",
     "reference": null,
     "vues": [
@@ -6698,6 +6703,7 @@
         "peut_annuler": true,
         "peut_corriger": true,
         "credits_correction": 12,
+        "correction_depasse": null,
         "modele": "/api/fichiers/essais/3/modele.glb",
         "reference": null,
         "vues": [
@@ -6820,6 +6826,7 @@
         "peut_annuler": true,
         "peut_corriger": true,
         "credits_correction": 12,
+        "correction_depasse": null,
         "modele": "/api/fichiers/essais/4/modele.glb",
         "reference": null,
         "vues": [
@@ -8369,6 +8376,7 @@
         "peut_annuler": true,
         "peut_corriger": true,
         "credits_correction": 12,
+        "correction_depasse": null,
         "modele": "/api/fichiers/essais/3/modele.glb",
         "reference": null,
         "vues": [
@@ -8503,6 +8511,7 @@
         "peut_annuler": true,
         "peut_corriger": true,
         "credits_correction": 12,
+        "correction_depasse": null,
         "modele": "/api/fichiers/essais/4/modele.glb",
         "reference": null,
         "vues": [
@@ -8646,6 +8655,7 @@
         "peut_annuler": true,
         "peut_corriger": true,
         "credits_correction": 12,
+        "correction_depasse": null,
         "modele": "/api/fichiers/essais/3/modele.glb",
         "reference": null,
         "vues": [
@@ -8780,6 +8790,7 @@
         "peut_annuler": true,
         "peut_corriger": true,
         "credits_correction": 12,
+        "correction_depasse": null,
         "modele": "/api/fichiers/essais/4/modele.glb",
         "reference": null,
         "vues": [
@@ -8920,6 +8931,7 @@
         "peut_annuler": true,
         "peut_corriger": true,
         "credits_correction": 12,
+        "correction_depasse": null,
         "modele": "/api/fichiers/essais/3/modele.glb",
         "reference": null,
         "vues": [
@@ -9059,6 +9071,7 @@
         "peut_annuler": true,
         "peut_corriger": true,
         "credits_correction": 12,
+        "correction_depasse": null,
         "modele": "/api/fichiers/essais/4/modele.glb",
         "reference": null,
         "vues": [
@@ -9203,6 +9216,7 @@
         "peut_annuler": true,
         "peut_corriger": true,
         "credits_correction": 12,
+        "correction_depasse": null,
         "modele": "/api/fichiers/essais/3/modele.glb",
         "reference": null,
         "vues": [
@@ -9342,6 +9356,7 @@
         "peut_annuler": true,
         "peut_corriger": true,
         "credits_correction": 12,
+        "correction_depasse": null,
         "modele": "/api/fichiers/essais/4/modele.glb",
         "reference": null,
         "vues": [
@@ -9482,6 +9497,7 @@
         "peut_annuler": true,
         "peut_corriger": true,
         "credits_correction": 12,
+        "correction_depasse": null,
         "modele": "/api/fichiers/essais/3/modele.glb",
         "reference": null,
         "vues": [
@@ -9621,6 +9637,7 @@
         "peut_annuler": true,
         "peut_corriger": true,
         "credits_correction": 12,
+        "correction_depasse": null,
         "modele": "/api/fichiers/essais/4/modele.glb",
         "reference": null,
         "vues": [
@@ -11637,6 +11654,7 @@
         "peut_annuler": false,
         "peut_corriger": true,
         "credits_correction": 12,
+        "correction_depasse": null,
         "modele": null,
         "reference": "/api/fichiers/references/1",
         "vues": [],
