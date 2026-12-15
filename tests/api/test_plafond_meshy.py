@@ -410,3 +410,70 @@ def test_redessiner_les_looks_au_dela_du_plafond_le_dit_et_ne_part_pas(client, c
     o = conn.execute("SELECT etape, consigne FROM objets WHERE id = ?", (oid,)).fetchone()
     assert (o["etape"], o["consigne"]) == ("revue", None)
     assert _travaux(conn, "references_images") == 0
+
+
+def test_deux_relances_passees_ensemble_ne_depassent_jamais_le_plafond_a_la_commande(
+    client, conn, cfg, monkeypatch
+):
+    """« Relancer » vérifie le plafond avant de relancer, hors de la transaction de la relance : deux relances
+    simultanées peuvent donc passer toutes les deux. La commande, elle, le revérifie juste avant de partir
+    (`plafond.attendre_si_depasse`), en comptant ce que l'autre travail commandera : au moment de commander, le
+    plafond n'est jamais dépassé, et celle qui ne tient pas attend."""
+    import copy
+
+    from api.adapters import get_meshy
+    from api.adapters.meshy.simule import MeshySimule
+    from api.services import plafond, taches
+    from tests.api.test_fabrication_ia import _worker_tourne
+    from tests.api.test_references import _images_commandees, _lot_valide
+
+    # Meshy rate la deuxième image de chacune des deux premières séries, dessinées l'une après l'autre.
+    commandees: list[str] = []
+    ratees: set[str] = set()
+    vrai_commander, vrai_etat = MeshySimule.image_vers_image, MeshySimule.etat_tache
+
+    def commander(self, *args, **kwargs):
+        tid = vrai_commander(self, *args, **kwargs)
+        commandees.append(tid)
+        if len(commandees) in (2, 6):
+            ratees.add(tid)
+        return tid
+
+    def etat(self, tid):
+        if tid in ratees:
+            return {"id": tid, "status": "FAILED", "task_error": {"message": "contenu refusé"}}
+        return vrai_etat(self, tid)
+
+    monkeypatch.setattr(MeshySimule, "image_vers_image", commander)
+    monkeypatch.setattr(MeshySimule, "etat_tache", etat)
+    une_a_la_fois = copy.deepcopy(cfg)
+    une_a_la_fois["files"]["meshy"] = 1
+    _lot_valide(client, cfg, garder_le_code=False)
+    _worker_tourne(une_a_la_fois)
+    echouees = [
+        r["id"]
+        for r in conn.execute(
+            "SELECT id FROM taches WHERE type = 'references_images' AND etat = 'echouee' ORDER BY id"
+        )
+    ]
+    assert len(echouees) == 2, echouees
+
+    # Les deux relances passent (deux onglets, ou un écran pas relu), puis le plafond ne laisse place qu'à une reprise.
+    for tid in echouees:
+        assert client.post(f"/api/taches/{tid}/relancer", json={"prix": 3}).status_code == 200
+    _regler_plafond(client, plafond.depense(conn, cfgmod.charger()) + 3)
+    valeur = cfgmod.plafond_meshy(cfgmod.charger())
+    ratees.clear()
+    images = _images_commandees(cfg)
+
+    # Le travail de fond prend les deux ensemble (trois commandes à Meshy en même temps).
+    ensemble = copy.deepcopy(cfgmod.charger())
+    ensemble["files"]["meshy"] = 3
+    _worker_tourne(ensemble)
+    etats = sorted(
+        (t["etat"], t["attend_plafond"]) for t in (taches.lire_tache(conn, i) for i in echouees)
+    )
+    assert etats == [("en_attente", valeur), ("terminee", None)], etats
+    assert _images_commandees(cfg) == images + 1
+    assert plafond.depense(conn, cfgmod.charger()) <= valeur
+    assert plafond.cout(conn, taches.lire_tache(conn, echouees[0]), get_meshy(cfg)) in (0, 3)
