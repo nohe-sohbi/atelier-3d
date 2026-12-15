@@ -49,6 +49,8 @@ La base se décrit par ses migrations (`api/migrations`) ; ce qui y sert aux rè
 
 - `objets.decide_le` (073) : l'heure de la décision prise sur un objet, gardé ou jeté (« Déjà gardé à 10 h 12 » pour un
   second onglet) ; « Revenir dessus » l'efface.
+- `evenements.detail` (033) : ce qu'un contrôle relit d'un événement, en JSON, sans jamais lire son texte ; l'alerte
+  « Crédits Meshy à 80 % » y garde son mode et sa période : elle vient une fois par période et par mode.
 - `gestes` (025) : la clé tirée au clic par l'écran pour un geste qui ne laisse pas d'état à relire (« Dupliquer le
   projet », en-tête Idempotency-Key) et ce qu'il a rendu, gardés 10 minutes (`gestes.GARDEE_MIN`) : le même clic envoyé
   deux fois rend la même chose. Une clé de plus de 200 caractères (`gestes.CLE_MAX`) est refusée sous son en-tête,

@@ -98,3 +98,61 @@ def test_le_compteur_simule_revient_a_son_total_et_garde_ses_commandes(atelier, 
     etat.write_text(json.dumps({"credits_utilises": 100, "taches": {}}), encoding="utf-8")
     assert MeshySimule(cfg).solde() == {"restants": 100, "total": 100}
     MeshySimule(cfg).image_vers_3d("reference.png")
+
+
+def test_une_alerte_recue_en_simule_n_empeche_pas_celle_du_reel(client, atelier, conn, monkeypatch):
+    """L'alerte se compte par mode : le mode se lit dans le détail de l'alerte, jamais dans son titre. Le vrai Meshy
+    est remplacé par une doublure qui ne sort pas sur le réseau."""
+    import httpx
+
+    from api import config as cfgmod
+    from api.adapters import _commun, get_meshy
+    from api.services import credits
+
+    def alertes() -> list[str]:
+        notifications = client.get("/api/notifications").json()["notifications"]
+        return sorted(n["titre"] for n in notifications if n["titre"].startswith("Crédits Meshy"))
+
+    ecrire_config(
+        atelier.config,
+        lambda c: c["services"]["meshy"].update(credits_mensuels=100, alerte_pct=80),
+    )
+    simule = get_meshy(cfgmod.charger())
+    for image in ("a.png", "b.png", "c.png"):
+        simule.image_vers_3d(image)  # 90 crédits sur 100, en simulé
+    client.get("/api/menu")
+    assert alertes() == ["Crédits Meshy à 90 % (simulé)"]
+
+    # Meshy passe en réel, dans la même période : le vrai Meshy (sa doublure) dit 15 crédits restants sur 100.
+    lus: list[str] = []
+
+    def vrai_meshy(requete: httpx.Request) -> httpx.Response:
+        lus.append(requete.url.path)
+        return httpx.Response(200, json={"balance": 15})
+
+    vrai = _commun.client_http
+    monkeypatch.setattr(
+        _commun,
+        "client_http",
+        lambda timeout=_commun.TIMEOUT_S, **kw: vrai(
+            timeout, transport=httpx.MockTransport(vrai_meshy), **kw
+        ),
+    )
+    ecrire_config(
+        atelier.config,
+        lambda c: c["services"]["meshy"].update(mode="reel", cle_api="msy-cle-de-test-0000"),
+    )
+    credits.oublier_cache()
+    for _ in range(2):  # le menu se relit souvent : une seule alerte du réel
+        client.get("/api/menu")
+        credits.oublier_cache()
+    assert set(lus) == {"/openapi/v1/balance"}
+    assert alertes() == ["Crédits Meshy à 85 %", "Crédits Meshy à 90 % (simulé)"]
+    modes = [
+        r["mode"]
+        for r in conn.execute(
+            "SELECT json_extract(detail, '$.mode') AS mode FROM evenements WHERE type = 'credits_alerte' "
+            "ORDER BY id"
+        )
+    ]
+    assert modes == ["simule", "reel"]
