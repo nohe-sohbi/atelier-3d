@@ -48,6 +48,7 @@
         "cle_api_definie": false,
         "cle_api_apercu": "",
         "credits_mensuels": 1000,
+        "plafond_mensuel_credits": 1000,
         "renouvellement_jour": 1,
         "alerte_pct": 80
       },
@@ -748,6 +749,7 @@
         "cle_api_definie": true,
         "cle_api_apercu": "••••ab12",
         "credits_mensuels": 1000,
+        "plafond_mensuel_credits": 1000,
         "renouvellement_jour": 1,
         "alerte_pct": 80
       },
@@ -11959,6 +11961,7 @@
         "cle_api_definie": true,
         "cle_api_apercu": "••••ab12",
         "credits_mensuels": 1000,
+        "plafond_mensuel_credits": 1000,
         "renouvellement_jour": 1,
         "alerte_pct": 80
       },
@@ -12147,6 +12150,7 @@
         "cle_api_definie": true,
         "cle_api_apercu": "••••ab12",
         "credits_mensuels": 1000,
+        "plafond_mensuel_credits": 1000,
         "renouvellement_jour": 1,
         "alerte_pct": 80
       },
@@ -12313,6 +12317,7 @@
         "cle_api_definie": true,
         "cle_api_apercu": "••••ab12",
         "credits_mensuels": 1000,
+        "plafond_mensuel_credits": 1000,
         "renouvellement_jour": 1,
         "alerte_pct": 80
       },

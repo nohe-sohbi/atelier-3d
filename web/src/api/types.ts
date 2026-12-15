@@ -86,6 +86,8 @@ export interface ServiceMeshy {
   cle_api_definie: boolean;
   cle_api_apercu: string;
   credits_mensuels: number;
+  /** « Plafond Meshy » : de 0 aux crédits mensuels ; d'office, les crédits mensuels. */
+  plafond_mensuel_credits: number;
   renouvellement_jour: RenouvellementJour;
   alerte_pct: AlertePct;
 }

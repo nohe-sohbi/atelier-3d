@@ -15,7 +15,16 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from api import config as cfgmod
 from api import periode
 from api.dependances import Config, Db
-from api.services import couts, derniers_tests, evenements, facons, outils, refus, reprises
+from api.services import (
+    couts,
+    derniers_tests,
+    evenements,
+    facons,
+    outils,
+    plafond,
+    refus,
+    reprises,
+)
 from api.services import credits as credits_svc
 
 router = APIRouter(prefix="/reglages", tags=["reglages"])
@@ -47,6 +56,8 @@ class MeshyIn(_Modele):
     alerte_pct: Literal[80, 90, 0] = Field(
         80, json_schema_extra=refus.phrases(literal_error="À 80 %, à 90 %, ou ne pas prévenir")
     )
+    # « Plafond Meshy » : de 0 aux crédits mensuels envoyés avec lui, vérifié à l'enregistrement (`plafond.regler`).
+    plafond_mensuel_credits: int | None = None
 
 
 class ClaudeIn(_Modele):
@@ -221,9 +232,10 @@ def lire_reglages(conn: Db, cfg: Config) -> dict:
 
 @router.put("")
 def ecrire_reglages(reglages: ReglagesIn, conn: Db, cfg: Config) -> dict:
-    return _enregistrer(
-        conn, cfgmod.appliquer_reglages(cfg, reglages.model_dump(exclude_unset=False))
-    )
+    """« Enregistrer » : la page entière, telle que l'écran l'a lue et changée. Une valeur refusée se dit sous son champ
+    (`refus.Refus`), et rien de la page n'est enregistré."""
+    nouveau = cfgmod.appliquer_reglages(cfg, reglages.model_dump(exclude_unset=False))
+    return _enregistrer(conn, plafond.regler(cfg, nouveau))
 
 
 @router.post("/utiliser/{outil}")

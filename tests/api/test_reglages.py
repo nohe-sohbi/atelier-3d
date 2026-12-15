@@ -35,6 +35,7 @@ def test_get_structure(client):
         "cle_api_definie": False,
         "cle_api_apercu": "",
         "credits_mensuels": 1000,
+        "plafond_mensuel_credits": 1000,
         "renouvellement_jour": 1,
         "alerte_pct": 80,
     }
@@ -120,7 +121,12 @@ def test_put_cle_absente_ou_vide_inchangee_null_efface(client, atelier):
 def test_put_valeurs_conservees_et_relues(client, atelier):
     corps = _base(client)
     corps["services"]["meshy"].update(
-        {"renouvellement_jour": 15, "alerte_pct": 90, "credits_mensuels": 2000}
+        {
+            "renouvellement_jour": 15,
+            "alerte_pct": 90,
+            "credits_mensuels": 2000,
+            "plafond_mensuel_credits": 1500,
+        }
     )
     corps["services"]["claude"].update(
         {"modele": "claude-haiku-5-5", "plafond_mensuel_usd": 2.5, "mode": "reel"}

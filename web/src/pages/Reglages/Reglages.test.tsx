@@ -56,6 +56,40 @@ describe("Réglages", () => {
     );
   });
 
+  it("« Plafond Meshy » vaut d'office les crédits mensuels, part avec la page, et son refus se dit dessous", async () => {
+    const regle = "Un nombre entre 0 et 1\u202f000, tes crédits mensuels";
+    const { appels } = monter({
+      "PUT /api/reglages": () =>
+        reponseRefus(422, {
+          "services.meshy.plafond_mensuel_credits": regle,
+        }),
+    });
+    const utilisateur = userEvent.setup();
+    rendreApp("/reglages");
+    const plafond = await screen.findByLabelText("Plafond Meshy");
+    expect(plafond).toHaveValue("1000");
+    await utilisateur.clear(plafond);
+    await utilisateur.type(plafond, "1200");
+    await utilisateur.click(
+      screen.getByRole("button", { name: "Enregistrer" }),
+    );
+    expect(
+      await screen.findByText(regle.replace(/\u202f/g, " "), {
+        selector: ".champ-bloc__erreur",
+      }),
+    ).toBeInTheDocument();
+    expect(plafond).toHaveAttribute("aria-invalid", "true");
+    const put = appels.find((a) => a.methode === "PUT")!;
+    expect(
+      (put.corps as ReglagesEnvoyes).services.meshy.plafond_mensuel_credits,
+    ).toBe(1200);
+    expect(
+      screen
+        .getByRole("button", { name: "Enregistrer" })
+        .closest(".reglages__barre"),
+    ).toHaveTextContent("Plafond Meshy : un nombre entre 0 et 1");
+  });
+
   it("charge GET /api/reglages et affiche les valeurs", async () => {
     monter();
     rendreApp("/reglages");

@@ -133,6 +133,7 @@ function texteDepense(d: DepenseClaude): string {
 const NOMS_DES_REGLAGES: Record<string, string> = {
   "services.meshy.credits_mensuels": "Crédits mensuels de Meshy",
   "services.meshy.renouvellement_jour": "Renouvellement de Meshy",
+  "services.meshy.plafond_mensuel_credits": "Plafond Meshy",
   "services.claude.plafond_mensuel_usd": "Plafond mensuel de l'API Claude",
   "files.relances_max": "Relances automatiques",
 };
@@ -621,6 +622,27 @@ export function Reglages() {
               />
               <span className="note">
                 Total de ton offre : base de la jauge du menu et de l'alerte.
+              </span>
+            </Ligne>
+            <Ligne libelle="Plafond Meshy" htmlFor="meshy-plafond">
+              <ChampNombre
+                id="meshy-plafond"
+                valeur={nombre(
+                  "services.meshy.plafond_mensuel_credits",
+                  services.meshy.plafond_mensuel_credits,
+                )}
+                erreur={champs["services.meshy.plafond_mensuel_credits"]}
+                onChange={(v) =>
+                  changerNombre(
+                    "services.meshy.plafond_mensuel_credits",
+                    v,
+                    (b, n) => (b.services.meshy.plafond_mensuel_credits = n),
+                  )
+                }
+              />
+              <span className="note">
+                Ce que l'app peut dépenser chez Meshy par mois, relances
+                comprises : d'office tes crédits mensuels, jamais plus.
               </span>
             </Ligne>
             <Ligne libelle="Renouvellement" htmlFor="meshy-renew">

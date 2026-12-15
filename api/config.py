@@ -89,6 +89,16 @@ def limites_files(cfg: dict) -> dict[str, int]:
     return out
 
 
+def plafond_meshy(cfg: dict) -> int:
+    """« Plafond Meshy » : ce que l'app peut dépenser chez Meshy par période, en crédits. Absent, il vaut les crédits
+    mensuels ; réglé, jamais plus qu'eux (des crédits mensuels baissés sous lui le ramènent à eux), ni moins que 0.
+    """
+    meshy = service(cfg, "meshy")
+    credits = max(0, int(meshy.get("credits_mensuels", 1000)))
+    regle = meshy.get("plafond_mensuel_credits")
+    return credits if regle is None else max(0, min(int(regle), credits))
+
+
 def relances_max(cfg: dict) -> int:
     """« Relances automatiques » : combien de fois un objet fait par IA qui rate ses contrôles est recommandé à Meshy,
     de 0 à 3 ; une config d'avant à 4 ou 5 se lit comme 3."""
@@ -110,6 +120,7 @@ def vers_reglages(cfg: dict) -> dict[str, Any]:
                 "cle_api_definie": bool(meshy.get("cle_api")),
                 "cle_api_apercu": apercu_cle(meshy.get("cle_api")),
                 "credits_mensuels": int(meshy.get("credits_mensuels", 1000)),
+                "plafond_mensuel_credits": plafond_meshy(cfg),
                 "renouvellement_jour": periode.jour_de(cfg),
                 "alerte_pct": int(meshy.get("alerte_pct", 80)),
             },
