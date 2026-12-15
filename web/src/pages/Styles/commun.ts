@@ -55,8 +55,9 @@ export function libelleEtat(etat: StyleResume["etat"]): "Actif" | "Brouillon" {
   return etat === "valide" ? "Actif" : "Brouillon";
 }
 
-/** De combien `images` images de planche feraient passer le plafond Meshy, d'après ce qu'il laisse à dépenser
- *  (`plafond_restant`, donné par l'API) ; 0 quand elles passent, ou sans tarif lu. */
+/** De combien `images` images de planche feraient passer le plafond Meshy : leur prix moins ce qu'il laisse à dépenser
+ *  (`plafond_restant`, donné par l'API, négatif quand la dépense le dépasse déjà), soit engagé + prix − plafond, la
+ *  règle du serveur ; 0 quand elles passent, ou sans tarif lu. */
 export function depassePlanche(
   images: number,
   estimation: EstimationPlanche | null,

@@ -574,3 +574,25 @@ def test_une_serie_ratee_compte_ses_images_rendues_et_le_plafond_tient(client, c
     assert taches.lire_tache(conn, serie)["etat"] == "terminee"
     assert _images_commandees(cfgmod.charger()) == images + 1
     assert plafond.depense(conn, cfgmod.charger()) == 36
+
+
+def test_le_depassement_de_la_planche_se_compte_meme_quand_la_depense_depasse_deja(client, conn):
+    from tests.api.test_fabrication_ia import _worker_tourne
+    from tests.api.test_styles_relecture import _nouveau
+
+    lid, _ = _projet_ia(client, 2)
+    assert client.post(f"/api/lots/{lid}/valider-brief").status_code == 200
+    _worker_tourne(cfgmod.charger())  # 24 crédits
+    style = _nouveau(client)
+    _regler_plafond(client, 10)
+
+    # La dépense dépasse déjà le plafond de 14 : l'estimation le dit, sans le ramener à 0.
+    estimation = client.get("/api/styles/estimation-planche").json()
+    assert estimation["plafond_restant"] == -14
+    # La planche (6 images, 18 crédits) le dépasserait de 32 : son prix moins ce reste, comme le serveur le refuse.
+    images = style["images_planche"] * estimation["credits_par_image"]
+    assert images - estimation["plafond_restant"] == 32
+    r = client.post(f"/api/styles/{style['id']}/planche")
+    assert r.status_code == 409 and DEPASSE.format(32) in r.json()["erreur"], r.text
+    # Une série de 12 crédits au Look : « de 26 », par la même règle.
+    assert client.get(f"/api/lots/{lid}/references").json()["serie_depasse"] == DEPASSE.format(26)

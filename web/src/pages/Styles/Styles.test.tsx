@@ -400,6 +400,25 @@ describe("Styles", () => {
     ).toBeDisabled();
   });
 
+  it("la dépense dépasse déjà le plafond Meshy : la planche dit de combien elle le dépasserait, comme le serveur", async () => {
+    const sansPlanche: StyleDetail = { ...STYLE_PLANCHE, planche: [] };
+    mockApi({
+      ...AVEC_PLANCHE,
+      [`GET /api/styles/${SID}`]: sansPlanche,
+      // 24 dépensés pour un plafond de 10 : il reste −14, jamais ramené à 0.
+      "GET /api/styles/estimation-planche": {
+        ...ESTIMATION_PLANCHE,
+        plafond_restant: -14,
+      },
+    });
+    rendreApp(`/styles?style=${STYLE_PLANCHE.code}`);
+    expect(
+      await screen.findByRole("button", {
+        name: /^Dessiner la planche · 6 images, 18 crédits.* · dépasse ton plafond Meshy de 32$/,
+      }),
+    ).toBeDisabled();
+  });
+
   it("une planche qui se dessine : la page et la fenêtre disent « Planche en cours · 3 images sur 6 », sans bouton qui la repaie", async () => {
     const enCours: StyleDetail = {
       ...STYLE_PLANCHE,

@@ -132,14 +132,16 @@ def lister(conn: Db) -> dict:
 @router.get("/estimation-planche")
 def estimation_planche(conn: Db, cfg: Config) -> dict:
     """Tarif de l'adaptateur Meshy (réel ou simulé) : l'interface n'affiche que ces chiffres ; et ce que le plafond
-    Meshy laisse à dépenser dans la période (`plafond_restant`) : une planche plus chère le dit et ne se demande pas.
+    Meshy laisse à dépenser dans la période (`plafond_restant` : le plafond moins ce qui est engagé, négatif quand la
+    dépense le dépasse déjà, jamais ramené à 0) : une planche plus chère dit de combien elle le dépasserait, son prix
+    moins ce reste (engagé + prix − plafond, la règle du serveur), et ne se demande pas.
     """
     meshy = get_meshy(cfg)
     return {
         "credits_par_image": meshy.credits_image,
         "images_max": styles.NB_IMAGES_PLANCHE,
         "simule": meshy.mode == "simule",
-        "plafond_restant": max(0, cfgmod.plafond_meshy(cfg) - plafond.engage(conn, cfg)),
+        "plafond_restant": cfgmod.plafond_meshy(cfg) - plafond.engage(conn, cfg),
     }
 
 

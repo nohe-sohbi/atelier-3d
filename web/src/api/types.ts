@@ -380,7 +380,8 @@ export interface EstimationPlanche {
   credits_par_image: number;
   images_max: number;
   simule: boolean;
-  /** Ce que le plafond Meshy laisse à dépenser dans la période : une planche plus chère le dit et ne se demande pas. */
+  /** Ce que le plafond Meshy laisse à dépenser dans la période (le plafond moins ce qui est engagé) : négatif quand la
+   *  dépense le dépasse déjà, jamais ramené à 0. Une planche plus chère le dit et ne se demande pas. */
   plafond_restant: number;
 }
 
