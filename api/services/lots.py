@@ -1321,8 +1321,15 @@ def valider_la_liste(conn: sqlite3.Connection, lot: dict, objets: list[dict]) ->
     synchroniser_etat(conn, lot["id"])
 
 
-def estimation_appliquer_style(conn: sqlite3.Connection, lot_id: int, style_id: int) -> dict:
-    """Correction 11 : « Appliquer la vN » refait les objets code gratuitement et chiffre les objets IA."""
+def estimation_appliquer_style(
+    conn: sqlite3.Connection, cfg: dict, lot_id: int, style_id: int
+) -> dict:
+    """Correction 11 : « Appliquer la vN » dit ce qu'il faudrait refaire et son prix. Un objet fait par script se refait
+    sans crédit ; un objet fait par IA repasse par le Look puis par Meshy : ses looks et son objet, au tarif de
+    l'adaptateur Meshy (`facons.prix_de`), jamais un nombre écrit ici."""
+    # Import local : les façons lisent les projets, pas l'inverse.
+    from api.services import facons
+
     _ligne(conn, lot_id)
     if db.une(conn, "SELECT 1 FROM styles WHERE id = ?", (style_id,)) is None:
         raise ValueError(f"style {style_id} introuvable")
@@ -1334,7 +1341,7 @@ def estimation_appliquer_style(conn: sqlite3.Connection, lot_id: int, style_id: 
     return {
         "objets_code": code,
         "objets_ia": ia,
-        "credits": len(ia) * CREDITS_3D,
+        "credits": len(ia) * facons.prix_de(facons.IA, cfg),
         "lancement_possible": False,
         # Ce que la fenêtre ne fait pas, dit tel quel : elle chiffre, elle n'applique rien.
         "raison": "L'app ne sait pas encore appliquer une nouvelle version du style à un projet",

@@ -353,8 +353,9 @@ def generation(lot_id: int, conn: Db, cfg: Config) -> dict:
 
 
 @router.get("/{lot_id}/appliquer-style")
-def appliquer_style(lot_id: int, conn: Db, style_id: int = Query(...)) -> dict:
-    return _erreurs(lots_svc.estimation_appliquer_style, conn, lot_id, style_id)
+def appliquer_style(lot_id: int, conn: Db, cfg: Config, style_id: int = Query(...)) -> dict:
+    """« Appliquer la v2 » : ce qu'il faudrait refaire, et son prix au tarif de Meshy (rien n'est appliqué)."""
+    return _erreurs(lots_svc.estimation_appliquer_style, conn, cfg, lot_id, style_id)
 
 
 @router.get("/{lot_id}/validation")

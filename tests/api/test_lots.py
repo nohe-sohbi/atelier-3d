@@ -4,6 +4,7 @@ import pytest
 
 from api import db
 from api.adapters.claude.simule import ClaudeSimule
+from api.adapters.meshy.simule import MeshySimule
 from api.services import brief, taches
 from api.services import lots as lots_svc
 from tests.api.test_styles import PALETTE
@@ -503,7 +504,7 @@ def test_cocher_decocher_et_choisir_la_voie(client, conn):
     assert client.patch(f"/api/lots/{lid}/objets/999", json={"retenu": True}).status_code == 404
 
 
-def test_appliquer_une_nouvelle_version_du_style_estimation_seulement(client, conn):
+def test_appliquer_une_nouvelle_version_du_style_estimation_seulement(client, conn, monkeypatch):
     lot = _creer(client, nom="Camp")
     lid = lot["id"]
     assert client.get(f"/api/lots/{lid}").json()["style_plus_recent"] is None
@@ -521,14 +522,20 @@ def test_appliquer_une_nouvelle_version_du_style_estimation_seulement(client, co
     }
     r = client.get(f"/api/lots/{lid}/appliquer-style?style_id={v1['id']}")
     assert r.status_code == 200
+    # Chaque objet fait par IA repasse par le Look et par Meshy : ses looks (12 crédits) et son objet (30).
     assert r.json() == {
         "objets_code": ["Scutum"],
         "objets_ia": ["Amphore", "Brasero"],
-        "credits": 60,
+        "credits": 84,
         "lancement_possible": False,
         # Elle chiffre, sans promettre une « étape du plan ».
         "raison": "L'app ne sait pas encore appliquer une nouvelle version du style à un projet",
     }
+    # Le prix vient du tarif de l'adaptateur Meshy, jamais d'un nombre écrit dans l'app.
+    monkeypatch.setattr(MeshySimule, "credits_image", 2)
+    monkeypatch.setattr(MeshySimule, "credits_3d", 20)
+    r = client.get(f"/api/lots/{lid}/appliquer-style?style_id={v1['id']}")
+    assert r.json()["credits"] == 2 * (4 * 2 + 20)
     assert client.get(f"/api/lots/{lid}/appliquer-style?style_id=999").status_code == 422
     assert client.get(f"/api/lots/{lid}/appliquer-style").status_code == 422
 
