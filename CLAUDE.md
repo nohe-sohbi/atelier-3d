@@ -66,8 +66,11 @@ des dossiers neufs par scénario. Ils sont la définition de « fini ».
 - Isolation : le lanceur joue pytest dans un processus à part, avec `tests/acceptance/acceptance_pytest.ini`, sans le
   conftest du projet, sans greffon chargé d'office ni variable `PYTEST_*`, et le banc pour seul greffon.
 - Réglages de l'app changés par le banc : les chemins (`ATELIER_DB`, `ATELIER_CONFIG`, `ATELIER_LOTS`,
-  `ATELIER_STYLES`, `ATELIER_GENERATEURS`, copies de `style/` et `generators/`), le chemin de Blender (« blender »)
-  et l'attente avant une relance du worker (0 s au lieu de 5 s ; le nombre de tentatives est gardé).
+  `ATELIER_STYLES`, `ATELIER_GENERATEURS`, copies de `style/` et `generators/`), le chemin de Blender (« blender »),
+  l'attente avant une relance du worker (0 s au lieu de 5 s ; le nombre de tentatives est gardé) et, pour un scénario
+  qui la dit (`atelier.nous_sommes_le("2026-12-14 10:00")`, à l'heure de la machine), la date et l'heure de l'app
+  entière, API et travail de fond, par time-machine (dépendance de développement) : l'heure part de là puis avance
+  d'elle-même ; les autres scénarios gardent l'heure réelle.
 - Services extérieurs : Meshy, l'API Claude, ComfyUI et itch.io restent en mode simulé, le défaut de l'app
   (`config.local.yaml`) ; leurs adaptateurs réels ne sont pas joués. Blender et glTF-Validator sont doublés en tête du
   PATH (`tests/acceptance/acceptance_doublures.py`) : l'objet fini est une boîte à la taille visée (une boîte par
