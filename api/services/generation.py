@@ -178,23 +178,21 @@ def credits_a_venir(conn: sqlite3.Connection, lot_id: int, objets: list[dict], m
     par « Refaire », par une relance automatique), et l'objet 3D de chaque look choisi qui n'est pas encore lancé,
     quand son lancement en commandera un (pas quand il reprendra l'objet déjà reçu : la règle du lancement,
     `fabrication_ia.reprend_sans_commander`). Un travail qui reprend une commande déjà passée à Meshy (« Refaire ·
-    gratuit ») ne compte rien : cette commande est déjà dans la dépense. Un objet retiré ne compte plus. La prévision
-    de la tuile « Crédits » est la dépense plus ceci : elle suit chaque commande, et la dépense ne la dépasse jamais.
+    gratuit ») ne compte rien : cette commande est déjà dans la dépense. Une image se paie à sa commande : une série
+    en cours ne compte que les images qu'elle n'a pas encore commandées. Un objet retiré ne compte plus. Ce que chaque
+    travail paiera encore est la règle du plafond (`plafond.cout`). La prévision de la tuile « Crédits » est la
+    dépense plus ceci : elle suit chaque commande, et la dépense ne la dépasse jamais.
     """
-    en_file = {
-        r["type"]: int(r["n"])
+    en_file = sum(
+        plafond.cout(conn, taches._charger(r), meshy)
         for r in db.toutes(
             conn,
-            """SELECT t.type, COUNT(*) AS n FROM taches t LEFT JOIN objets o ON o.id = t.objet_id
+            """SELECT t.* FROM taches t LEFT JOIN objets o ON o.id = t.objet_id
                WHERE t.lot_id = ? AND t.etat IN ('en_attente', 'en_cours') AND t.type IN (?, ?)
-                 AND COALESCE(o.retire, 0) = 0
-                 AND NOT EXISTS (SELECT 1 FROM couts c WHERE c.tache_id = t.id AND c.service = 'meshy')
-                 AND NOT EXISTS (SELECT 1 FROM essais e WHERE e.id = t.essai_id
-                                 AND json_extract(e.source_json, '$.meshy_id') IS NOT NULL)
-               GROUP BY t.type""",
+                 AND COALESCE(o.retire, 0) = 0""",
             (lot_id, TYPE_IMAGES_DE_LOOK, fabrication_ia.TYPE_GENERATION),
         )
-    }
+    )
     looks_choisis = sum(
         1
         for o in objets
@@ -204,10 +202,7 @@ def credits_a_venir(conn: sqlite3.Connection, lot_id: int, objets: list[dict], m
         and o.get("reference_id") is not None
         and not fabrication_ia.reprend_sans_commander(conn, o)
     )
-    return (
-        en_file.get(TYPE_IMAGES_DE_LOOK, 0) * meshy.credits_image * IMAGES_REFERENCE_PAR_OBJET
-        + (en_file.get(fabrication_ia.TYPE_GENERATION, 0) + looks_choisis) * meshy.credits_3d
-    )
+    return en_file + looks_choisis * meshy.credits_3d
 
 
 def _en_attente_ia(conn: sqlite3.Connection, o: dict) -> bool:
@@ -410,7 +405,9 @@ def bouton_relancer(conn: sqlite3.Connection, cfg: dict, t: dict) -> dict | None
     if prix is None:
         return {"texte": "Relancer"}
     # Des images que Meshy n'a pas rendues : au-delà du plafond, le bouton le dit et ne se clique pas.
-    depasse = plafond.depassement(conn, cfg, plafond.cout(conn, cfg, t)) if prix["prix"] else 0
+    depasse = (
+        plafond.depassement(conn, cfg, plafond.cout(conn, t, get_meshy(cfg))) if prix["prix"] else 0
+    )
     bouton = {"texte": f"Relancer · {prix['texte']}{plafond.suffixe(depasse)}"}
     if prix["prix"] is not None:
         bouton["corps"] = {"prix": prix["prix"]}
@@ -432,7 +429,7 @@ def relancer(conn: sqlite3.Connection, cfg: dict, tache_id: int, prix: float | N
         if t["type"] in TRAVAUX_MESHY:
             # Ce que la relance commandera à Meshy (toutes les images de la série, qui se notent ensemble) ne passe
             # pas le plafond.
-            plafond.verifier(conn, cfg, plafond.cout(conn, cfg, t))
+            plafond.verifier(conn, cfg, plafond.cout(conn, t, get_meshy(cfg)))
     return taches.relancer_tache(conn, tache_id)
 
 

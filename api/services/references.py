@@ -610,6 +610,8 @@ def executer_images(
             quoi="images du look",
             attente_s=attente_s,
             max_lectures=max_lectures,
+            # Chaque image compte dans les crédits du projet, et de l'objet, dès sa commande.
+            cout={"type": "reference", "lot_id": lot["id"], "detail": {"objet_id": o["id"]}},
         )
         lignes = []
         for image in recues:
@@ -1196,7 +1198,9 @@ def _erreur_recente(conn: sqlite3.Connection, objet_id: int) -> dict | None:
     relance = generation.prix_de_la_relance(conn, cfg, tache)
     prix = relance["prix"] if relance else 0
     # Au-delà du plafond Meshy, « Réessayer » le dit et ne se clique pas.
-    depasse = plafond.depassement(conn, cfg, plafond.cout(conn, cfg, tache)) if prix else 0
+    depasse = (
+        plafond.depassement(conn, cfg, plafond.cout(conn, tache, get_meshy(cfg))) if prix else 0
+    )
     return {
         "tache_id": t["id"],
         "message": taches.en_clair(t["erreur"])

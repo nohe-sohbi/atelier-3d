@@ -232,28 +232,58 @@ def test_refaire_par_ia_au_dela_du_plafond(client, conn, cfg):
     assert _carte(client, lid, oid)["voie"] == "mixte"
 
 
-def test_reessayer_et_relancer_une_serie_au_dela_du_plafond(client, conn, cfg, monkeypatch):
+def test_reessayer_une_serie_en_partie_recue_ne_compte_que_les_images_qu_il_commande(
+    client, conn, cfg, monkeypatch
+):
+    from api.adapters import get_meshy
     from api.services import plafond, taches
+    from tests.api.test_fabrication_ia import _worker_tourne
     from tests.api.test_references import _objets, _une_image_ratee
 
-    # Meshy rate une image d'une série : son travail s'arrête ; ses 4 images se noteront ensemble à son rangement.
-    lid, ratee, _ = _une_image_ratee(client, conn, cfg, monkeypatch)
-    _regler_plafond(client, plafond.depense(conn, cfgmod.charger()) + 10)
+    def paye_par_la_serie() -> int:
+        return conn.execute(
+            "SELECT COALESCE(SUM(credits), 0) AS n FROM couts WHERE tache_id = ?", (ratee["id"],)
+        ).fetchone()["n"]
+
+    # Meshy rate une image d'une série : son travail s'arrête. Ses 3 images reçues sont payées, et comptent dans la
+    # dépense dès leur commande ; « Réessayer » ne commandera que la ratée : 3 crédits, jamais toute la série.
+    lid, ratee, ratees = _une_image_ratee(client, conn, cfg, monkeypatch)
+    assert paye_par_la_serie() == 9
+    serie = taches.lire_tache(conn, ratee["id"])
+    assert plafond.cout(conn, serie, get_meshy(cfgmod.charger())) == 3
+
+    # Le plafond laisse 2 crédits : « Réessayer · 3 crédits » le dépasserait de 1, le bouton le dit et l'app refuse.
+    _regler_plafond(client, plafond.depense(conn, cfgmod.charger()) + 2)
     erreur = _objets(client, lid)[ratee["objet_id"]]["erreur"]
-    assert erreur["relancer"] == "Réessayer · 3 crédits · " + DEPASSE.format(2)
-    assert erreur["desactive"] is True
+    assert (erreur["relancer"], erreur["desactive"]) == (
+        "Réessayer · 3 crédits · " + DEPASSE.format(1),
+        True,
+    )
     ligne = next(
         t for t in client.get("/api/worker/taches").json()["taches"] if t["id"] == ratee["id"]
     )
     assert ligne["relancer"] == {
-        "texte": "Relancer · 3 crédits · " + DEPASSE.format(2),
+        "texte": "Relancer · 3 crédits · " + DEPASSE.format(1),
         "corps": {"prix": 3},
         "desactive": True,
     }
     for corps in ({"prix": 3}, None):
         r = client.post(f"/api/taches/{ratee['id']}/relancer", json=corps)
-        assert r.status_code == 409 and DEPASSE.format(2) in r.json()["erreur"], r.text
+        assert r.status_code == 409 and DEPASSE.format(1) in r.json()["erreur"], r.text
     assert taches.lire_tache(conn, ratee["id"])["etat"] == "echouee"
+
+    # Le plafond laisse 3 crédits : la ratée seule part, et la série rangée compte ses 4 images une fois (12, pas 21).
+    _regler_plafond(client, plafond.depense(conn, cfgmod.charger()) + 3)
+    assert _objets(client, lid)[ratee["objet_id"]]["erreur"]["desactive"] is False
+    ratees.clear()
+    avant = plafond.depense(conn, cfgmod.charger())
+    assert client.post(f"/api/taches/{ratee['id']}/relancer", json={"prix": 3}).status_code == 200
+    # Relancée, la série ne réserve que l'image qu'elle commandera : ses images reçues sont déjà dans la dépense.
+    assert plafond.engage(conn, cfgmod.charger()) == avant + 3
+    _worker_tourne(cfgmod.charger())
+    assert taches.lire_tache(conn, ratee["id"])["etat"] == "terminee"
+    assert paye_par_la_serie() == 12
+    assert plafond.depense(conn, cfgmod.charger()) <= cfgmod.plafond_meshy(cfgmod.charger())
 
 
 def test_dessiner_la_planche_au_dela_du_plafond(client, conn):

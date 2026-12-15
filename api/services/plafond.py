@@ -4,7 +4,8 @@
   les crédits mensuels ; des crédits mensuels baissés sous lui le ramènent à eux (`regler`).
 - La dépense qui compte (`engage`) : ce que l'app a payé à Meshy depuis le début de la période (api/periode.py), dans
   le mode en cours (le simulé ne compte pas pour le réel, ni l'inverse : `depense`), plus ce qui est réservé, ce que
-  les travaux en file ou en cours paieront et n'ont pas encore payé (`reserve`, `cout`).
+  les travaux en file ou en cours paieront et n'ont pas encore payé (`reserve`, `cout`). Une image se paie à sa
+  commande : une série en partie commandée a ses images commandées dans la dépense, les autres dans la réserve.
 - Un clic qui commande à Meshy (`depassement`, `verifier`) : la dépense, plus son prix. Au-dessus du plafond, son bouton
   le dit (« Lancer la fabrication 3D · 90 crédits · dépasse ton plafond Meshy de 26 »), ne se clique pas, et l'app
   refuse le clic avant de rien commander (`PlafondDepasse`, 409).
@@ -94,19 +95,21 @@ def _commande_passee(conn: sqlite3.Connection, t: dict) -> bool:
     )
 
 
-def cout(conn: sqlite3.Connection, cfg: dict, t: dict, meshy=None) -> int:
-    """Ce que ce travail paiera à Meshy et n'a pas encore payé, en crédits, au tarif de l'adaptateur : une série
-    d'images ou une planche se notent ensemble, une fois rangées (toutes leurs images, demandées ou non) ; un objet 3D
-    dès sa commande, et rien quand sa fabrication reprend une commande déjà passée. 0 pour un travail qui ne
-    commande rien à Meshy."""
-    if t["type"] not in (IMAGES_DU_LOOK, PLANCHE, OBJET_3D) or _paye(conn, t):
-        return 0
-    meshy = meshy or get_meshy(cfg)
+def cout(conn: sqlite3.Connection, t: dict, meshy) -> int:
+    """Ce que ce travail paiera encore à Meshy, en crédits, au tarif de l'adaptateur (`meshy`) : les images d'une
+    série ou d'une planche qu'il n'a pas encore commandées, celles que « Réessayer » commandera
+    (`images_meshy.a_recommander` ; une image se paie à sa commande, et celles déjà commandées sont dans la dépense,
+    une fois) ; un objet 3D tant que sa commande n'est pas passée, et rien quand sa fabrication reprend une commande
+    déjà passée. 0 pour un travail qui ne commande rien à Meshy."""
     if t["type"] == OBJET_3D:
-        return 0 if _commande_passee(conn, t) else meshy.credits_3d
+        return 0 if _paye(conn, t) or _commande_passee(conn, t) else meshy.credits_3d
+    if t["type"] not in (IMAGES_DU_LOOK, PLANCHE):
+        return 0
+    from api.services import images_meshy  # les images lisent le plafond, pas l'inverse
+
     params = t["params"] if isinstance(t.get("params"), dict) else {}
     images = len(params.get("objets") or []) if t["type"] == PLANCHE else IMAGES_REFERENCE_PAR_OBJET
-    return images * meshy.credits_image
+    return images_meshy.a_recommander(conn, t, images) * meshy.credits_image
 
 
 def reserve(conn: sqlite3.Connection, cfg: dict, sauf_tache_id: int | None = None) -> int:
@@ -121,7 +124,7 @@ def reserve(conn: sqlite3.Connection, cfg: dict, sauf_tache_id: int | None = Non
         (IMAGES_DU_LOOK, PLANCHE, OBJET_3D, sauf_tache_id or 0),
     )
     meshy = get_meshy(cfg)
-    return sum(cout(conn, cfg, taches._charger(r), meshy) for r in rows)
+    return sum(cout(conn, taches._charger(r), meshy) for r in rows)
 
 
 def engage(conn: sqlite3.Connection, cfg: dict, sauf_tache_id: int | None = None) -> int:
@@ -207,7 +210,7 @@ def liberer(conn: sqlite3.Connection, cfg: dict) -> list[int]:
     repartent = []
     for r in attente:
         t = taches._charger(r)
-        if engage(conn, cfg) + cout(conn, cfg, t, meshy) <= valeur:
+        if engage(conn, cfg) + cout(conn, t, meshy) <= valeur:
             with db.transaction(conn):
                 conn.execute(
                     "UPDATE taches SET attend_plafond = NULL WHERE id = ? AND attend_plafond IS NOT NULL",

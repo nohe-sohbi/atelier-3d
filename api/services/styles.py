@@ -803,7 +803,11 @@ def planche_en_echec(conn: sqlite3.Connection, style_id: int) -> dict | None:
     cfg = cfgmod.charger()
     relance = generation.prix_de_la_relance(conn, cfg, t)
     # Au-delà du plafond Meshy, « Réessayer » le dit et ne se clique pas.
-    depasse = plafond.depassement(conn, cfg, plafond.cout(conn, cfg, t)) if relance["prix"] else 0
+    depasse = (
+        plafond.depassement(conn, cfg, plafond.cout(conn, t, get_meshy(cfg)))
+        if relance["prix"]
+        else 0
+    )
     return {
         "tache_id": t["id"],
         "message": taches.en_clair(t["erreur"])
@@ -900,6 +904,8 @@ def executer_planche(
             quoi="planche",
             attente_s=attente_s,
             max_lectures=max_lectures,
+            # Chaque image compte dans les crédits dès sa commande.
+            cout={"type": "planche", "detail": {"style_id": r["id"]}},
         )
         for image, objet in zip(recues, objets, strict=True):
             nom = f"{slug(objet)}-{image.meshy_id[-8:]}{image.fichier.suffix.lower()}"

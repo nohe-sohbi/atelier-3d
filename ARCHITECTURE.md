@@ -121,7 +121,8 @@ api/            API FastAPI. Point d'entrée : api/main.py (app = create_app()).
                 Look : propositions, consigne, image donnée, lancement avec son prix et, dessous, ce que l'app peut commander
                 seule ensuite, « Déjà lancé » ; le bouton
                 « Choisir les looks » de l'étape Objets, avec son prix, qui valide la liste et demande ses séries), images_meshy.py (demander des
-                images à Meshy sans jamais payer deux fois, ni recommander sans clic une image ratée), fabrication.py (voie code ; arrêter une fabrication en cours pour de bon ; aucun travail ne part
+                images à Meshy sans jamais payer deux fois, ni recommander sans clic une image ratée ; chaque image
+                compte dans les coûts dès sa commande, et en sort quand Meshy la rate), fabrication.py (voie code ; arrêter une fabrication en cours pour de bon ; aucun travail ne part
                 pour un objet retiré), facons.py (la façon de fabriquer un objet et son prix, les choix d'une
                 ligne de la liste, changer de façon après un échec ou un jet, l'histoire des fabrications d'un
                 objet, le prix qu'un bouton affiche et que le clic vérifie, ce que l'app peut commander

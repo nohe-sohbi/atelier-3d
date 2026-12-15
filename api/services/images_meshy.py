@@ -8,6 +8,11 @@ Rien n'est recommandé sans clic : une image que Meshy dit ratée (ou annulée) 
 nouvelle tentative de la file ; elle seule est oubliée, et c'est « Réessayer », qui dit son prix (`a_recommander`),
 qui la recommande. Les nouvelles tentatives de la file ne servent qu'à ce qui est passager, et relisent les mêmes
 commandes.
+
+Une image se paie à sa commande : elle compte dans les coûts dès qu'elle est passée (`cout`, dans la même transaction
+que son identifiant noté avec le travail), et en sort quand Meshy la rate ; l'appelant note la série entière à son
+rangement, ce qui remplace ces lignes. Le plafond Meshy ne compte donc jamais deux fois une image reçue, et un travail
+ne vérifie que les images qu'il va commander.
 """
 
 from __future__ import annotations
@@ -23,7 +28,7 @@ from pathlib import Path
 from api import config as cfgmod
 from api import db
 from api.adapters.meshy.base import RefusMeshy
-from api.services import plafond, taches
+from api.services import couts, plafond, taches
 from api.services.taches import TacheDefinitive
 
 EXTENSIONS_IMAGE = (".png", ".jpg", ".jpeg", ".webp")
@@ -137,11 +142,14 @@ def generer(
     quoi: str = "images",
     attente_s: float = 0.5,
     max_lectures: int = 600,
+    cout: dict | None = None,
 ) -> list[Image]:
     """Une tâche Meshy par demande ; renvoie les images téléchargées dans `dossier/<rang>/`, dans l'ordre.
 
     Progression de 0 à 90 % (le rangement est à l'appelant). Lève TacheDefinitive si Meshy refuse (crédits, clé),
     RuntimeError si une image échoue (une relance ne redemande que celle-là), InterruptedError à l'arrêt du worker.
+    `cout` : comment noter dans les coûts ce que paie chaque commande ({"type", "lot_id", "detail"}) ; sans lui, rien
+    n'est noté avant le rangement.
     """
     simule = getattr(meshy, "mode", "") == "simule"
     service = "Meshy simulé" if simule else "Meshy"
@@ -150,9 +158,13 @@ def generer(
         int(k): str(v) for k, v in (reprise.get("meshy") or {}).items() if int(k) < len(demandes)
     }
 
-    def noter() -> None:
-        if tache_id is not None:
-            taches.noter_reprise(
+    def noter(commandee: str | None = None, ratees: tuple[str, ...] = ()) -> None:
+        """Les commandes du travail, notées avec lui ; une image `commandee` compte dans les coûts dès maintenant, et
+        les `ratees` (Meshy les rembourse) en sortent, d'un seul geste."""
+        if tache_id is None:
+            return
+        with db.transaction(conn):
+            taches.ecrire_reprise(
                 conn,
                 tache_id,
                 {
@@ -160,27 +172,46 @@ def generer(
                     "meshy": {str(k): v for k, v in sorted(lances.items())},
                 },
             )
+            if cout is None:
+                return
+            if commandee is not None:
+                couts.enregistrer(
+                    conn,
+                    "meshy",
+                    cout["type"],
+                    simule=simule,
+                    credits=meshy.credits_image,
+                    lot_id=cout.get("lot_id"),
+                    tache_id=tache_id,
+                    detail={**(cout.get("detail") or {}), "meshy": commandee},
+                )
+            for mid in ratees:
+                conn.execute(
+                    "DELETE FROM couts WHERE service = 'meshy' AND tache_id = ? "
+                    "AND json_extract(detail, '$.meshy') = ?",
+                    (tache_id, mid),
+                )
 
     def avancer(pct: float, texte: str) -> None:
         if progression:
             progression(pct, f"{service} : {texte}")
 
-    if any(i not in lances for i in range(len(demandes))):
-        # Les images à commander vérifient le plafond Meshy juste avant de partir : la série se note entière à son
-        # rangement, c'est elle qui compte. Au-delà, rien n'est commandé, et le travail attend.
+    a_commander = [i for i in range(len(demandes)) if i not in lances]
+    if a_commander:
+        # Les images à commander vérifient le plafond Meshy juste avant de partir ; celles déjà commandées sont dans la
+        # dépense. Au-delà, rien n'est commandé, et le travail attend.
         plafond.attendre_si_depasse(
-            conn, cfgmod.charger(), len(demandes) * meshy.credits_image, tache_id
+            conn, cfgmod.charger(), len(a_commander) * meshy.credits_image, tache_id
         )
-    for i, d in enumerate(demandes):
-        if i in lances:
-            continue
+    for i in a_commander:
+        d = demandes[i]
         try:
             lances[i] = meshy.image_vers_image(d.consigne, list(d.references) or None)
         except RefusMeshy as e:
             raise TacheDefinitive(
                 f"{e} : {quoi} impossibles ({_pluriel(len(demandes), 'image', 'images')})"
             ) from e
-        noter()
+        noter(commandee=lances[i])
     avancer(10, _pluriel(len(demandes), "image demandée", "images demandées"))
 
     etats: dict[int, dict] = {}
@@ -195,9 +226,8 @@ def generer(
         if echecs:
             message = _erreur(etats[echecs[0]])
             # Les images réussies sont gardées ; les ratées ne se recommandent qu'au clic sur « Réessayer ».
-            for i in echecs:
-                del lances[i]
-            noter()
+            ratees = tuple(lances.pop(i) for i in echecs)
+            noter(ratees=ratees)
             nom = demandes[echecs[0]].nom or f"image {echecs[0] + 1}"
             raise TacheDefinitive(f"{service} a échoué sur « {nom} » : {message}")
         finies = sum(1 for e in etats.values() if e.get("status") == "SUCCEEDED")
