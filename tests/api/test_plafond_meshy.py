@@ -522,3 +522,55 @@ def test_la_serie_encore_en_file_d_un_objet_decoche_ne_reserve_rien(client, conn
     assert taches.lire_tache(conn, tid)["etat"] == "echouee"
     assert _images_commandees(cfgmod.charger()) == images + 4
     assert plafond.depense(conn, cfgmod.charger()) == 36
+
+
+def test_une_serie_ratee_compte_ses_images_rendues_et_le_plafond_tient(client, conn, monkeypatch):
+    from api.adapters.meshy.simule import MeshySimule
+    from api.services import plafond, taches
+    from tests.api.test_fabrication_ia import _worker_tourne
+    from tests.api.test_references import _images_commandees, _objets
+
+    lid, (a, b) = _projet_ia(client, 2)
+    assert client.post(f"/api/lots/{lid}/valider-brief").status_code == 200
+    _worker_tourne(cfgmod.charger())  # 24 crédits
+    _regler_plafond(client, 36)
+
+    # Meshy rate la 4e image de la série suivante : « 4 autres » sur A s'arrête, 3 images rendues.
+    commandees: list[str] = []
+    ratees: set[str] = set()
+    vrai_commander, vrai_etat = MeshySimule.image_vers_image, MeshySimule.etat_tache
+
+    def commander(self, *args, **kwargs):
+        tid = vrai_commander(self, *args, **kwargs)
+        commandees.append(tid)
+        if len(commandees) == 4:
+            ratees.add(tid)
+        return tid
+
+    def etat(self, tid):
+        if tid in ratees:
+            return {"id": tid, "status": "FAILED", "task_error": {"message": "contenu refusé"}}
+        return vrai_etat(self, tid)
+
+    monkeypatch.setattr(MeshySimule, "image_vers_image", commander)
+    monkeypatch.setattr(MeshySimule, "etat_tache", etat)
+    serie = client.post(f"/api/lots/{lid}/objets/{a}/propositions", json={}).json()["tache_id"]
+    _worker_tourne(cfgmod.charger())
+    assert taches.lire_tache(conn, serie)["etat"] == "echouee"
+
+    # Ses 3 images rendues sont payées : elles comptent dans la dépense (33), une fois.
+    assert plafond.depense(conn, cfgmod.charger()) == 33
+    erreur = _objets(client, lid)[a]["erreur"]
+    assert (erreur["relancer"], erreur["desactive"]) == ("Réessayer · 3 crédits", False)
+    # « Réessayer » passe (33 + 3), puis « 4 autres » sur B dépasserait le plafond de 12 : refusé.
+    assert client.post(f"/api/taches/{serie}/relancer", json={"prix": 3}).status_code == 200
+    r = client.post(f"/api/lots/{lid}/objets/{b}/propositions", json={})
+    assert r.status_code == 409 and DEPASSE.format(12) in r.json()["erreur"], r.text
+
+    # La reprise ne commande que l'image ratée ; la série rangée compte ses 4 images une fois : 36, le plafond.
+    ratees.clear()
+    images = _images_commandees(cfgmod.charger())
+    _worker_tourne(cfgmod.charger())
+    assert taches.lire_tache(conn, serie)["etat"] == "terminee"
+    assert _images_commandees(cfgmod.charger()) == images + 1
+    assert plafond.depense(conn, cfgmod.charger()) == 36
