@@ -35,6 +35,7 @@ from api.services import (
     facons,
     generateurs_registre,
     images_meshy,
+    plafond,
     refus,
     taches,
 )
@@ -369,6 +370,8 @@ def preparer_dans(
         return taches.inserer_tache(
             conn, TYPE_VARIANTES, "blender", params, lot_id=lot_id, objet_id=objet_id, cfg=cfg
         )
+    # Une série d'images commande à Meshy : au-delà du plafond, rien n'est demandé.
+    plafond.verifier(conn, cfg, PAR_SERIE * get_meshy(cfg).credits_image)
     return taches.inserer_tache(
         conn, TYPE_IMAGES, "meshy", params, lot_id=lot_id, objet_id=objet_id, cfg=cfg
     )
@@ -424,8 +427,10 @@ def prix_des_looks(conn: sqlite3.Connection, objets: list[dict], credits_image: 
 
 def bouton_looks(conn: sqlite3.Connection, cfg: dict, lot_id: int, objets: list[dict]) -> dict:
     """Le bouton de l'étape Objets, tel que l'API le donne : « Choisir les looks · 24 crédits » (« · gratuit » quand
-    rien n'est payé), avec le prix que son clic porte (`corps.prix`, vérifié par `choisir_les_looks`) ; une fois la
-    liste validée et rien de plus à demander, « Looks déjà demandés · Les voir », vers le Look."""
+    rien n'est payé), avec le prix que son clic porte (`corps.prix`, vérifié par `choisir_les_looks`) ; s'il ferait
+    passer le plafond Meshy, il le dit (« · dépasse ton plafond Meshy de 6 ») et ne se clique pas (`desactive`) ; une
+    fois la liste validée et rien de plus à demander, « Looks déjà demandés · Les voir », vers le Look.
+    """
     if (
         lots_svc.liste_validee(objets)
         and not lots_svc.a_l_etape_objets(objets)
@@ -433,10 +438,12 @@ def bouton_looks(conn: sqlite3.Connection, cfg: dict, lot_id: int, objets: list[
     ):
         return {"texte": LOOKS_DEMANDES, "vers": adresses.projet(lot_id, "references")}
     prix = prix_des_looks(conn, objets, get_meshy(cfg).credits_image)
+    depasse = plafond.depassement(conn, cfg, prix)
     return {
-        "texte": f"{CHOISIR_LES_LOOKS} · {lots_svc.prix_texte(prix)}",
+        "texte": f"{CHOISIR_LES_LOOKS} · {lots_svc.prix_texte(prix)}{plafond.suffixe(depasse)}",
         "prix": prix,
         "corps": {"prix": prix},
+        "desactive": bool(depasse),
     }
 
 
@@ -462,11 +469,9 @@ def choisir_les_looks(
         lots_svc.verifier_la_liste(objets)
         if not lots_svc.a_l_etape_objets(objets) and not any(a_demander(conn, o) for o in objets):
             return []  # tout est déjà demandé : rien ne change, rien ne se paie
-        facons.verifier_prix(
-            prix,
-            prix_des_looks(conn, objets, credits_image),
-            relire="Relis l'étape Objets avant de recommencer.",
-        )
+        cout = prix_des_looks(conn, objets, credits_image)
+        facons.verifier_prix(prix, cout, relire="Relis l'étape Objets avant de recommencer.")
+        plafond.verifier(conn, cfg, cout)
         lots_svc.valider_la_liste(conn, lot, objets)
         return [] if style is None else preparer_lot_dans(conn, cfg, lot_id, style)
 
@@ -1057,11 +1062,9 @@ def lancer(conn: sqlite3.Connection, cfg: dict, lot_id: int, prix: int | None = 
                 raise ReferenceImpossible(
                     "rien n'est lancé, ces objets ne peuvent pas partir : " + " ; ".join(refus)
                 )
-            facons.verifier_prix(
-                prix,
-                prix_du_lancement(conn, a_lancer, credits_3d),
-                relire="Relis le Look avant de relancer.",
-            )
+            cout = prix_du_lancement(conn, a_lancer, credits_3d)
+            facons.verifier_prix(prix, cout, relire="Relis le Look avant de relancer.")
+            plafond.verifier(conn, cfg, cout)
             for o in mis_de_cote:
                 conn.execute("UPDATE objets SET retire = 1 WHERE id = ?", (o["id"],))
             for o in a_lancer:
@@ -1109,8 +1112,9 @@ def bouton_lancer(conn: sqlite3.Connection, cfg: dict, lot_id: int) -> dict:
     """Le bouton de lancement du Look, tel que l'API le donne : son texte avec son prix (« Lancer la fabrication 3D ·
     60 crédits », « · gratuit »), le prix que son clic porte (`corps.prix`, vérifié par `lancer`), sous lui ce que
     Blender introuvable change, et ce que l'app peut commander seule ensuite quand il lance un objet fait par IA
-    (`ensuite`, `facons.ensuite` : rien pour un projet fait tout par script, ni quand les relances valent 0). Tout
-    lancé, il devient « Fabrication lancée · La suivre », vers la Fabrication.
+    (`ensuite`, `facons.ensuite` : rien pour un projet fait tout par script, ni quand les relances valent 0). S'il
+    ferait passer le plafond Meshy, il le dit (« · dépasse ton plafond Meshy de 26 ») et ne se clique pas
+    (`desactive`). Tout lancé, il devient « Fabrication lancée · La suivre », vers la Fabrication.
     """
     from api.services import bandeaux
 
@@ -1124,12 +1128,14 @@ def bouton_lancer(conn: sqlite3.Connection, cfg: dict, lot_id: int) -> dict:
     note = None
     if bandeaux.blender_introuvable(conn, cfg):
         note = SANS_BLENDER_IA if ia else SANS_BLENDER
+    depasse = plafond.depassement(conn, cfg, prix)
     return {
-        "texte": f"{LANCER} · {lots_svc.prix_texte(prix)}",
+        "texte": f"{LANCER} · {lots_svc.prix_texte(prix)}{plafond.suffixe(depasse)}",
         "prix": prix,
         "corps": {"prix": prix},
         "note": note,
         "ensuite": facons.ensuite(cfg) if ia else None,
+        "desactive": bool(depasse),
     }
 
 
@@ -1261,6 +1267,8 @@ def vue(conn: sqlite3.Connection, cfg: dict, lot_id: int) -> dict:
     a_choisir = [o for o in objets if o["peut_changer"]]
     meshy = get_meshy(cfg)
     detail = styles_svc.detail(conn, r["id"])
+    lancer = bouton_lancer(conn, cfg, lot_id)
+    serie = plafond.depassement(conn, cfg, meshy.credits_image * PAR_SERIE)
     return {
         "lot_id": lot_id,
         "objets": objets,
@@ -1271,11 +1279,17 @@ def vue(conn: sqlite3.Connection, cfg: dict, lot_id: int) -> dict:
             o["nom"] for o in tous if not genre_de(o) and o["etape"] == "references"
         ],
         "deja_lances": sum(1 for o in objets if not o["peut_changer"]),
-        "peut_lancer": any(o["choix_id"] is not None for o in a_choisir)
-        or any(not genre_de(o) and o["etape"] == "references" for o in tous),
+        "peut_lancer": not lancer.get("desactive")
+        and (
+            any(o["choix_id"] is not None for o in a_choisir)
+            or any(not genre_de(o) and o["etape"] == "references" for o in tous)
+        ),
         # « Lancer la fabrication 3D · 60 crédits », ou « Fabrication lancée · La suivre » une fois tout lancé.
-        "lancer": bouton_lancer(conn, cfg, lot_id),
+        "lancer": lancer,
         "credits_serie": meshy.credits_image * PAR_SERIE,
+        # Une série de 4 images de plus (« 4 autres », la consigne, ton image) ferait passer le plafond Meshy : ses
+        # boutons le disent (« dépasse ton plafond Meshy de 6 ») et ne se cliquent pas ; None sinon.
+        "serie_depasse": plafond.texte_depasse(serie) if serie else None,
         "meshy_simule": cfgmod.mode(cfg, "meshy") == "simule",
         # À côté du prix des images : en simulé, rien n'est payé, et le compteur baisse quand même.
         "credits_note": (CREDITS_SIMULES if cfgmod.mode(cfg, "meshy") == "simule" else None),

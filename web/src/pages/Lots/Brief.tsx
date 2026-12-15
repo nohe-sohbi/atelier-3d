@@ -571,7 +571,11 @@ export function Brief({ lotId, onChangement }: Props) {
                   type="button"
                   className="bouton bouton--primaire"
                   onClick={valider}
-                  disabled={occupe || resume.retenus === 0}
+                  disabled={
+                    occupe ||
+                    resume.retenus === 0 ||
+                    Boolean(objets.looks.desactive)
+                  }
                 >
                   {objets.looks.texte} →
                 </button>

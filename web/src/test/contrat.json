@@ -2002,7 +2002,8 @@
       "prix": 0,
       "corps": {
         "prix": 0
-      }
+      },
+      "desactive": false
     },
     "proposer": "Proposer la liste · simulé, gratuit"
   },
@@ -2034,7 +2035,8 @@
       "prix": 0,
       "corps": {
         "prix": 0
-      }
+      },
+      "desactive": false
     },
     "proposer": "Proposer la liste · simulé, gratuit"
   },
@@ -2635,7 +2637,8 @@
       "prix": 12,
       "corps": {
         "prix": 12
-      }
+      },
+      "desactive": false
     },
     "proposer": "Reproposer la liste · simulé, gratuit"
   },
@@ -3176,7 +3179,8 @@
       "prix": 0,
       "corps": {
         "prix": 0
-      }
+      },
+      "desactive": false
     },
     "proposer": "Reproposer la liste · simulé, gratuit"
   },
@@ -3526,7 +3530,8 @@
       "prix": 36,
       "corps": {
         "prix": 36
-      }
+      },
+      "desactive": false
     },
     "proposer": "Reproposer la liste · simulé, gratuit"
   },
@@ -3719,6 +3724,7 @@
       "note": null
     },
     "credits_serie": 12,
+    "serie_depasse": null,
     "meshy_simule": true,
     "credits_note": "Rien n'est payé : le compteur simulé baisse comme en réel",
     "style": {
@@ -3994,6 +4000,7 @@
       "note": null
     },
     "credits_serie": 12,
+    "serie_depasse": null,
     "meshy_simule": true,
     "credits_note": "Rien n'est payé : le compteur simulé baisse comme en réel",
     "style": {
@@ -4593,9 +4600,11 @@
         "prix": 60
       },
       "note": "Blender est introuvable : Meshy fabriquera ; la finition attendra Blender",
-      "ensuite": "Ensuite, si les contrôles ratent, l'app commande seule un nouvel objet : 30 crédits, 3 fois au plus."
+      "ensuite": "Ensuite, si les contrôles ratent, l'app commande seule un nouvel objet : 30 crédits, 3 fois au plus.",
+      "desactive": false
     },
     "credits_serie": 12,
+    "serie_depasse": null,
     "meshy_simule": true,
     "credits_note": "Rien n'est payé : le compteur simulé baisse comme en réel",
     "style": {

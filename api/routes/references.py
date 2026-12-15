@@ -8,7 +8,7 @@ from fastapi import APIRouter, File, HTTPException, Response, UploadFile
 from pydantic import BaseModel, ConfigDict, Field
 
 from api.dependances import Config, Db
-from api.services import fabrication, facons, references, refus
+from api.services import fabrication, facons, plafond, references, refus
 from api.services import lots as lots_svc
 
 router = APIRouter(prefix="/lots", tags=["references"])
@@ -51,6 +51,7 @@ def _erreurs(fn, *args, **kwargs):
         references.ReferenceImpossible,
         fabrication.FabricationImpossible,
         facons.PrixChange,
+        plafond.PlafondDepasse,
     ) as e:
         raise HTTPException(409, str(e)) from e
     except ValueError as e:

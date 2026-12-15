@@ -717,6 +717,21 @@ describe("Brief", () => {
     expect(screen.getAllByText(/En attente/).length).toBeGreaterThan(0); // les 4 propositions se préparent
   });
 
+  it("Choisir les looks qui dépasserait le plafond Meshy le dit et ne se clique pas", async () => {
+    const texte = `Choisir les looks · ${OBJETS.looks.prix} crédits · dépasse ton plafond Meshy de 4`;
+    mockApi({
+      ...BRIEF,
+      [`GET /api/lots/${LID}/objets`]: {
+        ...OBJETS,
+        looks: { ...OBJETS.looks, texte, desactive: true },
+      },
+    });
+    rendreApp(`/projets/${LID}/objets`);
+    expect(
+      await screen.findByRole("button", { name: `${texte} →` }),
+    ).toBeDisabled();
+  });
+
   it("Les looks déjà demandés : l'étape Objets propose « Looks déjà demandés · Les voir », plus « Choisir les looks »", async () => {
     mockApi({
       ...BRIEF,

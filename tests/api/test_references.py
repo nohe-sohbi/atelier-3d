@@ -651,6 +651,7 @@ def test_choisir_les_looks_dit_son_prix_le_verifie_et_ne_repaie_rien(client, con
         "texte": f"Choisir les looks · {12 * len(ia)} crédits",
         "prix": 12 * len(ia),
         "corps": {"prix": 12 * len(ia)},
+        "desactive": False,
     }
 
     # Un objet de plus retiré dans un autre onglet : le prix lu n'est plus le bon, rien ne part.

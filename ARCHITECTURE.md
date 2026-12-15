@@ -99,7 +99,10 @@ api/            API FastAPI. Point d'entrée : api/main.py (app = create_app()).
                 « Réessayer », `styles.planche_en_echec` ; les images d'inspiration ouvertes et
                 vérifiées au dépôt),
                 couts.py (coûts Meshy et Claude, dépense du mois, plafond), plafond.py (le plafond Meshy : le
-                réglage, de 0 aux crédits mensuels, qui les suit tant qu'il n'est pas réglé, `plafond.regler`), workers.py (battement du worker,
+                réglage, de 0 aux crédits mensuels, qui les suit tant qu'il n'est pas réglé, `plafond.regler` ; la dépense
+                qui compte, `plafond.engage` : ce que l'app a payé à Meshy depuis le début de la période dans le mode en
+                cours, plus ce que les travaux en file paieront ; un bouton qui le dépasserait le dit et ne se clique pas,
+                et le clic est refusé dans la transaction du geste, `plafond.verifier`), workers.py (battement du worker,
                 « L'app ne fabrique plus », la demande de relance que le lanceur lit), derniers_tests.py (le
                 dernier test de chaque outil et service, gardé et daté ; « Tester » ce qui est tapé sans
                 l'enregistrer), reprises.py (« Relancer les N travaux en échec » d'un outil réparé : refait

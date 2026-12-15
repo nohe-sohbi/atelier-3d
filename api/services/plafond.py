@@ -2,14 +2,36 @@
 
 - Le plafond (`config.plafond_meshy`) : « Plafond Meshy » dans Réglages, de 0 aux crédits mensuels ; absent, il vaut
   les crédits mensuels ; des crédits mensuels baissés sous lui le ramènent à eux (`regler`).
+- La dépense qui compte (`engage`) : ce que l'app a payé à Meshy depuis le début de la période (api/periode.py), dans
+  le mode en cours (le simulé ne compte pas pour le réel, ni l'inverse : `depense`), plus ce qui est réservé, ce que
+  les travaux en file ou en cours paieront et n'ont pas encore payé (`reserve`, `cout`).
+- Un clic qui commande à Meshy (`depassement`, `verifier`) : la dépense, plus son prix. Au-dessus du plafond, son bouton
+  le dit (« Lancer la fabrication 3D · 90 crédits · dépasse ton plafond Meshy de 26 »), ne se clique pas, et l'app
+  refuse le clic avant de rien commander (`PlafondDepasse`, 409).
 """
 
 from __future__ import annotations
 
+import sqlite3
+
 from api import config as cfgmod
-from api.services import refus
+from api import db, periode
+from api.adapters import get_meshy
+from api.adapters.meshy.base import IMAGES_REFERENCE_PAR_OBJET
+from api.services import refus, taches
 
 CHAMP = "services.meshy.plafond_mensuel_credits"
+# Les travaux qui commandent à Meshy : une série d'images du Look, la planche d'un style, un objet 3D.
+IMAGES_DU_LOOK, PLANCHE, OBJET_3D = "references_images", "planche_style", "generer_ia"
+
+
+class PlafondDepasse(RuntimeError):
+    """Le clic ferait passer la période au-dessus du plafond Meshy (409) : rien n'est commandé. `depasse` : de combien,
+    en crédits."""
+
+    def __init__(self, message: str, depasse: int) -> None:
+        super().__init__(message)
+        self.depasse = depasse
 
 
 def regler(avant: dict, nouveau: dict) -> dict:
@@ -34,3 +56,109 @@ def regler(avant: dict, nouveau: dict) -> dict:
         )
     meshy["plafond_mensuel_credits"] = int(envoye)
     return nouveau
+
+
+def depense(conn: sqlite3.Connection, cfg: dict) -> int:
+    """Ce que l'app a payé à Meshy depuis le début de la période, dans le mode en cours, d'après ses coûts notés."""
+    simule = 1 if cfgmod.mode(cfg, "meshy") == "simule" else 0
+    r = db.une(
+        conn,
+        "SELECT COALESCE(SUM(credits), 0) AS n FROM couts WHERE service = 'meshy' AND date >= ? AND simule = ?",
+        (periode.debut_iso(periode.jour_de(cfg)), simule),
+    )
+    return int(r["n"])
+
+
+def _paye(conn: sqlite3.Connection, t: dict) -> bool:
+    """Le travail a déjà noté ce qu'il a payé à Meshy (une série rangée, un objet 3D commandé)."""
+    return (
+        db.une(conn, "SELECT 1 FROM couts WHERE tache_id = ? AND service = 'meshy'", (t["id"],))
+        is not None
+    )
+
+
+def _commande_passee(conn: sqlite3.Connection, t: dict) -> bool:
+    """La fabrication du travail reprend une commande déjà passée à Meshy : elle est déjà dans la dépense."""
+    return (
+        db.une(
+            conn,
+            "SELECT 1 FROM essais WHERE id = ? AND json_extract(source_json, '$.meshy_id') IS NOT NULL",
+            (t.get("essai_id") or (t.get("params") or {}).get("essai_id"),),
+        )
+        is not None
+    )
+
+
+def cout(conn: sqlite3.Connection, cfg: dict, t: dict, meshy=None) -> int:
+    """Ce que ce travail paiera à Meshy et n'a pas encore payé, en crédits, au tarif de l'adaptateur : une série
+    d'images ou une planche se notent ensemble, une fois rangées (toutes leurs images, demandées ou non) ; un objet 3D
+    dès sa commande, et rien quand sa fabrication reprend une commande déjà passée. 0 pour un travail qui ne
+    commande rien à Meshy."""
+    if t["type"] not in (IMAGES_DU_LOOK, PLANCHE, OBJET_3D) or _paye(conn, t):
+        return 0
+    meshy = meshy or get_meshy(cfg)
+    if t["type"] == OBJET_3D:
+        return 0 if _commande_passee(conn, t) else meshy.credits_3d
+    params = t["params"] if isinstance(t.get("params"), dict) else {}
+    images = len(params.get("objets") or []) if t["type"] == PLANCHE else IMAGES_REFERENCE_PAR_OBJET
+    return images * meshy.credits_image
+
+
+def reserve(conn: sqlite3.Connection, cfg: dict, sauf_tache_id: int | None = None) -> int:
+    """Ce que réservent les travaux en file ou en cours qui commandent à Meshy (`cout`), celui qui vérifie
+    (`sauf_tache_id`) mis à part ; un travail dont l'objet est retiré du projet ne partira pas, il ne réserve rien.
+    """
+    rows = db.toutes(
+        conn,
+        """SELECT t.* FROM taches t LEFT JOIN objets o ON o.id = t.objet_id
+            WHERE t.etat IN ('en_attente', 'en_cours') AND t.type IN (?, ?, ?) AND t.id != ?
+              AND COALESCE(o.retire, 0) = 0""",
+        (IMAGES_DU_LOOK, PLANCHE, OBJET_3D, sauf_tache_id or 0),
+    )
+    meshy = get_meshy(cfg)
+    return sum(cout(conn, cfg, taches._charger(r), meshy) for r in rows)
+
+
+def engage(conn: sqlite3.Connection, cfg: dict, sauf_tache_id: int | None = None) -> int:
+    """La dépense de la période, plus ce qui est réservé."""
+    return depense(conn, cfg) + reserve(conn, cfg, sauf_tache_id)
+
+
+def depassement(
+    conn: sqlite3.Connection, cfg: dict, credits: int, sauf_tache_id: int | None = None
+) -> int:
+    """De combien un geste qui commande `credits` à Meshy ferait passer le plafond ; 0 quand il reste dessous, ou
+    qu'il ne commande rien."""
+    if credits <= 0:
+        return 0
+    return max(0, engage(conn, cfg, sauf_tache_id) + credits - cfgmod.plafond_meshy(cfg))
+
+
+def texte_depasse(depasse: int) -> str:
+    """« dépasse ton plafond Meshy de 26 » : ce qu'un bouton ajoute à son prix, et ce que son refus dit."""
+    return f"dépasse ton plafond Meshy de {depasse}"
+
+
+def suffixe(depasse: int) -> str:
+    """« · dépasse ton plafond Meshy de 26 » au bout d'un bouton qui le dépasserait ; rien sinon."""
+    return f" · {texte_depasse(depasse)}" if depasse else ""
+
+
+def _credits(n: int) -> str:
+    from api.services import lots as lots_svc  # les projets lisent le plafond, pas l'inverse
+
+    return lots_svc._pluriel(n, "crédit", "crédits")
+
+
+def verifier(
+    conn: sqlite3.Connection, cfg: dict, credits: int, sauf_tache_id: int | None = None
+) -> None:
+    """Refuse un clic qui commanderait `credits` à Meshy au-delà du plafond (`PlafondDepasse`) : à vérifier dans la
+    transaction du geste, avant de rien créer."""
+    depasse = depassement(conn, cfg, credits, sauf_tache_id)
+    if depasse:
+        raise PlafondDepasse(
+            f"Ce geste {texte_depasse(depasse)} ({_credits(cfgmod.plafond_meshy(cfg))} ce mois) : rien n'est "
+            "commandé. Relève le plafond dans Réglages, ou attends le renouvellement de tes crédits.",
+            depasse,
+        )

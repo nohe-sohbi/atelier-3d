@@ -93,12 +93,21 @@ interface CarteProps {
   lotId: number;
   o: ObjetReferences;
   credits: number;
+  /** Une série de plus ferait passer le plafond Meshy : ses boutons le disent et ne se cliquent pas. */
+  depasse: string | null;
   onObjet: (o: ObjetReferences) => void;
   onRecharger: () => void;
 }
 
 /** Un objet : ses propositions, « 4 autres », sa consigne et ton image (objets IA). */
-function CarteObjet({ lotId, o, credits, onObjet, onRecharger }: CarteProps) {
+function CarteObjet({
+  lotId,
+  o,
+  credits,
+  depasse,
+  onObjet,
+  onRecharger,
+}: CarteProps) {
   const [alerte, setAlerte] = useState<string | null>(null);
   const [occupe, setOccupe] = useState(false);
   const [edition, setEdition] = useState<string | null>(null);
@@ -109,6 +118,8 @@ function CarteObjet({ lotId, o, credits, onObjet, onRecharger }: CarteProps) {
   const base = `/lots/${lotId}/objets/${o.id}`;
   const prepare = o.preparation !== null;
   const actif = o.peut_changer && !occupe;
+  // Le prix d'une série de 4 images, et ce qu'elle dépasserait du plafond Meshy (« · dépasse ton plafond Meshy de 6 »).
+  const prixSerie = `${pluriel(credits, "crédit", "crédits")}${depasse ? ` · ${depasse}` : ""}`;
 
   const agir = async (action: () => Promise<void>) => {
     setAlerte(null);
@@ -264,11 +275,13 @@ function CarteObjet({ lotId, o, credits, onObjet, onRecharger }: CarteProps) {
               type="button"
               className="references__autres"
               onClick={() => quatreAutres()}
-              disabled={!actif || prepare}
+              disabled={
+                !actif || prepare || (o.genre === "images" && Boolean(depasse))
+              }
             >
               <IconeRefaire />
               {o.genre === "images"
-                ? `4 autres · ${pluriel(credits, "crédit", "crédits")}`
+                ? `4 autres · ${prixSerie}`
                 : "4 autres versions"}
             </button>
           </div>
@@ -306,10 +319,11 @@ function CarteObjet({ lotId, o, credits, onObjet, onRecharger }: CarteProps) {
               type="button"
               className="bouton bouton--primaire bouton--petit"
               onClick={() => enregistrerConsigne(edition)}
-              disabled={occupe || prepare || !edition.trim()}
+              disabled={
+                occupe || prepare || !edition.trim() || Boolean(depasse)
+              }
             >
-              Refaire 4 images avec cette consigne ·{" "}
-              {pluriel(credits, "crédit", "crédits")}
+              Refaire 4 images avec cette consigne · {prixSerie}
             </button>
             <button
               type="button"
@@ -399,9 +413,11 @@ function CarteObjet({ lotId, o, credits, onObjet, onRecharger }: CarteProps) {
               type="button"
               className="bouton bouton--petit"
               onClick={() => quatreAutres()}
-              disabled={!actif}
+              disabled={!actif || (o.genre === "images" && Boolean(depasse))}
             >
-              Préparer 4 propositions
+              {o.genre === "images"
+                ? `Préparer 4 propositions · ${prixSerie}`
+                : "Préparer 4 propositions"}
             </button>
           </li>
         ) : null}
@@ -417,9 +433,9 @@ function CarteObjet({ lotId, o, credits, onObjet, onRecharger }: CarteProps) {
             type="button"
             className="bouton bouton--petit"
             onClick={() => quatreAutres(choisie.id)}
-            disabled={!actif || prepare}
+            disabled={!actif || prepare || Boolean(depasse)}
           >
-            4 images d'après ton image · {pluriel(credits, "crédit", "crédits")}
+            4 images d'après ton image · {prixSerie}
           </button>
         </div>
       ) : null}
@@ -559,6 +575,7 @@ export function References({ lotId, onChangement }: Props) {
                 lotId={lotId}
                 o={o}
                 credits={r.credits_serie}
+                depasse={r.serie_depasse}
                 onObjet={objetChange}
                 onRecharger={charger}
               />

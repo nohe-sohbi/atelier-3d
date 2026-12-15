@@ -622,6 +622,8 @@ export interface ObjetsLot {
     prix?: number;
     corps?: { prix: number };
     vers?: string;
+    /** Le clic ferait passer le plafond Meshy : le texte le dit, et le bouton ne se clique pas. */
+    desactive?: boolean;
   };
   /** Le bouton de la demande de liste, avec son prix : « Proposer la liste · simulé, gratuit », en réel « Proposer la
    *  liste · 0,12 $ au plus » (« Reproposer la liste » quand une liste est là). */
@@ -873,6 +875,9 @@ export interface References {
   lancer: BoutonLancer;
   /** Crédits Meshy d'une série de 4 images. */
   credits_serie: number;
+  /** Une série de 4 images de plus ferait passer le plafond Meshy (« dépasse ton plafond Meshy de 6 ») : ses boutons
+   *  le disent et ne se cliquent pas ; null sinon. */
+  serie_depasse: string | null;
   meshy_simule: boolean;
   /** À côté du prix des images, en simulé : « Rien n'est payé : le compteur simulé baisse comme en réel ». */
   credits_note: string | null;
@@ -899,6 +904,8 @@ export interface BoutonLancer {
   /** Sous le bouton : ce que l'app peut commander seule ensuite (« Ensuite, si les contrôles ratent… »), quand il
    *  lance un objet fait par IA ; null sinon. */
   ensuite?: string | null;
+  /** Le clic ferait passer le plafond Meshy : le texte le dit, et le bouton ne se clique pas. */
+  desactive?: boolean;
 }
 
 /** POST /api/lots/{id}/lancer */

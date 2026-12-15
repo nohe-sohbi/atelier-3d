@@ -223,6 +223,31 @@ describe("Références", () => {
     expect(bouton.parentElement).toHaveTextContent(ENSUITE);
   });
 
+  it("au-delà du plafond Meshy, « 4 autres » et le lancement le disent et ne se cliquent pas", async () => {
+    const depasse = "dépasse ton plafond Meshy de 26";
+    const r: References = {
+      ...REFERENCES_CHOIX,
+      serie_depasse: "dépasse ton plafond Meshy de 4",
+      peut_lancer: false,
+      lancer: {
+        ...REFERENCES_CHOIX.lancer,
+        texte: `Lancer la fabrication 3D · 60 crédits · ${depasse}`,
+        desactive: true,
+      },
+    };
+    mockApi({ ...BASE, [`GET /api/lots/${LID}/references`]: r });
+    rendreApp(`/projets/${LID}/look`);
+    const lancer = await screen.findByRole("button", {
+      name: `Lancer la fabrication 3D · 60 crédits · ${depasse} →`,
+    });
+    expect(lancer).toBeDisabled();
+    const autres = screen.getAllByRole("button", {
+      name: "4 autres · 12 crédits · dépasse ton plafond Meshy de 4",
+    });
+    expect(autres.length).toBeGreaterThan(0);
+    for (const b of autres) expect(b).toBeDisabled();
+  });
+
   it("réécrire la consigne : la phrase de l'app s'affiche, ta version part avec « Refaire 4 images »", async () => {
     let r = REFERENCES;
     const { appels } = mockApi({
