@@ -15,6 +15,7 @@ from api.services import (
     essai,
     fabrication,
     facons,
+    generateurs_registre,
     pack,
     plafond,
     references,
@@ -83,13 +84,6 @@ class DecisionIn(_Modele):
     confirme: bool = False
 
 
-class ObjetModif(_Modele):
-    retenu: bool | None = None
-    voie: Literal["ia", "code", "a_creer"] | None = None
-    # Cocher ou décocher un objet d'un projet dont l'essai est accepté : la confirmation de la question de l'écran.
-    confirme: bool = False
-
-
 # La taille d'un objet, en mètres : chaque côté d'un centimètre à cent mètres (« Un nombre entre 0,01 et 100 mètres »).
 _COTE = {
     "ge": objets_svc.TAILLE_MIN,
@@ -104,6 +98,17 @@ class TailleIn(_Modele):
     largeur: float = Field(..., **_COTE)
     profondeur: float = Field(..., **_COTE)
     hauteur: float = Field(..., **_COTE)
+
+
+class ObjetModif(_Modele):
+    retenu: bool | None = None
+    # Sa façon et sa taille, en mètres, tant qu'il n'est pas parti à la Fabrication.
+    voie: Literal["ia", "code", "a_creer"] | None = None
+    dimensions: TailleIn | None = None
+    # La case qui pose sa question (un objet lancé décoché, l'essai accepté) : la confirmation de l'écran.
+    confirme: bool = False
+    # Au Look, le prix que portait le bouton (la série nouvelle de ses looks) : refusé si ce n'est plus le sien.
+    prix: int | None = Field(None, ge=0)
 
 
 class AjoutIn(_Modele):
@@ -228,6 +233,7 @@ def proposition(lot_id: int, conn: Db, cfg: Config) -> dict:
 def _objets(conn, cfg: dict, lot_id: int) -> dict:
     lot = lots_svc._ligne(conn, lot_id)
     objets = lots_svc.objets_du_lot(conn, lot_id)
+    generateurs, _ = generateurs_registre.manifestes()
     for o in objets:
         # La façon de fabriquer l'objet, avec son prix : « Par IA · 42 crédits », « Par script · gratuit ».
         o["voie_texte"] = facons.texte(o["voie"], cfg)
@@ -235,8 +241,15 @@ def _objets(conn, cfg: dict, lot_id: int) -> dict:
         # script, il se fabrique d'un seul tenant, et sa ligne n'en parle plus. Elles restent en base.
         if o["voie"] not in VOIES_EN_PIECES:
             o["pieces"] = []
-        # Un objet « mixte » ou « cc0 » d'une liste d'avant : les façons qu'il peut prendre, sur sa ligne.
-        o["facons"] = facons.choix(o, cfg)
+        # Tant qu'il n'est pas parti à la Fabrication : les autres façons qu'il peut prendre, et sa taille, chacune avec
+        # ce que son clic commande (au Look, la série nouvelle de ses looks).
+        o.update(objets_svc.ligne(conn, cfg, o, generateurs))
+        if o["dimensions"]:
+            # D'où vient sa taille, dit à l'écran : « du style », « proposée par Claude », « à la main ».
+            o["dimensions"] = {
+                **o["dimensions"],
+                "origine": lots_svc.ORIGINES_TAILLE.get(o["dimensions"].get("source")),
+            }
         # Décrit par l'utilisateur (« + Ajouter un objet ») : sa ligne le dit.
         o["marque"] = objets_svc.MARQUE if o["ajoute_a_la_main"] else None
         # Recocher un objet retiré d'un projet dont l'essai est accepté : la question à poser d'abord.
@@ -292,15 +305,22 @@ def objets(lot_id: int, conn: Db, cfg: Config) -> dict:
 
 @router.patch("/{lot_id}/objets/{objet_id}")
 def modifier_objet(lot_id: int, objet_id: int, corps: ObjetModif, conn: Db, cfg: Config) -> dict:
-    _erreurs(
-        lots_svc.retenir_objet,
-        conn,
-        lot_id,
-        objet_id,
-        corps.retenu,
-        corps.voie,
-        corps.confirme,
-    )
+    """La ligne d'un objet à l'étape Objets : sa façon et sa taille, tant qu'il n'est pas parti à la Fabrication (au
+    Look, la série nouvelle de ses looks part au prix du bouton, `prix`) ; sa case, qui le retire du projet ou l'y
+    remet (sa question confirmée, `confirme`). Renvoie l'étape Objets relue."""
+    if corps.voie is not None or corps.dimensions is not None:
+        _erreurs(
+            objets_svc.changer,
+            conn,
+            cfg,
+            lot_id,
+            objet_id,
+            corps.voie,
+            corps.dimensions.model_dump() if corps.dimensions else None,
+            corps.prix,
+        )
+    if corps.retenu is not None:
+        _erreurs(lots_svc.retenir_objet, conn, lot_id, objet_id, corps.retenu, corps.confirme)
     return _erreurs(_objets, conn, cfg, lot_id)
 
 

@@ -34,7 +34,8 @@ FACONS = (IA, SCRIPT)
 NOMS = {IA: "par IA", SCRIPT: "par script"}
 
 
-# La façon d'un objet se choisit sur sa ligne tant que sa liste n'est pas validée ; ensuite, seulement par `changer`.
+# La façon d'un objet se choisit sur sa ligne tant qu'il n'est pas parti à la Fabrication (api/services/objets.py) ;
+# ensuite, seulement par `changer`, depuis sa carte ou la Validation.
 PAR_LA_CARTE = (
     "la façon d'un objet lancé ne se change plus sur sa ligne : elle se change depuis sa carte, à la Fabrication, "
     "ou depuis la Validation, au prix affiché"
@@ -134,15 +135,6 @@ def motif_a_choisir(o: dict, generateurs: dict | None = None) -> str:
     script quand il en a un, il est gratuit ; sinon par IA)."""
     comment = NOMS[SCRIPT if script_pour(o, generateurs) else IA]
     return f"L'app ne sait pas fabriquer cet objet ainsi · Refaire {comment}"
-
-
-def choix(o: dict, cfg: dict, generateurs: dict | None = None) -> list[dict]:
-    """Sur la ligne d'un objet « mixte » ou « cc0 » d'une liste pas encore validée : les façons qu'il peut prendre,
-    avec leur prix ([{texte, voie}]). Vide pour tout autre objet."""
-    if not a_choisir(o) or o["etape"] != "brief":
-        return []
-    voies = [IA] + ([SCRIPT] if script_pour(o, generateurs) else [])
-    return [{"texte": texte(v, cfg), "voie": v} for v in voies]
 
 
 # --- changer de façon --------------------------------------------------------------------------------------

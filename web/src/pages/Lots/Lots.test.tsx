@@ -943,6 +943,7 @@ describe("outils des lots", () => {
         profondeur: 0.2,
         hauteur: 1.1,
         source: "style",
+        origine: "du style",
       }),
     ).toBe("0,65 × 1,10 m");
     expect(texteDimensions(null)).toBe("—");

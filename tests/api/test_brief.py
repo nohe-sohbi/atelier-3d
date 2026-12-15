@@ -91,16 +91,19 @@ def test_proposition_simulee_classee_et_routee(client, conn, cfg, atelier):
         and code[0]["generateur"] == "caisse"
         and code[0]["regle_id"] == 3
     )
+    # Sa taille vient du style, et sa ligne le dit.
     assert code[0]["dimensions"] == {
         "largeur": 0.6,
         "profondeur": 0.4,
         "hauteur": 0.4,
         "source": "style",
+        "origine": "du style",
     }
     a_creer = [o for o in par_nature["geometrique"] if o["voie"] == "a_creer"]
     assert (
         a_creer
         and a_creer[0]["dimensions"]["source"] == "claude"
+        and a_creer[0]["dimensions"]["origine"] == "proposée par Claude"
         and "Claude Code" in a_creer[0]["raison_voie"]
     )
     assert all(o["voie"] == "ia" and o["generateur"] == "meshy" for o in par_nature["ornemental"])
@@ -344,6 +347,7 @@ def test_reponse_reelle_non_simulee_n_est_pas_marquee(client, conn):
         "profondeur": 0.35,
         "hauteur": 0.9,
         "source": "style",
+        "origine": "du style",
     }
 
 

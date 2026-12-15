@@ -2473,7 +2473,8 @@
           "largeur": 0.65,
           "profondeur": 0.2,
           "hauteur": 1.1,
-          "source": "style"
+          "source": "style",
+          "origine": "du style"
         },
         "pieces": [],
         "materiaux": [
@@ -2487,7 +2488,16 @@
         "en_echec": false,
         "attend_plafond": null,
         "voie_texte": null,
-        "facons": [],
+        "facons": [
+          {
+            "texte": "Par IA · 42 crédits",
+            "voie": "ia"
+          }
+        ],
+        "changer_taille": {
+          "texte": "Changer la taille",
+          "corps": {}
+        },
         "marque": null,
         "confirmation_remise": null,
         "confirmation_retrait": null
@@ -2523,7 +2533,8 @@
           "largeur": 0.99,
           "profondeur": 0.47,
           "hauteur": 1.28,
-          "source": "claude"
+          "source": "claude",
+          "origine": "proposée par Claude"
         },
         "pieces": [],
         "materiaux": [
@@ -2537,7 +2548,16 @@
         "en_echec": false,
         "attend_plafond": null,
         "voie_texte": null,
-        "facons": [],
+        "facons": [
+          {
+            "texte": "Par IA · 42 crédits",
+            "voie": "ia"
+          }
+        ],
+        "changer_taille": {
+          "texte": "Changer la taille",
+          "corps": {}
+        },
         "marque": null,
         "confirmation_remise": null,
         "confirmation_retrait": null
@@ -2573,7 +2593,8 @@
           "largeur": 0.45,
           "profondeur": 0.33,
           "hauteur": 0.96,
-          "source": "claude"
+          "source": "claude",
+          "origine": "proposée par Claude"
         },
         "pieces": [],
         "materiaux": [
@@ -2584,6 +2605,10 @@
         "attend_plafond": null,
         "voie_texte": "Par IA · 42 crédits",
         "facons": [],
+        "changer_taille": {
+          "texte": "Changer la taille",
+          "corps": {}
+        },
         "marque": null,
         "confirmation_remise": null,
         "confirmation_retrait": null
@@ -2619,7 +2644,8 @@
           "largeur": 0.53,
           "profondeur": 0.54,
           "hauteur": 3.52,
-          "source": "claude"
+          "source": "claude",
+          "origine": "proposée par Claude"
         },
         "pieces": [
           {
@@ -2653,7 +2679,16 @@
         "en_echec": false,
         "attend_plafond": null,
         "voie_texte": null,
-        "facons": [],
+        "facons": [
+          {
+            "texte": "Par IA · 42 crédits",
+            "voie": "ia"
+          }
+        ],
+        "changer_taille": {
+          "texte": "Changer la taille",
+          "corps": {}
+        },
         "marque": null,
         "confirmation_remise": null,
         "confirmation_retrait": null
@@ -2689,7 +2724,8 @@
           "largeur": 0.61,
           "profondeur": 0.38,
           "hauteur": 1.92,
-          "source": "claude"
+          "source": "claude",
+          "origine": "proposée par Claude"
         },
         "pieces": [],
         "materiaux": [
@@ -2700,6 +2736,10 @@
         "attend_plafond": null,
         "voie_texte": null,
         "facons": [],
+        "changer_taille": {
+          "texte": "Changer la taille",
+          "corps": {}
+        },
         "marque": null,
         "confirmation_remise": null,
         "confirmation_retrait": null
@@ -3057,7 +3097,8 @@
           "largeur": 0.65,
           "profondeur": 0.2,
           "hauteur": 1.1,
-          "source": "style"
+          "source": "style",
+          "origine": "du style"
         },
         "pieces": [],
         "materiaux": [
@@ -3071,7 +3112,16 @@
         "en_echec": false,
         "attend_plafond": null,
         "voie_texte": null,
-        "facons": [],
+        "facons": [
+          {
+            "texte": "Par IA · 42 crédits",
+            "voie": "ia"
+          }
+        ],
+        "changer_taille": {
+          "texte": "Changer la taille",
+          "corps": {}
+        },
         "marque": null,
         "confirmation_remise": null,
         "confirmation_retrait": null
@@ -3107,7 +3157,8 @@
           "largeur": 0.99,
           "profondeur": 0.47,
           "hauteur": 1.28,
-          "source": "claude"
+          "source": "claude",
+          "origine": "proposée par Claude"
         },
         "pieces": [],
         "materiaux": [
@@ -3121,7 +3172,16 @@
         "en_echec": false,
         "attend_plafond": null,
         "voie_texte": null,
-        "facons": [],
+        "facons": [
+          {
+            "texte": "Par IA · 42 crédits",
+            "voie": "ia"
+          }
+        ],
+        "changer_taille": {
+          "texte": "Changer la taille",
+          "corps": {}
+        },
         "marque": null,
         "confirmation_remise": null,
         "confirmation_retrait": null
@@ -3157,7 +3217,8 @@
           "largeur": 0.45,
           "profondeur": 0.33,
           "hauteur": 0.96,
-          "source": "claude"
+          "source": "claude",
+          "origine": "proposée par Claude"
         },
         "pieces": [],
         "materiaux": [
@@ -3168,6 +3229,10 @@
         "attend_plafond": null,
         "voie_texte": "Par IA · 42 crédits",
         "facons": [],
+        "changer_taille": {
+          "texte": "Changer la taille",
+          "corps": {}
+        },
         "marque": null,
         "confirmation_remise": null,
         "confirmation_retrait": null
@@ -3203,7 +3268,8 @@
           "largeur": 0.53,
           "profondeur": 0.54,
           "hauteur": 3.52,
-          "source": "claude"
+          "source": "claude",
+          "origine": "proposée par Claude"
         },
         "pieces": [
           {
@@ -3237,7 +3303,16 @@
         "en_echec": false,
         "attend_plafond": null,
         "voie_texte": null,
-        "facons": [],
+        "facons": [
+          {
+            "texte": "Par IA · 42 crédits",
+            "voie": "ia"
+          }
+        ],
+        "changer_taille": {
+          "texte": "Changer la taille",
+          "corps": {}
+        },
         "marque": null,
         "confirmation_remise": null,
         "confirmation_retrait": null
@@ -3273,7 +3348,8 @@
           "largeur": 0.61,
           "profondeur": 0.38,
           "hauteur": 1.92,
-          "source": "claude"
+          "source": "claude",
+          "origine": "proposée par Claude"
         },
         "pieces": [],
         "materiaux": [
@@ -3284,6 +3360,10 @@
         "attend_plafond": null,
         "voie_texte": null,
         "facons": [],
+        "changer_taille": {
+          "texte": "Changer la taille",
+          "corps": {}
+        },
         "marque": null,
         "confirmation_remise": null,
         "confirmation_retrait": null
@@ -3467,7 +3547,8 @@
           "largeur": 0.65,
           "profondeur": 0.2,
           "hauteur": 1.1,
-          "source": "style"
+          "source": "style",
+          "origine": "du style"
         },
         "pieces": [],
         "materiaux": [
@@ -3482,6 +3563,10 @@
         "attend_plafond": null,
         "voie_texte": "Par IA · 42 crédits",
         "facons": [],
+        "changer_taille": {
+          "texte": "Changer la taille",
+          "corps": {}
+        },
         "marque": null,
         "confirmation_remise": null,
         "confirmation_retrait": null
@@ -3517,7 +3602,8 @@
           "largeur": 0.99,
           "profondeur": 0.47,
           "hauteur": 1.28,
-          "source": "claude"
+          "source": "claude",
+          "origine": "proposée par Claude"
         },
         "pieces": [],
         "materiaux": [
@@ -3532,6 +3618,10 @@
         "attend_plafond": null,
         "voie_texte": "Par IA · 42 crédits",
         "facons": [],
+        "changer_taille": {
+          "texte": "Changer la taille",
+          "corps": {}
+        },
         "marque": null,
         "confirmation_remise": null,
         "confirmation_retrait": null
@@ -3567,7 +3657,8 @@
           "largeur": 0.45,
           "profondeur": 0.33,
           "hauteur": 0.96,
-          "source": "claude"
+          "source": "claude",
+          "origine": "proposée par Claude"
         },
         "pieces": [],
         "materiaux": [
@@ -3578,6 +3669,10 @@
         "attend_plafond": null,
         "voie_texte": "Par IA · 42 crédits",
         "facons": [],
+        "changer_taille": {
+          "texte": "Changer la taille",
+          "corps": {}
+        },
         "marque": null,
         "confirmation_remise": null,
         "confirmation_retrait": null
@@ -3613,7 +3708,8 @@
           "largeur": 0.53,
           "profondeur": 0.54,
           "hauteur": 3.52,
-          "source": "claude"
+          "source": "claude",
+          "origine": "proposée par Claude"
         },
         "pieces": [],
         "materiaux": [
@@ -3627,6 +3723,10 @@
         "attend_plafond": null,
         "voie_texte": "Par IA · 42 crédits",
         "facons": [],
+        "changer_taille": {
+          "texte": "Changer la taille",
+          "corps": {}
+        },
         "marque": null,
         "confirmation_remise": null,
         "confirmation_retrait": null
@@ -3662,7 +3762,8 @@
           "largeur": 0.61,
           "profondeur": 0.38,
           "hauteur": 1.92,
-          "source": "claude"
+          "source": "claude",
+          "origine": "proposée par Claude"
         },
         "pieces": [],
         "materiaux": [
@@ -3673,6 +3774,10 @@
         "attend_plafond": null,
         "voie_texte": null,
         "facons": [],
+        "changer_taille": {
+          "texte": "Changer la taille",
+          "corps": {}
+        },
         "marque": null,
         "confirmation_remise": null,
         "confirmation_retrait": null

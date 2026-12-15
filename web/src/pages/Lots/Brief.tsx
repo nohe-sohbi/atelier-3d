@@ -11,6 +11,7 @@ import { signalerChangement } from "../../api/rafraichissement";
 import { AttenteAbandonnee, attendreTache } from "../../api/taches";
 import type {
   EnTeteLot,
+  FaconDeLaLigne,
   ObjetLot,
   ObjetsLot,
   StyleResume,
@@ -245,15 +246,16 @@ export function Brief({ lotId, onChangement }: Props) {
     }
   };
 
-  /** Un objet d'une liste d'avant que l'app ne sait pas fabriquer comme il est : la façon choisie sur sa ligne. */
-  const choisirFacon = async (o: ObjetLot, voie: "ia" | "code") => {
+  /** La façon choisie sur sa ligne, tant qu'il n'est pas parti à la Fabrication ; au Look, le clic porte le prix
+   *  de sa série nouvelle (`corps`), et l'app le refuse s'il a changé. */
+  const choisirFacon = async (o: ObjetLot, f: FaconDeLaLigne) => {
     setAlerte(null);
     setRefusLigne(null);
     try {
       setObjets(
         await api<ObjetsLot>(`/lots/${lotId}/objets/${o.id}`, {
           method: "PATCH",
-          body: JSON.stringify({ voie }),
+          body: JSON.stringify(f.corps ?? { voie: f.voie }),
         }),
       );
       changer();
@@ -501,13 +503,19 @@ export function Brief({ lotId, onChangement }: Props) {
                         aria-label={`Façon de fabriquer ${o.nom}`}
                         className="brief__facons"
                       >
-                        <span>L'app ne sait pas le fabriquer ainsi :</span>
+                        <span>
+                          {o.voie === "mixte" || o.voie === "cc0"
+                            ? "L'app ne sait pas le fabriquer ainsi :"
+                            : "Changer de façon :"}
+                        </span>
                         {o.facons.map((f) => (
                           <button
                             key={f.voie}
                             type="button"
                             className="bouton bouton--petit"
-                            onClick={() => choisirFacon(o, f.voie)}
+                            title={f.aide}
+                            disabled={f.desactive}
+                            onClick={() => choisirFacon(o, f)}
                           >
                             {f.texte}
                           </button>

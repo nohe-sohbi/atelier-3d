@@ -2,12 +2,14 @@
 hors de ses bornes, la façon dite avant le clic, un prix changé, le plafond Meshy, un objet fait par script ajouté
 une fois la liste validée, la copie d'un projet)."""
 
+import json
 import shutil
 
 import pytest
 
 from api import chemins, db
 from api.services import taches
+from tests.api.test_fabrication import _worker_tourne
 from tests.api.test_plafond_meshy import _regler_plafond
 from tests.api.test_validation import _projet
 
@@ -155,3 +157,123 @@ def test_la_copie_d_un_projet_garde_les_objets_ajoutes_a_la_main(client):
         "Par IA · 42 crédits",
         0.9,
     )
+
+
+# --- la taille d'un objet sur sa ligne -------------------------------------------------------------------------
+
+
+def _consignes(conn, oid: int) -> list[str]:
+    """Les consignes envoyées à Meshy pour les séries d'images de l'objet, dans l'ordre."""
+    return [
+        json.loads(t["params_json"])["consigne"]
+        for t in db.toutes(
+            conn,
+            "SELECT params_json FROM taches WHERE objet_id = ? AND type = 'references_images' ORDER BY id",
+            (oid,),
+        )
+    ]
+
+
+def _credits(conn, lid: int) -> int:
+    return db.une(
+        conn,
+        "SELECT COALESCE(SUM(credits), 0) AS n FROM couts WHERE service = 'meshy' AND lot_id = ?",
+        (lid,),
+    )["n"]
+
+
+def test_la_taille_se_change_sur_la_ligne_et_les_images_la_suivent(client, conn, cfg):
+    lid = _projet_vide(client)
+    oid = _ajouter(client, lid, "Lanterne").json()["ajoute"]["objet_id"]
+    ligne = f"/api/lots/{lid}/objets/{oid}"
+    total = client.get(f"/api/lots/{lid}/objets").json()["resume"]["credits_estimes"]
+
+    # À l'étape Objets : sa taille change, gardée « à la main », sans rien payer.
+    assert _lignes(client, lid)["Lanterne"]["changer_taille"] == {
+        "texte": "Changer la taille",
+        "corps": {},
+    }
+    r = client.patch(
+        ligne, json={"dimensions": {"largeur": 0.4, "profondeur": 0.4, "hauteur": 1.1}}
+    )
+    assert r.status_code == 200
+    assert _lignes(client, lid)["Lanterne"]["dimensions"] == {
+        "largeur": 0.4,
+        "profondeur": 0.4,
+        "hauteur": 1.1,
+        "source": "main",
+        "origine": "à la main",
+    }
+    assert client.get(f"/api/lots/{lid}/objets").json()["resume"]["credits_estimes"] == total
+    # Hors de ses bornes : refusée sous son champ, rien ne change.
+    r = client.patch(
+        ligne, json={"dimensions": {"largeur": 0.4, "profondeur": 0.4, "hauteur": 150}}
+    )
+    assert r.status_code == 422 and r.json()["champs"] == {"dimensions.hauteur": REGLE_TAILLE}
+    assert _lignes(client, lid)["Lanterne"]["dimensions"]["hauteur"] == 1.1
+
+    # La liste validée : ses images suivent ses proportions.
+    assert client.post(f"/api/lots/{lid}/valider-brief").status_code == 200
+    _worker_tourne(cfg)
+    assert "Lanterne, proportions 0,4 × 0,4 × 1,1 m (largeur × profondeur × hauteur)" in (
+        _consignes(conn, oid)[0]
+    )
+    look = client.get(f"/api/lots/{lid}/references").json()["objets"][0]
+    client.put(
+        f"/api/lots/{lid}/objets/{oid}/reference",
+        json={"proposition_id": look["propositions"][0]["id"]},
+    )
+
+    # Au Look : changer sa taille redessine ses 4 images, au prix que dit le bouton.
+    bouton = _lignes(client, lid)["Lanterne"]["changer_taille"]
+    assert (bouton["texte"], bouton["corps"], bouton["desactive"]) == (
+        "Changer la taille · 12 crédits",
+        {"prix": 12},
+        False,
+    )
+    taille = {"largeur": 0.5, "profondeur": 0.5, "hauteur": 1.2}
+    r = client.patch(ligne, json={"dimensions": taille, "prix": 0})
+    assert r.status_code == 409 and r.json()["erreur"].startswith("Le prix a changé")
+    credits = _credits(conn, lid)
+    r = client.patch(ligne, json={"dimensions": taille, "prix": 12})
+    assert r.status_code == 200
+    _worker_tourne(cfg)
+    assert "proportions 0,5 × 0,5 × 1,2 m" in _consignes(conn, oid)[1]
+    assert _credits(conn, lid) == credits + 12
+    look = client.get(f"/api/lots/{lid}/references").json()["objets"][0]
+    # Le look choisi était d'une autre taille : il ne vaut plus, les 4 images nouvelles sont à choisir.
+    assert look["choix_id"] is None and len(look["propositions"]) == 4
+    assert {p["serie"] for p in look["propositions"]} == {2}
+    # La même taille renvoyée ne commande rien.
+    assert client.patch(ligne, json={"dimensions": taille, "prix": 12}).status_code == 200
+    assert len(_consignes(conn, oid)) == 2
+
+    # Parti à la Fabrication : sa taille ne se change plus.
+    conn.execute("UPDATE objets SET etape = 'generation' WHERE id = ?", (oid,))
+    conn.commit()
+    assert _lignes(client, lid)["Lanterne"]["changer_taille"] is None
+    r = client.patch(ligne, json={"dimensions": {"largeur": 1, "profondeur": 1, "hauteur": 1}})
+    assert r.status_code == 409 and r.json()["erreur"].startswith(
+        "la taille d'un objet lancé ne se change plus"
+    )
+
+
+def test_une_taille_donnee_a_la_main_passe_avant_celle_du_style_pour_un_script(atelier, conn):
+    """Les réglages d'un script qui suivent la taille (`style_dim`) prennent la taille donnée à la main ; sans elle, le
+    style reste la source (IN-04) : rien n'est imposé à ses réglages."""
+    from api.services import fabrication
+    from generators.amphore import MANIFESTE
+
+    a_la_main = {
+        "dimensions": {"largeur": 0.5, "profondeur": 0.5, "hauteur": 1.2, "source": "main"}
+    }
+    du_style = {
+        "dimensions": {"largeur": 0.35, "profondeur": 0.35, "hauteur": 0.9, "source": "style"}
+    }
+    assert fabrication.params_de_taille(MANIFESTE, a_la_main) == {
+        "hauteur_m": 1.2,
+        "diametre_m": 0.5,
+    }
+    assert fabrication.params_de_taille(MANIFESTE, du_style) == {}
+    choisis = fabrication.params_choisis(conn, {**a_la_main, "reference_id": None}, MANIFESTE)
+    assert (choisis["variante"], choisis["hauteur_m"], choisis["diametre_m"]) == ("A", 1.2, 0.5)

@@ -36,11 +36,7 @@ from api.adapters.meshy.base import (
     IMAGES_REFERENCE_PAR_OBJET,
 )
 from api.services import accords, adresses, couts, evenements, gestes, plafond, refus, styles
-from api.services.routage import (
-    RAISONS_A_LA_MAIN,
-    VOIES_PAS_CONSTRUITES,
-    VOIES_SANS_FABRICATION,
-)
+from api.services.routage import VOIES_PAS_CONSTRUITES, VOIES_SANS_FABRICATION
 
 RANG = {
     "brief": 1,
@@ -169,6 +165,30 @@ def _repris(objets: list[dict]) -> list[dict]:
     return [
         o for o in objets if not o["retire"] and o["voie"] == "reutilise" and o["etape"] == "garde"
     ]
+
+
+# D'où vient la taille d'un objet (`dimensions_json.source`), et ce que sa ligne en dit : celle de son type dans le
+# style, celle que Claude propose, ou celle donnée à la main (sur sa ligne, ou par « + Ajouter un objet »).
+TAILLE_A_LA_MAIN = "main"
+ORIGINES_TAILLE = {
+    "style": "du style",
+    "claude": "proposée par Claude",
+    TAILLE_A_LA_MAIN: "à la main",
+}
+
+
+def taille_a_la_main(o: dict) -> list[float] | None:
+    """La taille donnée à la main à cet objet, [largeur, profondeur, hauteur] en mètres ; None quand elle vient du
+    style ou de Claude. Elle passe avant celle du style pour sa consigne d'images, les réglages de son script, sa
+    finition et ses contrôles ; le style reste la source par défaut (IN-04). `o` : une ligne de `objets_du_lot`, ou une
+    ligne de la table."""
+    dims = o["dimensions"] if "dimensions" in o else json.loads(o.get("dimensions_json") or "null")
+    if not isinstance(dims, dict) or dims.get("source") != TAILLE_A_LA_MAIN:
+        return None
+    try:
+        return [float(dims[k]) for k in ("largeur", "profondeur", "hauteur")]
+    except (KeyError, TypeError, ValueError):
+        return None
 
 
 def est_lance(o: dict) -> bool:
@@ -1071,16 +1091,14 @@ def retenir_objet(
     lot_id: int,
     objet_id: int,
     retenu: bool | None = None,
-    voie: str | None = None,
     confirme: bool = False,
 ) -> dict:
-    """Case à cocher (retire l'objet du lot) et choix manuel de la voie (« Passer en voie IA »). La voie ne se choisit
-    ici que tant que la liste n'est pas validée : ensuite l'objet change de façon depuis sa carte ou depuis la
-    Validation, au prix affiché et après confirmation (api/services/facons.py). Décocher un objet lancé, c'est le
-    retirer du projet : la case se confirme d'abord, avec ce qui est perdu (`question_decoche`), et plus aucun travail
-    ne part pour sa fabrication (`_arreter_sa_fabrication`). Dans un projet dont l'essai est accepté, la case cochée
-    se confirme aussi, comme « Remettre dans le projet » (`question_remise`). Sans `confirme`, refusé avec la
-    question, et rien ne change. Hors de toute transaction.
+    """La case de l'objet à l'étape Objets : elle le retire du projet, ou l'y remet (sa façon et sa taille se changent
+    par api/services/objets.py). Décocher un objet lancé, c'est le retirer du projet : la case se confirme d'abord,
+    avec ce qui est perdu (`question_decoche`), et plus aucun travail ne part pour sa fabrication
+    (`_arreter_sa_fabrication`). Dans un projet dont l'essai est accepté, la case cochée se confirme aussi, comme
+    « Remettre dans le projet » (`question_remise`). Sans `confirme`, refusé avec la question, et rien ne change. Hors
+    de toute transaction.
     """
     avant = next((x for x in objets_du_lot(conn, lot_id) if x["id"] == objet_id), None)
     # La case change vraiment quelque chose : l'objet est retiré du projet, ou y revient.
@@ -1093,7 +1111,7 @@ def retenir_objet(
         )
         if question:
             raise RetraitImpossible(question)
-    o = _retenir(conn, lot_id, objet_id, retenu, voie)
+    o = _retenir(conn, lot_id, objet_id, retenu)
     if retenu is False:
         o = _arreter_sa_fabrication(conn, lot_id, objet_id)
     if change:
@@ -1121,7 +1139,6 @@ def _retenir(
     lot_id: int,
     objet_id: int,
     retenu: bool | None = None,
-    voie: str | None = None,
 ) -> dict:
     """Ce que `retenir_objet` écrit, dans la transaction de l'appelant quand il en a ouvert une."""
     o = db.une(conn, "SELECT * FROM objets WHERE id = ? AND lot_id = ?", (objet_id, lot_id))
@@ -1132,24 +1149,6 @@ def _retenir(
         if bool(o["retire"]) == retenu:
             # Les objets du projet changent : l'essai accepté ne vaut plus pour eux (fiches/essai.md, R7).
             oublier_essai(conn, lot_id)
-    if voie is not None:
-        if voie not in ("ia", "code", "a_creer"):
-            raise ValueError("façon inconnue : par IA, par script ou à créer")
-        # Import local : les façons lisent le routage et les scripts, pas l'inverse.
-        from api.services import facons
-
-        if o["etape"] != "brief":
-            raise facons.ChangementImpossible(facons.PAR_LA_CARTE)
-        # Par script, c'est le script du type de l'objet qui le construit (pas ce qui le fabriquait avant).
-        generateur = None if voie == "a_creer" else facons.generateur_de(o, voie)
-        if voie == "code" and generateur is None:
-            raise ValueError(
-                "aucun script ne sait construire cet objet : il ne se fait pas par script"
-            )
-        conn.execute(
-            "UPDATE objets SET voie = ?, voie_forcee = 1, raison_voie = ?, generateur = ? WHERE id = ?",
-            (voie, RAISONS_A_LA_MAIN[voie], generateur, objet_id),
-        )
     _touch(conn, lot_id)
     synchroniser_etat(conn, lot_id)
     return next(x for x in objets_du_lot(conn, lot_id) if x["id"] == objet_id)

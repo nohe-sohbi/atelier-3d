@@ -577,9 +577,19 @@ export interface ObjetLot {
   /** La façon de fabriquer l'objet, avec son prix : « Par IA · 42 crédits », « Par script · gratuit » ; null pour une
    *  voie qui n'est pas une façon de fabriquer (à créer, réutilisé, hors périmètre). */
   voie_texte: string | null;
-  /** Un objet « mixte » ou « cc0 » d'une liste d'avant, pas encore validée : les façons qu'il peut prendre, avec
-   *  leur prix. Vide pour tout autre objet. */
-  facons: Array<{ texte: string; voie: "ia" | "code" }>;
+  /** Tant qu'il n'est pas parti à la Fabrication : les autres façons qu'il peut prendre. À l'étape Objets, la façon
+   *  et son prix (« Par IA · 42 crédits »), rien ne se paie au clic ; au Look, ce que le clic commande (« Passer par
+   *  IA · 12 crédits »), avec le prix qu'il porte (`corps`). Vide pour un objet lancé. */
+  facons: FaconDeLaLigne[];
+  /** Le bouton qui enregistre sa taille tant qu'il n'est pas parti à la Fabrication (« Changer la taille », au Look
+   *  « Changer la taille · 12 crédits » pour un objet fait par IA, dont les images se redessinent) ; null ensuite. */
+  changer_taille: {
+    texte: string;
+    prix?: number;
+    corps: { prix?: number };
+    aide?: string;
+    desactive?: boolean;
+  } | null;
   /** Un objet retiré d'un projet dont l'essai est accepté : la question à poser avant de le recocher (« L'essai
    *  accepté sera à refaire. ») ; null quand il se recoche sans question. */
   confirmation_remise: string | null;
@@ -602,6 +612,8 @@ export interface ObjetLot {
     profondeur: number;
     hauteur: number;
     source: string;
+    /** D'où vient sa taille, en mots de l'écran : « du style », « proposée par Claude », « à la main ». */
+    origine: string | null;
   } | null;
   generateur: string | null;
   pieces: PieceObjet[];
@@ -616,6 +628,17 @@ export interface ResumeBrief {
   a_creer: number;
   credits_estimes: number;
   credits_par_objet_ia: number;
+}
+
+/** Une façon que la ligne d'un objet propose : à l'étape Objets, la façon et son prix ; au Look, ce que le clic
+ *  commande (sa série nouvelle de looks), avec son prix (`corps.prix`) et ce qui suit (`aide`). */
+export interface FaconDeLaLigne {
+  texte: string;
+  voie: "ia" | "code";
+  prix?: number;
+  corps?: { voie: "ia" | "code"; prix: number };
+  aide?: string;
+  desactive?: boolean;
 }
 
 /** Le bouton de la fenêtre « + Ajouter un objet » pour une façon : « Ajouter » avant la validation de la liste (rien

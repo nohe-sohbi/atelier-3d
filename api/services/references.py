@@ -139,7 +139,9 @@ def _tache_active(conn: sqlite3.Connection, objet_id: int) -> dict | None:
 
 
 def consigne_par_defaut(style, o: dict) -> str:
-    """Le gabarit du style (prop ou archi) rempli avec l'objet (ou sa pièce IA) et sa description."""
+    """Le gabarit du style (prop ou archi) rempli avec l'objet (ou sa pièce IA) et sa description ; avec ses
+    proportions quand sa taille est donnée à la main (`lots.taille_a_la_main`), pour que ses images la suivent.
+    """
     gabarits = style.prompts_reference
     gabarit = gabarits.get("archi" if o["categorie"] == "module_archi" else "prop") or next(
         iter(gabarits.values()), "{objet}, couleurs {palette}"
@@ -148,6 +150,10 @@ def consigne_par_defaut(style, o: dict) -> str:
     sujet = f"{piece['nom']} ({o['nom']})" if piece else o["nom"]
     if o["description"]:
         sujet = f"{sujet} : {o['description'].rstrip('.')}"
+    taille = lots_svc.taille_a_la_main(o)
+    if taille:
+        cotes = " × ".join(refus.nombre(round(x, 3)) for x in taille)
+        sujet = f"{sujet}, proportions {cotes} m (largeur × profondeur × hauteur)"
     palette = ", ".join(nom.replace("_", " ") for nom in style.palette)
     return gabarit.replace("{objet}", sujet).replace("{palette}", palette)
 
@@ -705,7 +711,9 @@ def executer_variantes(
     dossier = dossier_references(lot["id"], o["id"])
     travail = dossier / f".tmp-{tache_id if tache_id is not None else 'direct'}"
     shutil.rmtree(travail, ignore_errors=True)
-    candidates = variantes_candidates(m, serie)
+    # Sa taille donnée à la main passe avant celle du style : chaque version est dessinée à cette taille.
+    taille = fabrication.params_de_taille(m, o)
+    candidates = [({**p, **taille}, texte) for p, texte in variantes_candidates(m, serie)]
     gardees: list[tuple[dict, str, Path]] = []
     signatures: list[Any] = []
     erreurs: list[str] = []

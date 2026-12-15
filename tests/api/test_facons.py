@@ -100,39 +100,81 @@ def test_passer_par_script_sur_sa_ligne_retrouve_le_script_de_l_objet(client, cf
     assert next(o for o in objets if o["id"] == autre["id"])["voie"] == "ia"
 
 
-def test_la_facon_ne_se_change_sur_la_ligne_que_tant_que_la_liste_n_est_pas_validee(
+def test_la_facon_se_change_sur_la_ligne_tant_que_l_objet_n_est_pas_parti(
     client, conn, cfg, avec_scutum
 ):
+    """Tant qu'un objet n'est pas parti à la Fabrication, sa ligne propose l'autre façon avec son prix : à l'étape
+    Objets rien ne se paie ; au Look, le clic commande sa série nouvelle au prix dit, vérifié. Parti à la Fabrication,
+    sa façon se change depuis sa carte ou la Validation (décision du 11 déc., devenue « tant qu'il n'est pas parti à la
+    Fabrication »)."""
     lid, objets = _liste(client, cfg)
     scutum = next(o for o in objets if o["type_objet"] == "scutum")
     for o in objets:
         if o["id"] != scutum["id"] and not o["retire"]:
             client.patch(f"/api/lots/{lid}/objets/{o['id']}", json={"retenu": False})
     ligne = f"/api/lots/{lid}/objets/{scutum['id']}"
-    # Avant de valider la liste, sa ligne choisit sa façon.
+
+    def vue() -> dict:
+        return next(
+            o
+            for o in client.get(f"/api/lots/{lid}/objets").json()["objets"]
+            if o["id"] == scutum["id"]
+        )
+
+    # À l'étape Objets, sa ligne propose l'autre façon avec son prix ; rien ne se paie au clic.
+    assert vue()["facons"] == [{"texte": PAR_IA, "voie": "ia"}]
     assert client.patch(ligne, json={"voie": "ia"}).status_code == 200
+    assert vue()["facons"] == [{"texte": PAR_SCRIPT, "voie": "code"}]
     assert client.patch(ligne, json={"voie": "code"}).status_code == 200
     assert client.post(f"/api/lots/{lid}/valider-brief").status_code == 200
 
-    # La liste validée : changer de façon change le prix, il passe par le bouton qui le dit et sa confirmation.
-    r = client.patch(ligne, json={"voie": "ia"})
+    # Au Look, rien de lancé : le bouton dit ce que son clic commande, ses 4 images.
+    assert vue()["facons"] == [
+        {
+            "texte": "Passer par IA · 12 crédits",
+            "voie": "ia",
+            "prix": 12,
+            "corps": {"voie": "ia", "prix": 12},
+            "aide": "4 images maintenant (12 crédits), puis l'objet (30 crédits) quand tu lances sa fabrication.",
+            "desactive": False,
+        }
+    ]
+    # Tant que ses versions se dessinent, sa façon attend qu'elles arrivent.
+    r = client.patch(ligne, json={"voie": "ia", "prix": 12})
+    assert r.status_code == 409 and r.json()["erreur"] == (
+        "ses looks se préparent : attends qu'ils arrivent pour le changer"
+    )
+    conn.execute(
+        "UPDATE taches SET etat = 'terminee' WHERE objet_id = ? AND type = 'references_variantes'",
+        (scutum["id"],),
+    )
+    conn.commit()
+    # Un prix qui n'est plus celui du geste : refusé, rien ne change.
+    r = client.patch(ligne, json={"voie": "ia", "prix": 0})
+    assert r.status_code == 409 and r.json()["erreur"].startswith("Le prix a changé")
+    assert db.une(conn, "SELECT voie FROM objets WHERE id = ?", (scutum["id"],))["voie"] == "code"
+    # Au prix dit : il passe par IA, et sa série de 4 images se commande.
+    r = client.patch(ligne, json={"voie": "ia", "prix": 12})
+    assert r.status_code == 200
+    objet = db.une(conn, "SELECT * FROM objets WHERE id = ?", (scutum["id"],))
+    assert (objet["voie"], objet["generateur"], objet["etape"]) == ("ia", "meshy", "references")
+    series = db.toutes(
+        conn, "SELECT type FROM taches WHERE objet_id = ? ORDER BY id", (scutum["id"],)
+    )
+    assert [s["type"] for s in series] == ["references_variantes", "references_images"]
+    assert vue()["voie_texte"] == PAR_IA
+
+    # Parti à la Fabrication, sa façon ne se change plus sur sa ligne.
+    conn.execute("UPDATE objets SET etape = 'generation' WHERE id = ?", (scutum["id"],))
+    conn.commit()
+    assert vue()["facons"] == []
+    r = client.patch(ligne, json={"voie": "code"})
     assert r.status_code == 409
     assert r.json()["erreur"] == (
         "la façon d'un objet lancé ne se change plus sur sa ligne : elle se change depuis sa carte, à la "
         "Fabrication, ou depuis la Validation, au prix affiché"
     )
-    objet = db.une(conn, "SELECT * FROM objets WHERE id = ?", (scutum["id"],))
-    assert (objet["voie"], objet["generateur"], objet["etape"]) == (
-        "code",
-        "scutum",
-        "references",
-    )
-    # Décocher et recocher l'objet reste possible : seule sa façon est tenue.
-    assert client.patch(ligne, json={"retenu": False}).status_code == 200
-    assert client.patch(ligne, json={"retenu": True}).status_code == 200
-    r = client.patch(ligne, json={"retenu": True, "voie": "ia"})
-    assert r.status_code == 409
-    assert db.une(conn, "SELECT voie FROM objets WHERE id = ?", (scutum["id"],))["voie"] == "code"
+    assert db.une(conn, "SELECT voie FROM objets WHERE id = ?", (scutum["id"],))["voie"] == "ia"
 
 
 def test_un_objet_mixte_d_avant_n_est_pas_converti_en_silence(client, conn, cfg, avec_scutum):

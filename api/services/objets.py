@@ -1,4 +1,5 @@
-"""Les objets d'un projet à la main, à l'étape Objets : « + Ajouter un objet » (`ajouter`).
+"""Les objets d'un projet à la main, à l'étape Objets : « + Ajouter un objet » (`ajouter`), et la ligne d'un objet
+pas encore parti à la Fabrication, dont la façon et la taille se changent (`changer`, `ligne`).
 
 Un objet ajouté se décrit par son nom et sa taille, en mètres. Son type se tire de son nom, et sa façon de ce type,
 comme pour un objet de la liste de Claude : « Par script · gratuit » quand un script existe pour lui, sinon « Par IA ·
@@ -13,6 +14,13 @@ dans un projet dont l'essai est accepté, l'ajout se confirme d'abord (« L'essa
 
 Rien n'est ajouté deux fois : le même clic envoyé deux fois (la clé du clic, `gestes`) rend l'objet déjà ajouté, et
 tout se relit et se crée dans une seule transaction.
+
+Tant qu'un objet n'est pas parti à la Fabrication, sa ligne propose l'autre façon avec son prix et change sa taille
+(largeur, profondeur, hauteur, en mètres), gardée « à la main » (`lots.TAILLE_A_LA_MAIN`). À l'étape Objets, rien ne
+se paie : le total prévu suit. Au Look (la liste validée, rien de lancé), ses looks suivent dans le même clic : une
+série nouvelle de sa façon, au prix que dit le bouton (4 images par IA, 12 crédits ; 4 versions gratuites par script),
+vérifié et sous le plafond Meshy ; le Look ne lui propose plus que les looks de cette façon. Parti à la Fabrication,
+sa façon se change depuis sa carte (api/services/facons.py), sa taille ne se change plus.
 """
 
 from __future__ import annotations
@@ -41,8 +49,6 @@ NOM_VIDE = "Donne un nom à l'objet"
 # Sa taille, en mètres, sur chaque côté : d'un centimètre à cent mètres.
 TAILLE_MIN, TAILLE_MAX = 0.01, 100.0
 REGLE_TAILLE = f"Un nombre entre {refus.nombre(TAILLE_MIN)} et {refus.nombre(TAILLE_MAX)} mètres"
-# La taille d'un objet donnée à la main (`dimensions_json.source`), et ce que sa ligne en dit.
-A_LA_MAIN = "main"
 # La marque de la ligne d'un objet ajouté à la main.
 MARQUE = "Ajouté à la main"
 AJOUTER = "+ Ajouter un objet"
@@ -192,7 +198,7 @@ def ajouter(
                         "largeur": float(dimensions["largeur"]),
                         "profondeur": float(dimensions["profondeur"]),
                         "hauteur": float(dimensions["hauteur"]),
-                        "source": A_LA_MAIN,
+                        "source": lots_svc.TAILLE_A_LA_MAIN,
                     }
                 ),
                 "voie": f["voie"],
@@ -227,3 +233,189 @@ def ajouter(
         ajoute = {"objet_id": objet_id, "tache_id": tache_id}
         gestes.noter(conn, cle, geste, ajoute)
     return ajoute
+
+
+# --- la ligne d'un objet : sa façon et sa taille, tant qu'il n'est pas parti à la Fabrication -------------------
+
+TAILLE_FIGEE = (
+    "la taille d'un objet lancé ne se change plus : il est fabriqué à celle-ci (refais-le depuis sa carte pour "
+    "repartir du Look)"
+)
+AU_LOOK_PAR_IA_OU_SCRIPT = "au Look, un objet se fait par IA ou par script"
+DECOCHE_AU_LOOK = "coche-le d'abord : il n'est pas dans le projet, ses looks ne se redessinent pas"
+EN_PREPARATION = "ses looks se préparent : attends qu'ils arrivent pour le changer"
+
+
+def _au_look(o: dict) -> bool:
+    """L'objet est au Look : sa liste validée, il n'est pas parti à la Fabrication. Ses looks suivent ce qui change."""
+    return o["etape"] == "references"
+
+
+def prix_au_look(cfg: dict, voie: str) -> int:
+    """Ce que commande une série nouvelle de looks pour un objet de cette façon : 4 images au tarif de Meshy par IA,
+    rien par script (Blender dessine ses versions)."""
+    return facons.prix_ia(cfg)[0] if voie == facons.IA else 0
+
+
+def _autres_facons(o: dict, generateurs: dict | None) -> list[str]:
+    """Les façons que sa ligne propose à l'objet, à part la sienne : par IA, et par script quand un script existe pour
+    son type ; un objet « à créer » passe par IA ; un objet réutilisé ou hors périmètre n'en a pas.
+    """
+    if o["voie"] in (facons.IA, facons.SCRIPT, "a_creer", *routage.VOIES_PAS_CONSTRUITES):
+        possibles = [facons.IA] + ([facons.SCRIPT] if facons.script_pour(o, generateurs) else [])
+        return [v for v in possibles if v != o["voie"]]
+    return []
+
+
+def ligne(conn: sqlite3.Connection, cfg: dict, o: dict, generateurs: dict | None = None) -> dict:
+    """Ce que la ligne d'un objet propose de changer, avec ce que chaque clic commande. `facons` : les autres façons
+    qu'il peut prendre ; à l'étape Objets, la façon et son prix (« Par IA · 42 crédits »), rien ne se paie au clic ; au
+    Look, le clic commande sa série nouvelle (« Passer par IA · 12 crédits », « Passer par script · gratuit »), qu'il
+    porte (`corps.prix`). `changer_taille` : le bouton qui enregistre sa taille (« Changer la taille », au Look
+    « Changer la taille · 12 crédits » pour un objet fait par IA), None quand elle ne se change plus. Un bouton qui
+    ferait passer le plafond Meshy le dit et ne se clique pas (`desactive`). Rien pour un objet parti à la
+    Fabrication, ni pour un objet décoché au Look."""
+    if o["etape"] == "brief":
+        facons_ = [
+            {"texte": facons.texte(v, cfg), "voie": v} for v in _autres_facons(o, generateurs)
+        ]
+        return {"facons": facons_, "changer_taille": {"texte": "Changer la taille", "corps": {}}}
+    if not _au_look(o) or o["retire"]:
+        return {"facons": [], "changer_taille": None}
+    images, objet_3d = facons.prix_ia(cfg)
+    facons_ = []
+    for v in _autres_facons(o, generateurs):
+        cout = prix_au_look(cfg, v)
+        depasse = plafond.depassement(conn, cfg, cout)
+        aide = (
+            f"{references.PAR_SERIE} images maintenant ({lots_svc.prix_texte(images)}), puis l'objet "
+            f"({lots_svc.prix_texte(objet_3d)}) quand tu lances sa fabrication."
+            if v == facons.IA
+            else f"Blender dessine {references.PAR_SERIE} versions, sans crédit."
+        )
+        facons_.append(
+            {
+                "texte": f"Passer {facons.NOMS[v]} · {lots_svc.prix_texte(cout)}{plafond.suffixe(depasse)}",
+                "voie": v,
+                "prix": cout,
+                "corps": {"voie": v, "prix": cout},
+                "aide": aide,
+                "desactive": bool(depasse),
+            }
+        )
+    cout = prix_au_look(cfg, o["voie"])
+    depasse = plafond.depassement(conn, cfg, cout)
+    taille = {
+        "texte": f"Changer la taille · {lots_svc.prix_texte(cout)}{plafond.suffixe(depasse)}",
+        "prix": cout,
+        "corps": {"prix": cout},
+        "aide": (
+            f"Ses {references.PAR_SERIE} images se redessinent à cette taille."
+            if o["voie"] == facons.IA
+            else f"Ses {references.PAR_SERIE} versions se redessinent à cette taille, sans crédit."
+        ),
+        "desactive": bool(depasse),
+    }
+    return {"facons": facons_, "changer_taille": taille}
+
+
+def _meme_taille(a: dict | None, b: dict) -> bool:
+    return isinstance(a, dict) and all(
+        abs(float(a.get(k) or 0) - float(b[k])) < 1e-9 for k in ("largeur", "profondeur", "hauteur")
+    )
+
+
+def changer(
+    conn: sqlite3.Connection,
+    cfg: dict,
+    lot_id: int,
+    objet_id: int,
+    voie: str | None = None,
+    dimensions: dict | None = None,
+    prix_affiche: int | None = None,
+) -> int | None:
+    """La ligne d'un objet pas encore parti à la Fabrication : sa façon (`voie`) et sa taille (`dimensions`, en mètres,
+    gardée « à la main »), voir en tête. À l'étape Objets, rien ne se paie. Au Look, ses looks suivent : une série
+    nouvelle de sa façon, au prix que portait le bouton (`prix_affiche` ; sans lui, rien n'est vérifié), sous le
+    plafond Meshy ; le look choisi, qui ne vaut plus, est oublié. Refusé (`facons.ChangementImpossible`) pour un objet
+    parti à la Fabrication, décoché au Look, ou dont les looks se préparent ; par script, refusé quand aucun script ne
+    sait le construire. L'objet se relit, change et sa série se demande dans une seule transaction : un double clic
+    ne commande qu'une série. Renvoie la série demandée, ou None."""
+    lot = lots_svc._ligne(conn, lot_id)
+    # Les fichiers (les scripts, le style) se lisent avant de prendre la main sur la base.
+    generateurs, _ = registre.manifestes()
+    try:
+        _, style = references._style_du_lot(conn, lot)
+    except references.ReferenceImpossible:
+        style = None
+    with db.transaction(conn):
+        o = next((x for x in lots_svc.objets_du_lot(conn, lot_id) if x["id"] == objet_id), None)
+        if o is None:
+            raise lots_svc.LotIntrouvable(f"objet {objet_id} introuvable dans le projet {lot_id}")
+        if lots_svc.est_lance(o) or o["etape"] not in ("brief", "references"):
+            raise facons.ChangementImpossible(
+                facons.PAR_LA_CARTE if voie is not None else TAILLE_FIGEE
+            )
+        au_look = _au_look(o)
+        if au_look and o["retire"]:
+            raise facons.ChangementImpossible(DECOCHE_AU_LOOK)
+        if au_look and voie == "a_creer":
+            raise facons.ChangementImpossible(AU_LOOK_PAR_IA_OU_SCRIPT)
+        champs: dict = {}
+        if voie is not None and (voie != o["voie"] or not au_look):
+            # Par script, c'est le script du type de l'objet qui le construit (pas ce qui le fabriquait avant).
+            generateur = None if voie == "a_creer" else facons.generateur_de(o, voie, generateurs)
+            if voie == facons.SCRIPT and generateur is None:
+                raise ValueError(
+                    "aucun script ne sait construire cet objet : il ne se fait pas par script"
+                )
+            champs.update(
+                voie=voie,
+                voie_forcee=1,
+                raison_voie=routage.RAISONS_A_LA_MAIN[voie],
+                generateur=generateur,
+            )
+        if dimensions is not None and not (au_look and _meme_taille(o["dimensions"], dimensions)):
+            champs["dimensions_json"] = json.dumps(
+                {
+                    "largeur": float(dimensions["largeur"]),
+                    "profondeur": float(dimensions["profondeur"]),
+                    "hauteur": float(dimensions["hauteur"]),
+                    "source": lots_svc.TAILLE_A_LA_MAIN,
+                }
+            )
+        if not champs:
+            return None
+        relooke = au_look and style is not None
+        if relooke:
+            if references._tache_active(conn, objet_id) is not None:
+                raise facons.ChangementImpossible(EN_PREPARATION)
+            cout = prix_au_look(cfg, champs.get("voie", o["voie"]))
+            facons.verifier_prix(
+                prix_affiche, cout, relire="Relis l'étape Objets avant de recommencer."
+            )
+            plafond.verifier(conn, cfg, cout)
+            # Le look choisi était d'une autre façon ou d'une autre taille : il ne vaut plus.
+            champs["reference_id"] = None
+        colonnes = ", ".join(f"{k} = ?" for k in champs)
+        conn.execute(f"UPDATE objets SET {colonnes} WHERE id = ?", (*champs.values(), objet_id))
+        lots_svc._touch(conn, lot_id)
+        tache_id = None
+        if relooke:
+            o = next(x for x in lots_svc.objets_du_lot(conn, lot_id) if x["id"] == objet_id)
+            tache_id = references.preparer_dans(conn, cfg, lot_id, o, style)
+            evenements.ecrire(
+                conn,
+                "ligne_changee",
+                f"{o['nom']} : ses looks se redessinent",
+                (
+                    f"Il passe {facons.NOMS[voie]}."
+                    if "voie" in champs
+                    else "Sa taille a changé sur sa ligne."
+                ),
+                lien=adresses.projet(lot_id, "references"),
+                lot_id=lot_id,
+                objet_id=objet_id,
+            )
+        lots_svc.synchroniser_etat(conn, lot_id)
+    return tache_id

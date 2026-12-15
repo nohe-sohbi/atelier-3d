@@ -58,7 +58,7 @@ La base se décrit par ses migrations (`api/migrations`) ; ce qui y sert aux rè
   fabrique plus ».
 - `objets.ajoute_a_la_main` (026) : un objet décrit par l'utilisateur (« + Ajouter un objet », `objets.ajouter`), pas
   proposé par Claude : sa ligne dit « Ajouté à la main », et « Reproposer la liste » ne l'efface jamais. Sa taille est
-  « à la main » (`dimensions_json.source`, `objets.A_LA_MAIN`).
+  « à la main » (`dimensions_json.source`, `lots.TAILLE_A_LA_MAIN`).
 - `gestes` (025) : la clé tirée au clic par l'écran pour un geste qui ne laisse pas d'état à relire (« Dupliquer le
   projet », « + Ajouter un objet », en-tête Idempotency-Key) et ce qu'il a rendu, gardés 10 minutes
   (`gestes.GARDEE_MIN`) : le même clic envoyé deux fois rend la même chose. Une clé de plus de 200 caractères
@@ -126,8 +126,8 @@ api/            API FastAPI. Point d'entrée : api/main.py (app = create_app()).
                 « Choisir les looks » de l'étape Objets, avec son prix, qui valide la liste et demande ses séries), images_meshy.py (demander des
                 images à Meshy sans jamais payer deux fois, ni recommander sans clic une image ratée ; chaque image
                 compte dans les coûts dès sa commande, et en sort quand Meshy la rate), fabrication.py (voie code ; arrêter une fabrication en cours pour de bon ; aucun travail ne part
-                pour un objet retiré), facons.py (la façon de fabriquer un objet et son prix, les choix d'une
-                ligne de la liste, changer de façon après un échec ou un jet, l'histoire des fabrications d'un
+                pour un objet retiré), facons.py (la façon de fabriquer un objet et son prix, changer de façon
+                après un échec ou un jet, l'histoire des fabrications d'un
                 objet, le prix qu'un bouton affiche et que le clic vérifie, ce que l'app peut commander
                 ensuite, ce que coûte une relance automatique, `facons.note_des_relances`), echecs.py (la cause
                 d'un échec de fabrication, gardée avec elle, son motif en une phrase et sa notification, lue
@@ -145,7 +145,11 @@ api/            API FastAPI. Point d'entrée : api/main.py (app = create_app()).
                 fois), objets.py (« + Ajouter un objet », `POST /lots/{id}/objets` : un nom et une taille, la façon de
                 son type, la marque « ajouté à la main » ; avant la validation de la liste il la rejoint, ensuite il
                 entre au Look avec sa première série, au prix du bouton, `objets.bouton` ; la façon dite avant le
-                clic, `POST /lots/{id}/estimation-ajout`), noms_de_fichiers.py (le nom de dossier et de .zip qu'un nom de projet donne, `nom_de_dossier`,
+                clic, `POST /lots/{id}/estimation-ajout` ; la ligne d'un objet pas encore parti à la Fabrication, sa
+                façon et sa taille, `objets.ligne` et `objets.changer` : au Look, le même clic commande la série
+                nouvelle de ses looks, au prix dit ; la taille donnée à la main, `lots.taille_a_la_main`, passe avant
+                celle du style pour la consigne de ses images, les réglages de son script,
+                `fabrication.params_de_taille`, sa finition et ses contrôles), noms_de_fichiers.py (le nom de dossier et de .zip qu'un nom de projet donne, `nom_de_dossier`,
                 sans dépendance : la migration 22 s'en sert, et une base s'ouvre sans `pipeline`),
                 adresses.py (les adresses des pages que le serveur écrit, /projets/{id}/{mot de l'étape} : une
                 seule table des mots des étapes), refus.py (le format des refus et la traduction des règles des

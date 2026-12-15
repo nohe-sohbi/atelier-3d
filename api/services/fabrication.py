@@ -235,8 +235,27 @@ def _echec_qualite(
     return {"essai": essai["id"], "relance": suite, "motif": message}
 
 
+# Les axes d'une dimension du style dans les réglages d'un script (`style_dim`), et ceux de la taille d'un objet.
+AXES = {"x": 0, "y": 1, "z": 2}
+
+
+def params_de_taille(m: dict, o: dict) -> dict:
+    """Les réglages d'un script qui suivent la taille de l'objet (`style_dim` de son MANIFESTE : la largeur en x, la
+    profondeur en y, la hauteur en z) quand elle est donnée à la main (`lots.taille_a_la_main`) : elle passe avant
+    celle du style, qui reste la source par défaut (IN-04). Vide sinon."""
+    taille = lots_svc.taille_a_la_main(o)
+    if taille is None:
+        return {}
+    return {
+        nom: taille[AXES[schema["style_dim"]]]
+        for nom, schema in (m.get("parametres") or {}).items()
+        if schema.get("style_dim") in AXES
+    }
+
+
 def params_choisis(conn: sqlite3.Connection, o: dict, m: dict) -> dict:
-    """Les réglages de la variante choisie aux Références ; sans choix, la première variante du générateur."""
+    """Les réglages de la variante choisie aux Références ; sans choix, la première variante du générateur. La taille
+    donnée à la main à l'objet passe avant ses réglages de taille (`params_de_taille`)."""
     if o.get("reference_id") is not None:
         p = db.une(
             conn,
@@ -244,10 +263,11 @@ def params_choisis(conn: sqlite3.Connection, o: dict, m: dict) -> dict:
             (o["reference_id"],),
         )
         if p is not None:
-            return dict(json.loads(p["params_json"] or "{}"))
+            return {**dict(json.loads(p["params_json"] or "{}")), **params_de_taille(m, o)}
     return {
         "variante": VARIANTE_PAR_DEFAUT,
         **dict((m.get("variantes") or {}).get(VARIANTE_PAR_DEFAUT) or {}),
+        **params_de_taille(m, o),
     }
 
 
@@ -590,6 +610,10 @@ def _fabriquer(
             **m,
             "pieces_declarees": pieces_declarees(m, params_essai),
         }  # selon les réglages (amphore sans anses)
+        taille = lots_svc.taille_a_la_main(objet)
+        if taille:
+            # Sa taille donnée à la main passe avant celle du style : la finition la vise, les contrôles la mesurent.
+            m["dimensions_m"] = taille
     voie = "ia" if ia else "code"
     reprise = taches.lire_reprise(conn, tache_id) if tache_id is not None else {}
     faites: list[str] = list(reprise.get("faites") or [])
