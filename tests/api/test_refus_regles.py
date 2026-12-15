@@ -180,7 +180,8 @@ def test_reglages_chaque_regle_avec_ses_mots(client):
             "mon compte",
             "Des lettres sans accent, des chiffres, « _ », « . » ou « - » seulement",
         ),
-        (("files", "relances_max"), 9, "Un nombre entre 0 et 5"),
+        (("files", "relances_max"), 9, "Un nombre entre 0 et 3"),
+        (("files", "relances_max"), 4, "Un nombre entre 0 et 3"),
         (("files", "relances_max"), "trois", "Indique un nombre"),
         (("bibliotheque", "purge_rejets_jours"), -1, "Un nombre entre 0 et 3 650"),
     ]

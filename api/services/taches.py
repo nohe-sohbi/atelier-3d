@@ -5,8 +5,8 @@ Utilisée par l'API (routes) et par le worker (worker/queue.py la réexporte).
 - Quatre files : gpu, meshy, blender (limites dans la config) et api (limite fixe à 4).
 - Une tâche est prise par `UPDATE … WHERE etat='en_attente'` sous BEGIN IMMEDIATE, avec un
   verrou = identifiant du worker, et un horodatage `verrou_le` rafraîchi régulièrement.
-- Un échec relance la tâche (backoff exponentiel) tant que tentatives < max_tentatives ;
-  ensuite elle passe `echouee` et une notification est écrite.
+- Un échec relance la tâche (backoff exponentiel) tant que tentatives < max_tentatives (4 d'office, `TENTATIVES`,
+  sans lien avec les relances automatiques) ; ensuite elle passe `echouee` et une notification est écrite.
 - Au démarrage du worker, les tâches `en_cours` au verrou périmé repassent `en_attente`.
 - Chaque changement d'état écrit un événement.
 """
@@ -18,7 +18,6 @@ import re
 import sqlite3
 from datetime import UTC, datetime, timedelta
 
-from api import config as cfgmod
 from api import db
 from api.services import adresses, evenements
 
@@ -123,6 +122,10 @@ def en_clair(erreur: str | None) -> str | None:
 
 ETATS = ("en_attente", "en_cours", "terminee", "echouee", "annulee")
 ETATS_FINAUX = ("terminee", "echouee", "annulee")
+# Le nombre de tentatives d'un travail : la première, puis 3 nouvelles pour ce qui est passager (le réseau, un
+# téléchargement coupé, Blender qui plante). Fixe : il ne dépend d'aucun réglage, pas même des relances automatiques,
+# qui recommandent un objet à Meshy ; le pack et l'avis de l'IA n'ont qu'une tentative, que leur travail demande.
+TENTATIVES = 4
 BACKOFF_BASE_S = 5.0
 BACKOFF_MAX_S = 300.0
 VERROU_PERIME_S = 120
@@ -222,7 +225,8 @@ def creer_tache(
     max_tentatives: int | None = None,
     cfg: dict | None = None,
 ) -> int:
-    """Crée une tâche en attente ; renvoie son id. max_tentatives = 1 + relances_max par défaut."""
+    """Crée une tâche en attente ; renvoie son id. `max_tentatives` : `TENTATIVES` par défaut. `cfg` n'est plus lu :
+    le nombre de tentatives ne dépend d'aucun réglage."""
     with db.transaction(conn):
         return inserer_tache(
             conn,
@@ -254,7 +258,7 @@ def inserer_tache(
     if file not in FILES:
         raise ValueError(f"file inconnue : {file} (attendu {', '.join(FILES)})")
     if max_tentatives is None:
-        max_tentatives = 1 + cfgmod.relances_max(cfg if cfg is not None else cfgmod.charger())
+        max_tentatives = TENTATIVES
     tache_id = db.inserer(
         conn,
         "taches",

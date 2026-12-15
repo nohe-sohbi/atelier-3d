@@ -47,6 +47,15 @@ function carte(nom: string) {
 }
 
 describe("Réglages", () => {
+  it("« Relances automatiques » dit son prix, au tarif que donne l'API", async () => {
+    monter();
+    rendreApp("/reglages");
+    const champ = await screen.findByLabelText("Relances automatiques");
+    expect(champ.closest(".ligne")).toHaveTextContent(
+      "Un objet fait par IA qui rate ses contrôles est recommandé à Meshy : 30 crédits chaque fois.",
+    );
+  });
+
   it("charge GET /api/reglages et affiche les valeurs", async () => {
     monter();
     rendreApp("/reglages");

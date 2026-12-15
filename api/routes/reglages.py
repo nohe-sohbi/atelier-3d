@@ -15,7 +15,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from api import config as cfgmod
 from api import periode
 from api.dependances import Config, Db
-from api.services import couts, derniers_tests, evenements, outils, refus, reprises
+from api.services import couts, derniers_tests, evenements, facons, outils, refus, reprises
 from api.services import credits as credits_svc
 
 router = APIRouter(prefix="/reglages", tags=["reglages"])
@@ -118,7 +118,7 @@ class FilesIn(_Modele):
     gpu: int = Field(1, ge=1, le=8)
     meshy: int = Field(3, ge=1, le=10)
     blender: int = Field(2, ge=1, le=8)
-    relances_max: int = Field(3, ge=0, le=5)
+    relances_max: int = Field(3, ge=0, le=cfgmod.RELANCES_MAX)
 
 
 class NotificationsIn(_Modele):
@@ -194,6 +194,8 @@ def _etat(conn, cfg: dict) -> dict:
             nom: {"test": test}
             for nom, test in derniers_tests.pastilles(conn, cfg, derniers_tests.SERVICES).items()
         },
+        # Ce qu'un réglage coûte, dit sous son champ (chemin pointé, comme un refus) : au tarif de l'adaptateur.
+        "notes": {"files.relances_max": facons.note_des_relances(cfg)},
     }
 
 

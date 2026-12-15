@@ -95,6 +95,15 @@ def ensuite(cfg: dict, par_objet: bool = False) -> str | None:
     )
 
 
+def note_des_relances(cfg: dict) -> str:
+    """La note de « Relances automatiques » dans Réglages : ce que coûte chaque relance, au tarif de Meshy (« Un objet
+    fait par IA qui rate ses contrôles est recommandé à Meshy : 30 crédits chaque fois. »)."""
+    return (
+        "Un objet fait par IA qui rate ses contrôles est recommandé à Meshy : "
+        f"{lots_svc.prix_texte(prix_ia(cfg)[1])} chaque fois."
+    )
+
+
 def texte(voie: str, cfg: dict) -> str | None:
     """« Par IA · 42 crédits », « Par script · gratuit » ; None pour une voie qui n'est pas une façon de fabriquer."""
     if voie == IA:

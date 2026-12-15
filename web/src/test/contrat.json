@@ -195,6 +195,9 @@
             "teste_le": null
           }
         }
+      },
+      "notes": {
+        "files.relances_max": "Un objet fait par IA qui rate ses contrôles est recommandé à Meshy : 30 crédits chaque fois."
       }
     }
   },
@@ -892,6 +895,9 @@
             "teste_le": null
           }
         }
+      },
+      "notes": {
+        "files.relances_max": "Un objet fait par IA qui rate ses contrôles est recommandé à Meshy : 30 crédits chaque fois."
       }
     }
   },
@@ -12107,6 +12113,9 @@
             "teste_le": null
           }
         }
+      },
+      "notes": {
+        "files.relances_max": "Un objet fait par IA qui rate ses contrôles est recommandé à Meshy : 30 crédits chaque fois."
       }
     }
   },
@@ -12290,6 +12299,9 @@
             "teste_le": null
           }
         }
+      },
+      "notes": {
+        "files.relances_max": "Un objet fait par IA qui rate ses contrôles est recommandé à Meshy : 30 crédits chaque fois."
       }
     }
   },
@@ -12447,6 +12459,9 @@
             "teste_le": null
           }
         }
+      },
+      "notes": {
+        "files.relances_max": "Un objet fait par IA qui rate ses contrôles est recommandé à Meshy : 30 crédits chaque fois."
       }
     },
     "taches": [

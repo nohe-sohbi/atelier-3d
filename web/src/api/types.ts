@@ -187,6 +187,8 @@ export interface ReglagesEtat {
   outils: PresenceOutils;
   /** Un service n'est testé qu'au clic : son dernier test, s'il a porté sur ses réglages enregistrés. */
   services: Record<ServiceEnLigne, { test: DernierTest }>;
+  /** Ce qu'un réglage coûte, dit sous son champ (chemin pointé : « files.relances_max »), au tarif de l'adaptateur. */
+  notes: Record<string, string>;
 }
 
 export interface Reglages {

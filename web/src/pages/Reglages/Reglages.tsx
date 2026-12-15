@@ -888,7 +888,8 @@ export function Reglages() {
               }
             />
             <span className="note">
-              par objet, seulement quand la finition ne peut pas corriger
+              De 0 à 3 par objet, seulement quand la finition ne peut pas
+              corriger. {etat.notes["files.relances_max"]}
             </span>
           </Ligne>
         </dl>

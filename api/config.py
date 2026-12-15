@@ -19,6 +19,8 @@ MODELES_CLAUDE = ("claude-sonnet-5-5", "claude-haiku-5-5")
 ALERTES_PCT = (80, 90, 0)
 FILES = ("gpu", "meshy", "blender")
 LIMITE_FILE_API = 4
+# « Relances automatiques » ne dépasse pas 3 (décision du 7 déc. 2026).
+RELANCES_MAX = 3
 _verrou = threading.Lock()
 
 EN_TETE = (
@@ -88,7 +90,9 @@ def limites_files(cfg: dict) -> dict[str, int]:
 
 
 def relances_max(cfg: dict) -> int:
-    return max(0, int(cfg.get("files", {}).get("relances_max", 3)))
+    """« Relances automatiques » : combien de fois un objet fait par IA qui rate ses contrôles est recommandé à Meshy,
+    de 0 à 3 ; une config d'avant à 4 ou 5 se lit comme 3."""
+    return min(RELANCES_MAX, max(0, int(cfg.get("files", {}).get("relances_max", RELANCES_MAX))))
 
 
 # --- Contrat de l'écran Réglages --------------------------------------------

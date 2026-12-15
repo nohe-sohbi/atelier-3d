@@ -89,7 +89,8 @@ api/            API FastAPI. Point d'entrée : api/main.py (app = create_app()).
                 ailleurs, elle ne change rien.
   routes/       Un module par écran ou domaine ; chaque module expose `router = APIRouter(...)`.
                 api/main.py découvre et monte automatiquement tous les modules de api/routes/ sous /api.
-  services/     Logique métier réutilisée par les routes et le worker : taches.py (file ; une fabrication
+  services/     Logique métier réutilisée par les routes et le worker : taches.py (file ; 4 tentatives par travail,
+                `taches.TENTATIVES`, sans lien avec les relances automatiques ; une fabrication
                 ne se relance pas depuis sa tâche : elle repart depuis la carte de son objet ; une série du Look ne se
                 relance plus une fois son objet parti du Look), evenements.py
                 (journal et notifications), credits.py (solde Meshy, une seule source), outils.py (Blender,
@@ -111,7 +112,7 @@ api/            API FastAPI. Point d'entrée : api/main.py (app = create_app()).
                 pour un objet retiré), facons.py (la façon de fabriquer un objet et son prix, les choix d'une
                 ligne de la liste, changer de façon après un échec ou un jet, l'histoire des fabrications d'un
                 objet, le prix qu'un bouton affiche et que le clic vérifie, ce que l'app peut commander
-                ensuite), echecs.py (la cause
+                ensuite, ce que coûte une relance automatique, `facons.note_des_relances`), echecs.py (la cause
                 d'un échec de fabrication, gardée avec elle, son motif en une phrase et sa notification, lue
                 quand l'objet repart), lots.py
                 (écran Projets : étape de chaque projet, ce qui l'attend, « À toi de jouer », filtres, archivage,
