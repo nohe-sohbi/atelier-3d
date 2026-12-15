@@ -205,6 +205,9 @@ function LigneTache({
           <span>{t.progression.texte}</span>
         </div>
       ) : null}
+      {t.attend_plafond ? (
+        <p className="tache__erreur">{t.attend_plafond}</p>
+      ) : null}
       {t.erreur && t.etat !== "terminee" ? (
         <p className="tache__erreur">{t.erreur}</p>
       ) : null}

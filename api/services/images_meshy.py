@@ -20,9 +20,10 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
+from api import config as cfgmod
 from api import db
 from api.adapters.meshy.base import RefusMeshy
-from api.services import taches
+from api.services import plafond, taches
 from api.services.taches import TacheDefinitive
 
 EXTENSIONS_IMAGE = (".png", ".jpg", ".jpeg", ".webp")
@@ -164,6 +165,12 @@ def generer(
         if progression:
             progression(pct, f"{service} : {texte}")
 
+    if any(i not in lances for i in range(len(demandes))):
+        # Les images à commander vérifient le plafond Meshy juste avant de partir : la série se note entière à son
+        # rangement, c'est elle qui compte. Au-delà, rien n'est commandé, et le travail attend.
+        plafond.attendre_si_depasse(
+            conn, cfgmod.charger(), len(demandes) * meshy.credits_image, tache_id
+        )
     for i, d in enumerate(demandes):
         if i in lances:
             continue

@@ -376,9 +376,10 @@ function CarteObjet({
               >
                 <span className="references__attente">
                   {i === 0
-                    ? o.preparation!.etat === "en_attente"
-                      ? "En attente…"
-                      : (o.preparation!.texte ?? "En préparation…")
+                    ? (o.preparation!.plafond ??
+                      (o.preparation!.etat === "en_attente"
+                        ? "En attente…"
+                        : (o.preparation!.texte ?? "En préparation…")))
                     : ""}
                 </span>
               </li>

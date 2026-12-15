@@ -168,6 +168,18 @@ class TransitionInterdite(ValueError):
     pass
 
 
+class AttendLePlafond(InterruptedError):
+    """La commande du travail ferait passer la période au-dessus du plafond Meshy : rien n'est commandé, et le travail
+    attend en file (`attendre_le_plafond`), sans tentative ni échec comptés. Comme une interruption, rien de ce qui la
+    traverse ne la prend pour un échec. `plafond` : le plafond en crédits ; `texte` : ce que la carte de l'objet dit.
+    """
+
+    def __init__(self, plafond: int, texte: str) -> None:
+        super().__init__(texte)
+        self.plafond = plafond
+        self.texte = texte
+
+
 def _iso(d: datetime) -> str:
     return d.replace(microsecond=0).isoformat().replace("+00:00", "Z")
 
@@ -309,6 +321,7 @@ def prendre_tache(conn: sqlite3.Connection, file: str, verrou: str, limite: int)
             """
             SELECT id FROM taches
             WHERE etat = 'en_attente' AND file = ? AND (reprise_le IS NULL OR reprise_le <= ?)
+              AND attend_plafond IS NULL
             ORDER BY priorite DESC, id LIMIT 1""",
             (file, maintenant),
         )
@@ -633,7 +646,7 @@ def relancer_tache(conn: sqlite3.Connection, tache_id: int) -> dict:
         reprise = (t["resultat"] or {}).get("reprise") if isinstance(t["resultat"], dict) else None
         conn.execute(
             """UPDATE taches SET etat = 'en_attente', tentatives = 0, erreur = NULL, fini_le = NULL,
-                        resultat_json = ?, reprise_le = NULL WHERE id = ?""",
+                        resultat_json = ?, reprise_le = NULL, attend_plafond = NULL WHERE id = ?""",
             (
                 (json.dumps({"reprise": reprise}, ensure_ascii=False) if reprise else None),
                 tache_id,
@@ -687,6 +700,34 @@ def reprendre_apres_coupure(
             )
             ids.append(t["id"])
     return ids
+
+
+def attendre_le_plafond(conn: sqlite3.Connection, tache_id: int, plafond: int, texte: str) -> None:
+    """Le travail en cours attend le plafond Meshy (AttendLePlafond) : il repasse en file sans compter sa tentative,
+    marqué (`attend_plafond`), et la file ne le prend plus tant que `plafond.liberer` ne l'a pas libéré. Son journal
+    le dit, avec ce que dit la carte de son objet (« Plafond Meshy atteint : 50 crédits ce mois · Réglages »).
+    """
+    with db.transaction(conn):
+        t = lire_tache(conn, tache_id)
+        if t["etat"] != "en_cours":
+            return
+        conn.execute(
+            """UPDATE taches SET etat = 'en_attente', verrou = NULL, verrou_le = NULL,
+                        tentatives = MAX(0, tentatives - 1), reprise_le = NULL, attend_plafond = ?
+                        WHERE id = ?""",
+            (int(plafond), tache_id),
+        )
+        evenements.ecrire(
+            conn,
+            "tache_attend_plafond",
+            titre_au_journal(t["type"], "attend le plafond Meshy"),
+            texte,
+            niveau="alerte",
+            lien="/reglages",
+            lot_id=t["lot_id"],
+            objet_id=t["objet_id"],
+            tache_id=tache_id,
+        )
 
 
 def remettre_en_attente(

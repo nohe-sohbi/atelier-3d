@@ -8,6 +8,11 @@
 - Un clic qui commande à Meshy (`depassement`, `verifier`) : la dépense, plus son prix. Au-dessus du plafond, son bouton
   le dit (« Lancer la fabrication 3D · 90 crédits · dépasse ton plafond Meshy de 26 »), ne se clique pas, et l'app
   refuse le clic avant de rien commander (`PlafondDepasse`, 409).
+- Une commande, juste avant de partir (`attendre_si_depasse`) : au-dessus du plafond, rien n'est commandé ; son travail
+  attend en file (`taches.attendre_le_plafond`), sans tentative ni échec comptés, et la carte de l'objet comme la liste
+  des travaux disent « Plafond Meshy atteint : 50 crédits ce mois · Réglages » (`texte_atteint`). À chaque tour, le
+  travail de fond relit ceux qui attendent (`liberer`) : il repart seul quand le plafond monte ou que la période change,
+  sans être repris entre-temps. Un travail qui attend ne réserve rien.
 """
 
 from __future__ import annotations
@@ -18,7 +23,7 @@ from api import config as cfgmod
 from api import db, periode
 from api.adapters import get_meshy
 from api.adapters.meshy.base import IMAGES_REFERENCE_PAR_OBJET
-from api.services import refus, taches
+from api.services import evenements, refus, taches
 
 CHAMP = "services.meshy.plafond_mensuel_credits"
 # Les travaux qui commandent à Meshy : une série d'images du Look, la planche d'un style, un objet 3D.
@@ -112,7 +117,7 @@ def reserve(conn: sqlite3.Connection, cfg: dict, sauf_tache_id: int | None = Non
         conn,
         """SELECT t.* FROM taches t LEFT JOIN objets o ON o.id = t.objet_id
             WHERE t.etat IN ('en_attente', 'en_cours') AND t.type IN (?, ?, ?) AND t.id != ?
-              AND COALESCE(o.retire, 0) = 0""",
+              AND t.attend_plafond IS NULL AND COALESCE(o.retire, 0) = 0""",
         (IMAGES_DU_LOOK, PLANCHE, OBJET_3D, sauf_tache_id or 0),
     )
     meshy = get_meshy(cfg)
@@ -162,3 +167,67 @@ def verifier(
             "commandé. Relève le plafond dans Réglages, ou attends le renouvellement de tes crédits.",
             depasse,
         )
+
+
+def atteint(plafond: int) -> str:
+    """« Plafond Meshy atteint : 50 crédits ce mois » : ce que dit un projet dont un objet attend le plafond."""
+    return f"Plafond Meshy atteint : {_credits(plafond)} ce mois"
+
+
+def texte_atteint(plafond: int) -> str:
+    """« Plafond Meshy atteint : 50 crédits ce mois · Réglages » : la carte d'un objet dont la commande attend le
+    plafond, et la liste des travaux ; ce qui ne va pas · quoi faire."""
+    return f"{atteint(plafond)} · Réglages"
+
+
+def attendre_si_depasse(
+    conn: sqlite3.Connection, cfg: dict, credits: int, sauf_tache_id: int | None = None
+) -> None:
+    """Juste avant qu'une commande parte à Meshy (`credits`, ce que son travail paiera) : au-delà du plafond, rien
+    n'est commandé, et son travail attend (`taches.AttendLePlafond`)."""
+    if depassement(conn, cfg, credits, sauf_tache_id):
+        valeur = cfgmod.plafond_meshy(cfg)
+        raise taches.AttendLePlafond(valeur, texte_atteint(valeur))
+
+
+def liberer(conn: sqlite3.Connection, cfg: dict) -> list[int]:
+    """Les travaux qui attendent le plafond, relus à chaque tour du travail de fond, du premier demandé au dernier :
+    celui dont la commande passe maintenant sous le plafond (relevé, ou une période nouvelle) repart, et réserve ce
+    qu'il paiera pour les suivants ; les autres attendent encore, avec le plafond d'aujourd'hui. Renvoie ceux qui
+    repartent."""
+    attente = db.toutes(
+        conn,
+        "SELECT * FROM taches WHERE etat = 'en_attente' AND attend_plafond IS NOT NULL "
+        "ORDER BY priorite DESC, id",
+    )
+    if not attente:
+        return []
+    valeur = cfgmod.plafond_meshy(cfg)
+    meshy = get_meshy(cfg)
+    repartent = []
+    for r in attente:
+        t = taches._charger(r)
+        if engage(conn, cfg) + cout(conn, cfg, t, meshy) <= valeur:
+            with db.transaction(conn):
+                conn.execute(
+                    "UPDATE taches SET attend_plafond = NULL WHERE id = ? AND attend_plafond IS NOT NULL",
+                    (t["id"],),
+                )
+                evenements.ecrire(
+                    conn,
+                    "tache_repart",
+                    taches.titre_au_journal(t["type"], "repart"),
+                    "Le plafond Meshy laisse passer sa commande.",
+                    niveau="info",
+                    lot_id=t["lot_id"],
+                    objet_id=t["objet_id"],
+                    tache_id=t["id"],
+                )
+            repartent.append(t["id"])
+        elif t["attend_plafond"] != valeur:
+            conn.execute(
+                "UPDATE taches SET attend_plafond = ? WHERE id = ? AND attend_plafond IS NOT NULL",
+                (valeur, t["id"]),
+            )
+            conn.commit()
+    return repartent

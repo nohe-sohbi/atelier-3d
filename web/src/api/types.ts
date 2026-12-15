@@ -724,6 +724,8 @@ export interface TacheVue {
     /** La relance ferait passer le plafond Meshy : le texte le dit, et le bouton ne se clique pas. */
     desactive?: boolean;
   } | null;
+  /** Il attend le plafond Meshy : « Plafond Meshy atteint : 50 crédits ce mois · Réglages » ; null sinon. */
+  attend_plafond?: string | null;
   peut_annuler: boolean;
   /** Réglages · File de tâches : le lot ou le style de la tâche. */
   contexte?: { libelle: string; lien: string } | null;
@@ -858,6 +860,8 @@ export interface ObjetReferences {
     etat: EtatTache;
     pct: number | null;
     texte: string | null;
+    /** La série attend le plafond Meshy : « Plafond Meshy atteint : 50 crédits ce mois · Réglages ». */
+    plafond?: string | null;
   } | null;
   erreur: {
     tache_id: number;

@@ -474,6 +474,12 @@ def tache_vue(conn: sqlite3.Connection, cfg: dict, t: dict) -> dict:
         "reprise_le": t["reprise_le"],
         "lot_id": t["lot_id"],
         "objet_id": t["objet_id"],
+        # Il attend le plafond Meshy : « Plafond Meshy atteint : 50 crédits ce mois · Réglages ».
+        "attend_plafond": (
+            plafond.texte_atteint(t["attend_plafond"])
+            if t.get("attend_plafond") is not None and t["etat"] == "en_attente"
+            else None
+        ),
         # Pas « Relancer » sur la tâche d'une fabrication remplacée (taches.fabrication_remplacee).
         "peut_relancer": taches.peut_relancer(conn, t),
         # « Relancer · 3 crédits » quand il commande à Meshy ou à Claude ; son clic porte ce prix.
@@ -534,6 +540,10 @@ def vue(conn: sqlite3.Connection, cfg: dict, lot_id: int) -> dict:
         )
         rendus = fabrication.dossier_essai(essai) / "asset" / "rendus" if essai else None
         texte, ton, pct = _statut(o, essai)
+        # Sa commande attend le plafond Meshy : rien ne se fabrique, il n'est pas en échec.
+        attend = o.get("attend_plafond") is not None and not o["retire"]
+        if attend:
+            texte, ton = "En attente", "warn"
         if rendus is None or not (rendus / "vignette.png").is_file():
             vignette = (
                 f"/api/fichiers/references/{o['reference_id']}" if o.get("reference_id") else None
@@ -565,6 +575,8 @@ def vue(conn: sqlite3.Connection, cfg: dict, lot_id: int) -> dict:
             detail = facons.motif_a_choisir(o, manifestes)
         elif o["en_echec"]:
             detail = echecs.motif(echecs.lire(essai), o["voie"])
+        elif attend:
+            detail = plafond.texte_atteint(o["attend_plafond"])
         else:
             detail = None
         actions = _actions(
@@ -580,6 +592,9 @@ def vue(conn: sqlite3.Connection, cfg: dict, lot_id: int) -> dict:
             facons.actions(conn, cfg, lot_id, o, manifestes) if o["en_echec"] else [],
             depasse_3d,
         )
+        if attend:
+            # « Plafond Meshy atteint : 50 crédits ce mois · Réglages » : le plafond se relève dans Réglages.
+            actions = [{"texte": "Réglages", "vers": echecs.REGLAGES}, *actions]
         # Un objet fait par IA qui repart peut encore rater ses contrôles : l'app en commande alors un autre, seule.
         # L'avertissement suit le bouton, quel que soit l'état de l'objet : en échec, ou revenu au Look avec
         # « Refaire » sur sa carte.
@@ -597,7 +612,7 @@ def vue(conn: sqlite3.Connection, cfg: dict, lot_id: int) -> dict:
                 "etapes": _puces(o, essai),
                 "statut": texte,
                 # Pendant la fabrication : depuis quand l'objet en est à cette étape (l'heure du serveur).
-                "depuis": _depuis(conn, o, essai),
+                "depuis": None if attend else _depuis(conn, o, essai),
                 "ton": ton,
                 "pct": pct,
                 "en_echec": o["en_echec"],
@@ -649,7 +664,10 @@ def vue(conn: sqlite3.Connection, cfg: dict, lot_id: int) -> dict:
             "en_cours": sum(
                 1
                 for o in fabriques
-                if o["etape"] in ETAPES and not o["en_echec"] and not _en_attente_ia(conn, o)
+                if o["etape"] in ETAPES
+                and not o["en_echec"]
+                and o.get("attend_plafond") is None
+                and not _en_attente_ia(conn, o)
             ),
             "en_echec": sum(1 for o in fabriques if o["en_echec"]),
             # Relances de la file (une tâche refaite) et relances automatiques (un nouvel essai IA après un contrôle).

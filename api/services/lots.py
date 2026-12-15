@@ -35,7 +35,7 @@ from api.adapters.meshy.base import (
     CREDITS_IMAGE,
     IMAGES_REFERENCE_PAR_OBJET,
 )
-from api.services import accords, adresses, evenements, gestes, refus, styles
+from api.services import accords, adresses, evenements, gestes, plafond, refus, styles
 from api.services.routage import (
     RAISONS_A_LA_MAIN,
     VOIES_PAS_CONSTRUITES,
@@ -126,6 +126,16 @@ def objets_du_lot(conn: sqlite3.Connection, lot_id: int) -> list[dict]:
     """
     rows = db.toutes(conn, "SELECT * FROM objets WHERE lot_id = ? ORDER BY ordre, id", (lot_id,))
     echoues = _echoues(conn, lot_id)
+    # Les objets dont un travail attend le plafond Meshy : le plafond qu'il attend de voir relevé.
+    attente = {
+        r["objet_id"]: int(r["plafond"])
+        for r in db.toutes(
+            conn,
+            "SELECT objet_id, MAX(attend_plafond) AS plafond FROM taches WHERE lot_id = ? "
+            "AND etat = 'en_attente' AND attend_plafond IS NOT NULL GROUP BY objet_id",
+            (lot_id,),
+        )
+    }
     for r in rows:
         r["dimensions"] = json.loads(r.pop("dimensions_json") or "null")
         r["pieces"] = db.toutes(
@@ -142,6 +152,8 @@ def objets_du_lot(conn: sqlite3.Connection, lot_id: int) -> list[dict]:
         r["en_echec"] = (r["id"] in echoues or r["voie"] in VOIES_PAS_CONSTRUITES) and RANG.get(
             r["etape"], 1
         ) == 3
+        # Sa commande à Meshy attend le plafond (`plafond.attendre_si_depasse`) : le plafond, en crédits ; sinon None.
+        r["attend_plafond"] = attente.get(r["id"])
     return rows
 
 
@@ -269,6 +281,9 @@ def _compter(objets: list[dict]) -> dict:
             [o for o in fab if RANG.get(o["etape"], 1) == 3 and not o.get("en_echec")]
         ),
         "en_echec": len([o for o in fab if o.get("en_echec")]),
+        # Des objets dont la commande attend le plafond Meshy, et ce plafond.
+        "attend_plafond": len([o for o in fab if o.get("attend_plafond") is not None]),
+        "plafond_atteint": max((o.get("attend_plafond") or 0 for o in fab), default=0),
         "prets_revue": len([o for o in fab if o["etape"] == "revue"]),
         "gardes": len([o for o in fab if o["etape"] == "garde"]),
         "rejetes": len([o for o in fab if o["etape"] == "rejete"]),
@@ -298,8 +313,9 @@ def action_desarchiver(lot_id: int) -> dict:
 
 
 def _du_look_a_la_validation(lid: int, etape: int, c: dict) -> tuple:
-    """La ligne d'un projet du Look à la Validation : ce qui l'attend, dans l'ordre (un objet en échec, des objets à
-    valider, un look à choisir, la fabrication à lancer) ; sinon l'app travaille seule, et rien n'attend.
+    """La ligne d'un projet du Look à la Validation : ce qui l'attend, dans l'ordre (un objet en échec, une commande
+    qui attend le plafond Meshy, des objets à valider, un look à choisir, la fabrication à lancer) ; sinon l'app
+    travaille seule, et rien n'attend.
     """
     fabriques = (
         f"{c['prets_revue'] + c['finis']} sur "
@@ -313,6 +329,9 @@ def _du_look_a_la_validation(lid: int, etape: int, c: dict) -> tuple:
             adresses.projet(lid, "generation"),
             "Réparer",
         )
+    if c["attend_plafond"]:
+        # Rien ne se fabrique pour lui tant que le plafond ne monte pas : c'est à toi, dans Réglages.
+        return (plafond.atteint(c["plafond_atteint"]), "warn", fabriques, "/reglages", "Réglages")
     if c["prets_revue"]:
         return (
             _pluriel(c["prets_revue"], "objet à valider", "objets à valider"),

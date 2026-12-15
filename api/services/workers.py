@@ -62,10 +62,13 @@ def etat(conn: sqlite3.Connection) -> dict:
         .replace("+00:00", "Z")
     )
     actif = bool(w and w["arrete_le"] is None and w["battu_le"] >= limite)
+    # Un travail qui attend le plafond Meshy n'attend pas le travail de fond : il ne fait pas dire « L'app ne fabrique
+    # plus ».
     files = db.une(
         conn,
         """SELECT COUNT(CASE WHEN etat = 'en_cours' THEN 1 END) AS en_cours,
-                                   COUNT(CASE WHEN etat = 'en_attente' THEN 1 END) AS en_attente FROM taches""",
+                  COUNT(CASE WHEN etat = 'en_attente' AND attend_plafond IS NULL THEN 1 END) AS en_attente
+             FROM taches""",
     )
     ne_fabrique_plus = not actif and (int(files["en_attente"]) > 0 or int(files["en_cours"]) > 0)
     return {

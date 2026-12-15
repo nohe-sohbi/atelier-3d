@@ -74,6 +74,32 @@ describe("L'état du travail de fond", () => {
 });
 
 describe("La liste des travaux", () => {
+  it("un travail qui attend le plafond Meshy le dit", () => {
+    const libre = TACHES_RECENTES.taches.find(
+      (t) => t.relancer && !t.relancer.corps,
+    )!;
+    const texte = "Plafond Meshy atteint : 50 crédits ce mois · Réglages";
+    const attend: TacheVue = {
+      ...libre,
+      id: 9003,
+      etat: "en_attente",
+      erreur: null,
+      relancer: null,
+      peut_relancer: false,
+      attend_plafond: texte,
+    };
+    render(
+      <MemoryRouter>
+        <ListeTaches
+          taches={[attend]}
+          onChangement={() => undefined}
+          vide="Aucun travail"
+        />
+      </MemoryRouter>,
+    );
+    expect(screen.getByText(texte)).toBeInTheDocument();
+  });
+
   it("« Relancer » qui dépasserait le plafond Meshy le dit et ne se clique pas", () => {
     const libre = TACHES_RECENTES.taches.find(
       (t) => t.relancer && !t.relancer.corps,

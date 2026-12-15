@@ -511,6 +511,10 @@ def _generer(
         if progression:
             progression(pct, f"{service} : {texte}")
 
+    if not (reprise.get("meshy_id") or source.get("meshy_id")):
+        # La commande vérifie le plafond Meshy juste avant de partir : au-delà, rien n'est commandé ni changé, et le
+        # travail attend (une relance automatique comme un lancement d'avant un plafond baissé).
+        plafond.attendre_si_depasse(conn, cfg, meshy.credits_3d, tache_id)
     conn.execute(
         "UPDATE essais SET etat = 'generation', debute_le = COALESCE(debute_le, ?) WHERE id = ?",
         (db.maintenant(), essai["id"]),

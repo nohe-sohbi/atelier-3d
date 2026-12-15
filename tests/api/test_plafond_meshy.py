@@ -266,3 +266,97 @@ def test_dessiner_la_planche_au_dela_du_plafond(client, conn):
         r = client.post(chemin)
         assert r.status_code == 409 and DEPASSE.format(8) in r.json()["erreur"], r.text
     assert _travaux(conn, "planche_style") == 0
+
+
+# --- une commande qui passerait le plafond attend, sans échec ni tentative, et repart seule ---------------------
+
+ATTEINT = "Plafond Meshy atteint : {} crédits ce mois"
+
+
+def test_un_objet_qui_attend_le_plafond_n_echoue_pas_et_son_projet_est_a_toi(client, conn, cfg):
+    from api.services import taches, workers
+    from tests.api.test_echecs import _carte, _commandes_meshy
+    from tests.api.test_fabrication_ia import _objet_ia_choisi, _worker_tourne
+
+    lid, oid = _objet_ia_choisi(client, cfg)  # ses 4 images payées, 12 crédits
+    tid = client.post(f"/api/lots/{lid}/lancer").json()["taches"][0]
+    # Le plafond baissé avant que la commande parte : 12 + 30 dépasseraient 20.
+    _regler_plafond(client, 20)
+    _worker_tourne(cfgmod.charger())
+    t = taches.lire_tache(conn, tid)
+    assert (t["etat"], t["tentatives"], t["attend_plafond"]) == ("en_attente", 0, 20)
+    assert _commandes_meshy(cfg) == 0
+
+    carte = _carte(client, lid, oid)
+    assert (carte["statut"], carte["detail"]) == ("En attente", ATTEINT.format(20) + " · Réglages")
+    assert carte["en_echec"] is False and carte["actions"][0] == {
+        "texte": "Réglages",
+        "vers": "/reglages",
+    }
+    vue = client.get(f"/api/lots/{lid}/generation").json()
+    assert vue["tuiles"]["en_cours"] == 0 and vue["tuiles"]["en_echec"] == 0
+    ligne = next(x for x in vue["taches"] if x["id"] == tid)
+    assert ligne["attend_plafond"] == ATTEINT.format(20) + " · Réglages"
+    # Projets : dans « À toi de jouer », avec la phrase, jamais « En fabrication ».
+    a_toi = client.get("/api/lots?groupe=a_toi").json()["lots"]
+    projet = next(p for p in a_toi if p["id"] == lid)
+    assert (projet["statut"], projet["action"], projet["lien"]) == (
+        ATTEINT.format(20),
+        "Réglages",
+        "/reglages",
+    )
+    # Le travail de fond arrêté, l'app ne dit pas qu'elle ne fabrique plus : ce travail attend le plafond, pas elle.
+    assert workers.etat(conn)["texte"] is None
+
+    # Le plafond relevé : la commande part, en une tentative.
+    _regler_plafond(client, 42)
+    _worker_tourne(cfgmod.charger())
+    t = taches.lire_tache(conn, tid)
+    assert (t["etat"], t["tentatives"], t["attend_plafond"]) == ("terminee", 1, None)
+    assert _commandes_meshy(cfg) == 1
+
+
+def test_une_serie_et_une_planche_attendent_le_plafond_puis_repartent_au_renouvellement(
+    client, conn, atelier
+):
+    from datetime import datetime
+
+    import time_machine
+
+    from api.services import taches
+    from tests.api.test_fabrication_ia import _worker_tourne
+    from tests.api.test_styles_relecture import _nouveau
+    from tests.conftest import ecrire_config
+
+    ecrire_config(atelier.config, lambda c: c["services"]["meshy"].update(renouvellement_jour=15))
+    with time_machine.travel(datetime(2026, 12, 14, 10).astimezone(), tick=True) as voyage:
+        lid, (premier, _) = _projet_ia(client, 2)
+        assert client.post(f"/api/lots/{lid}/valider-brief").status_code == 200
+        _worker_tourne(
+            cfgmod.charger()
+        )  # 2 séries, 24 crédits dans la période ouverte le 15 novembre
+        # « 4 autres » et une planche demandés, puis le plafond baissé à 30 avant que rien ne parte.
+        serie = client.post(f"/api/lots/{lid}/objets/{premier}/propositions", json={}).json()[
+            "tache_id"
+        ]
+        style = _nouveau(client)
+        planche = client.post(f"/api/styles/{style['id']}/planche").json()["tache_id"]
+        _regler_plafond(client, 30)
+        _worker_tourne(cfgmod.charger())
+        for tid in (serie, planche):
+            t = taches.lire_tache(conn, tid)
+            assert (t["etat"], t["tentatives"], t["attend_plafond"]) == ("en_attente", 0, 30)
+        look = next(
+            o
+            for o in client.get(f"/api/lots/{lid}/references").json()["objets"]
+            if o["id"] == premier
+        )
+        assert look["preparation"]["plafond"] == ATTEINT.format(30) + " · Réglages"
+        assert taches.lire_tache(conn, serie)["etat"] == "en_attente"
+
+        # Le 15, la période se renouvelle : la série (12) puis la planche (18) passent sous le plafond, et partent.
+        voyage.move_to(datetime(2026, 12, 15, 10).astimezone())
+        _worker_tourne(cfgmod.charger())
+        for tid in (serie, planche):
+            t = taches.lire_tache(conn, tid)
+            assert (t["etat"], t["tentatives"], t["attend_plafond"]) == ("terminee", 1, None)

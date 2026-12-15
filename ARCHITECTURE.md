@@ -37,7 +37,7 @@ qui choisit selon config.local.yaml (modèle : `config.local.example.yaml`).
 
 | Service | Ce que l'app lui demande | Ce qu'on en sait |
 |---|---|---|
-| Meshy | Des images de référence (texte ou images vers image) et un objet 3D texturé depuis une image | 3 crédits l'image, 30 l'objet 3D (`CREDITS_IMAGE`, `CREDITS_3D`, tarif du cahier des charges) ; refus définitif sur crédits insuffisants ou clé refusée (`RefusMeshy`) ; l'identifiant d'une commande est gardé avec la fabrication dès qu'elle est passée, et la commande est reprise tant qu'elle peut livrer ; une commande que Meshy ne connaît plus (`CommandeInconnue`, un 404 supposé pour le réel, jamais essayé) est perdue ; une commande que Meshy dit ratée ou annulée n'est jamais repassée par l'app d'elle-même (son remboursement par Meshy n'a jamais été vérifié) |
+| Meshy | Des images de référence (texte ou images vers image) et un objet 3D texturé depuis une image | 3 crédits l'image, 30 l'objet 3D (`CREDITS_IMAGE`, `CREDITS_3D`, tarif du cahier des charges) ; refus définitif sur crédits insuffisants ou clé refusée (`RefusMeshy`) ; l'identifiant d'une commande est gardé avec la fabrication dès qu'elle est passée, et la commande est reprise tant qu'elle peut livrer ; une commande que Meshy ne connaît plus (`CommandeInconnue`, un 404 supposé pour le réel, jamais essayé) est perdue ; une commande que Meshy dit ratée ou annulée n'est jamais repassée par l'app d'elle-même (son remboursement par Meshy n'a jamais été vérifié). Aucune commande ne passe le plafond Meshy de la période (`plafond.engage`). Sa documentation, lue le 14 déc. 2026 : « API v1 stops working on March 15, 2027 » (https://docs.meshy.ai/en/api/migrate-to-v2 : « March 15, 2027: every v1 endpoint that has a v2 version stops working »), alors que l'adaptateur réel n'appelle que la v1 ; aucune clé d'idempotence, ni en v1 ni en v2 ; sa page des erreurs conseille « Don't create a new task when your own request times out. The first task might still be running, so check whether it exists before you create another. » |
 | API Claude | La liste d'objets d'un besoin, en JSON (`proposer_liste`, par `completer_json`) ; l'avis sur un objet d'après ses 5 vues (`avis_rendus`) | Plafond mensuel : atteint, l'action est refusée avec sa raison, jamais de bascule en simulé. L'avis répond en JSON contraint par un schéma (`SCHEMA_AVIS`), effort bas, 4 000 jetons au plus (`AVIS_MAX_TOKENS`) : son prix au plus (une vue de 512 px compte 361 jetons) s'affiche avant la demande, et le plafond le réserve tant que la demande attend ou tourne, vérifié avant la file puis juste avant l'appel. Une réponse illisible, refusée ou coupée est payée et notée quand même (`ReponseIllisible`). Un appel parti sans réponse (worker arrêté en plein appel, délai dépassé, connexion perdue après l'envoi) ne repart pas seul : son prix au plus est noté comme une estimation ; une connexion refusée avant l'envoi ne note rien. Une réponse qui nomme un modèle sans tarif se chiffre au tarif du modèle demandé |
 | ComfyUI | La voie locale sur carte graphique | Simulé seulement dans ce parcours |
 | itch.io | La publication, par `butler` | Simulé ; la publication n'est pas dans l'objectif en cours |
@@ -51,6 +51,11 @@ La base se décrit par ses migrations (`api/migrations`) ; ce qui y sert aux rè
   second onglet) ; « Revenir dessus » l'efface.
 - `evenements.detail` (033) : ce qu'un contrôle relit d'un événement, en JSON, sans jamais lire son texte ; l'alerte
   « Crédits Meshy à 80 % » y garde son mode et sa période : elle vient une fois par période et par mode.
+- `taches.attend_plafond` (034) : un travail dont la commande à Meshy passerait le plafond attend en file, sans
+  tentative ni échec comptés ; la file ne le prend pas (`taches.attendre_le_plafond`), et la colonne garde le plafond
+  qu'il attend de voir relevé. À chaque tour, le travail de fond relit ceux qui attendent (`plafond.liberer`) : il
+  repart seul quand le plafond monte ou que la période change. Il ne réserve rien, et ne fait pas dire « L'app ne
+  fabrique plus ».
 - `gestes` (025) : la clé tirée au clic par l'écran pour un geste qui ne laisse pas d'état à relire (« Dupliquer le
   projet », en-tête Idempotency-Key) et ce qu'il a rendu, gardés 10 minutes (`gestes.GARDEE_MIN`) : le même clic envoyé
   deux fois rend la même chose. Une clé de plus de 200 caractères (`gestes.CLE_MAX`) est refusée sous son en-tête,
@@ -102,7 +107,8 @@ api/            API FastAPI. Point d'entrée : api/main.py (app = create_app()).
                 réglage, de 0 aux crédits mensuels, qui les suit tant qu'il n'est pas réglé, `plafond.regler` ; la dépense
                 qui compte, `plafond.engage` : ce que l'app a payé à Meshy depuis le début de la période dans le mode en
                 cours, plus ce que les travaux en file paieront ; un bouton qui le dépasserait le dit et ne se clique pas,
-                et le clic est refusé dans la transaction du geste, `plafond.verifier`), workers.py (battement du worker,
+                et le clic est refusé dans la transaction du geste, `plafond.verifier` ; chaque commande le vérifie
+                juste avant de partir, `plafond.attendre_si_depasse`, et au-delà son travail attend), workers.py (battement du worker,
                 « L'app ne fabrique plus », la demande de relance que le lanceur lit), derniers_tests.py (le
                 dernier test de chaque outil et service, gardé et daté ; « Tester » ce qui est tapé sans
                 l'enregistrer), reprises.py (« Relancer les N travaux en échec » d'un outil réparé : refait
@@ -142,7 +148,9 @@ api/            API FastAPI. Point d'entrée : api/main.py (app = create_app()).
                 Le simulé est le défaut ; il répond comme le vrai sans dépenser de crédits.
 worker/         Worker : worker/main.py boucle sur la table `taches` (files gpu, meshy, blender, api ; limites
                 relues dans la config) ; worker/handlers/<type>.py expose TYPE et run(tache, ctx). Une
-                TacheDefinitive (outil absent, crédits insuffisants, étape non construite) échoue sans relance.
+                TacheDefinitive (outil absent, crédits insuffisants, étape non construite) échoue sans relance ; une
+                commande qui passerait le plafond Meshy (`taches.AttendLePlafond`) remet son travail en file, sans
+                tentative comptée, jusqu'à ce que `plafond.liberer` le laisse repartir.
 pipeline/       Fabrication hors de l'app : blender.py lance Blender sans fenêtre (bpy_principal.py : generer,
                 finir, rendre, apercus, exporter) ; finition.py (LOD, collision, exports), validate.py (12 contrôles, hors Blender),
                 meta.py, rendu.py (5 vues), planche.py (planche de contact et vignette), pack_glb.py (fichier
@@ -191,6 +199,9 @@ tests/          pytest : tests/api, tests/pipeline. Les tests qui exigent Blende
   deux onglets) rend ce qui est déjà demandé, ou le dit en clair, jamais une erreur 500 ni un second paiement. Les
   lectures de fichiers (le style, les scripts) se font avant la transaction, pour ne pas faire attendre le worker.
   Une fonction qui sert dans la transaction d'un autre geste a sa variante « dans » (`references.preparer_dans`).
+- Un geste qui commande à Meshy vérifie le plafond Meshy dans la transaction où il se décide (`plafond.verifier`),
+  avec ce qu'il coûte ; son bouton dit le dépassement et se grise (`desactive`). Une commande revérifie juste avant de
+  partir (`plafond.attendre_si_depasse`) : au-delà, son travail attend, ce n'est pas un échec.
 - Le texte d'un prix en crédits (« 24 crédits », « 1 crédit », « gratuit ») ne s'écrit qu'à un endroit,
   `lots.prix_texte`, pour chaque bouton, question, refus « Le prix a changé » et avertissement qui en dit un.
 - Les seuils (budgets, tolérances) viennent du style du lot, jamais du code.

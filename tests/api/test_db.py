@@ -46,7 +46,7 @@ TABLES = {
 
 
 def test_migrations_appliquees_et_idempotentes(atelier, conn):
-    toutes = [0, 10, 20, 22, 23, 24, 25, 30, 31, 32, 33, 40, 41, 50, 60, 61, 70, 71, 72, 73, 90]
+    toutes = [0, 10, 20, 22, 23, 24, 25, 30, 31, 32, 33, 34, 40, 41, 50, 60, 61, 70, 71, 72, 73, 90]
     assert db.versions_appliquees(conn) == toutes
     assert db.appliquer_migrations(conn) == []
     assert db.versions_appliquees(conn) == toutes

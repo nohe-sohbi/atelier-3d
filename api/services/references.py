@@ -1256,6 +1256,12 @@ def objet_vue(conn: sqlite3.Connection, lot_id: int, objet_id: int, style=None) 
                 "etat": active["etat"],
                 "pct": (progression or {}).get("pct"),
                 "texte": (progression or {}).get("texte"),
+                # La série attend le plafond Meshy : « Plafond Meshy atteint : 50 crédits ce mois · Réglages ».
+                "plafond": (
+                    plafond.texte_atteint(active["attend_plafond"])
+                    if active.get("attend_plafond") is not None
+                    else None
+                ),
             }
             if active
             else None
