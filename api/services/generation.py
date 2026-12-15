@@ -420,17 +420,20 @@ def relancer(conn: sqlite3.Connection, cfg: dict, tache_id: int, prix: float | N
     """« Relancer » un travail échoué ou annulé, au prix que son bouton affichait (`prix` ; sans lui, rien n'est
     vérifié). S'il n'est plus celui de la relance (une autre fenêtre l'a relancé et il a reçu ses images, le mode de
     Claude a changé), rien ne part (`facons.PrixChange`, « Le prix a changé »). Le prix se lit avant la relance : un
-    travail échoué ou annulé ne bouge pas entre les deux, et la relance elle-même se décide dans sa transaction (un
-    double clic ne relance qu'une fois)."""
+    travail échoué ou annulé ne bouge pas entre les deux. La relance elle-même se décide dans sa transaction (un
+    double clic ne relance qu'une fois), avec le plafond Meshy : deux relances passées ensemble ne le franchissent
+    pas."""
     t = taches.lire_tache(conn, tache_id)
-    if taches.peut_relancer(conn, t):
-        if prix is not None:
-            _verifier_le_prix(prix, prix_de_la_relance(conn, cfg, t))
-        if t["type"] in TRAVAUX_MESHY:
-            # Ce que la relance commandera à Meshy (toutes les images de la série, qui se notent ensemble) ne passe
+    if prix is not None and taches.peut_relancer(conn, t):
+        _verifier_le_prix(prix, prix_de_la_relance(conn, cfg, t))
+    with db.transaction(conn):
+        t = taches.lire_tache(conn, tache_id)
+        if t["type"] in TRAVAUX_MESHY and taches.peut_relancer(conn, t):
+            # Ce que la relance commandera à Meshy (les images que Meshy n'a pas encore rendues pour elle) ne passe
             # pas le plafond.
             plafond.verifier(conn, cfg, plafond.cout(conn, t, get_meshy(cfg)))
-    return taches.relancer_tache(conn, tache_id)
+        taches.relancer_dans(conn, tache_id)
+    return taches.lire_tache(conn, tache_id)
 
 
 def _verifier_le_prix(affiche: float, actuel: dict | None) -> None:

@@ -624,44 +624,50 @@ def relancer_tache(conn: sqlite3.Connection, tache_id: int) -> dict:
     et pour celle d'un objet retiré du projet.
     """
     with db.transaction(conn):
-        t = lire_tache(conn, tache_id)
-        if t["etat"] not in ("echouee", "annulee"):
-            raise TransitionInterdite(
-                f"ce travail {ETATS_EN_MOTS[t['etat']]} : seul un travail échoué ou annulé se relance"
-            )
-        if t["type"] in TYPES_FABRICATION:
-            raise TransitionInterdite(PAR_LA_CARTE)
-        if fabrication_remplacee(conn, t):
-            raise TransitionInterdite(
-                "cette fabrication a été remplacée par une plus récente : son travail ne se relance plus"
-            )
-        if objet_retire(conn, t):
-            raise TransitionInterdite(
-                "cet objet a été retiré du projet : remets-le dans le projet pour relancer son travail"
-            )
-        if look_depasse(conn, t):
-            raise TransitionInterdite(
-                "cet objet n'est plus au Look : ces looks ne serviraient plus, rien n'est relancé"
-            )
-        reprise = (t["resultat"] or {}).get("reprise") if isinstance(t["resultat"], dict) else None
-        conn.execute(
-            """UPDATE taches SET etat = 'en_attente', tentatives = 0, erreur = NULL, fini_le = NULL,
-                        resultat_json = ?, reprise_le = NULL, attend_plafond = NULL WHERE id = ?""",
-            (
-                (json.dumps({"reprise": reprise}, ensure_ascii=False) if reprise else None),
-                tache_id,
-            ),
-        )
-        evenements.ecrire(
-            conn,
-            "tache_relancee",
-            titre_au_journal(t["type"], "relancé à la main"),
-            niveau="info",
-            lot_id=t["lot_id"],
-            objet_id=t["objet_id"],
-            tache_id=tache_id,
-        )
+        relancer_dans(conn, tache_id)
     return lire_tache(conn, tache_id)
+
+
+def relancer_dans(conn: sqlite3.Connection, tache_id: int) -> None:
+    """Comme relancer_tache, dans une transaction que l'appelant a déjà ouverte (pour vérifier le plafond Meshy avec,
+    `generation.relancer`)."""
+    t = lire_tache(conn, tache_id)
+    if t["etat"] not in ("echouee", "annulee"):
+        raise TransitionInterdite(
+            f"ce travail {ETATS_EN_MOTS[t['etat']]} : seul un travail échoué ou annulé se relance"
+        )
+    if t["type"] in TYPES_FABRICATION:
+        raise TransitionInterdite(PAR_LA_CARTE)
+    if fabrication_remplacee(conn, t):
+        raise TransitionInterdite(
+            "cette fabrication a été remplacée par une plus récente : son travail ne se relance plus"
+        )
+    if objet_retire(conn, t):
+        raise TransitionInterdite(
+            "cet objet a été retiré du projet : remets-le dans le projet pour relancer son travail"
+        )
+    if look_depasse(conn, t):
+        raise TransitionInterdite(
+            "cet objet n'est plus au Look : ces looks ne serviraient plus, rien n'est relancé"
+        )
+    reprise = (t["resultat"] or {}).get("reprise") if isinstance(t["resultat"], dict) else None
+    conn.execute(
+        """UPDATE taches SET etat = 'en_attente', tentatives = 0, erreur = NULL, fini_le = NULL,
+                    resultat_json = ?, reprise_le = NULL, attend_plafond = NULL WHERE id = ?""",
+        (
+            (json.dumps({"reprise": reprise}, ensure_ascii=False) if reprise else None),
+            tache_id,
+        ),
+    )
+    evenements.ecrire(
+        conn,
+        "tache_relancee",
+        titre_au_journal(t["type"], "relancé à la main"),
+        niveau="info",
+        lot_id=t["lot_id"],
+        objet_id=t["objet_id"],
+        tache_id=tache_id,
+    )
 
 
 def reprendre_apres_coupure(

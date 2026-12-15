@@ -412,22 +412,16 @@ def test_redessiner_les_looks_au_dela_du_plafond_le_dit_et_ne_part_pas(client, c
     assert _travaux(conn, "references_images") == 0
 
 
-def test_deux_relances_passees_ensemble_ne_depassent_jamais_le_plafond_a_la_commande(
-    client, conn, cfg, monkeypatch
-):
-    """« Relancer » vérifie le plafond avant de relancer, hors de la transaction de la relance : deux relances
-    simultanées peuvent donc passer toutes les deux. La commande, elle, le revérifie juste avant de partir
-    (`plafond.attendre_si_depasse`), en comptant ce que l'autre travail commandera : au moment de commander, le
-    plafond n'est jamais dépassé, et celle qui ne tient pas attend."""
-    import copy
-
-    from api.adapters import get_meshy
+def _deux_series_echouees(
+    client, conn, cfg, monkeypatch, rangs_rates=(2, 6)
+) -> tuple[list[int], set[str]]:
+    """Deux séries d'images échouées, sur les images que Meshy a ratées (`rangs_rates`, leurs rangs de commande ; les
+    séries dessinées l'une après l'autre, 4 images chacune) : leurs travaux, et les commandes que Meshy rate (à vider
+    pour qu'il n'en rate plus)."""
     from api.adapters.meshy.simule import MeshySimule
-    from api.services import plafond, taches
     from tests.api.test_fabrication_ia import _worker_tourne
-    from tests.api.test_references import _images_commandees, _lot_valide
+    from tests.api.test_references import _lot_valide
 
-    # Meshy rate la deuxième image de chacune des deux premières séries, dessinées l'une après l'autre.
     commandees: list[str] = []
     ratees: set[str] = set()
     vrai_commander, vrai_etat = MeshySimule.image_vers_image, MeshySimule.etat_tache
@@ -435,7 +429,7 @@ def test_deux_relances_passees_ensemble_ne_depassent_jamais_le_plafond_a_la_comm
     def commander(self, *args, **kwargs):
         tid = vrai_commander(self, *args, **kwargs)
         commandees.append(tid)
-        if len(commandees) in (2, 6):
+        if len(commandees) in rangs_rates:
             ratees.add(tid)
         return tid
 
@@ -457,8 +451,24 @@ def test_deux_relances_passees_ensemble_ne_depassent_jamais_le_plafond_a_la_comm
         )
     ]
     assert len(echouees) == 2, echouees
+    return echouees, ratees
 
-    # Les deux relances passent (deux onglets, ou un écran pas relu), puis le plafond ne laisse place qu'à une reprise.
+
+def test_deux_relances_prises_ensemble_ne_depassent_jamais_le_plafond_a_la_commande(
+    client, conn, cfg, monkeypatch
+):
+    """Deux séries relancées, puis le plafond baissé dans Réglages avant que le travail de fond ne les prenne
+    ensemble : chaque commande revérifie le plafond juste avant de partir (`plafond.attendre_si_depasse`), en
+    comptant ce que l'autre travail commandera. Au moment de commander, le plafond n'est jamais dépassé, et celle qui
+    ne tient plus attend."""
+    from api.adapters import get_meshy
+    from api.services import plafond, taches
+    from tests.api.test_fabrication_ia import _worker_tourne
+    from tests.api.test_references import _images_commandees
+
+    echouees, ratees = _deux_series_echouees(client, conn, cfg, monkeypatch)
+
+    # Les deux relances passent, puis le plafond baisse : il ne laisse place qu'à une reprise.
     for tid in echouees:
         assert client.post(f"/api/taches/{tid}/relancer", json={"prix": 3}).status_code == 200
     _regler_plafond(client, plafond.depense(conn, cfgmod.charger()) + 3)
@@ -477,6 +487,49 @@ def test_deux_relances_passees_ensemble_ne_depassent_jamais_le_plafond_a_la_comm
     assert _images_commandees(cfg) == images + 1
     assert plafond.depense(conn, cfgmod.charger()) <= valeur
     assert plafond.cout(conn, taches.lire_tache(conn, echouees[0]), get_meshy(cfg)) in (0, 3)
+
+
+def test_deux_relancer_cliques_ensemble_au_dela_du_plafond_n_en_relancent_qu_un(
+    client, conn, cfg, monkeypatch
+):
+    """« Relancer » vérifie le plafond dans la transaction qui relance : deux clics en même temps (deux onglets) sur
+    deux séries qui, relancées toutes deux, le dépasseraient, n'en relancent qu'une ; l'autre est refusée, et rien
+    ne part pour elle."""
+    import threading
+
+    from api.services import plafond, taches
+
+    # Meshy a raté toutes leurs images : chaque relance recommande sa série entière, 12 crédits.
+    echouees, _ = _deux_series_echouees(client, conn, cfg, monkeypatch, rangs_rates=range(1, 9))
+    _regler_plafond(client, plafond.depense(conn, cfgmod.charger()) + 12)
+
+    # Chaque relance attend l'autre (2 s au plus) juste après avoir vérifié le plafond : sans transaction autour de
+    # la vérification et de la relance, les deux vérifieraient avant que l'une ne relance.
+    vrai_verifier = plafond.verifier
+    rendez_vous = threading.Barrier(2)
+
+    def verifier(*args, **kwargs):
+        vrai_verifier(*args, **kwargs)
+        try:
+            rendez_vous.wait(timeout=2)
+        except threading.BrokenBarrierError:
+            pass
+
+    monkeypatch.setattr(plafond, "verifier", verifier)
+    codes: dict[int, int] = {}
+
+    def relancer(tid: int) -> None:
+        codes[tid] = client.post(f"/api/taches/{tid}/relancer", json={"prix": 12}).status_code
+
+    fils = [threading.Thread(target=relancer, args=(tid,)) for tid in echouees]
+    for fil in fils:
+        fil.start()
+    for fil in fils:
+        fil.join(timeout=60)
+    assert sorted(codes.values()) == [200, 409], codes
+    etats = sorted(taches.lire_tache(conn, tid)["etat"] for tid in echouees)
+    assert etats == ["echouee", "en_attente"], etats
+    assert plafond.engage(conn, cfgmod.charger()) <= cfgmod.plafond_meshy(cfgmod.charger())
 
 
 def test_la_serie_en_cours_d_un_objet_decoche_reste_reservee(client, conn):
