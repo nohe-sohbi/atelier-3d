@@ -268,3 +268,40 @@ def test_proposer_la_liste_deux_fois_n_appelle_claude_qu_une_fois(client, conn, 
     assert len({corps["tache_id"] for _, corps in reponses}) == 1
     demandes = "SELECT COUNT(*) AS n FROM taches WHERE type = 'proposer_liste' AND lot_id = ?"
     assert _compte(conn, demandes, (lid,)) == 1
+
+
+# --- « + Ajouter un objet » ---------------------------------------------------------------------------------------
+
+
+def test_ajouter_un_objet_deux_fois_n_ajoute_qu_un_objet(client, conn, cfg, atelier, en_meme_temps):
+    """Le même clic sur « Ajouter · 12 crédits » parti deux fois (sa clé, Idempotency-Key) : un seul objet, une seule
+    série de 4 images ; les deux envois rendent le même objet. Un autre clic (une autre clé) en ajoute un autre.
+    """
+    lid, _, _ = _projet(client, conn, atelier)
+    corps = {"nom": "Lanterne", "dimensions": {"largeur": 0.35, "profondeur": 0.35, "hauteur": 0.9}}
+    images = _images_commandees(cfg)
+
+    reponses = en_meme_temps(
+        client,
+        "POST",
+        f"/api/lots/{lid}/objets",
+        json={**corps, "prix": 12},
+        headers={"Idempotency-Key": "clic-1"},
+    )
+
+    _sans_erreur(reponses)
+    assert [code for code, _ in reponses] == [201, 201], reponses
+    assert len({corps_["ajoute"]["objet_id"] for _, corps_ in reponses}) == 1
+    lanternes = "SELECT COUNT(*) AS n FROM objets WHERE lot_id = ? AND nom = 'Lanterne'"
+    assert _compte(conn, lanternes, (lid,)) == 1
+    series = "SELECT COUNT(*) AS n FROM taches WHERE lot_id = ? AND type = 'references_images'"
+    assert _compte(conn, series, (lid,)) == 1
+    _worker_tourne(cfg)
+    assert _images_commandees(cfg) == images + 4
+
+    autre = client.post(
+        f"/api/lots/{lid}/objets",
+        json={**corps, "prix": 12},
+        headers={"Idempotency-Key": "clic-2"},
+    )
+    assert autre.status_code == 201 and _compte(conn, lanternes, (lid,)) == 2

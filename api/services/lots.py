@@ -149,6 +149,8 @@ def objets_du_lot(conn: sqlite3.Connection, lot_id: int) -> list[dict]:
         r.pop("pieces_json", None)
         r["retire"] = bool(r["retire"])
         r["voie_forcee"] = bool(r["voie_forcee"])
+        # Décrit par l'utilisateur (« + Ajouter un objet »), pas proposé par Claude.
+        r["ajoute_a_la_main"] = bool(r["ajoute_a_la_main"])
         r["en_echec"] = (r["id"] in echoues or r["voie"] in VOIES_PAS_CONSTRUITES) and RANG.get(
             r["etape"], 1
         ) == 3
@@ -1015,6 +1017,7 @@ def _dupliquer_dans(conn: sqlite3.Connection, lot_id: int) -> int:
                 "parametres_json": json.dumps(o["parametres"], ensure_ascii=False),
                 "cc0_ref": o["cc0_ref"],
                 "ordre": o["ordre"],
+                "ajoute_a_la_main": 1 if o["ajoute_a_la_main"] else 0,
             },
         )
         for p in o["pieces"]:

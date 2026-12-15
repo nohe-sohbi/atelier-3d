@@ -2022,7 +2022,30 @@
       },
       "desactive": false
     },
-    "proposer": "Proposer la liste · simulé, gratuit"
+    "proposer": "Proposer la liste · simulé, gratuit",
+    "ajout": {
+      "texte": "+ Ajouter un objet",
+      "boutons": {
+        "ia": {
+          "texte": "Ajouter",
+          "prix": 0,
+          "corps": {
+            "prix": 0
+          },
+          "desactive": false
+        },
+        "code": {
+          "texte": "Ajouter",
+          "prix": 0,
+          "corps": {
+            "prix": 0
+          },
+          "desactive": false
+        }
+      },
+      "confirmation": null,
+      "aide": null
+    }
   },
   "POST /api/lots/{id}/proposition": {
     "tache_id": 3
@@ -2055,7 +2078,30 @@
       },
       "desactive": false
     },
-    "proposer": "Proposer la liste · simulé, gratuit"
+    "proposer": "Proposer la liste · simulé, gratuit",
+    "ajout": {
+      "texte": "+ Ajouter un objet",
+      "boutons": {
+        "ia": {
+          "texte": "Ajouter",
+          "prix": 0,
+          "corps": {
+            "prix": 0
+          },
+          "desactive": false
+        },
+        "code": {
+          "texte": "Ajouter",
+          "prix": 0,
+          "corps": {
+            "prix": 0
+          },
+          "desactive": false
+        }
+      },
+      "confirmation": null,
+      "aide": null
+    }
   },
   "GET /api/lots/{id}#attente": {
     "id": 5,
@@ -2417,6 +2463,7 @@
         "cc0_ref": null,
         "ordre": 1,
         "genre_nom": "m",
+        "ajoute_a_la_main": false,
         "reference_id": null,
         "consigne": null,
         "motif_jet": null,
@@ -2441,6 +2488,7 @@
         "attend_plafond": null,
         "voie_texte": null,
         "facons": [],
+        "marque": null,
         "confirmation_remise": null,
         "confirmation_retrait": null
       },
@@ -2465,6 +2513,7 @@
         "cc0_ref": null,
         "ordre": 2,
         "genre_nom": "m",
+        "ajoute_a_la_main": false,
         "reference_id": null,
         "consigne": null,
         "motif_jet": null,
@@ -2489,6 +2538,7 @@
         "attend_plafond": null,
         "voie_texte": null,
         "facons": [],
+        "marque": null,
         "confirmation_remise": null,
         "confirmation_retrait": null
       },
@@ -2513,6 +2563,7 @@
         "cc0_ref": null,
         "ordre": 3,
         "genre_nom": "m",
+        "ajoute_a_la_main": false,
         "reference_id": null,
         "consigne": null,
         "motif_jet": null,
@@ -2533,6 +2584,7 @@
         "attend_plafond": null,
         "voie_texte": "Par IA · 42 crédits",
         "facons": [],
+        "marque": null,
         "confirmation_remise": null,
         "confirmation_retrait": null
       },
@@ -2557,6 +2609,7 @@
         "cc0_ref": null,
         "ordre": 4,
         "genre_nom": "m",
+        "ajoute_a_la_main": false,
         "reference_id": null,
         "consigne": null,
         "motif_jet": null,
@@ -2601,6 +2654,7 @@
         "attend_plafond": null,
         "voie_texte": null,
         "facons": [],
+        "marque": null,
         "confirmation_remise": null,
         "confirmation_retrait": null
       },
@@ -2625,6 +2679,7 @@
         "cc0_ref": null,
         "ordre": 5,
         "genre_nom": "m",
+        "ajoute_a_la_main": false,
         "reference_id": null,
         "consigne": null,
         "motif_jet": null,
@@ -2645,6 +2700,7 @@
         "attend_plafond": null,
         "voie_texte": null,
         "facons": [],
+        "marque": null,
         "confirmation_remise": null,
         "confirmation_retrait": null
       }
@@ -2674,7 +2730,30 @@
       },
       "desactive": false
     },
-    "proposer": "Reproposer la liste · simulé, gratuit"
+    "proposer": "Reproposer la liste · simulé, gratuit",
+    "ajout": {
+      "texte": "+ Ajouter un objet",
+      "boutons": {
+        "ia": {
+          "texte": "Ajouter",
+          "prix": 0,
+          "corps": {
+            "prix": 0
+          },
+          "desactive": false
+        },
+        "code": {
+          "texte": "Ajouter",
+          "prix": 0,
+          "corps": {
+            "prix": 0
+          },
+          "desactive": false
+        }
+      },
+      "confirmation": null,
+      "aide": null
+    }
   },
   "GET /api/lots/{id}#propose": {
     "id": 5,
@@ -2968,6 +3047,7 @@
         "cc0_ref": null,
         "ordre": 1,
         "genre_nom": "m",
+        "ajoute_a_la_main": false,
         "reference_id": null,
         "consigne": null,
         "motif_jet": null,
@@ -2992,6 +3072,7 @@
         "attend_plafond": null,
         "voie_texte": null,
         "facons": [],
+        "marque": null,
         "confirmation_remise": null,
         "confirmation_retrait": null
       },
@@ -3016,6 +3097,7 @@
         "cc0_ref": null,
         "ordre": 2,
         "genre_nom": "m",
+        "ajoute_a_la_main": false,
         "reference_id": null,
         "consigne": null,
         "motif_jet": null,
@@ -3040,6 +3122,7 @@
         "attend_plafond": null,
         "voie_texte": null,
         "facons": [],
+        "marque": null,
         "confirmation_remise": null,
         "confirmation_retrait": null
       },
@@ -3064,6 +3147,7 @@
         "cc0_ref": null,
         "ordre": 3,
         "genre_nom": "m",
+        "ajoute_a_la_main": false,
         "reference_id": null,
         "consigne": null,
         "motif_jet": null,
@@ -3084,6 +3168,7 @@
         "attend_plafond": null,
         "voie_texte": "Par IA · 42 crédits",
         "facons": [],
+        "marque": null,
         "confirmation_remise": null,
         "confirmation_retrait": null
       },
@@ -3108,6 +3193,7 @@
         "cc0_ref": null,
         "ordre": 4,
         "genre_nom": "m",
+        "ajoute_a_la_main": false,
         "reference_id": null,
         "consigne": null,
         "motif_jet": null,
@@ -3152,6 +3238,7 @@
         "attend_plafond": null,
         "voie_texte": null,
         "facons": [],
+        "marque": null,
         "confirmation_remise": null,
         "confirmation_retrait": null
       },
@@ -3176,6 +3263,7 @@
         "cc0_ref": null,
         "ordre": 5,
         "genre_nom": "m",
+        "ajoute_a_la_main": false,
         "reference_id": null,
         "consigne": null,
         "motif_jet": null,
@@ -3196,6 +3284,7 @@
         "attend_plafond": null,
         "voie_texte": null,
         "facons": [],
+        "marque": null,
         "confirmation_remise": null,
         "confirmation_retrait": null
       }
@@ -3225,7 +3314,30 @@
       },
       "desactive": false
     },
-    "proposer": "Reproposer la liste · simulé, gratuit"
+    "proposer": "Reproposer la liste · simulé, gratuit",
+    "ajout": {
+      "texte": "+ Ajouter un objet",
+      "boutons": {
+        "ia": {
+          "texte": "Ajouter",
+          "prix": 0,
+          "corps": {
+            "prix": 0
+          },
+          "desactive": false
+        },
+        "code": {
+          "texte": "Ajouter",
+          "prix": 0,
+          "corps": {
+            "prix": 0
+          },
+          "desactive": false
+        }
+      },
+      "confirmation": null,
+      "aide": null
+    }
   },
   "GET /api/routage/regles": {
     "regles": [
@@ -3345,6 +3457,7 @@
         "cc0_ref": null,
         "ordre": 1,
         "genre_nom": "m",
+        "ajoute_a_la_main": false,
         "reference_id": null,
         "consigne": null,
         "motif_jet": null,
@@ -3369,6 +3482,7 @@
         "attend_plafond": null,
         "voie_texte": "Par IA · 42 crédits",
         "facons": [],
+        "marque": null,
         "confirmation_remise": null,
         "confirmation_retrait": null
       },
@@ -3393,6 +3507,7 @@
         "cc0_ref": null,
         "ordre": 2,
         "genre_nom": "m",
+        "ajoute_a_la_main": false,
         "reference_id": null,
         "consigne": null,
         "motif_jet": null,
@@ -3417,6 +3532,7 @@
         "attend_plafond": null,
         "voie_texte": "Par IA · 42 crédits",
         "facons": [],
+        "marque": null,
         "confirmation_remise": null,
         "confirmation_retrait": null
       },
@@ -3441,6 +3557,7 @@
         "cc0_ref": null,
         "ordre": 3,
         "genre_nom": "m",
+        "ajoute_a_la_main": false,
         "reference_id": null,
         "consigne": null,
         "motif_jet": null,
@@ -3461,6 +3578,7 @@
         "attend_plafond": null,
         "voie_texte": "Par IA · 42 crédits",
         "facons": [],
+        "marque": null,
         "confirmation_remise": null,
         "confirmation_retrait": null
       },
@@ -3485,6 +3603,7 @@
         "cc0_ref": null,
         "ordre": 4,
         "genre_nom": "m",
+        "ajoute_a_la_main": false,
         "reference_id": null,
         "consigne": null,
         "motif_jet": null,
@@ -3508,6 +3627,7 @@
         "attend_plafond": null,
         "voie_texte": "Par IA · 42 crédits",
         "facons": [],
+        "marque": null,
         "confirmation_remise": null,
         "confirmation_retrait": null
       },
@@ -3532,6 +3652,7 @@
         "cc0_ref": null,
         "ordre": 5,
         "genre_nom": "m",
+        "ajoute_a_la_main": false,
         "reference_id": null,
         "consigne": null,
         "motif_jet": null,
@@ -3552,6 +3673,7 @@
         "attend_plafond": null,
         "voie_texte": null,
         "facons": [],
+        "marque": null,
         "confirmation_remise": null,
         "confirmation_retrait": null
       }
@@ -3581,7 +3703,30 @@
       },
       "desactive": false
     },
-    "proposer": "Reproposer la liste · simulé, gratuit"
+    "proposer": "Reproposer la liste · simulé, gratuit",
+    "ajout": {
+      "texte": "+ Ajouter un objet",
+      "boutons": {
+        "ia": {
+          "texte": "Ajouter",
+          "prix": 0,
+          "corps": {
+            "prix": 0
+          },
+          "desactive": false
+        },
+        "code": {
+          "texte": "Ajouter",
+          "prix": 0,
+          "corps": {
+            "prix": 0
+          },
+          "desactive": false
+        }
+      },
+      "confirmation": null,
+      "aide": null
+    }
   },
   "POST /api/lots/{id}/valider-brief": {
     "id": 5,
@@ -6021,7 +6166,7 @@
       "Objet simulé 1",
       "Objet simulé 2"
     ],
-    "credits": 60,
+    "credits": 84,
     "lancement_possible": false,
     "raison": "L'app ne sait pas encore appliquer une nouvelle version du style à un projet"
   },
@@ -10642,6 +10787,7 @@
     "cc0_ref": null,
     "ordre": 2,
     "genre_nom": "m",
+    "ajoute_a_la_main": false,
     "reference_id": 13,
     "consigne": null,
     "motif_jet": null,
@@ -11709,6 +11855,7 @@
     "cc0_ref": null,
     "ordre": 2,
     "genre_nom": "m",
+    "ajoute_a_la_main": false,
     "reference_id": 13,
     "consigne": null,
     "motif_jet": null,

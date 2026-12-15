@@ -46,7 +46,31 @@ TABLES = {
 
 
 def test_migrations_appliquees_et_idempotentes(atelier, conn):
-    toutes = [0, 10, 20, 22, 23, 24, 25, 30, 31, 32, 33, 34, 40, 41, 50, 60, 61, 70, 71, 72, 73, 90]
+    toutes = [
+        0,
+        10,
+        20,
+        22,
+        23,
+        24,
+        25,
+        26,
+        30,
+        31,
+        32,
+        33,
+        34,
+        40,
+        41,
+        50,
+        60,
+        61,
+        70,
+        71,
+        72,
+        73,
+        90,
+    ]
     assert db.versions_appliquees(conn) == toutes
     assert db.appliquer_migrations(conn) == []
     assert db.versions_appliquees(conn) == toutes
@@ -223,3 +247,41 @@ def test_la_suite_en_python_d_une_migration_passe_dans_sa_transaction(
     (nouvelle / "999_essai.sql").unlink()
     with pytest.raises(ValueError, match="sans son .sql"):
         db.lister_migrations()
+
+
+def test_la_026_ajoute_la_marque_des_objets_ajoutes_a_la_main_sans_rien_effacer(
+    monkeypatch, tmp_path
+):
+    """Une base d'avant la 026 : ses objets restent tels quels, et aucun n'est « ajouté à la main » (ils viennent tous
+    d'une liste de Claude)."""
+    vraies = db.DOSSIER_MIGRATIONS
+    avant = tmp_path / "migrations"
+    avant.mkdir()
+    for v, _, f in db.lister_migrations():
+        if v < 26:
+            for fichier in (f, f.with_suffix(".py")):
+                if fichier.is_file():
+                    (avant / fichier.name).write_text(
+                        fichier.read_text(encoding="utf-8"), encoding="utf-8"
+                    )
+    conn = db.connexion(tmp_path / "vieille.db")
+    try:
+        monkeypatch.setattr(db, "DOSSIER_MIGRATIONS", avant)
+        db.appliquer_migrations(conn)
+        conn.execute(
+            "INSERT INTO lots(nom, theme, etat, cree_le, maj_le) VALUES ('Port', 'T', 'brouillon', 'x', 'x')"
+        )
+        conn.execute(
+            "INSERT INTO objets(lot_id, nom, type_objet, voie) VALUES (1, 'Amphore', 'amphore', 'code')"
+        )
+        monkeypatch.setattr(db, "DOSSIER_MIGRATIONS", vraies)
+        assert 26 in db.appliquer_migrations(conn)
+        objet = db.une(conn, "SELECT nom, type_objet, voie, ajoute_a_la_main FROM objets")
+        assert objet == {
+            "nom": "Amphore",
+            "type_objet": "amphore",
+            "voie": "code",
+            "ajoute_a_la_main": 0,
+        }
+    finally:
+        conn.close()

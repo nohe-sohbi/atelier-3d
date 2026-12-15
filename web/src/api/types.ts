@@ -591,6 +591,10 @@ export interface ObjetLot {
   voie_forcee: boolean;
   retire: boolean;
   etape: string;
+  /** Décrit par l'utilisateur (« + Ajouter un objet »), pas proposé par Claude : « Reproposer la liste » le garde. */
+  ajoute_a_la_main: boolean;
+  /** La marque de sa ligne : « Ajouté à la main » ; null pour un objet de la liste de Claude. */
+  marque: string | null;
   /** Sa dernière fabrication a échoué et aucun travail ne tourne pour lui. */
   en_echec: boolean;
   dimensions: {
@@ -612,6 +616,40 @@ export interface ResumeBrief {
   a_creer: number;
   credits_estimes: number;
   credits_par_objet_ia: number;
+}
+
+/** Le bouton de la fenêtre « + Ajouter un objet » pour une façon : « Ajouter » avant la validation de la liste (rien
+ *  ne se paie), ensuite « Ajouter · 12 crédits » par IA, « Ajouter · gratuit » par script ; son clic porte `corps.prix`,
+ *  refusé s'il a changé. */
+export interface BoutonAjout {
+  texte: string;
+  prix: number;
+  corps: { prix: number };
+  /** Le clic ferait passer le plafond Meshy : le texte le dit, et le bouton ne se clique pas. */
+  desactive: boolean;
+}
+
+/** « + Ajouter un objet », tel que l'API le donne à l'étape Objets. */
+export interface AjoutObjet {
+  texte: string;
+  /** Le bouton de la fenêtre, selon la façon que prendra l'objet au nom tapé (POST …/estimation-ajout). */
+  boutons: { ia: BoutonAjout; code: BoutonAjout };
+  /** Dans un projet dont l'essai est accepté : la question à poser avant d'ajouter. */
+  confirmation: string | null;
+  /** Ce que fait l'ajout une fois la liste validée ; null avant. */
+  aide: string | null;
+}
+
+/** POST /api/lots/{id}/estimation-ajout : la façon que prendra l'objet au nom tapé, avec son prix ; null sans nom. */
+export interface EstimationAjout {
+  voie: "ia" | "code" | null;
+  voie_texte: string | null;
+}
+
+/** POST /api/lots/{id}/objets : l'étape Objets relue, et l'objet ajouté (sa série de looks, une fois la liste
+ *  validée). */
+export interface ObjetAjoute extends ObjetsLot {
+  ajoute: { objet_id: number; tache_id: number | null };
 }
 
 /** GET /api/lots/{id}/objets (et la réponse de PATCH …/objets/{oid}). */
@@ -640,6 +678,8 @@ export interface ObjetsLot {
   /** Le bouton de la demande de liste, avec son prix : « Proposer la liste · simulé, gratuit », en réel « Proposer la
    *  liste · 0,12 $ au plus » (« Reproposer la liste » quand une liste est là). */
   proposer: string;
+  /** « + Ajouter un objet » : le bouton de sa fenêtre, par façon, avec son prix. */
+  ajout: AjoutObjet;
 }
 
 /** POST /api/lots/estimation-proposition : Créer dit le prix de sa demande avant le clic, par la règle de

@@ -23,6 +23,7 @@ from api.services import (
 )
 from api.services import generation as generation_svc
 from api.services import lots as lots_svc
+from api.services import objets as objets_svc
 
 router = APIRouter(prefix="/lots", tags=["lots"])
 # Les façons où un objet se dit par ses pièces : à créer (laquelle manque d'un script), « mixte » (une liste d'avant).
@@ -89,6 +90,36 @@ class ObjetModif(_Modele):
     confirme: bool = False
 
 
+# La taille d'un objet, en mètres : chaque côté d'un centimètre à cent mètres (« Un nombre entre 0,01 et 100 mètres »).
+_COTE = {
+    "ge": objets_svc.TAILLE_MIN,
+    "le": objets_svc.TAILLE_MAX,
+    "json_schema_extra": refus.phrases(
+        greater_than_equal=objets_svc.REGLE_TAILLE, less_than_equal=objets_svc.REGLE_TAILLE
+    ),
+}
+
+
+class TailleIn(_Modele):
+    largeur: float = Field(..., **_COTE)
+    profondeur: float = Field(..., **_COTE)
+    hauteur: float = Field(..., **_COTE)
+
+
+class AjoutIn(_Modele):
+    # 120 caractères au plus ; vide ou fait d'espaces, le service le refuse (« Donne un nom à l'objet »).
+    nom: str = Field("", max_length=objets_svc.NOM_MAX)
+    dimensions: TailleIn
+    # Le prix que le bouton cliqué affichait, en crédits : le geste est refusé si ce n'est plus le sien.
+    prix: int | None = Field(None, ge=0)
+    # Dans un projet dont l'essai est accepté : la confirmation de la question de l'écran.
+    confirme: bool = False
+
+
+class NomIn(_Modele):
+    nom: str = Field("", max_length=objets_svc.NOM_MAX)
+
+
 class RetraitIn(_Modele):
     # « Retirer du projet », « Remettre dans le projet » : la confirmation de la question de l'écran.
     confirme: bool = False
@@ -117,6 +148,7 @@ def _erreurs(fn, *args, **kwargs):
         lots_svc.RetraitImpossible,
         facons.ChangementImpossible,
         facons.PrixChange,
+        objets_svc.AjoutImpossible,
         plafond.PlafondDepasse,
         avis.AvisImpossible,
         validation.DecisionImpossible,
@@ -205,6 +237,8 @@ def _objets(conn, cfg: dict, lot_id: int) -> dict:
             o["pieces"] = []
         # Un objet « mixte » ou « cc0 » d'une liste d'avant : les façons qu'il peut prendre, sur sa ligne.
         o["facons"] = facons.choix(o, cfg)
+        # Décrit par l'utilisateur (« + Ajouter un objet ») : sa ligne le dit.
+        o["marque"] = objets_svc.MARQUE if o["ajoute_a_la_main"] else None
         # Recocher un objet retiré d'un projet dont l'essai est accepté : la question à poser d'abord.
         o["confirmation_remise"] = (
             lots_svc.question_remise(conn, lot_id, o["nom"]) if o["retire"] else None
@@ -246,6 +280,8 @@ def _objets(conn, cfg: dict, lot_id: int) -> dict:
         "looks": references.bouton_looks(conn, cfg, lot_id, objets),
         # « Proposer la liste · simulé, gratuit » ; en réel, son prix au plus (« · 0,12 $ au plus »).
         "proposer": brief.bouton(conn, cfg, lot, objets),
+        # « + Ajouter un objet » : le bouton de sa fenêtre, par façon, avec son prix (« Ajouter · 12 crédits »).
+        "ajout": objets_svc.bouton(conn, cfg, lot_id, objets),
     }
 
 
@@ -266,6 +302,41 @@ def modifier_objet(lot_id: int, objet_id: int, corps: ObjetModif, conn: Db, cfg:
         corps.confirme,
     )
     return _erreurs(_objets, conn, cfg, lot_id)
+
+
+@router.post("/{lot_id}/objets", status_code=201)
+def ajouter_objet(
+    lot_id: int,
+    corps: AjoutIn,
+    conn: Db,
+    cfg: Config,
+    cle: Annotated[str | None, Header(alias="Idempotency-Key")] = None,
+) -> dict:
+    """« + Ajouter un objet » : un nom et une taille en mètres. Avant la validation de la liste, l'objet la rejoint ;
+    ensuite, il entre au Look et sa première série de looks se commande, au prix que portait le bouton (`prix`, refusé
+    s'il a changé). Dans un projet dont l'essai est accepté, sans confirmation : 409 avec la question. La clé du clic
+    (Idempotency-Key) : le même clic envoyé deux fois n'ajoute qu'un objet. Renvoie l'étape Objets et `ajoute`.
+    """
+    ajoute = _erreurs(
+        objets_svc.ajouter,
+        conn,
+        cfg,
+        lot_id,
+        corps.nom,
+        corps.dimensions.model_dump(),
+        corps.prix,
+        corps.confirme,
+        cle,
+    )
+    return {**_erreurs(_objets, conn, cfg, lot_id), "ajoute": ajoute}
+
+
+@router.post("/{lot_id}/estimation-ajout")
+def estimation_ajout(lot_id: int, corps: NomIn, conn: Db, cfg: Config) -> dict:
+    """La fenêtre d'ajout, le nom tapé : la façon que l'objet prendra, avec son prix (« Par IA · 42 crédits »). Rien
+    n'est enregistré."""
+    _erreurs(lots_svc._ligne, conn, lot_id)
+    return objets_svc.estimation(cfg, corps.nom)
 
 
 @router.post("/{lot_id}/objets/{objet_id}/retirer")
