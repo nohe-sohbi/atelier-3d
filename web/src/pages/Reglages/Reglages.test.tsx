@@ -136,10 +136,9 @@ describe("Réglages", () => {
     rendreApp("/reglages");
     await screen.findByLabelText("Renouvellement");
 
-    await utilisateur.selectOptions(
-      screen.getByLabelText("Renouvellement"),
-      "15",
-    );
+    const renouvellement = screen.getByLabelText("Renouvellement");
+    await utilisateur.clear(renouvellement);
+    await utilisateur.type(renouvellement, "15");
     await utilisateur.selectOptions(screen.getByLabelText("Alerte"), "0");
     await utilisateur.selectOptions(
       screen.getByLabelText("Modèle"),

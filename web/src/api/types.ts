@@ -77,7 +77,8 @@ export interface Recherche {
 
 export type ModeService = "simule" | "reel";
 export type ModeleClaude = "claude-sonnet-5-5" | "claude-haiku-5-5";
-export type RenouvellementJour = 1 | 15;
+/** Le jour du mois où les crédits de Meshy reviennent, du 1er au 28. */
+export type RenouvellementJour = number;
 export type AlertePct = 80 | 90 | 0;
 
 export interface ServiceMeshy {

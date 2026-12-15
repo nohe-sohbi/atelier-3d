@@ -160,7 +160,7 @@ def test_put_validation_422(client):
     cas = [
         (
             "services.meshy.renouvellement_jour",
-            lambda c: c["services"]["meshy"].update(renouvellement_jour=7),
+            lambda c: c["services"]["meshy"].update(renouvellement_jour=29),
         ),
         ("services.meshy.alerte_pct", lambda c: c["services"]["meshy"].update(alerte_pct=50)),
         ("services.claude.modele", lambda c: c["services"]["claude"].update(modele="gpt-9")),

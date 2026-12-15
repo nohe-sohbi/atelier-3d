@@ -6,12 +6,11 @@ de l'accueil (Blender introuvable, l'app qui ne fabrique plus).
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from datetime import datetime
 
 from fastapi import APIRouter
 
-from api import config as cfgmod
-from api import db
+from api import db, periode
 from api.dependances import Config, Db
 from api.services import bandeaux, workers
 from api.services import credits as credits_svc
@@ -36,14 +35,12 @@ MOIS = [
 
 
 def texte_renouvellement(jour: int, maintenant: datetime | None = None) -> str:
-    m = maintenant or datetime.now(UTC)
-    jour = 15 if int(jour) == 15 else 1
-    if m.day <= jour:  # le jour même, le renouvellement est celui d'aujourd'hui
-        prochain = m.replace(day=jour)
-    else:
-        mois, annee = (m.month + 1, m.year) if m.month < 12 else (1, m.year + 1)
-        prochain = m.replace(year=annee, month=mois, day=jour)
-    return f"Renouvelés le {'1er' if jour == 1 else jour} {MOIS[prochain.month - 1]}"
+    """« Renouvelés le 10 janvier » : le prochain renouvellement (`periode.prochain`), à l'heure de la machine ; le
+    jour même, celui d'aujourd'hui."""
+    prochain = periode.prochain(jour, maintenant)
+    return (
+        f"Renouvelés le {'1er' if prochain.day == 1 else prochain.day} {MOIS[prochain.month - 1]}"
+    )
 
 
 @router.get("/menu")
@@ -74,16 +71,11 @@ def menu(conn: Db, cfg: Config) -> dict:
             WHERE c.epinglee = 1 GROUP BY c.id ORDER BY c.nom""",
         )
     ]
-    meshy = cfgmod.service(cfg, "meshy")
-    jour = meshy.get("renouvellement_jour")
     solde = credits_svc.solde_meshy(conn, cfg)
     credits = (
         None
         if solde is None
-        else {
-            **solde,
-            "renouvellement": texte_renouvellement(jour) if jour in (1, 15) else None,
-        }
+        else {**solde, "renouvellement": texte_renouvellement(periode.jour_de(cfg))}
     )
     worker = workers.etat(conn)
     return {

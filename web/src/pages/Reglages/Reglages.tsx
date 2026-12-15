@@ -12,7 +12,6 @@ import type {
   ModeleClaude,
   Reglages as ReglagesApi,
   ReglagesEnvoyes,
-  RenouvellementJour,
   ResultatTest,
   ServiceEnLigne,
 } from "../../api/types";
@@ -133,6 +132,7 @@ function texteDepense(d: DepenseClaude): string {
 /** Le nom de chaque réglage qu'« Enregistrer » peut refuser, tel que l'écran le montre : le refus dit lequel. */
 const NOMS_DES_REGLAGES: Record<string, string> = {
   "services.meshy.credits_mensuels": "Crédits mensuels de Meshy",
+  "services.meshy.renouvellement_jour": "Renouvellement de Meshy",
   "services.claude.plafond_mensuel_usd": "Plafond mensuel de l'API Claude",
   "files.relances_max": "Relances automatiques",
 };
@@ -624,25 +624,24 @@ export function Reglages() {
               </span>
             </Ligne>
             <Ligne libelle="Renouvellement" htmlFor="meshy-renew">
-              <select
+              <ChampNombre
                 id="meshy-renew"
-                className="champ"
-                value={services.meshy.renouvellement_jour}
-                onChange={(e) =>
-                  modifier(
-                    (b) =>
-                      (b.services.meshy.renouvellement_jour = Number(
-                        e.target.value,
-                      ) as RenouvellementJour),
+                valeur={nombre(
+                  "services.meshy.renouvellement_jour",
+                  services.meshy.renouvellement_jour,
+                )}
+                erreur={champs["services.meshy.renouvellement_jour"]}
+                onChange={(v) =>
+                  changerNombre(
+                    "services.meshy.renouvellement_jour",
+                    v,
+                    (b, n) => (b.services.meshy.renouvellement_jour = n),
                   )
                 }
-              >
-                <option value={1}>Le 1er de chaque mois</option>
-                <option value={15}>Le 15 de chaque mois</option>
-              </select>
+              />
               <span className="note">
-                Meshy donne le solde, pas la date du renouvellement : elle se
-                règle ici.
+                Le jour du mois où tes crédits reviennent, du 1er au 28 : Meshy
+                donne le solde, pas cette date.
               </span>
             </Ligne>
             <Ligne libelle="Alerte" htmlFor="meshy-alert">

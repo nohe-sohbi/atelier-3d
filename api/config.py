@@ -12,11 +12,10 @@ from typing import Any
 
 import yaml
 
-from api import chemins
+from api import chemins, periode
 
 MODES = ("simule", "reel")
 MODELES_CLAUDE = ("claude-sonnet-5-5", "claude-haiku-5-5")
-RENOUVELLEMENT_JOURS = (1, 15)
 ALERTES_PCT = (80, 90, 0)
 FILES = ("gpu", "meshy", "blender")
 LIMITE_FILE_API = 4
@@ -107,7 +106,7 @@ def vers_reglages(cfg: dict) -> dict[str, Any]:
                 "cle_api_definie": bool(meshy.get("cle_api")),
                 "cle_api_apercu": apercu_cle(meshy.get("cle_api")),
                 "credits_mensuels": int(meshy.get("credits_mensuels", 1000)),
-                "renouvellement_jour": int(meshy.get("renouvellement_jour", 1)),
+                "renouvellement_jour": periode.jour_de(cfg),
                 "alerte_pct": int(meshy.get("alerte_pct", 80)),
             },
             "claude": {

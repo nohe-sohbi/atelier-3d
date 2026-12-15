@@ -1,0 +1,74 @@
+"""La période de Meshy : du jour de renouvellement réglé (du 1er au 28) au suivant, à l'heure de la machine. Une seule
+règle donne le début de la période et le prochain renouvellement ; le menu l'annonce."""
+
+from __future__ import annotations
+
+import os
+import time
+from datetime import UTC, date, datetime
+
+import pytest
+
+from api.routes.menu import texte_renouvellement
+from tests.conftest import ecrire_config
+
+
+@pytest.fixture
+def a_paris():
+    """La machine à l'heure de Paris : minuit y sonne une heure avant minuit UTC en hiver."""
+    avant = os.environ.get("TZ")
+    os.environ["TZ"] = "Europe/Paris"
+    time.tzset()
+    try:
+        yield
+    finally:
+        if avant is None:
+            os.environ.pop("TZ", None)
+        else:
+            os.environ["TZ"] = avant
+        time.tzset()
+
+
+def test_le_menu_annonce_le_prochain_renouvellement_pour_tout_jour_du_1er_au_28():
+    le_14_decembre = datetime(2026, 12, 14, 10, tzinfo=UTC)
+    assert texte_renouvellement(10, le_14_decembre) == "Renouvelés le 10 janvier"
+    assert texte_renouvellement(28, le_14_decembre) == "Renouvelés le 28 décembre"
+    # Le jour même, les crédits sont renouvelés aujourd'hui.
+    assert texte_renouvellement(14, le_14_decembre) == "Renouvelés le 14 décembre"
+    assert texte_renouvellement(1, datetime(2026, 2, 3, 10, tzinfo=UTC)) == "Renouvelés le 1er mars"
+
+
+def test_le_jour_se_lit_a_l_heure_de_la_machine(a_paris):
+    # 23 h 30 UTC le 14 décembre : il est 0 h 30 le 15 à Paris. Renouvelés le 14, les crédits le sont donc de nouveau
+    # le 14 janvier ; en UTC, l'app dirait encore « le 14 décembre ».
+    minuit_et_demi = datetime(2026, 12, 14, 23, 30, tzinfo=UTC)
+    assert texte_renouvellement(14, minuit_et_demi) == "Renouvelés le 14 janvier"
+
+
+def test_une_seule_regle_donne_le_debut_de_la_periode_et_le_prochain_renouvellement(a_paris):
+    from api import periode
+
+    def le(jour: int, mois: int, annee: int = 2026) -> datetime:
+        return datetime(annee, mois, jour, 10).astimezone()
+
+    assert periode.debut(15, le(14, 12)) == date(2026, 11, 15)
+    assert periode.debut(15, le(15, 12)) == date(2026, 12, 15)  # le jour même, une période commence
+    assert periode.debut(15, le(3, 1, 2027)) == date(2026, 12, 15)
+    assert periode.debut(28, le(1, 3)) == date(2026, 2, 28)
+    assert periode.prochain(10, le(14, 12)) == date(2027, 1, 10)
+    assert periode.prochain(15, le(15, 12)) == date(2026, 12, 15)
+    # Le début de la période, comme la base écrit ses dates : minuit à Paris, 23 h UTC la veille.
+    assert periode.debut_iso(15, le(20, 12)) == "2026-12-14T23:00:00Z"
+    # Un jour écrit à la main hors des bornes est ramené dans 1 à 28.
+    assert [periode.jour_regle(v) for v in (0, 31, "10", "abc", None)] == [1, 28, 10, 1, 1]
+
+
+def test_un_renouvellement_d_avant_le_1er_ou_le_15_reste_valable(client, atelier):
+    ecrire_config(atelier.config, lambda c: c["services"]["meshy"].update(renouvellement_jour=15))
+    corps = client.get("/api/reglages").json()
+    assert corps["services"]["meshy"]["renouvellement_jour"] == 15
+    corps.pop("etat")
+    assert client.put("/api/reglages", json=corps).status_code == 200
+    corps["services"]["meshy"]["renouvellement_jour"] = 10
+    assert client.put("/api/reglages", json=corps).status_code == 200
+    assert client.get("/api/reglages").json()["services"]["meshy"]["renouvellement_jour"] == 10

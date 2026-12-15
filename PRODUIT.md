@@ -104,7 +104,7 @@ flowchart LR
 ### P2 · Régler l'app
 
 - But : savoir d'un coup d'œil si les outils et les services marchent, et les remettre en route sans deviner.
-- Touche : `api/routes/reglages.py`, `api/routes/worker.py`, `api/routes/menu.py`, `api/services/outils.py`, `api/services/derniers_tests.py`, `api/services/reprises.py`, `api/services/bandeaux.py`, `api/services/workers.py`, `api/adapters`, `worker`, `dev.py`, `web/src/pages/Reglages`, `api/routes/styles.py`, `api/services/styles.py`, `api/services/refus.py`, `api/main.py`, `web/src/pages/Styles`, `web/src/components/Champ.tsx`, `api/services/taches.py`, `web/src/components/Taches.tsx`, `api/services/images_meshy.py`, `api/routes/taches.py`, `api/services/generation.py`, `web/src/api/types.ts`
+- Touche : `api/routes/reglages.py`, `api/routes/worker.py`, `api/routes/menu.py`, `api/periode.py`, `api/config.py`, `api/services/outils.py`, `api/services/derniers_tests.py`, `api/services/reprises.py`, `api/services/bandeaux.py`, `api/services/workers.py`, `api/adapters`, `worker`, `dev.py`, `web/src/pages/Reglages`, `api/routes/styles.py`, `api/services/styles.py`, `api/services/refus.py`, `api/main.py`, `web/src/pages/Styles`, `web/src/components/Champ.tsx`, `api/services/taches.py`, `web/src/components/Taches.tsx`, `api/services/images_meshy.py`, `api/routes/taches.py`, `api/services/generation.py`, `web/src/api/types.ts`
 - Dehors : sur la machine, Blender et glTF-Validator ; Meshy, l'API Claude, ComfyUI et itch.io pour leur test de connexion
 
 | Cas d'usage | Ce qui doit rester vrai | Phrases |

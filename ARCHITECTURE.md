@@ -68,6 +68,10 @@ Un palliatif posé dans le code parce qu'il manque quelque chose en amont. Chacu
 ```
 api/            API FastAPI. Point d'entrée : api/main.py (app = create_app()).
   config.py     Lecture/écriture de config.local.yaml (jamais de secret renvoyé en clair).
+  periode.py    La période de Meshy : du jour de renouvellement réglé (du 1er au 28) au suivant, à l'heure de la
+                machine, jamais en UTC. Une seule règle, `periode.debut` (le début de la période) et `periode.prochain`
+                (le prochain renouvellement, le jour même compris), pour le menu, l'alerte des crédits, le compteur simulé
+                et le plafond Meshy ; sans dépendance, l'adaptateur simulé de Meshy s'en sert aussi.
   chemins.py    Chemins de la base, de la config, des lots, des styles et de web/dist ; surchargeables par
                 ATELIER_DB, ATELIER_CONFIG, ATELIER_LOTS, ATELIER_STYLES, ATELIER_WEB_DIST (tests, scripts).
   db.py         Connexion SQLite (atelier.db, WAL), migrations versionnées, découpage des scripts.

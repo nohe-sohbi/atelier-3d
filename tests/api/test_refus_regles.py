@@ -165,7 +165,8 @@ def test_reglages_chaque_regle_avec_ses_mots(client):
     corps.pop("etat")
     cas = [
         (("services", "meshy", "credits_mensuels"), -1, "Un nombre entre 0 et 1 000 000"),
-        (("services", "meshy", "renouvellement_jour"), 7, "Le 1er ou le 15 du mois"),
+        (("services", "meshy", "renouvellement_jour"), 29, "Un jour entre le 1er et le 28"),
+        (("services", "meshy", "renouvellement_jour"), 0, "Un jour entre le 1er et le 28"),
         (("services", "meshy", "alerte_pct"), 50, "À 80 %, à 90 %, ou ne pas prévenir"),
         (("services", "claude", "modele"), "gpt-9", "Sonnet 5.5 ou Haiku 5.5"),
         (("services", "claude", "plafond_mensuel_usd"), 20000, "Un nombre entre 0 et 10 000"),

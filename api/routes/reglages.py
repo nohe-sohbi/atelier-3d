@@ -13,6 +13,7 @@ from fastapi import APIRouter, Body, HTTPException
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from api import config as cfgmod
+from api import periode
 from api.dependances import Config, Db
 from api.services import couts, derniers_tests, evenements, outils, refus, reprises
 from api.services import credits as credits_svc
@@ -28,14 +29,20 @@ class _Modele(BaseModel):
 
 # Ce que dit sous son champ une valeur hors des choix de l'écran, ou d'une forme imposée.
 MODE = refus.phrases(literal_error="Simulé ou réel")
+JOUR_HORS_REGLE = "Un jour entre le 1er et le 28"
 
 
 class MeshyIn(_Modele):
     mode: Mode = Field("simule", json_schema_extra=MODE)
     cle_api: str | None = ""
     credits_mensuels: int = Field(1000, ge=0, le=1_000_000)
-    renouvellement_jour: Literal[1, 15] = Field(
-        1, json_schema_extra=refus.phrases(literal_error="Le 1er ou le 15 du mois")
+    renouvellement_jour: int = Field(
+        1,
+        ge=periode.JOUR_MIN,
+        le=periode.JOUR_MAX,
+        json_schema_extra=refus.phrases(
+            greater_than_equal=JOUR_HORS_REGLE, less_than_equal=JOUR_HORS_REGLE
+        ),
     )
     alerte_pct: Literal[80, 90, 0] = Field(
         80, json_schema_extra=refus.phrases(literal_error="À 80 %, à 90 %, ou ne pas prévenir")
