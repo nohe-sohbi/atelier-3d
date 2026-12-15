@@ -119,7 +119,7 @@ test.describe("Étape 1 · Socle", () => {
     ).toBeVisible();
     const renouvellement = page.getByLabel("Renouvellement");
     await expect(renouvellement).toHaveValue("1");
-    await renouvellement.selectOption("15");
+    await renouvellement.fill("15");
     await page.getByRole("button", { name: "Enregistrer" }).click();
     await expect(page.getByText("Réglages enregistrés")).toBeVisible();
     await page.reload();
