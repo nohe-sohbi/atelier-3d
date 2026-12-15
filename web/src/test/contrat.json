@@ -2045,7 +2045,8 @@
       },
       "confirmation": null,
       "aide": null
-    }
+    },
+    "reproposition": null
   },
   "POST /api/lots/{id}/proposition": {
     "tache_id": 3
@@ -2101,7 +2102,8 @@
       },
       "confirmation": null,
       "aide": null
-    }
+    },
+    "reproposition": null
   },
   "GET /api/lots/{id}#attente": {
     "id": 5,
@@ -2793,7 +2795,8 @@
       },
       "confirmation": null,
       "aide": null
-    }
+    },
+    "reproposition": null
   },
   "GET /api/lots/{id}#propose": {
     "id": 5,
@@ -3417,7 +3420,8 @@
       },
       "confirmation": null,
       "aide": null
-    }
+    },
+    "reproposition": null
   },
   "GET /api/routage/regles": {
     "regles": [
@@ -3831,7 +3835,8 @@
       },
       "confirmation": null,
       "aide": null
-    }
+    },
+    "reproposition": null
   },
   "POST /api/lots/{id}/valider-brief": {
     "id": 5,
@@ -12944,5 +12949,1176 @@
     "taches": [
       18
     ]
+  },
+  "GET /api/lots/{id}/objets#reproposition": {
+    "lot_id": 8,
+    "objets": [
+      {
+        "id": 16,
+        "lot_id": 8,
+        "nom": "Objet simulé 1",
+        "type_objet": "scutum",
+        "description": "Réponse simulée de l'API Claude : objet géométrique, type connu d'exemple, prop moyen. En mode réel, Claude décrit ici l'objet demandé.",
+        "categorie": "prop_moyen",
+        "nature": "geometrique",
+        "voie": "a_creer",
+        "voie_forcee": false,
+        "raison_voie": "Aucun script ne sait le construire : fais-le écrire par Claude Code, ou passe-le par IA",
+        "regle_id": 6,
+        "generateur": null,
+        "etape": "brief",
+        "retire": false,
+        "reutilise_asset_id": null,
+        "symetrique": "X",
+        "famille": "props",
+        "cc0_ref": null,
+        "ordre": 1,
+        "genre_nom": "m",
+        "ajoute_a_la_main": false,
+        "reference_id": null,
+        "consigne": null,
+        "motif_jet": null,
+        "jete_le": null,
+        "decide_le": null,
+        "dimensions": {
+          "largeur": 0.65,
+          "profondeur": 0.2,
+          "hauteur": 1.1,
+          "source": "style",
+          "origine": "du style"
+        },
+        "pieces": [],
+        "materiaux": [
+          "materiau"
+        ],
+        "parametres": [
+          "largeur",
+          "hauteur",
+          "usure"
+        ],
+        "en_echec": false,
+        "attend_plafond": null,
+        "voie_texte": null,
+        "facons": [
+          {
+            "texte": "Par IA · 42 crédits",
+            "voie": "ia"
+          }
+        ],
+        "changer_taille": {
+          "texte": "Changer la taille",
+          "corps": {}
+        },
+        "marque": null,
+        "confirmation_remise": null,
+        "confirmation_retrait": null
+      },
+      {
+        "id": 17,
+        "lot_id": 8,
+        "nom": "Objet simulé 2",
+        "type_objet": "gladius",
+        "description": "Réponse simulée de l'API Claude : objet géométrique, type connu d'exemple, petit prop. En mode réel, Claude décrit ici l'objet demandé.",
+        "categorie": "petit_prop",
+        "nature": "geometrique",
+        "voie": "a_creer",
+        "voie_forcee": false,
+        "raison_voie": "Aucun script ne sait le construire : fais-le écrire par Claude Code, ou passe-le par IA",
+        "regle_id": 6,
+        "generateur": null,
+        "etape": "brief",
+        "retire": false,
+        "reutilise_asset_id": null,
+        "symetrique": "X",
+        "famille": "props",
+        "cc0_ref": null,
+        "ordre": 2,
+        "genre_nom": "m",
+        "ajoute_a_la_main": false,
+        "reference_id": null,
+        "consigne": null,
+        "motif_jet": null,
+        "jete_le": null,
+        "decide_le": null,
+        "dimensions": {
+          "largeur": 0.08,
+          "profondeur": 0.04,
+          "hauteur": 0.65,
+          "source": "style",
+          "origine": "du style"
+        },
+        "pieces": [],
+        "materiaux": [
+          "materiau"
+        ],
+        "parametres": [
+          "largeur",
+          "hauteur",
+          "usure"
+        ],
+        "en_echec": false,
+        "attend_plafond": null,
+        "voie_texte": null,
+        "facons": [
+          {
+            "texte": "Par IA · 42 crédits",
+            "voie": "ia"
+          }
+        ],
+        "changer_taille": {
+          "texte": "Changer la taille",
+          "corps": {}
+        },
+        "marque": null,
+        "confirmation_remise": null,
+        "confirmation_retrait": null
+      },
+      {
+        "id": 18,
+        "lot_id": 8,
+        "nom": "Objet simulé 3",
+        "type_objet": "objet simule 20",
+        "description": "Réponse simulée de l'API Claude : objet géométrique, type inconnu d'exemple, grand prop. En mode réel, Claude décrit ici l'objet demandé.",
+        "categorie": "grand_prop",
+        "nature": "geometrique",
+        "voie": "a_creer",
+        "voie_forcee": false,
+        "raison_voie": "Aucun script ne sait le construire : fais-le écrire par Claude Code, ou passe-le par IA",
+        "regle_id": 6,
+        "generateur": null,
+        "etape": "brief",
+        "retire": false,
+        "reutilise_asset_id": null,
+        "symetrique": "X",
+        "famille": "mobilier",
+        "cc0_ref": null,
+        "ordre": 3,
+        "genre_nom": "m",
+        "ajoute_a_la_main": false,
+        "reference_id": null,
+        "consigne": null,
+        "motif_jet": null,
+        "jete_le": null,
+        "decide_le": null,
+        "dimensions": {
+          "largeur": 1.28,
+          "profondeur": 0.45,
+          "hauteur": 1.62,
+          "source": "claude",
+          "origine": "proposée par Claude"
+        },
+        "pieces": [],
+        "materiaux": [
+          "materiau"
+        ],
+        "parametres": [
+          "emplacements",
+          "hauteur",
+          "usure"
+        ],
+        "en_echec": false,
+        "attend_plafond": null,
+        "voie_texte": null,
+        "facons": [
+          {
+            "texte": "Par IA · 42 crédits",
+            "voie": "ia"
+          }
+        ],
+        "changer_taille": {
+          "texte": "Changer la taille",
+          "corps": {}
+        },
+        "marque": null,
+        "confirmation_remise": null,
+        "confirmation_retrait": null
+      },
+      {
+        "id": 19,
+        "lot_id": 8,
+        "nom": "Objet simulé 4",
+        "type_objet": "ornement simule 10",
+        "description": "Réponse simulée de l'API Claude : objet ornemental d'exemple, prop moyen. En mode réel, Claude décrit ici l'objet demandé.",
+        "categorie": "prop_moyen",
+        "nature": "ornemental",
+        "voie": "ia",
+        "voie_forcee": false,
+        "raison_voie": "Fait par IA",
+        "regle_id": 5,
+        "generateur": "meshy",
+        "etape": "brief",
+        "retire": false,
+        "reutilise_asset_id": null,
+        "symetrique": null,
+        "famille": "contenants",
+        "cc0_ref": null,
+        "ordre": 4,
+        "genre_nom": "m",
+        "ajoute_a_la_main": false,
+        "reference_id": null,
+        "consigne": null,
+        "motif_jet": null,
+        "jete_le": null,
+        "decide_le": null,
+        "dimensions": {
+          "largeur": 0.42,
+          "profondeur": 0.33,
+          "hauteur": 1.03,
+          "source": "claude",
+          "origine": "proposée par Claude"
+        },
+        "pieces": [],
+        "materiaux": [
+          "materiau"
+        ],
+        "parametres": [],
+        "en_echec": false,
+        "attend_plafond": null,
+        "voie_texte": "Par IA · 42 crédits",
+        "facons": [],
+        "changer_taille": {
+          "texte": "Changer la taille",
+          "corps": {}
+        },
+        "marque": null,
+        "confirmation_remise": null,
+        "confirmation_retrait": null
+      },
+      {
+        "id": 20,
+        "lot_id": 8,
+        "nom": "Objet simulé 5",
+        "type_objet": "mixte simule 69",
+        "description": "Réponse simulée de l'API Claude : objet d'exemple, module archi. En mode réel, Claude décrit ici l'objet demandé.",
+        "categorie": "module_archi",
+        "nature": "mixte",
+        "voie": "a_creer",
+        "voie_forcee": false,
+        "raison_voie": "Aucun script ne sait construire « fût simulé » : fais-le écrire par Claude Code, ou passe l'objet par IA",
+        "regle_id": 4,
+        "generateur": null,
+        "etape": "brief",
+        "retire": false,
+        "reutilise_asset_id": null,
+        "symetrique": "X",
+        "famille": "archi",
+        "cc0_ref": null,
+        "ordre": 5,
+        "genre_nom": "m",
+        "ajoute_a_la_main": false,
+        "reference_id": null,
+        "consigne": null,
+        "motif_jet": null,
+        "jete_le": null,
+        "decide_le": null,
+        "dimensions": {
+          "largeur": 0.53,
+          "profondeur": 0.64,
+          "hauteur": 3.52,
+          "source": "claude",
+          "origine": "proposée par Claude"
+        },
+        "pieces": [
+          {
+            "id": 5,
+            "ordre": 1,
+            "nom": "Fût simulé",
+            "nature": "geometrique",
+            "type_objet": "fut simule 69",
+            "voie": "a_creer",
+            "generateur": null,
+            "etape": "brief"
+          },
+          {
+            "id": 6,
+            "ordre": 2,
+            "nom": "Chapiteau simulé",
+            "nature": "ornemental",
+            "type_objet": "chapiteau simule 69",
+            "voie": "ia",
+            "generateur": "meshy",
+            "etape": "brief"
+          }
+        ],
+        "materiaux": [
+          "materiau"
+        ],
+        "parametres": [
+          "hauteur",
+          "cannelures"
+        ],
+        "en_echec": false,
+        "attend_plafond": null,
+        "voie_texte": null,
+        "facons": [
+          {
+            "texte": "Par IA · 42 crédits",
+            "voie": "ia"
+          }
+        ],
+        "changer_taille": {
+          "texte": "Changer la taille",
+          "corps": {}
+        },
+        "marque": null,
+        "confirmation_remise": null,
+        "confirmation_retrait": null
+      },
+      {
+        "id": 21,
+        "lot_id": 8,
+        "nom": "Objet simulé 6",
+        "type_objet": "decor simule 60",
+        "description": "Réponse simulée de l'API Claude : objet ornemental d'exemple, petit prop. En mode réel, Claude décrit ici l'objet demandé.",
+        "categorie": "petit_prop",
+        "nature": "ornemental",
+        "voie": "ia",
+        "voie_forcee": false,
+        "raison_voie": "Fait par IA",
+        "regle_id": 5,
+        "generateur": "meshy",
+        "etape": "brief",
+        "retire": true,
+        "reutilise_asset_id": null,
+        "symetrique": null,
+        "famille": "props",
+        "cc0_ref": null,
+        "ordre": 6,
+        "genre_nom": "m",
+        "ajoute_a_la_main": false,
+        "reference_id": null,
+        "consigne": null,
+        "motif_jet": null,
+        "jete_le": null,
+        "decide_le": null,
+        "dimensions": {
+          "largeur": 0.27,
+          "profondeur": 0.3,
+          "hauteur": 0.26,
+          "source": "claude",
+          "origine": "proposée par Claude"
+        },
+        "pieces": [],
+        "materiaux": [
+          "materiau"
+        ],
+        "parametres": [],
+        "en_echec": false,
+        "attend_plafond": null,
+        "voie_texte": "Par IA · 42 crédits",
+        "facons": [],
+        "changer_taille": {
+          "texte": "Changer la taille",
+          "corps": {}
+        },
+        "marque": null,
+        "confirmation_remise": null,
+        "confirmation_retrait": null
+      },
+      {
+        "id": 22,
+        "lot_id": 8,
+        "nom": "Objet simulé 7",
+        "type_objet": "personnage simule 30",
+        "description": "Réponse simulée de l'API Claude : objet personnage d'exemple, prop moyen. En mode réel, Claude décrit ici l'objet demandé.",
+        "categorie": "prop_moyen",
+        "nature": "personnage",
+        "voie": "hors_perimetre",
+        "voie_forcee": false,
+        "raison_voie": "Personnage ou créature : hors périmètre pour l'instant",
+        "regle_id": 7,
+        "generateur": null,
+        "etape": "brief",
+        "retire": true,
+        "reutilise_asset_id": null,
+        "symetrique": null,
+        "famille": "props",
+        "cc0_ref": null,
+        "ordre": 7,
+        "genre_nom": "m",
+        "ajoute_a_la_main": false,
+        "reference_id": null,
+        "consigne": null,
+        "motif_jet": null,
+        "jete_le": null,
+        "decide_le": null,
+        "dimensions": {
+          "largeur": 0.7,
+          "profondeur": 0.36,
+          "hauteur": 1.54,
+          "source": "claude",
+          "origine": "proposée par Claude"
+        },
+        "pieces": [],
+        "materiaux": [
+          "materiau"
+        ],
+        "parametres": [],
+        "en_echec": false,
+        "attend_plafond": null,
+        "voie_texte": null,
+        "facons": [],
+        "changer_taille": {
+          "texte": "Changer la taille",
+          "corps": {}
+        },
+        "marque": null,
+        "confirmation_remise": null,
+        "confirmation_retrait": null
+      }
+    ],
+    "resume": {
+      "retenus": 5,
+      "a_fabriquer": 5,
+      "cc0": 0,
+      "reutilises": 0,
+      "hors_perimetre": 0,
+      "a_creer": 4,
+      "credits_estimes": 42,
+      "credits_par_objet_ia": 42
+    },
+    "proposition": {
+      "id": 20,
+      "etat": "terminee",
+      "erreur": null,
+      "texte": null
+    },
+    "simule": true,
+    "looks": {
+      "texte": "Choisir les looks · 12 crédits",
+      "prix": 12,
+      "corps": {
+        "prix": 12
+      },
+      "desactive": false
+    },
+    "proposer": "Reproposer la liste · simulé, gratuit",
+    "ajout": {
+      "texte": "+ Ajouter un objet",
+      "boutons": {
+        "ia": {
+          "texte": "Ajouter",
+          "prix": 0,
+          "corps": {
+            "prix": 0
+          },
+          "desactive": false
+        },
+        "code": {
+          "texte": "Ajouter",
+          "prix": 0,
+          "corps": {
+            "prix": 0
+          },
+          "desactive": false
+        }
+      },
+      "confirmation": null,
+      "aide": null
+    },
+    "reproposition": {
+      "texte": "1 choix sera perdu : « Objet simulé 6 » décoché",
+      "actions": [
+        {
+          "texte": "Reproposer",
+          "post": "/api/lots/8/proposition/appliquer",
+          "corps": {
+            "proposition": 20
+          }
+        },
+        {
+          "texte": "Annuler",
+          "post": "/api/lots/8/proposition/oublier",
+          "corps": {
+            "proposition": 20
+          }
+        }
+      ]
+    }
+  },
+  "GET /api/lots/{id}/objets#lance": {
+    "lot_id": 5,
+    "objets": [
+      {
+        "id": 4,
+        "lot_id": 5,
+        "nom": "Objet simulé 1",
+        "type_objet": "scutum",
+        "description": "Réponse simulée de l'API Claude : objet géométrique, type connu d'exemple, prop moyen. En mode réel, Claude décrit ici l'objet demandé.",
+        "categorie": "prop_moyen",
+        "nature": "geometrique",
+        "voie": "ia",
+        "voie_forcee": true,
+        "raison_voie": "Fait par IA, à ta demande",
+        "regle_id": 6,
+        "generateur": "meshy",
+        "etape": "generation",
+        "retire": false,
+        "reutilise_asset_id": null,
+        "symetrique": "X",
+        "famille": "props",
+        "cc0_ref": null,
+        "ordre": 1,
+        "genre_nom": "m",
+        "ajoute_a_la_main": false,
+        "reference_id": 1,
+        "consigne": "Une consigne réécrite à la main.",
+        "motif_jet": null,
+        "jete_le": null,
+        "decide_le": null,
+        "dimensions": {
+          "largeur": 0.65,
+          "profondeur": 0.2,
+          "hauteur": 1.1,
+          "source": "style",
+          "origine": "du style"
+        },
+        "pieces": [],
+        "materiaux": [
+          "materiau"
+        ],
+        "parametres": [
+          "largeur",
+          "hauteur",
+          "usure"
+        ],
+        "en_echec": true,
+        "attend_plafond": null,
+        "voie_texte": "Par IA · 42 crédits",
+        "facons": [],
+        "changer_taille": null,
+        "marque": null,
+        "confirmation_remise": null,
+        "confirmation_retrait": "Retirer « Objet simulé 1 » du projet ? 42 crédits dépensés pour lui ne reviennent pas ; tu peux le remettre sans rien payer."
+      },
+      {
+        "id": 5,
+        "lot_id": 5,
+        "nom": "Objet simulé 2",
+        "type_objet": "objet simule 43",
+        "description": "Réponse simulée de l'API Claude : objet géométrique, type inconnu d'exemple, grand prop. En mode réel, Claude décrit ici l'objet demandé.",
+        "categorie": "grand_prop",
+        "nature": "geometrique",
+        "voie": "ia",
+        "voie_forcee": true,
+        "raison_voie": "Fait par IA, à ta demande",
+        "regle_id": 6,
+        "generateur": "meshy",
+        "etape": "generation",
+        "retire": false,
+        "reutilise_asset_id": null,
+        "symetrique": "X",
+        "famille": "mobilier",
+        "cc0_ref": null,
+        "ordre": 2,
+        "genre_nom": "m",
+        "ajoute_a_la_main": false,
+        "reference_id": 13,
+        "consigne": null,
+        "motif_jet": null,
+        "jete_le": null,
+        "decide_le": null,
+        "dimensions": {
+          "largeur": 0.99,
+          "profondeur": 0.47,
+          "hauteur": 1.28,
+          "source": "claude",
+          "origine": "proposée par Claude"
+        },
+        "pieces": [],
+        "materiaux": [
+          "materiau"
+        ],
+        "parametres": [
+          "emplacements",
+          "hauteur",
+          "usure"
+        ],
+        "en_echec": true,
+        "attend_plafond": null,
+        "voie_texte": "Par IA · 42 crédits",
+        "facons": [],
+        "changer_taille": null,
+        "marque": null,
+        "confirmation_remise": null,
+        "confirmation_retrait": "Retirer « Objet simulé 2 » du projet ? 42 crédits dépensés pour lui ne reviennent pas ; tu peux le remettre sans rien payer."
+      },
+      {
+        "id": 6,
+        "lot_id": 5,
+        "nom": "Objet simulé 3",
+        "type_objet": "ornement simule 18",
+        "description": "Réponse simulée de l'API Claude : objet ornemental d'exemple, prop moyen. En mode réel, Claude décrit ici l'objet demandé.",
+        "categorie": "prop_moyen",
+        "nature": "ornemental",
+        "voie": "ia",
+        "voie_forcee": false,
+        "raison_voie": "Fait par IA",
+        "regle_id": 5,
+        "generateur": "meshy",
+        "etape": "brief",
+        "retire": true,
+        "reutilise_asset_id": null,
+        "symetrique": null,
+        "famille": "contenants",
+        "cc0_ref": null,
+        "ordre": 3,
+        "genre_nom": "m",
+        "ajoute_a_la_main": false,
+        "reference_id": null,
+        "consigne": null,
+        "motif_jet": null,
+        "jete_le": null,
+        "decide_le": null,
+        "dimensions": {
+          "largeur": 0.45,
+          "profondeur": 0.33,
+          "hauteur": 0.96,
+          "source": "claude",
+          "origine": "proposée par Claude"
+        },
+        "pieces": [],
+        "materiaux": [
+          "materiau"
+        ],
+        "parametres": [],
+        "en_echec": false,
+        "attend_plafond": null,
+        "voie_texte": "Par IA · 42 crédits",
+        "facons": [],
+        "changer_taille": {
+          "texte": "Changer la taille",
+          "corps": {}
+        },
+        "marque": null,
+        "confirmation_remise": null,
+        "confirmation_retrait": null
+      },
+      {
+        "id": 7,
+        "lot_id": 5,
+        "nom": "Objet simulé 4",
+        "type_objet": "mixte simule 25",
+        "description": "Réponse simulée de l'API Claude : objet d'exemple, module archi. En mode réel, Claude décrit ici l'objet demandé.",
+        "categorie": "module_archi",
+        "nature": "mixte",
+        "voie": "ia",
+        "voie_forcee": true,
+        "raison_voie": "Fait par IA, à ta demande",
+        "regle_id": 4,
+        "generateur": "meshy",
+        "etape": "references",
+        "retire": true,
+        "reutilise_asset_id": null,
+        "symetrique": "X",
+        "famille": "archi",
+        "cc0_ref": null,
+        "ordre": 4,
+        "genre_nom": "m",
+        "ajoute_a_la_main": false,
+        "reference_id": null,
+        "consigne": null,
+        "motif_jet": null,
+        "jete_le": null,
+        "decide_le": null,
+        "dimensions": {
+          "largeur": 0.53,
+          "profondeur": 0.54,
+          "hauteur": 3.52,
+          "source": "claude",
+          "origine": "proposée par Claude"
+        },
+        "pieces": [],
+        "materiaux": [
+          "materiau"
+        ],
+        "parametres": [
+          "hauteur",
+          "cannelures"
+        ],
+        "en_echec": false,
+        "attend_plafond": null,
+        "voie_texte": "Par IA · 42 crédits",
+        "facons": [],
+        "changer_taille": null,
+        "marque": null,
+        "confirmation_remise": null,
+        "confirmation_retrait": null
+      },
+      {
+        "id": 8,
+        "lot_id": 5,
+        "nom": "Objet simulé 5",
+        "type_objet": "personnage simule 63",
+        "description": "Réponse simulée de l'API Claude : objet personnage d'exemple, prop moyen. En mode réel, Claude décrit ici l'objet demandé.",
+        "categorie": "prop_moyen",
+        "nature": "personnage",
+        "voie": "hors_perimetre",
+        "voie_forcee": false,
+        "raison_voie": "Personnage ou créature : hors périmètre pour l'instant",
+        "regle_id": 7,
+        "generateur": null,
+        "etape": "brief",
+        "retire": true,
+        "reutilise_asset_id": null,
+        "symetrique": null,
+        "famille": "props",
+        "cc0_ref": null,
+        "ordre": 5,
+        "genre_nom": "m",
+        "ajoute_a_la_main": false,
+        "reference_id": null,
+        "consigne": null,
+        "motif_jet": null,
+        "jete_le": null,
+        "decide_le": null,
+        "dimensions": {
+          "largeur": 0.61,
+          "profondeur": 0.38,
+          "hauteur": 1.92,
+          "source": "claude",
+          "origine": "proposée par Claude"
+        },
+        "pieces": [],
+        "materiaux": [
+          "materiau"
+        ],
+        "parametres": [],
+        "en_echec": false,
+        "attend_plafond": null,
+        "voie_texte": null,
+        "facons": [],
+        "changer_taille": {
+          "texte": "Changer la taille",
+          "corps": {}
+        },
+        "marque": null,
+        "confirmation_remise": null,
+        "confirmation_retrait": null
+      }
+    ],
+    "resume": {
+      "retenus": 2,
+      "a_fabriquer": 2,
+      "cc0": 0,
+      "reutilises": 0,
+      "hors_perimetre": 0,
+      "a_creer": 0,
+      "credits_estimes": 84,
+      "credits_par_objet_ia": 42
+    },
+    "proposition": {
+      "id": 3,
+      "etat": "terminee",
+      "erreur": null,
+      "texte": null
+    },
+    "simule": true,
+    "looks": {
+      "texte": "Looks déjà demandés · Les voir",
+      "vers": "/projets/5/look"
+    },
+    "proposer": "Reproposer la liste · simulé, gratuit",
+    "ajout": {
+      "texte": "+ Ajouter un objet",
+      "boutons": {
+        "ia": {
+          "texte": "Ajouter · 12 crédits",
+          "prix": 12,
+          "corps": {
+            "prix": 12
+          },
+          "desactive": false
+        },
+        "code": {
+          "texte": "Ajouter · gratuit",
+          "prix": 0,
+          "corps": {
+            "prix": 0
+          },
+          "desactive": false
+        }
+      },
+      "confirmation": null,
+      "aide": "La liste est validée : il passe seul par le Look puis la Fabrication, et les autres objets gardent leur état."
+    },
+    "reproposition": null
+  },
+  "POST /api/lots/{id}/estimation-ajout": {
+    "voie": "ia",
+    "voie_texte": "Par IA · 42 crédits"
+  },
+  "POST /api/lots/{id}/objets#422": {
+    "erreur": "Donne un nom à l'objet",
+    "champs": {
+      "nom": "Donne un nom à l'objet"
+    },
+    "detail": null
+  },
+  "POST /api/lots/{id}/objets": {
+    "lot_id": 5,
+    "objets": [
+      {
+        "id": 4,
+        "lot_id": 5,
+        "nom": "Objet simulé 1",
+        "type_objet": "scutum",
+        "description": "Réponse simulée de l'API Claude : objet géométrique, type connu d'exemple, prop moyen. En mode réel, Claude décrit ici l'objet demandé.",
+        "categorie": "prop_moyen",
+        "nature": "geometrique",
+        "voie": "ia",
+        "voie_forcee": true,
+        "raison_voie": "Fait par IA, à ta demande",
+        "regle_id": 6,
+        "generateur": "meshy",
+        "etape": "generation",
+        "retire": false,
+        "reutilise_asset_id": null,
+        "symetrique": "X",
+        "famille": "props",
+        "cc0_ref": null,
+        "ordre": 1,
+        "genre_nom": "m",
+        "ajoute_a_la_main": false,
+        "reference_id": 1,
+        "consigne": "Une consigne réécrite à la main.",
+        "motif_jet": null,
+        "jete_le": null,
+        "decide_le": null,
+        "dimensions": {
+          "largeur": 0.65,
+          "profondeur": 0.2,
+          "hauteur": 1.1,
+          "source": "style",
+          "origine": "du style"
+        },
+        "pieces": [],
+        "materiaux": [
+          "materiau"
+        ],
+        "parametres": [
+          "largeur",
+          "hauteur",
+          "usure"
+        ],
+        "en_echec": true,
+        "attend_plafond": null,
+        "voie_texte": "Par IA · 42 crédits",
+        "facons": [],
+        "changer_taille": null,
+        "marque": null,
+        "confirmation_remise": null,
+        "confirmation_retrait": "Retirer « Objet simulé 1 » du projet ? 42 crédits dépensés pour lui ne reviennent pas ; tu peux le remettre sans rien payer."
+      },
+      {
+        "id": 5,
+        "lot_id": 5,
+        "nom": "Objet simulé 2",
+        "type_objet": "objet simule 43",
+        "description": "Réponse simulée de l'API Claude : objet géométrique, type inconnu d'exemple, grand prop. En mode réel, Claude décrit ici l'objet demandé.",
+        "categorie": "grand_prop",
+        "nature": "geometrique",
+        "voie": "ia",
+        "voie_forcee": true,
+        "raison_voie": "Fait par IA, à ta demande",
+        "regle_id": 6,
+        "generateur": "meshy",
+        "etape": "generation",
+        "retire": false,
+        "reutilise_asset_id": null,
+        "symetrique": "X",
+        "famille": "mobilier",
+        "cc0_ref": null,
+        "ordre": 2,
+        "genre_nom": "m",
+        "ajoute_a_la_main": false,
+        "reference_id": 13,
+        "consigne": null,
+        "motif_jet": null,
+        "jete_le": null,
+        "decide_le": null,
+        "dimensions": {
+          "largeur": 0.99,
+          "profondeur": 0.47,
+          "hauteur": 1.28,
+          "source": "claude",
+          "origine": "proposée par Claude"
+        },
+        "pieces": [],
+        "materiaux": [
+          "materiau"
+        ],
+        "parametres": [
+          "emplacements",
+          "hauteur",
+          "usure"
+        ],
+        "en_echec": true,
+        "attend_plafond": null,
+        "voie_texte": "Par IA · 42 crédits",
+        "facons": [],
+        "changer_taille": null,
+        "marque": null,
+        "confirmation_remise": null,
+        "confirmation_retrait": "Retirer « Objet simulé 2 » du projet ? 42 crédits dépensés pour lui ne reviennent pas ; tu peux le remettre sans rien payer."
+      },
+      {
+        "id": 6,
+        "lot_id": 5,
+        "nom": "Objet simulé 3",
+        "type_objet": "ornement simule 18",
+        "description": "Réponse simulée de l'API Claude : objet ornemental d'exemple, prop moyen. En mode réel, Claude décrit ici l'objet demandé.",
+        "categorie": "prop_moyen",
+        "nature": "ornemental",
+        "voie": "ia",
+        "voie_forcee": false,
+        "raison_voie": "Fait par IA",
+        "regle_id": 5,
+        "generateur": "meshy",
+        "etape": "brief",
+        "retire": true,
+        "reutilise_asset_id": null,
+        "symetrique": null,
+        "famille": "contenants",
+        "cc0_ref": null,
+        "ordre": 3,
+        "genre_nom": "m",
+        "ajoute_a_la_main": false,
+        "reference_id": null,
+        "consigne": null,
+        "motif_jet": null,
+        "jete_le": null,
+        "decide_le": null,
+        "dimensions": {
+          "largeur": 0.45,
+          "profondeur": 0.33,
+          "hauteur": 0.96,
+          "source": "claude",
+          "origine": "proposée par Claude"
+        },
+        "pieces": [],
+        "materiaux": [
+          "materiau"
+        ],
+        "parametres": [],
+        "en_echec": false,
+        "attend_plafond": null,
+        "voie_texte": "Par IA · 42 crédits",
+        "facons": [],
+        "changer_taille": {
+          "texte": "Changer la taille",
+          "corps": {}
+        },
+        "marque": null,
+        "confirmation_remise": null,
+        "confirmation_retrait": null
+      },
+      {
+        "id": 7,
+        "lot_id": 5,
+        "nom": "Objet simulé 4",
+        "type_objet": "mixte simule 25",
+        "description": "Réponse simulée de l'API Claude : objet d'exemple, module archi. En mode réel, Claude décrit ici l'objet demandé.",
+        "categorie": "module_archi",
+        "nature": "mixte",
+        "voie": "ia",
+        "voie_forcee": true,
+        "raison_voie": "Fait par IA, à ta demande",
+        "regle_id": 4,
+        "generateur": "meshy",
+        "etape": "references",
+        "retire": true,
+        "reutilise_asset_id": null,
+        "symetrique": "X",
+        "famille": "archi",
+        "cc0_ref": null,
+        "ordre": 4,
+        "genre_nom": "m",
+        "ajoute_a_la_main": false,
+        "reference_id": null,
+        "consigne": null,
+        "motif_jet": null,
+        "jete_le": null,
+        "decide_le": null,
+        "dimensions": {
+          "largeur": 0.53,
+          "profondeur": 0.54,
+          "hauteur": 3.52,
+          "source": "claude",
+          "origine": "proposée par Claude"
+        },
+        "pieces": [],
+        "materiaux": [
+          "materiau"
+        ],
+        "parametres": [
+          "hauteur",
+          "cannelures"
+        ],
+        "en_echec": false,
+        "attend_plafond": null,
+        "voie_texte": "Par IA · 42 crédits",
+        "facons": [],
+        "changer_taille": null,
+        "marque": null,
+        "confirmation_remise": null,
+        "confirmation_retrait": null
+      },
+      {
+        "id": 8,
+        "lot_id": 5,
+        "nom": "Objet simulé 5",
+        "type_objet": "personnage simule 63",
+        "description": "Réponse simulée de l'API Claude : objet personnage d'exemple, prop moyen. En mode réel, Claude décrit ici l'objet demandé.",
+        "categorie": "prop_moyen",
+        "nature": "personnage",
+        "voie": "hors_perimetre",
+        "voie_forcee": false,
+        "raison_voie": "Personnage ou créature : hors périmètre pour l'instant",
+        "regle_id": 7,
+        "generateur": null,
+        "etape": "brief",
+        "retire": true,
+        "reutilise_asset_id": null,
+        "symetrique": null,
+        "famille": "props",
+        "cc0_ref": null,
+        "ordre": 5,
+        "genre_nom": "m",
+        "ajoute_a_la_main": false,
+        "reference_id": null,
+        "consigne": null,
+        "motif_jet": null,
+        "jete_le": null,
+        "decide_le": null,
+        "dimensions": {
+          "largeur": 0.61,
+          "profondeur": 0.38,
+          "hauteur": 1.92,
+          "source": "claude",
+          "origine": "proposée par Claude"
+        },
+        "pieces": [],
+        "materiaux": [
+          "materiau"
+        ],
+        "parametres": [],
+        "en_echec": false,
+        "attend_plafond": null,
+        "voie_texte": null,
+        "facons": [],
+        "changer_taille": {
+          "texte": "Changer la taille",
+          "corps": {}
+        },
+        "marque": null,
+        "confirmation_remise": null,
+        "confirmation_retrait": null
+      },
+      {
+        "id": 23,
+        "lot_id": 5,
+        "nom": "Lanterne",
+        "type_objet": "lanterne",
+        "description": "",
+        "categorie": "prop_moyen",
+        "nature": "",
+        "voie": "ia",
+        "voie_forcee": false,
+        "raison_voie": "Fait par IA",
+        "regle_id": null,
+        "generateur": "meshy",
+        "etape": "references",
+        "retire": false,
+        "reutilise_asset_id": null,
+        "symetrique": null,
+        "famille": "props",
+        "cc0_ref": null,
+        "ordre": 6,
+        "genre_nom": null,
+        "ajoute_a_la_main": true,
+        "reference_id": null,
+        "consigne": null,
+        "motif_jet": null,
+        "jete_le": null,
+        "decide_le": null,
+        "dimensions": {
+          "largeur": 0.35,
+          "profondeur": 0.35,
+          "hauteur": 0.9,
+          "source": "main",
+          "origine": "à la main"
+        },
+        "pieces": [],
+        "materiaux": [],
+        "parametres": [],
+        "en_echec": false,
+        "attend_plafond": null,
+        "voie_texte": "Par IA · 42 crédits",
+        "facons": [],
+        "changer_taille": {
+          "texte": "Changer la taille · 12 crédits",
+          "prix": 12,
+          "corps": {
+            "prix": 12
+          },
+          "aide": "Ses 4 images se redessinent à cette taille.",
+          "desactive": false
+        },
+        "marque": "Ajouté à la main",
+        "confirmation_remise": null,
+        "confirmation_retrait": null
+      }
+    ],
+    "resume": {
+      "retenus": 3,
+      "a_fabriquer": 3,
+      "cc0": 0,
+      "reutilises": 0,
+      "hors_perimetre": 0,
+      "a_creer": 0,
+      "credits_estimes": 126,
+      "credits_par_objet_ia": 42
+    },
+    "proposition": {
+      "id": 3,
+      "etat": "terminee",
+      "erreur": null,
+      "texte": null
+    },
+    "simule": true,
+    "looks": {
+      "texte": "Looks déjà demandés · Les voir",
+      "vers": "/projets/5/look"
+    },
+    "proposer": "Reproposer la liste · simulé, gratuit",
+    "ajout": {
+      "texte": "+ Ajouter un objet",
+      "boutons": {
+        "ia": {
+          "texte": "Ajouter · 12 crédits",
+          "prix": 12,
+          "corps": {
+            "prix": 12
+          },
+          "desactive": false
+        },
+        "code": {
+          "texte": "Ajouter · gratuit",
+          "prix": 0,
+          "corps": {
+            "prix": 0
+          },
+          "desactive": false
+        }
+      },
+      "confirmation": null,
+      "aide": "La liste est validée : il passe seul par le Look puis la Fabrication, et les autres objets gardent leur état."
+    },
+    "reproposition": null,
+    "ajoute": {
+      "objet_id": 23,
+      "tache_id": 21
+    }
   }
 }

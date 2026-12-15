@@ -55,6 +55,7 @@ def test_migrations_appliquees_et_idempotentes(atelier, conn):
         24,
         25,
         26,
+        27,
         30,
         31,
         32,

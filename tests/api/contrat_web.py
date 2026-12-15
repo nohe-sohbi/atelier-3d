@@ -390,6 +390,7 @@ def generer() -> dict:
                 _validation(client, contrat, racine)
                 _echecs(client, contrat)
                 _outils(client, contrat)
+                _etape_objets(client, contrat)
     return normaliser(contrat)
 
 
@@ -674,6 +675,42 @@ def _outils(client, contrat: dict) -> None:
             contrat["POST /api/reglages/relancer/blender"] = client.post(
                 "/api/reglages/relancer/blender"
             ).json()
+
+
+def _etape_objets(client, contrat: dict) -> None:
+    """L'étape Objets ne défait rien. Un projet neuf dont la liste reproposée ferait perdre un choix (un objet décoché
+    que Claude ne repropose pas) : elle attend, avec « Reproposer » et « Annuler ». Puis le projet de `_echecs`, lancé :
+    son étape Objets (la question de la case d'un objet lancé, « Ajouter · 12 crédits »), la façon d'un nom tapé, et un
+    objet ajouté, ou refusé sans nom."""
+    lot = client.post("/api/lots", json={"besoin": "Du matériel de pêche pour une barque."}).json()
+    neuf = lot["id"]
+    client.post(f"/api/lots/{neuf}/proposition")
+    _faire_tourner_le_worker()
+    objets = client.get(f"/api/lots/{neuf}/objets").json()["objets"]
+    decor = next(o for o in objets if o["type_objet"].startswith("decor"))
+    client.patch(f"/api/lots/{neuf}/objets/{decor['id']}", json={"retenu": False})
+    client.patch(
+        f"/api/lots/{neuf}",
+        json={"besoin": "Des amphores et des caisses pour un entrepôt du port."},
+    )
+    client.post(f"/api/lots/{neuf}/proposition")
+    _faire_tourner_le_worker()
+    contrat["GET /api/lots/{id}/objets#reproposition"] = client.get(
+        f"/api/lots/{neuf}/objets"
+    ).json()
+
+    lid = contrat["GET /api/lots/{id}/generation"]["lot_id"]
+    contrat["GET /api/lots/{id}/objets#lance"] = client.get(f"/api/lots/{lid}/objets").json()
+    contrat["POST /api/lots/{id}/estimation-ajout"] = client.post(
+        f"/api/lots/{lid}/estimation-ajout", json={"nom": "Lanterne"}
+    ).json()
+    taille = {"largeur": 0.35, "profondeur": 0.35, "hauteur": 0.9}
+    contrat["POST /api/lots/{id}/objets#422"] = client.post(
+        f"/api/lots/{lid}/objets", json={"nom": " ", "dimensions": taille}
+    ).json()
+    contrat["POST /api/lots/{id}/objets"] = client.post(
+        f"/api/lots/{lid}/objets", json={"nom": "Lanterne", "dimensions": taille, "prix": 12}
+    ).json()
 
 
 def _figer_les_tests(valeur) -> None:

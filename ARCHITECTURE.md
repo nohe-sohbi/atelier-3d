@@ -59,6 +59,10 @@ La base se décrit par ses migrations (`api/migrations`) ; ce qui y sert aux rè
 - `objets.ajoute_a_la_main` (026) : un objet décrit par l'utilisateur (« + Ajouter un objet », `objets.ajouter`), pas
   proposé par Claude : sa ligne dit « Ajouté à la main », et « Reproposer la liste » ne l'efface jamais. Sa taille est
   « à la main » (`dimensions_json.source`, `lots.TAILLE_A_LA_MAIN`).
+- `lots.liste_en_attente_json` (027) : la liste que Claude vient de reproposer, quand elle ferait perdre un choix fait
+  sur la ligne d'un objet qu'elle ne repropose pas (`brief.choix_perdus`) ; elle attend « Reproposer »
+  (`brief.appliquer_en_attente`) ou « Annuler » (`brief.oublier_en_attente`), et rien ne change avant. Valider la liste
+  l'efface.
 - `gestes` (025) : la clé tirée au clic par l'écran pour un geste qui ne laisse pas d'état à relire (« Dupliquer le
   projet », « + Ajouter un objet », en-tête Idempotency-Key) et ce qu'il a rendu, gardés 10 minutes
   (`gestes.GARDEE_MIN`) : le même clic envoyé deux fois rend la même chose. Une clé de plus de 200 caractères

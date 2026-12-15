@@ -121,6 +121,11 @@ class AjoutIn(_Modele):
     confirme: bool = False
 
 
+class PropositionIn(_Modele):
+    # La demande dont venait la liste reproposée que l'écran montrait (l'id de sa tâche).
+    proposition: int | None = None
+
+
 class NomIn(_Modele):
     nom: str = Field("", max_length=objets_svc.NOM_MAX)
 
@@ -230,6 +235,25 @@ def proposition(lot_id: int, conn: Db, cfg: Config) -> dict:
     return {"tache_id": tache_id}
 
 
+@router.post("/{lot_id}/proposition/appliquer")
+def appliquer_proposition(
+    lot_id: int, conn: Db, cfg: Config, corps: PropositionIn | None = None
+) -> dict:
+    """« Reproposer » : la liste reproposée qui attendait remplace celle de l'étape Objets ; les choix qu'elle
+    annonçait se perdent. Renvoie l'étape Objets relue."""
+    _erreurs(brief.appliquer_en_attente, conn, lot_id, corps.proposition if corps else None)
+    return _erreurs(_objets, conn, cfg, lot_id)
+
+
+@router.post("/{lot_id}/proposition/oublier")
+def oublier_proposition(
+    lot_id: int, conn: Db, cfg: Config, corps: PropositionIn | None = None
+) -> dict:
+    """« Annuler » : la liste reproposée qui attendait est laissée ; rien ne change. Renvoie l'étape Objets relue."""
+    _erreurs(brief.oublier_en_attente, conn, lot_id, corps.proposition if corps else None)
+    return _erreurs(_objets, conn, cfg, lot_id)
+
+
 def _objets(conn, cfg: dict, lot_id: int) -> dict:
     lot = lots_svc._ligne(conn, lot_id)
     objets = lots_svc.objets_du_lot(conn, lot_id)
@@ -295,6 +319,8 @@ def _objets(conn, cfg: dict, lot_id: int) -> dict:
         "proposer": brief.bouton(conn, cfg, lot, objets),
         # « + Ajouter un objet » : le bouton de sa fenêtre, par façon, avec son prix (« Ajouter · 12 crédits »).
         "ajout": objets_svc.bouton(conn, cfg, lot_id, objets),
+        # Une liste reproposée qui ferait perdre un choix attend : « 1 choix sera perdu : … », « Reproposer », « Annuler ».
+        "reproposition": brief.reproposition(lot, objets),
     }
 
 

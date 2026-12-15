@@ -703,6 +703,16 @@ export interface ObjetsLot {
   proposer: string;
   /** « + Ajouter un objet » : le bouton de sa fenêtre, par façon, avec son prix. */
   ajout: AjoutObjet;
+  /** Une liste reproposée qui ferait perdre un choix attend la réponse : ce qui se perdrait (« 1 choix sera perdu :
+   *  « Objet simulé 6 » décoché »), avec « Reproposer » et « Annuler » (ce qu'ils envoient). null sinon. */
+  reproposition: {
+    texte: string;
+    actions: Array<{
+      texte: string;
+      post: string;
+      corps: { proposition: number | null };
+    }>;
+  } | null;
 }
 
 /** POST /api/lots/estimation-proposition : Créer dit le prix de sa demande avant le clic, par la règle de

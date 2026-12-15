@@ -486,3 +486,114 @@ def test_relancer_une_demande_de_liste_dit_son_prix_et_le_verifie(client, conn, 
     )
     assert taches.lire_tache(conn, tid)["etat"] == "echouee"
     assert client.post(f"/api/taches/{tid}/relancer", json={"prix": prix}).status_code == 200
+
+
+# --- « Reproposer la liste » garde les ajouts et les choix, ou prévient ----------------------------------------
+
+DEMANDE_A = "Du matériel de pêche pour une barque."
+DEMANDE_B = "Des amphores et des caisses pour un entrepôt du port."
+
+
+def test_reproposer_la_liste_garde_les_ajouts_ou_dit_les_choix_perdus(client, conn, cfg):
+    """Claude simulé tire sa liste de la demande : A et B donnent chacune 7 objets, dont le même scutum et le même
+    décor. Les choix faits sur la ligne d'objets que B ne repropose pas se disent d'abord, accordés
+    (« redimensionnée »), et la liste attend ; l'appel à Claude est noté quand même. La question suit les lignes
+    d'aujourd'hui ; une réponse pour une autre liste est refusée ; « Reproposer » remplace la liste, garde l'objet
+    ajouté à la main et les choix faits sur les objets reproposés, et recliqué ne change plus rien.
+    """
+    lid = _lot(client, besoin=DEMANDE_A)["id"]
+    objets = {o["nom"]: o for o in _proposer(client, conn, cfg, lid)["objets"]}
+    types = {n: o["type_objet"] for n, o in objets.items()}
+    assert (types["Objet simulé 1"], types["Objet simulé 6"]) == ("scutum", "decor simule 69")
+    ligne = f"/api/lots/{lid}/objets/{{}}"
+    conn.execute(
+        "UPDATE objets SET genre_nom = 'f' WHERE id = ?", (objets["Objet simulé 4"]["id"],)
+    )
+    conn.commit()
+    redimensionne = {"dimensions": {"largeur": 0.3, "profondeur": 0.3, "hauteur": 0.6}}
+    for nom, changement in (
+        ("Objet simulé 1", redimensionne),
+        ("Objet simulé 3", {"voie": "ia"}),
+        ("Objet simulé 4", redimensionne),
+        ("Objet simulé 5", {"retenu": False}),
+        ("Objet simulé 6", {"retenu": False}),
+    ):
+        assert client.patch(ligne.format(objets[nom]["id"]), json=changement).status_code == 200
+    taille = {"largeur": 0.35, "profondeur": 0.35, "hauteur": 0.9}
+    r = client.post(f"/api/lots/{lid}/objets", json={"nom": "Lanterne", "dimensions": taille})
+    assert r.status_code == 201
+    avant = [
+        (o["nom"], o["retire"], o["voie"])
+        for o in client.get(f"/api/lots/{lid}/objets").json()["objets"]
+    ]
+
+    client.patch(f"/api/lots/{lid}", json={"besoin": DEMANDE_B})
+    vue = _proposer(client, conn, cfg, lid)
+    question = vue["reproposition"]
+    # Le scutum et le décor, que B repropose, n'y sont pas : leurs choix les suivront.
+    assert question["texte"] == (
+        "3 choix seront perdus : « Objet simulé 3 » passé par IA, « Objet simulé 4 » redimensionnée, "
+        "« Objet simulé 5 » décoché"
+    )
+    assert [o["texte"] for o in question["actions"]] == ["Reproposer", "Annuler"]
+    reproposer, annuler = question["actions"]
+    assert reproposer["post"] == f"/api/lots/{lid}/proposition/appliquer"
+    assert [(o["nom"], o["retire"], o["voie"]) for o in vue["objets"]] == avant
+    claude = "SELECT COUNT(*) AS n FROM couts WHERE service = 'claude'"
+    assert conn.execute(claude).fetchone()["n"] == 2
+    ev = conn.execute(
+        "SELECT texte FROM evenements WHERE type = 'liste_proposee' ORDER BY id DESC LIMIT 1"
+    ).fetchone()
+    assert ev["texte"] == f"7 objets proposés ; {question['texte']} · Réponds à l'étape Objets."
+
+    # La question suit les lignes d'aujourd'hui : l'objet recoché n'est plus un choix perdu.
+    client.patch(ligne.format(objets["Objet simulé 5"]["id"]), json={"retenu": True})
+    texte = client.get(f"/api/lots/{lid}/objets").json()["reproposition"]["texte"]
+    assert texte.startswith("2 choix seront perdus : ") and "Objet simulé 5" not in texte
+    # Une réponse pour une autre liste : refusée, rien ne change.
+    r = client.post(annuler["post"], json={"proposition": 999})
+    assert r.status_code == 409 and r.json()["erreur"] == brief.AUTRE_LISTE
+    assert client.get(f"/api/lots/{lid}/objets").json()["reproposition"] is not None
+
+    # « Reproposer » : la liste de B, puis la lanterne ajoutée à la main ; le scutum garde sa taille, le décor reste
+    # décoché.
+    r = client.post(reproposer["post"], json=reproposer["corps"])
+    assert r.status_code == 200 and r.json()["reproposition"] is None
+    lignes = {o["type_objet"]: o for o in r.json()["objets"]}
+    noms = [o["nom"] for o in r.json()["objets"]]
+    assert noms == [f"Objet simulé {i}" for i in range(1, 8)] + ["Lanterne"]
+    assert (
+        lignes["objet simule 1"]["voie"] == "a_creer"
+    )  # « passé par IA » s'est perdu avec l'ancien objet
+    assert lignes["scutum"]["dimensions"]["origine"] == "à la main"
+    assert lignes["decor simule 69"]["retire"] is True
+    # Recliqué (un double clic, un autre onglet) : rien ne change plus.
+    r = client.post(reproposer["post"], json=reproposer["corps"])
+    assert r.status_code == 200 and [o["nom"] for o in r.json()["objets"]] == noms
+
+
+def test_une_liste_qui_attend_ne_vaut_plus_une_fois_la_liste_validee(client, conn, cfg):
+    """Une liste reproposée attend sa réponse ; « Choisir les looks » valide la liste d'aujourd'hui : celle qui
+    attendait ne vaut plus, rien ne la remet, et la liste ne se repropose plus."""
+    lid = _lot(client, besoin=DEMANDE_A)["id"]
+    objets = _proposer(client, conn, cfg, lid)["objets"]
+    perdu = next(o for o in objets if o["type_objet"] == "objet simule 81")
+    client.patch(f"/api/lots/{lid}/objets/{perdu['id']}", json={"retenu": False})
+    client.patch(f"/api/lots/{lid}", json={"besoin": DEMANDE_B})
+    question = _proposer(client, conn, cfg, lid)["reproposition"]
+    assert question is not None
+    for o in client.get(f"/api/lots/{lid}/objets").json()["objets"]:
+        if o["voie"] == "a_creer" and not o["retire"]:
+            client.patch(f"/api/lots/{lid}/objets/{o['id']}", json={"retenu": False})
+    assert client.post(f"/api/lots/{lid}/valider-brief").status_code == 200
+
+    assert client.get(f"/api/lots/{lid}/objets").json()["reproposition"] is None
+    avant = [o["nom"] for o in client.get(f"/api/lots/{lid}/objets").json()["objets"]]
+    reproposer = question["actions"][0]
+    r = client.post(reproposer["post"], json=reproposer["corps"])
+    assert r.status_code == 200 and [o["nom"] for o in r.json()["objets"]] == avant
+    r = client.post(f"/api/lots/{lid}/proposition")
+    assert (
+        r.status_code == 409
+        and r.json()["erreur"] == "La liste est validée : elle ne se repropose plus"
+    )

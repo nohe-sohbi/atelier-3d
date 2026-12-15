@@ -1340,8 +1340,9 @@ def valider_la_liste(conn: sqlite3.Connection, lot: dict, objets: list[dict]) ->
         else:
             conn.execute("UPDATE objets SET etape = 'references' WHERE id = ?", (o["id"],))
             conn.execute("UPDATE pieces SET etape = 'references' WHERE objet_id = ?", (o["id"],))
+    # La liste validée ne se repropose plus : une liste reproposée qui attendait une réponse ne vaut plus.
     conn.execute(
-        "UPDATE lots SET credits_prevus = ? WHERE id = ?",
+        "UPDATE lots SET credits_prevus = ?, liste_en_attente_json = NULL WHERE id = ?",
         (estimation_credits(objets), lot["id"]),
     )
     _touch(conn, lot["id"])
