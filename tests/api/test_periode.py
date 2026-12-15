@@ -72,3 +72,29 @@ def test_un_renouvellement_d_avant_le_1er_ou_le_15_reste_valable(client, atelier
     corps["services"]["meshy"]["renouvellement_jour"] = 10
     assert client.put("/api/reglages", json=corps).status_code == 200
     assert client.get("/api/reglages").json()["services"]["meshy"]["renouvellement_jour"] == 10
+
+
+def test_le_compteur_simule_revient_a_son_total_et_garde_ses_commandes(atelier, cfg):
+    import json
+
+    import time_machine
+
+    from api.adapters.meshy.simule import MeshySimule
+
+    cfg["services"]["meshy"].update(credits_mensuels=100, renouvellement_jour=15)
+    with time_machine.travel(datetime(2026, 12, 10, 10).astimezone(), tick=False):
+        meshy = MeshySimule(cfg)
+        commande = meshy.image_vers_3d("reference.png")
+        assert meshy.solde() == {"restants": 70, "total": 100}
+    with time_machine.travel(datetime(2026, 12, 15, 10).astimezone(), tick=False):
+        meshy = MeshySimule(cfg)
+        # Le 15, jour du renouvellement : le compteur revient à son total, la commande du 10 reste connue.
+        assert meshy.solde() == {"restants": 100, "total": 100}
+        assert meshy.etat_tache(commande)["status"] in ("IN_PROGRESS", "SUCCEEDED")
+        meshy.image_vers_image("une amphore", n=4)
+        assert meshy.solde() == {"restants": 88, "total": 100}
+    # Un état d'avant, qui ne disait pas sa période, et dépensé jusqu'au bout : un travail simulé n'est plus refusé.
+    etat = atelier.lots / ".simule" / "meshy.json"
+    etat.write_text(json.dumps({"credits_utilises": 100, "taches": {}}), encoding="utf-8")
+    assert MeshySimule(cfg).solde() == {"restants": 100, "total": 100}
+    MeshySimule(cfg).image_vers_3d("reference.png")
