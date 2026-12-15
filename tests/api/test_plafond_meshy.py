@@ -477,3 +477,48 @@ def test_deux_relances_passees_ensemble_ne_depassent_jamais_le_plafond_a_la_comm
     assert _images_commandees(cfg) == images + 1
     assert plafond.depense(conn, cfgmod.charger()) <= valeur
     assert plafond.cout(conn, taches.lire_tache(conn, echouees[0]), get_meshy(cfg)) in (0, 3)
+
+
+def test_la_serie_en_cours_d_un_objet_decoche_reste_reservee(client, conn):
+    from api.services import plafond, taches
+    from tests.api.test_fabrication_ia import _worker_tourne
+
+    lid, (a, b) = _projet_ia(client, 2)
+    assert client.post(f"/api/lots/{lid}/valider-brief").status_code == 200
+    _worker_tourne(cfgmod.charger())  # leurs 4 images : 24 crédits
+    _regler_plafond(client, 36)
+
+    # « 4 autres » sur A : le travail de fond prend sa série, rien n'est encore commandé.
+    assert client.post(f"/api/lots/{lid}/objets/{a}/propositions", json={}).status_code == 202
+    serie = taches.prendre_tache(conn, "meshy", "test", 3)
+    assert serie is not None and serie["objet_id"] == a
+    assert client.get(f"/api/lots/{lid}/references").json()["serie_depasse"] == DEPASSE.format(12)
+
+    # A décoché pendant que sa série tourne : elle finira ses commandes, et sera payée. Elle reste réservée.
+    assert client.patch(f"/api/lots/{lid}/objets/{a}", json={"retenu": False}).status_code == 200
+    assert plafond.reserve(conn, cfgmod.charger()) == 12
+    assert client.get(f"/api/lots/{lid}/references").json()["serie_depasse"] == DEPASSE.format(12)
+    r = client.post(f"/api/lots/{lid}/objets/{b}/propositions", json={})
+    assert r.status_code == 409 and DEPASSE.format(12) in r.json()["erreur"], r.text
+
+
+def test_la_serie_encore_en_file_d_un_objet_decoche_ne_reserve_rien(client, conn):
+    from api.services import plafond, taches
+    from tests.api.test_fabrication_ia import _worker_tourne
+    from tests.api.test_references import _images_commandees
+
+    lid, (a, b) = _projet_ia(client, 2)
+    assert client.post(f"/api/lots/{lid}/valider-brief").status_code == 200
+    _worker_tourne(cfgmod.charger())  # 24 crédits
+    _regler_plafond(client, 36)
+
+    # « 4 autres » sur A, puis A décoché avant que sa série parte : son départ la refusera sans rien commander.
+    tid = client.post(f"/api/lots/{lid}/objets/{a}/propositions", json={}).json()["tache_id"]
+    assert client.patch(f"/api/lots/{lid}/objets/{a}", json={"retenu": False}).status_code == 200
+    assert plafond.reserve(conn, cfgmod.charger()) == 0
+    assert client.post(f"/api/lots/{lid}/objets/{b}/propositions", json={}).status_code == 202
+    images = _images_commandees(cfgmod.charger())
+    _worker_tourne(cfgmod.charger())
+    assert taches.lire_tache(conn, tid)["etat"] == "echouee"
+    assert _images_commandees(cfgmod.charger()) == images + 4
+    assert plafond.depense(conn, cfgmod.charger()) == 36

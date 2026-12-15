@@ -114,14 +114,21 @@ def cout(conn: sqlite3.Connection, t: dict, meshy) -> int:
 
 def reserve(conn: sqlite3.Connection, cfg: dict, sauf_tache_id: int | None = None) -> int:
     """Ce que réservent les travaux en file ou en cours qui commandent à Meshy (`cout`), celui qui vérifie
-    (`sauf_tache_id`) mis à part ; un travail dont l'objet est retiré du projet ne partira pas, il ne réserve rien.
+    (`sauf_tache_id`) mis à part : tout ce qui sera payé. Un travail en cours finit ses commandes, même si son objet
+    vient d'être retiré du projet (une série d'images n'est pas arrêtée par le retrait) : il reste réservé. Seul un
+    travail encore en file que son départ refusera sans rien commander n'y compte pas : une série dont l'objet est
+    retiré ou a quitté le Look (`references._contexte`), un objet 3D dont l'objet est retiré
+    (`fabrication.ne_part_pas`). Un travail qui attend le plafond ne réserve rien tant qu'il attend.
     """
     rows = db.toutes(
         conn,
         """SELECT t.* FROM taches t LEFT JOIN objets o ON o.id = t.objet_id
             WHERE t.etat IN ('en_attente', 'en_cours') AND t.type IN (?, ?, ?) AND t.id != ?
-              AND t.attend_plafond IS NULL AND COALESCE(o.retire, 0) = 0""",
-        (IMAGES_DU_LOOK, PLANCHE, OBJET_3D, sauf_tache_id or 0),
+              AND t.attend_plafond IS NULL
+              AND NOT (t.etat = 'en_attente' AND t.objet_id IS NOT NULL
+                       AND (COALESCE(o.retire, 1) = 1
+                            OR (t.type = ? AND COALESCE(o.etape, '') != 'references')))""",
+        (IMAGES_DU_LOOK, PLANCHE, OBJET_3D, sauf_tache_id or 0, IMAGES_DU_LOOK),
     )
     meshy = get_meshy(cfg)
     return sum(cout(conn, taches._charger(r), meshy) for r in rows)
