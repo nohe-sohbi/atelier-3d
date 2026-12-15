@@ -10,6 +10,7 @@ import type {
   DepenseClaude,
   DernierTest,
   ModeleClaude,
+  ModeService,
   Reglages as ReglagesApi,
   ReglagesEnvoyes,
   ResultatTest,
@@ -22,6 +23,7 @@ import {
   allerAuPremierChampEnErreur,
 } from "../../components/champs";
 import { Chargement, Erreur } from "../../components/Etats";
+import { Fenetre } from "../../components/Fenetre";
 import { BoutonAction } from "../Lots/BoutonAction";
 import {
   ChampCle,
@@ -34,6 +36,12 @@ import { FileDeTaches } from "./FileDeTaches";
 import "./Reglages.css";
 
 type ServiceAvecCle = "meshy" | "claude" | "itchio";
+/** Les services dont le réel se paie : passer en « Réel » se confirme, avec leur prix. */
+type ServicePayant = "meshy" | "claude";
+const NOMS_PAYANTS: Record<ServicePayant, string> = {
+  meshy: "Meshy",
+  claude: "l'API Claude",
+};
 type Brouillon = Omit<ReglagesApi, "etat">;
 /** Les cartes qui ont une pastille et un bouton « Tester ». */
 type Carte = ServiceEnLigne | "blender" | "gltf_validator" | "git_lfs";
@@ -136,6 +144,8 @@ const NOMS_DES_REGLAGES: Record<string, string> = {
   "services.meshy.plafond_mensuel_credits": "Plafond Meshy",
   "services.claude.plafond_mensuel_usd": "Plafond mensuel de l'API Claude",
   "files.relances_max": "Relances automatiques",
+  "services.meshy.mode": "Mode Meshy",
+  "services.claude.mode": "Mode de l'API Claude",
 };
 
 /** Le refus d'« Enregistrer », près du bouton : quel réglage, sa règle, et que rien n'est enregistré (« Crédits
@@ -186,6 +196,8 @@ export function Reglages() {
   );
   const [enregistrement, setEnregistrement] = useState(false);
   const [confirmation, setConfirmation] = useState<string | null>(null);
+  // L'interrupteur d'un service payant vient de passer à « Réel » : l'écran pose d'abord la question, avec son prix.
+  const [question, setQuestion] = useState<ServicePayant | null>(null);
   const refMinuteur = useRef<number | undefined>(undefined);
   // Ce que dit le refus d'« Enregistrer » sous chaque champ en cause (chemin pointé : « files.relances_max »), et les
   // champs de nombre vidés ou mal tapés, qui ne s'enregistrent pas.
@@ -420,6 +432,17 @@ export function Reglages() {
     }
   };
 
+  /** L'interrupteur d'un service payant : « Réel » pose d'abord la question, avec le prix que donne l'API ; le
+   *  retour en simulé ne demande rien. */
+  const changerMode = (service: ServicePayant, m: ModeService) => {
+    retape(`services.${service}.mode`);
+    if (m === "reel" && brouillon?.services[service].mode !== "reel") {
+      setQuestion(service);
+      return;
+    }
+    modifier((b) => (b.services[service].mode = m));
+  };
+
   if (erreurChargement) {
     return (
       <div className="reglages">
@@ -478,6 +501,20 @@ export function Reglages() {
       message: test.message,
       rate: test.ok === false,
     };
+  };
+
+  /** Le refus d'« Enregistrer » sous l'interrupteur d'un service passé en réel sans test réussi de sa clé
+   *  (« Teste d'abord ta clé Meshy »). */
+  const refusDuMode = (service: ServicePayant) => {
+    const refuse = champs[`services.${service}.mode`];
+    return refuse ? (
+      <span
+        role="alert"
+        className="reglages__message-test reglages__message-test--erreur"
+      >
+        {refuse}
+      </span>
+    ) : null;
   };
 
   const pastille = (carte: Carte) => {
@@ -565,8 +602,9 @@ export function Reglages() {
               nom="meshy"
               libelle="Mode Meshy"
               valeur={services.meshy.mode}
-              onChange={(m) => modifier((b) => (b.services.meshy.mode = m))}
+              onChange={(m) => changerMode("meshy", m)}
             />
+            {refusDuMode("meshy")}
             <button
               type="button"
               className="bouton bouton--petit"
@@ -700,8 +738,9 @@ export function Reglages() {
               nom="claude"
               libelle="Mode API Claude"
               valeur={services.claude.mode}
-              onChange={(m) => modifier((b) => (b.services.claude.mode = m))}
+              onChange={(m) => changerMode("claude", m)}
             />
+            {refusDuMode("claude")}
             <button
               type="button"
               className="bouton bouton--petit"
@@ -954,6 +993,35 @@ export function Reglages() {
           {enregistrement ? "Enregistrement…" : "Enregistrer"}
         </button>
       </div>
+      <Fenetre
+        ouverte={question !== null}
+        titre={question ? `Passer ${NOMS_PAYANTS[question]} en réel ?` : ""}
+        onFermer={() => setQuestion(null)}
+      >
+        <div className="reglages__question">
+          <p>{question ? etat.reel[question] : null}</p>
+        </div>
+        <div className="reglages__question-pied">
+          <button
+            type="button"
+            className="bouton"
+            onClick={() => setQuestion(null)}
+          >
+            Rester en simulé
+          </button>
+          <button
+            type="button"
+            className="bouton bouton--primaire"
+            onClick={() => {
+              const service = question;
+              setQuestion(null);
+              if (service) modifier((b) => (b.services[service].mode = "reel"));
+            }}
+          >
+            Passer en réel
+          </button>
+        </div>
+      </Fenetre>
     </form>
   );
 }

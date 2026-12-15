@@ -43,6 +43,8 @@ CONSEILS = {True: "Mieux vaut le garder", False: "Mieux vaut ne pas le garder"}
 DEJA_LA = "L'avis de l'IA est déjà là pour cette fabrication"
 COUPE = "l'appel à Claude a été coupé (l'app s'est arrêtée pendant l'appel)"
 PIXELS_PAR_CASE = 28  # une image coûte ceil(largeur / 28) × ceil(hauteur / 28) jetons
+# Une vue de la Validation (pipeline/rendu.py, TAILLE_PX) : 512 px de côté, 361 jetons.
+TAILLE_VUE_PX = 512
 JETONS_IMAGE_ILLISIBLE = (
     4784  # la plus grosse image qu'un modèle lit : le compte au plus d'une vue illisible
 )
@@ -78,6 +80,11 @@ def _contexte(conn: sqlite3.Connection, essai: dict) -> str:
         "JOIN lots l ON l.id = o.lot_id LEFT JOIN styles s ON s.id = l.style_id WHERE o.id = ?",
         (essai["objet_id"],),
     ) or {"nom": "", "type_objet": "", "description": "", "style": None}
+    return _texte_du_contexte(o)
+
+
+def _texte_du_contexte(o: dict) -> str:
+    """Le texte qui accompagne les 5 vues, pour cet objet ({nom, type_objet, description, style})."""
     return (
         "Voici les 5 vues (face, dos, profil, trois quarts, dessus) d'un objet 3D fabriqué pour un jeu vidéo.\n"
         f"Objet : {o['nom']}"
@@ -109,6 +116,19 @@ def prix_au_plus(cfg: dict, modele: str, images: list[Path], contexte: str) -> f
     pas de tarif connu (jamais un prix inventé)."""
     texte = contexte + json.dumps(SCHEMA_AVIS, ensure_ascii=False)
     entree = sum(_jetons_image(p) for p in images) + math.ceil(len(texte) / CARACTERES_PAR_JETON)
+    usd = couts.usd_claude(cfg, modele, entree, AVIS_MAX_TOKENS)
+    return None if usd is None else math.ceil(round(usd * 100, 6)) / 100
+
+
+def prix_au_plus_d_un_avis(cfg: dict) -> float | None:
+    """Ce qu'un avis peut coûter au plus en réel, sans vues sous la main (Réglages, avant de passer Claude en réel) :
+    les 5 vues de la Validation, à leur taille (`TAILLE_VUE_PX`), et le texte qui les accompagne, la réponse au plus
+    long, au tarif du modèle réglé ; None quand il n'a pas de tarif connu."""
+    texte = _texte_du_contexte({"nom": "", "type_objet": "", "description": "", "style": None})
+    texte += json.dumps(SCHEMA_AVIS, ensure_ascii=False)
+    vue = math.ceil(TAILLE_VUE_PX / PIXELS_PAR_CASE) ** 2
+    entree = len(validate.VUES) * vue + math.ceil(len(texte) / CARACTERES_PAR_JETON)
+    modele = str(cfgmod.service(cfg, "claude").get("modele") or "")
     usd = couts.usd_claude(cfg, modele, entree, AVIS_MAX_TOKENS)
     return None if usd is None else math.ceil(round(usd * 100, 6)) / 100
 

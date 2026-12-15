@@ -111,7 +111,9 @@ api/            API FastAPI. Point d'entrée : api/main.py (app = create_app()).
                 juste avant de partir, `plafond.attendre_si_depasse`, et au-delà son travail attend), workers.py (battement du worker,
                 « L'app ne fabrique plus », la demande de relance que le lanceur lit), derniers_tests.py (le
                 dernier test de chaque outil et service, gardé et daté ; « Tester » ce qui est tapé sans
-                l'enregistrer), reprises.py (« Relancer les N travaux en échec » d'un outil réparé : refait
+                l'enregistrer ; passer Meshy ou Claude en réel demande un test réussi de cette clé en réel, gardé en
+                empreinte sous `<service>.reel`, `derniers_tests.verifier_passage_en_reel`, et Réglages dit d'abord
+                ce que coûte le service, d'après les tarifs de son adaptateur réel, `derniers_tests.questions_du_reel`), reprises.py (« Relancer les N travaux en échec » d'un outil réparé : refait
                 chaque objet comme « Refaire », jamais en commandant), bandeaux.py (les bandeaux de l'accueil), a_valider.py (la notification d'un projet dont des objets
                 attendent à la Validation : une par projet, qui suit chaque objet prêt et chaque décision),
                 generation.py (écran Fabrication d'un projet, travaux récents de Réglages, le prix de

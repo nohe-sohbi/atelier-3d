@@ -191,6 +191,8 @@ export interface ReglagesEtat {
   services: Record<ServiceEnLigne, { test: DernierTest }>;
   /** Ce qu'un réglage coûte, dit sous son champ (chemin pointé : « files.relances_max »), au tarif de l'adaptateur. */
   notes: Record<string, string>;
+  /** Ce que l'écran demande avant de passer un service en « Réel », d'après les tarifs de son adaptateur réel. */
+  reel: Record<"meshy" | "claude", string>;
 }
 
 export interface Reglages {

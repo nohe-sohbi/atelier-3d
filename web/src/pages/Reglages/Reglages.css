@@ -236,3 +236,19 @@
   margin-right: auto;
   flex: 1 1 260px;
 }
+
+/* La question posée avant de passer un service en « Réel » : son prix, puis « Rester en simulé » ou « Passer en
+   réel ». */
+.reglages__question {
+  font-size: 14px;
+  line-height: 1.5;
+}
+.reglages__question-pied {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  padding-top: 16px;
+  margin-top: 14px;
+  border-top: 1px solid var(--separateur);
+}

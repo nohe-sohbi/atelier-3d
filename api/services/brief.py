@@ -31,6 +31,9 @@ from api.services import lots as lots_svc
 from api.services import styles as styles_svc
 from api.services.taches import TacheDefinitive
 
+# La demande la plus longue que l'app accepte (Créer, l'étape Objets), en caractères.
+BESOIN_MAX = 4000
+
 TYPE_TACHE_PROPOSITION = "proposer_liste"
 # Ce que l'étape Objets dit tant que Claude n'a pas répondu.
 CLAUDE_ECRIT = "Claude écrit ta liste…"
@@ -224,6 +227,20 @@ def prix_au_plus(conn: sqlite3.Connection, cfg: dict, lot: dict) -> float | None
     modele = str(cfgmod.service(cfg, "claude").get("modele") or "")
     usd = couts.usd_claude(cfg, modele, entree, MAX_TOKENS)
     return None if usd is None else math.ceil(round(usd * 100, 6)) / 100
+
+
+def prix_au_plus_d_une_liste(conn: sqlite3.Connection, cfg: dict) -> float | None:
+    """Ce qu'une demande de liste peut coûter au plus en réel, sans projet sous la main (Réglages, avant de passer
+    Claude en réel) : la demande la plus longue que l'app accepte (`BESOIN_MAX`), dans le dernier style valide, la
+    réponse au plus long, au tarif du modèle réglé ; None sans style lisible ni tarif connu."""
+    style = db.une(conn, "SELECT id FROM styles WHERE etat = 'valide' ORDER BY id DESC LIMIT 1")
+    if style is None:
+        return None
+    lot = {"style_id": style["id"], "theme": "", "besoin": "x" * BESOIN_MAX}
+    try:
+        return prix_au_plus(conn, cfg, lot)
+    except (TypeError, OSError, ValueError):
+        return None  # le fichier du style ne se lit pas
 
 
 def prix_d_une_demande(conn: sqlite3.Connection, cfg: dict, lot: dict) -> str | None:

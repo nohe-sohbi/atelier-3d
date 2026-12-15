@@ -199,6 +199,10 @@
       },
       "notes": {
         "files.relances_max": "Un objet fait par IA qui rate ses contrôles est recommandé à Meshy : 30 crédits chaque fois."
+      },
+      "reel": {
+        "meshy": "Passer Meshy en réel : chaque commande se paie avec les crédits de ton compte Meshy, 3 crédits l'image, 30 l'objet.",
+        "claude": "Passer l'API Claude en réel : chaque appel se paie, en dollars. Une liste d'objets coûte 0,17 $ au plus ; un avis de l'IA, 0,05 $ au plus ; ton plafond du mois est de 5,00 $."
       }
     }
   },
@@ -900,6 +904,10 @@
       },
       "notes": {
         "files.relances_max": "Un objet fait par IA qui rate ses contrôles est recommandé à Meshy : 30 crédits chaque fois."
+      },
+      "reel": {
+        "meshy": "Passer Meshy en réel : chaque commande se paie avec les crédits de ton compte Meshy, 3 crédits l'image, 30 l'objet.",
+        "claude": "Passer l'API Claude en réel : chaque appel se paie, en dollars. Une liste d'objets coûte 0,17 $ au plus ; un avis de l'IA, 0,05 $ au plus ; ton plafond du mois est de 5,00 $."
       }
     }
   },
@@ -12301,6 +12309,10 @@
       },
       "notes": {
         "files.relances_max": "Un objet fait par IA qui rate ses contrôles est recommandé à Meshy : 30 crédits chaque fois."
+      },
+      "reel": {
+        "meshy": "Passer Meshy en réel : chaque commande se paie avec les crédits de ton compte Meshy, 3 crédits l'image, 30 l'objet.",
+        "claude": "Passer l'API Claude en réel : chaque appel se paie, en dollars. Une liste d'objets coûte 0,17 $ au plus ; un avis de l'IA, 0,05 $ au plus ; ton plafond du mois est de 5,00 $."
       }
     }
   },
@@ -12488,6 +12500,10 @@
       },
       "notes": {
         "files.relances_max": "Un objet fait par IA qui rate ses contrôles est recommandé à Meshy : 30 crédits chaque fois."
+      },
+      "reel": {
+        "meshy": "Passer Meshy en réel : chaque commande se paie avec les crédits de ton compte Meshy, 3 crédits l'image, 30 l'objet.",
+        "claude": "Passer l'API Claude en réel : chaque appel se paie, en dollars. Une liste d'objets coûte 0,17 $ au plus ; un avis de l'IA, 0,05 $ au plus ; ton plafond du mois est de 5,00 $."
       }
     }
   },
@@ -12649,6 +12665,10 @@
       },
       "notes": {
         "files.relances_max": "Un objet fait par IA qui rate ses contrôles est recommandé à Meshy : 30 crédits chaque fois."
+      },
+      "reel": {
+        "meshy": "Passer Meshy en réel : chaque commande se paie avec les crédits de ton compte Meshy, 3 crédits l'image, 30 l'objet.",
+        "claude": "Passer l'API Claude en réel : chaque appel se paie, en dollars. Une liste d'objets coûte 0,17 $ au plus ; un avis de l'IA, 0,05 $ au plus ; ton plafond du mois est de 5,00 $."
       }
     },
     "taches": [

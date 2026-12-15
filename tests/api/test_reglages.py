@@ -3,6 +3,7 @@ import copy
 import yaml
 
 from api import config as cfgmod
+from tests.conftest import ecrire_config
 
 CLES_SERVICES = {"meshy", "claude", "comfyui", "itchio"}
 
@@ -128,9 +129,8 @@ def test_put_valeurs_conservees_et_relues(client, atelier):
             "plafond_mensuel_credits": 1500,
         }
     )
-    corps["services"]["claude"].update(
-        {"modele": "claude-haiku-5-5", "plafond_mensuel_usd": 2.5, "mode": "reel"}
-    )
+    # Passer en réel demande un test réussi de la clé (tests/api/test_reel.py) : le mode reste simulé ici.
+    corps["services"]["claude"].update({"modele": "claude-haiku-5-5", "plafond_mensuel_usd": 2.5})
     corps["files"].update({"gpu": 1, "meshy": 5, "blender": 1, "relances_max": 1})
     corps["notifications"]["bureau"] = True
     corps["outils"]["blender"]["chemin"] = "/opt/blender/blender"
@@ -239,10 +239,10 @@ def test_tester_gltf_validator_introuvable(client):
     assert j["ok"] is False and j["etat"] == "Introuvable" and "introuvable" in j["message"]
 
 
-def test_reel_sans_cle_ne_casse_pas_la_route(client, conn):
-    corps = _base(client)
-    corps["services"]["meshy"]["mode"] = "reel"
-    j = client.put("/api/reglages", json=corps).json()
+def test_reel_sans_cle_ne_casse_pas_la_route(client, conn, atelier):
+    # Une config d'avant, passée en réel sans clé (« Enregistrer » le refuse aujourd'hui sans test réussi de la clé).
+    ecrire_config(atelier.config, lambda c: c["services"]["meshy"].update(mode="reel"))
+    j = client.get("/api/reglages").json()
     assert j["etat"]["meshy_solde"] is None
     assert client.post("/api/reglages/tester/meshy").json()["ok"] is False
     assert conn.execute("SELECT 1 FROM evenements WHERE type = 'meshy_injoignable'").fetchall()

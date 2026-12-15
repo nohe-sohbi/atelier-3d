@@ -38,13 +38,13 @@ class _Modele(BaseModel):
 class LotIn(_Modele):
     nom: str = Field("", max_length=lots_svc.NOM_MAX)
     theme: str = Field("", max_length=80)
-    besoin: str = Field("", max_length=4000)
+    besoin: str = Field("", max_length=brief.BESOIN_MAX)
     style_id: int | None = None
 
 
 class DemandeEnvisagee(_Modele):
     # Ce que Créer va envoyer : la demande tapée et le style choisi.
-    besoin: str = Field("", max_length=4000)
+    besoin: str = Field("", max_length=brief.BESOIN_MAX)
     style_id: int | None = None
 
 
@@ -52,7 +52,7 @@ class LotModif(_Modele):
     # 120 caractères au plus ; vide ou fait d'espaces, le service le refuse (« Donne un nom au projet »).
     nom: str | None = Field(None, max_length=lots_svc.NOM_MAX)
     theme: str | None = Field(None, max_length=80)
-    besoin: str | None = Field(None, max_length=4000)
+    besoin: str | None = Field(None, max_length=brief.BESOIN_MAX)
     style_id: int | None = None
 
 

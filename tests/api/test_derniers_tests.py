@@ -23,6 +23,7 @@ from tests.api.test_echecs import (
     _objet_recu,
 )
 from tests.api.test_fabrication_ia import BESOIN, _worker_tourne
+from tests.conftest import ecrire_config
 
 DATE = r"testé à (\d|1\d|2[0-3]) h [0-5]\d"
 UTILISER = "Utiliser"
@@ -252,7 +253,7 @@ def test_un_chemin_tape_et_pas_enregistre_n_est_garde_nulle_part(
     assert echecs_au_journal() == avant + 1
 
 
-def test_le_dernier_test_d_un_service_est_garde_et_date(client, outils_factices):
+def test_le_dernier_test_d_un_service_est_garde_et_date(client, outils_factices, atelier):
     ecran = client.get("/api/reglages").json()
     assert ecran["etat"]["services"]["meshy"]["test"]["etat"] == "Non testé"
     # Ouvrir Réglages ne teste aucun service : seulement les deux outils gratuits à tester.
@@ -272,9 +273,9 @@ def test_le_dernier_test_d_un_service_est_garde_et_date(client, outils_factices)
     corps["services"]["meshy"]["credits_mensuels"] = 2000
     ecran = client.put("/api/reglages", json=corps).json()
     assert ecran["etat"]["services"]["meshy"]["test"]["etat"] == SIMULE
-    # Un réglage qu'il éprouve change : la valeur enregistrée n'a plus été testée.
-    corps["services"]["meshy"]["mode"] = "reel"
-    ecran = client.put("/api/reglages", json=corps).json()
+    # Un réglage qu'il éprouve change (le mode, écrit dans la config) : la valeur enregistrée n'a plus été testée.
+    ecrire_config(atelier.config, lambda c: c["services"]["meshy"].update(mode="reel"))
+    ecran = client.get("/api/reglages").json()
     assert ecran["etat"]["services"]["meshy"]["test"]["etat"] == "Non testé"
 
 
@@ -287,6 +288,9 @@ def test_en_reel_le_dernier_test_d_un_service_dit_connecte_en_vert(client, monke
     monkeypatch.setattr(MeshyReel, "solde", lambda self: {"restants": 10, "total": 1000})
     corps = {k: v for k, v in client.get("/api/reglages").json().items() if k != "etat"}
     corps["services"]["meshy"].update({"mode": "reel", "cle_api": "msy-cle-ab12"})
+    # Passer en réel : la clé tapée, testée en réel d'abord, puis enregistrée.
+    tape = {"mode": "reel", "cle_api": "msy-cle-ab12"}
+    assert client.post("/api/reglages/tester/meshy", json=tape).json()["ok"] is True
     assert client.put("/api/reglages", json=corps).status_code == 200
     r = client.post("/api/reglages/tester/meshy").json()
     assert (r["ok"], r["etat"], r["enregistre"]) == (True, "Connecté", True)

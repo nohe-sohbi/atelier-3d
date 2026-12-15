@@ -207,6 +207,8 @@ def _etat(conn, cfg: dict) -> dict:
         },
         # Ce qu'un réglage coûte, dit sous son champ (chemin pointé, comme un refus) : au tarif de l'adaptateur.
         "notes": {"files.relances_max": facons.note_des_relances(cfg)},
+        # Ce que l'écran demande avant de passer un service en « Réel », d'après les tarifs de son adaptateur réel.
+        "reel": derniers_tests.questions_du_reel(conn, cfg),
     }
 
 
@@ -234,8 +236,12 @@ def lire_reglages(conn: Db, cfg: Config) -> dict:
 def ecrire_reglages(reglages: ReglagesIn, conn: Db, cfg: Config) -> dict:
     """« Enregistrer » : la page entière, telle que l'écran l'a lue et changée. Une valeur refusée se dit sous son champ
     (`refus.Refus`), et rien de la page n'est enregistré."""
-    nouveau = cfgmod.appliquer_reglages(cfg, reglages.model_dump(exclude_unset=False))
-    return _enregistrer(conn, plafond.regler(cfg, nouveau))
+    nouveau = plafond.regler(
+        cfg, cfgmod.appliquer_reglages(cfg, reglages.model_dump(exclude_unset=False))
+    )
+    # Passer Meshy ou Claude en « Réel » demande un test réussi de cette clé en réel.
+    derniers_tests.verifier_passage_en_reel(conn, cfg, nouveau)
+    return _enregistrer(conn, nouveau)
 
 
 @router.post("/utiliser/{outil}")

@@ -90,6 +90,55 @@ describe("Réglages", () => {
     ).toHaveTextContent("Plafond Meshy : un nombre entre 0 et 1");
   });
 
+  it("passer Meshy en « Réel » pose d'abord la question avec son prix ; sans clé testée, le refus se dit sous l'interrupteur", async () => {
+    const question = REGLAGES.etat.reel.meshy;
+    expect(question).toContain("3 crédits l'image, 30 l'objet");
+    const refus = "Teste d'abord ta clé Meshy";
+    const { appels } = monter({
+      "PUT /api/reglages": () =>
+        reponseRefus(422, { "services.meshy.mode": refus }),
+    });
+    const utilisateur = userEvent.setup();
+    rendreApp("/reglages");
+    const interrupteur = await screen.findByRole("radiogroup", {
+      name: "Mode Meshy",
+    });
+    const reel = within(interrupteur).getByRole("radio", { name: "Réel" });
+    const simule = within(interrupteur).getByRole("radio", { name: "Simulé" });
+
+    // « Réel » : la question, avec le prix que donne l'API ; « Rester en simulé » ne change rien.
+    await utilisateur.click(reel);
+    let fenetre = await screen.findByRole("dialog");
+    expect(fenetre).toHaveTextContent(question);
+    await utilisateur.click(
+      within(fenetre).getByRole("button", { name: "Rester en simulé" }),
+    );
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(simule).toBeChecked();
+
+    // « Passer en réel » : le brouillon passe en réel ; « Enregistrer » refusé, le refus sous l'interrupteur.
+    await utilisateur.click(reel);
+    fenetre = await screen.findByRole("dialog");
+    await utilisateur.click(
+      within(fenetre).getByRole("button", { name: "Passer en réel" }),
+    );
+    expect(reel).toBeChecked();
+    await utilisateur.click(
+      screen.getByRole("button", { name: "Enregistrer" }),
+    );
+    const carteMeshy = carte("Meshy");
+    expect(await carteMeshy.findByRole("alert")).toHaveTextContent(refus);
+    expect(
+      (appels.find((a) => a.methode === "PUT")!.corps as ReglagesEnvoyes)
+        .services.meshy.mode,
+    ).toBe("reel");
+
+    // Le retour en simulé ne demande rien.
+    await utilisateur.click(simule);
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(simule).toBeChecked();
+  });
+
   it("charge GET /api/reglages et affiche les valeurs", async () => {
     monter();
     rendreApp("/reglages");
@@ -199,6 +248,12 @@ describe("Réglages", () => {
         "radio",
         { name: "Réel" },
       ),
+    );
+    // Passer en réel se confirme : la question dit le prix, et « Passer en réel » le garde.
+    await utilisateur.click(
+      within(await screen.findByRole("dialog")).getByRole("button", {
+        name: "Passer en réel",
+      }),
     );
 
     await utilisateur.click(
@@ -551,6 +606,12 @@ describe("Réglages", () => {
       within(
         screen.getByRole("radiogroup", { name: "Mode API Claude" }),
       ).getByRole("radio", { name: "Réel" }),
+    );
+    // Passer en réel se confirme : la question dit le prix, et « Passer en réel » le garde.
+    await utilisateur.click(
+      within(await screen.findByRole("dialog")).getByRole("button", {
+        name: "Passer en réel",
+      }),
     );
     await utilisateur.click(
       carte("API Claude").getByRole("button", { name: "Tester la connexion" }),
