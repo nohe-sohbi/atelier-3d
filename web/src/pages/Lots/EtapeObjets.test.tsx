@@ -230,9 +230,10 @@ describe("La ligne d'un objet", () => {
     const liste = within(
       await screen.findByRole("list", { name: "Objets proposés" }),
     );
-    expect(
-      within(liste.getByText(objet.nom).closest("li")!).getByText("du style"),
-    ).toBeInTheDocument();
+    // Ses trois côtés, comme la fenêtre et la Validation : largeur × profondeur × hauteur.
+    const ligne = within(liste.getByText(objet.nom).closest("li")!);
+    expect(ligne.getByText("0,65 × 0,20 × 1,10 m")).toBeInTheDocument();
+    expect(ligne.getByText("du style")).toBeInTheDocument();
     await utilisateur.click(
       liste.getByRole("button", { name: `Changer la taille de ${objet.nom}` }),
     );

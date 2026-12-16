@@ -37,10 +37,11 @@ const decimales = new Intl.NumberFormat("fr-FR", {
   maximumFractionDigits: 2,
 });
 
-/** « 0,65 × 1,10 m » : largeur × hauteur, comme la maquette ; « — » sans dimensions. */
+/** « 0,65 × 0,20 × 1,10 m » : largeur × profondeur × hauteur, comme la fenêtre de la taille et la Validation (la
+ *  maquette n'en montrait que deux ; la taille se change sur la ligne, profondeur comprise) ; « — » sans dimensions. */
 export function texteDimensions(d: ObjetLot["dimensions"]): string {
   if (!d) return "—";
-  return `${decimales.format(d.largeur)} × ${decimales.format(d.hauteur)} m`;
+  return `${decimales.format(d.largeur)} × ${decimales.format(d.profondeur)} × ${decimales.format(d.hauteur)} m`;
 }
 
 /** « il y a 12 min », « il y a 5 h », « hier », puis la date courte. */

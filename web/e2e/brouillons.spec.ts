@@ -86,6 +86,9 @@ test.describe("Rien de tapé ne se perd", () => {
       .getByRole("listitem")
       .filter({ hasText: "Lanterne" });
     await expect(ligne.getByText("Ajouté à la main")).toBeVisible();
+    // Sa taille, ses trois côtés : largeur × profondeur × hauteur, dite « à la main ».
+    await expect(ligne.getByText("0,35 × 0,35 × 0,90 m")).toBeVisible();
+    await expect(ligne.getByText("à la main", { exact: true })).toBeVisible();
     await ouvrir.click();
     await expect(fenetre.getByLabel("Nom", { exact: true })).toHaveValue("");
   });

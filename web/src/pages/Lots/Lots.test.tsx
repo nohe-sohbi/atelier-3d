@@ -945,7 +945,7 @@ describe("outils des lots", () => {
         source: "style",
         origine: "du style",
       }),
-    ).toBe("0,65 × 1,10 m");
+    ).toBe("0,65 × 0,20 × 1,10 m");
     expect(texteDimensions(null)).toBe("—");
   });
 });
