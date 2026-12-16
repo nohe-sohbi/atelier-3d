@@ -1,6 +1,9 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { StrictMode } from "react";
+import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { App } from "../../App";
 import type {
   StyleDetail,
   StyleEnvoye,
@@ -1163,6 +1166,65 @@ describe("Nouveau style · rien de tapé ne se perd", () => {
         window.localStorage.getItem("atelier.brouillon.nouveau-style"),
       ).toBeNull(),
     );
+  });
+
+  it("rouverte avant que la liste des styles n'arrive (un retour en arrière), la fenêtre rend aussi ce qui était tapé", async () => {
+    mockApi(BASE);
+    const utilisateur = userEvent.setup();
+    const avant = rendreApp("/styles");
+    await screen.findByRole("button", { name: /Rome antique stylisée/ });
+    await utilisateur.click(
+      screen.getByRole("button", { name: "Nouveau style" }),
+    );
+    const fenetre = within(
+      screen.getByRole("dialog", { name: "Nouveau style" }),
+    );
+    await utilisateur.type(fenetre.getByLabelText("Nom"), "Forêt");
+    await utilisateur.clear(fenetre.getByLabelText("Nom de la couleur 1"));
+    await utilisateur.type(
+      fenetre.getByLabelText("Nom de la couleur 1"),
+      "fer forgé",
+    );
+    avant.unmount();
+
+    // L'écran rouvert comme l'app le monte (en mode strict), « Nouveau style » cliqué pendant que la liste se charge :
+    // la fenêtre s'ouvre en même temps qu'elle arrive.
+    let listeArrivee = () => {};
+    const liste = new Promise<void>((r) => (listeArrivee = r));
+    const { fetchMock } = mockApi(BASE);
+    const repondre = fetchMock.getMockImplementation()!;
+    fetchMock.mockImplementation(async (entree, init) => {
+      if (
+        new URL(String(entree), "http://localhost").pathname === "/api/styles"
+      )
+        await liste;
+      return repondre(entree, init);
+    });
+    render(
+      <StrictMode>
+        <MemoryRouter initialEntries={["/styles"]}>
+          <App />
+        </MemoryRouter>
+      </StrictMode>,
+    );
+    await utilisateur.click(
+      await screen.findByRole("button", { name: "Nouveau style" }),
+    );
+    listeArrivee();
+    const rouverte = within(
+      await screen.findByRole("dialog", { name: "Nouveau style" }),
+    );
+    await waitFor(() =>
+      expect(rouverte.getByLabelText("Nom")).toHaveValue("Forêt"),
+    );
+    expect(rouverte.getByLabelText("Nom de la couleur 1")).toHaveValue(
+      "fer forgé",
+    );
+    expect(
+      JSON.parse(
+        window.localStorage.getItem("atelier.brouillon.nouveau-style") ?? "{}",
+      ),
+    ).toMatchObject({ nom: "Forêt" });
   });
 
   it("le style créé, son brouillon a servi : il s'efface", async () => {

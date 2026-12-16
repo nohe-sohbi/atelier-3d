@@ -134,6 +134,9 @@ export function NouveauStyle({
   const refCorps = useRef<HTMLDivElement>(null);
   const refPalette = useRef<HTMLParagraphElement>(null);
   const refRefus = useRef<HTMLParagraphElement>(null);
+  /** Le passage où la fenêtre s'ouvre : l'étape 1 s'y remplit (brouillon repris, ou à neuf), mais l'état lu par les
+   *  effets de ce passage est encore celui d'avant ; ni le brouillon ni la palette ne s'écrivent depuis lui. */
+  const ouverture = useRef(false);
 
   // Un refus : la fenêtre descend jusqu'au premier champ en cause (le focus y va), sinon jusqu'à la palette refusée,
   // sinon jusqu'au refus, près du bouton.
@@ -177,6 +180,7 @@ export function NouveauStyle({
       return;
     }
     // Ce qui était tapé revient tel quel (fenêtre fermée, page rechargée) ; sinon, une fenêtre neuve.
+    ouverture.current = true;
     reprendre(lireBrouillon<BrouillonStyle>(BROUILLONS.nouveauStyle));
     // `reprendre` ne lit que `styles` : la relire à chaque rendu ne changerait rien.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -213,6 +217,7 @@ export function NouveauStyle({
 
   // Ce qui est tapé et choisi à l'étape 1 se garde à chaque changement, jusqu'à ce que le style soit créé.
   useEffect(() => {
+    if (ouverture.current) return;
     if (!ouverte || styleExistant || etape !== 1 || creeSansImages) return;
     const images = fichiers.length
       ? fichiers.map((x) => x.name)
@@ -264,10 +269,15 @@ export function NouveauStyle({
 
   // Changer de style de référence recharge la palette tant qu'elle n'a pas été retouchée.
   useEffect(() => {
-    if (paletteTouchee || etape !== 1) return;
+    if (ouverture.current || paletteTouchee || etape !== 1) return;
     const ref = styles.find((s) => s.id === refId);
     setPalette(ref ? ref.palette.map(copie) : []);
   }, [refId, styles, paletteTouchee, etape]);
+
+  // Le passage d'ouverture est fini : l'étape 1 remplie, le brouillon et la palette suivent de nouveau.
+  useEffect(() => {
+    ouverture.current = false;
+  });
 
   const codeAuto = useMemo(() => `${slug(nom)}-v0`, [nom]);
   // La palette refusée : son nombre de couleurs, ou une couleur mal écrite.
