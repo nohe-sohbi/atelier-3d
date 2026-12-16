@@ -326,6 +326,48 @@ def test_revenu_par_script_a_la_meme_taille_il_retrouve_ses_versions(
     assert [p["id"] for p in _look_de(client, lid, oid)["propositions"]] == versions
 
 
+def test_une_serie_d_avant_sans_taille_notee_revient_tant_que_sa_taille_n_a_pas_change_a_la_main(
+    client, conn, cfg, avec_scutum
+):
+    """Une série demandée avant cette version (sa taille n'était pas notée) compte comme faite à la taille de l'objet
+    tant que celle-ci n'a jamais été changée à la main : le Look la montre, et c'est elle qui revient sans rien payer
+    (IA → script → IA). Sa taille changée à la main, elle ne compte plus à aucune taille : pendant que la série
+    nouvelle se dessine, le Look ne la montre pas, et revenir à l'ancienne taille la repaie."""
+    lid, oid = _scutum_seul_au_look(client, conn, cfg, "ia")
+    conn.execute(
+        "UPDATE taches SET params_json = json_remove(params_json, '$.taille') "
+        "WHERE objet_id = ? AND type = 'references_images'",
+        (oid,),
+    )
+    conn.commit()
+    d_avant = [p["id"] for p in _look_de(client, lid, oid)["propositions"]]
+    assert len(d_avant) == 4 and _depense(conn, lid) == 12
+
+    ligne = f"/api/lots/{lid}/objets/{oid}"
+    assert client.patch(ligne, json={"voie": "code", "prix": 0}).status_code == 200
+    _versions_dessinees(conn, oid)
+    assert _ligne_de(client, lid, oid)["facons"][0]["texte"] == "Passer par IA · gratuit"
+    assert client.patch(ligne, json={"voie": "ia", "prix": 0}).status_code == 200
+    _worker_tourne(cfg)
+    assert [p["id"] for p in _look_de(client, lid, oid)["propositions"]] == d_avant
+    assert _depense(conn, lid) == 12
+
+    # Sa taille changée à la main au Look : pendant que sa série nouvelle se dessine, le Look ne montre pas celle
+    # d'avant, et ne la rend pas gratuitement par script non plus.
+    autre = {"largeur": 0.7, "profondeur": 0.2, "hauteur": 1.2}
+    assert client.patch(ligne, json={"dimensions": autre, "prix": 12}).status_code == 200
+    en_vol = _look_de(client, lid, oid)
+    assert en_vol["propositions"] == [] and en_vol["preparation"] is not None
+    assert (
+        _ligne_de(client, lid, oid)["facons"][0]["aide"]
+        == "Blender dessine 4 versions, sans crédit."
+    )
+    _worker_tourne(cfg)
+    assert _depense(conn, lid) == 24
+    nouvelles = [p["id"] for p in _look_de(client, lid, oid)["propositions"]]
+    assert len(nouvelles) == 4 and not set(nouvelles) & set(d_avant)
+
+
 def test_un_objet_mixte_d_avant_n_est_pas_converti_en_silence(client, conn, cfg, avec_scutum):
     lid, objets = _liste(client, cfg)
     ia = next(o for o in objets if o["voie"] == "ia")

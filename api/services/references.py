@@ -145,29 +145,27 @@ def _series(conn: sqlite3.Connection, objet_id: int, genre: str) -> list[dict]:
     return series
 
 
-def serie_retrouvee(conn: sqlite3.Connection, o: dict, genre: str) -> dict | None:
-    """Revenu à une façon dont une série existe déjà à sa taille d'aujourd'hui, l'objet la retrouve sans rien payer :
-    la plus récente des séries de ce genre (« images » par IA, « variantes » par script) reçue en entier et faite à
-    cette taille ({serie, n}). None sinon (aucune, incomplète, d'avant, ou sa taille a changé depuis) : une série
-    nouvelle se demande, au prix dit."""
-    taille = taille_de(o)
+def _a_sa_taille(taille_notee: dict | None, o: dict) -> bool:
+    """Une série (son travail) faite à la taille d'aujourd'hui de l'objet `o` : la taille notée à sa demande est la
+    sienne. Une série d'avant cette version, sans taille notée, compte comme faite à sa taille tant que celle-ci n'a
+    jamais été changée à la main (avant cette version, aucun geste ne la changeait) ; changée à la main, elle ne compte
+    plus à aucune taille."""
+    if taille_notee is None:
+        return lots_svc.taille_a_la_main(o) is None
+    return meme_taille(taille_notee, taille_de(o))
+
+
+def serie_a_sa_taille(conn: sqlite3.Connection, o: dict, genre: str) -> dict | None:
+    """La seule règle de ce qu'un objet a comme looks à une façon (`genre` : « images » par IA, « variantes » par
+    script) et à sa taille d'aujourd'hui : la série la plus récente de ce genre faite à cette taille (`_a_sa_taille`),
+    {serie, n, taille, complete}, ou None. Le Look la montre (`objet_vue`) ; c'est elle qui revient sans rien payer
+    quand l'objet revient à cette façon ou à cette taille (`objets.changer`, `objets.ligne`) : ce qui est montré est ce
+    qui revient. Sans elle, une série nouvelle se demande, au prix dit. `o` peut être l'objet tel qu'il serait après
+    un changement (une autre façon, une autre taille)."""
     for s in _series(conn, o["id"], genre):
-        if s["complete"] and taille is not None and meme_taille(s["taille"], taille):
+        if _a_sa_taille(s["taille"], o):
             return s
     return None
-
-
-def _serie_montree(conn: sqlite3.Connection, o: dict, genre: str | None, toutes: list[dict]) -> int:
-    """La série que le Look montre à l'objet : la plus récente de sa façon faite à sa taille d'aujourd'hui (une série
-    d'avant, dont la taille n'était pas notée, compte comme faite à cette taille) ; 0 quand il n'en a pas encore (sa
-    série se prépare). Sans look à choisir, la plus récente."""
-    if genre is None:
-        return max((p["serie"] for p in toutes), default=0)
-    taille = taille_de(o)
-    for s in _series(conn, o["id"], genre):
-        if s["taille"] is None or taille is None or meme_taille(s["taille"], taille):
-            return int(s["serie"])
-    return 0
 
 
 def _objet(conn: sqlite3.Connection, lot_id: int, objet_id: int) -> dict:
@@ -1263,17 +1261,30 @@ def _proposition_vue(p: dict, choix_id: int | None, m: dict | None = None) -> di
     }
 
 
-def _erreur_recente(conn: sqlite3.Connection, objet_id: int) -> dict | None:
+def _erreur_recente(conn: sqlite3.Connection, o: dict, genre: str | None) -> dict | None:
     """La dernière préparation échouée, si aucune série n'est arrivée après elle, et son bouton « Réessayer », avec
     son prix : celui de la relance de son travail (`generation.prix_de_la_relance`) : les images que Meshy n'a pas
     encore rendues pour elle (une image ratée n'est jamais recommandée sans ce clic) ; les versions d'un script sont
-    gratuites. Son clic porte ce prix."""
+    gratuites. Son clic porte ce prix. Comme ce que le Look montre, elle se lit à la façon et à la taille d'aujourd'hui
+    de l'objet (`_a_sa_taille`) : revenue sans rien payer, une série arrêtée revient avec son « Réessayer ».
+    """
     from api.services import generation  # la Fabrication lit le Look, pas l'inverse
 
-    t = db.une(
-        conn,
-        "SELECT * FROM taches WHERE objet_id = ? AND type IN (?, ?) ORDER BY id DESC LIMIT 1",
-        (objet_id, TYPE_IMAGES, TYPE_VARIANTES),
+    types = {"images": (TYPE_IMAGES,), "variantes": (TYPE_VARIANTES,)}.get(
+        genre or "", (TYPE_IMAGES, TYPE_VARIANTES)
+    )
+    t = next(
+        (
+            x
+            for x in db.toutes(
+                conn,
+                f"SELECT * FROM taches WHERE objet_id = ? AND type IN ({', '.join('?' for _ in types)}) "
+                "ORDER BY id DESC",
+                (o["id"], *types),
+            )
+            if genre is None or _a_sa_taille(json.loads(x["params_json"] or "{}").get("taille"), o)
+        ),
+        None,
     )
     if t is None or t["etat"] not in ("echouee", "annulee"):
         return None
@@ -1308,7 +1319,12 @@ def objet_vue(conn: sqlite3.Connection, lot_id: int, objet_id: int, style=None) 
         "SELECT * FROM propositions WHERE objet_id = ? ORDER BY serie, rang, id",
         (objet_id,),
     )
-    derniere = _serie_montree(conn, o, genre, toutes)
+    montree = serie_a_sa_taille(conn, o, genre) if genre is not None else None
+    derniere = (
+        int(montree["serie"])
+        if montree
+        else (max((p["serie"] for p in toutes), default=0) if genre is None else 0)
+    )
     visibles = [p for p in toutes if p["serie"] == derniere and derniere > 0]
     visibles += [p for p in toutes if p["genre"] == "perso"]
     choisie = next((p for p in toutes if p["id"] == o["reference_id"]), None)
@@ -1354,7 +1370,7 @@ def objet_vue(conn: sqlite3.Connection, lot_id: int, objet_id: int, style=None) 
             if active
             else None
         ),
-        "erreur": None if active else _erreur_recente(conn, objet_id),
+        "erreur": None if active else _erreur_recente(conn, o, genre),
     }
 
 

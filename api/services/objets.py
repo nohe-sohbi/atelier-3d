@@ -21,7 +21,7 @@ se paie : le total prévu suit. Au Look (la liste validée, rien de lancé), ses
 série nouvelle de sa façon, au prix que dit le bouton (4 images par IA, 12 crédits ; 4 versions gratuites par script),
 vérifié et sous le plafond Meshy ; le Look ne lui propose plus que les looks de cette façon. Revenu à une façon dont
 une série existe déjà à sa taille, il la retrouve sans rien payer (« Passer par IA · gratuit »,
-`references.serie_retrouvee`) ; une taille changée depuis demande une série nouvelle, au prix dit. Parti à la
+`references.serie_a_sa_taille`) ; une taille changée depuis demande une série nouvelle, au prix dit. Parti à la
 Fabrication, sa façon se change depuis sa carte (api/services/facons.py), sa taille ne se change plus.
 """
 
@@ -366,9 +366,10 @@ def ligne(conn: sqlite3.Connection, cfg: dict, o: dict, generateurs: dict | None
 
 def _serie_retrouvee(conn: sqlite3.Connection, o: dict, voie: str) -> dict | None:
     """La série de looks que l'objet retrouverait en passant par cette façon, au Look, à sa taille d'aujourd'hui
-    (`references.serie_retrouvee`), ou None."""
-    genre = references.genre_de({**o, "voie": voie})
-    return references.serie_retrouvee(conn, o, genre) if genre else None
+    (`references.serie_a_sa_taille` : ce que le Look lui montrerait), ou None."""
+    apres = {**o, "voie": voie}
+    genre = references.genre_de(apres)
+    return references.serie_a_sa_taille(conn, apres, genre) if genre else None
 
 
 def changer(
