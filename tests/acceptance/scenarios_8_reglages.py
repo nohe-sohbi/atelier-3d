@@ -7,7 +7,8 @@ prix avant, le plafond Meshy se baisse sans dépasser les crédits du mois, les 
 disent leur prix, et le mois de Meshy (compteur simulé, alerte) se compte depuis le jour de renouvellement réglé.
 Réglages est sûr de l'ordinateur comme du téléphone : deux appareils n'écrasent pas leurs réglages, le fichier des
 réglages garde ses explications et ne se lit que par le compte, le chemin d'un outil ne se change que sur
-l'ordinateur, et l'app ouverte au réseau ne sert que les appareils acceptés."""
+l'ordinateur, et l'app ouverte au réseau ne sert que les appareils acceptés ; ni une page d'un autre site ni un autre
+nom ne la font agir, et un appareil retiré ou refusé ne revient qu'en redemandant l'accès."""
 
 import re
 import stat
@@ -1148,6 +1149,32 @@ def _boutons_de(reponse, texte: str) -> list[dict]:
     return trouves
 
 
+def _lignes_de(reponse, texte: str) -> list[dict]:
+    """Les lignes d'une réponse de l'API qui portent un bouton à ce texte : chaque objet dont le bouton est l'une des
+    valeurs, ou dans l'une de ses listes (la ligne d'un appareil et son « Retirer »)."""
+    lignes = []
+
+    def bouton(valeur) -> bool:
+        return (
+            isinstance(valeur, dict)
+            and _sans_insecables(str(valeur.get("texte") or "")) == texte
+            and bool(valeur.get("post"))
+        )
+
+    def parcourir(valeur) -> None:
+        if isinstance(valeur, dict):
+            if any(bouton(v) or (isinstance(v, list) and any(map(bouton, v))) for v in valeur.values()):
+                lignes.append(valeur)
+            for v in valeur.values():
+                parcourir(v)
+        elif isinstance(valeur, list):
+            for v in valeur:
+                parcourir(v)
+
+    parcourir(reponse)
+    return lignes
+
+
 def _dit(reponse, texte: str) -> bool:
     """Un texte de la réponse dit ceci."""
     return any(texte in _sans_insecables(t) for t in _tous_les_textes(reponse))
@@ -1253,8 +1280,9 @@ def test_deux_appareils_n_ecrasent_pas_leurs_reglages(atelier):
     statut="validated",
 )
 def test_enregistrer_garde_les_explications_du_fichier_des_reglages(atelier):
-    # Le fichier tel que l'app le crée au premier lancement : la copie de l'exemple, le chemin de Blender trouvé
-    # rempli (« blender », la doublure du banc), ses explications comprises.
+    # Le premier lancement de l'app : le fichier des réglages n'existe pas encore ; son lanceur le crée, avec le chemin
+    # de Blender qu'il trouve sur la machine (la doublure du banc, par son chemin complet), puis l'app démarre.
+    atelier.premier_lancement()
     exemple = (RACINE / "config.local.example.yaml").read_text(encoding="utf-8")
     consigne = _au_dessus_de_blender(exemple)
     attendu(
@@ -1263,7 +1291,16 @@ def test_enregistrer_garde_les_explications_du_fichier_des_reglages(atelier):
         f"{consigne}",
     )
     fichier = atelier.dossier / "config.local.yaml"
-    fichier.write_text(exemple.replace('  chemin: ""', '  chemin: "blender"', 1), encoding="utf-8")
+    attendu(fichier.is_file(), "au premier lancement, l'app devrait créer le fichier des réglages : il n'existe pas")
+    cree = fichier.read_text(encoding="utf-8")
+    manquent = [e for e in _explications(exemple) if e not in _explications(cree)]
+    attendu(
+        not manquent,
+        f"au premier lancement, le fichier des réglages devrait être la copie de l'exemple, avec ses explications : "
+        f"{len(manquent)} sur {len(_explications(exemple))} manquent, dont {manquent[:3]}",
+    )
+    # Le chemin de Blender que le fichier créé porte : « Enregistrer » ne devrait pas le changer.
+    blender_cree = ((yaml.safe_load(cree) or {}).get("blender") or {}).get("chemin")
 
     # « Prévenir à 90 % », enregistré.
     r = _enregistrer(atelier, {"services.meshy.alerte_pct": 90})
@@ -1283,10 +1320,10 @@ def test_enregistrer_garde_les_explications_du_fichier_des_reglages(atelier):
     relu = yaml.safe_load(texte) or {}
     alerte = ((relu.get("services") or {}).get("meshy") or {}).get("alerte_pct")
     blender = (relu.get("blender") or {}).get("chemin")
-    if alerte != 90 or blender != "blender":
+    if alerte != 90 or blender != blender_cree:
         defauts.append(
             f"le fichier devrait porter la valeur changée et le reste : alerte {alerte!r} (90 attendu), chemin de "
-            f"Blender {blender!r}"
+            f"Blender {blender!r} ({blender_cree!r}, celui du fichier créé, attendu)"
         )
     attendu(not defauts, "le fichier des réglages après « Enregistrer » : " + " ; ".join(defauts))
 
@@ -1404,11 +1441,14 @@ def test_l_app_ne_sert_que_les_appareils_acceptes(atelier):
     )
     reglages = atelier.lire("/reglages")
     retirer = _boutons_de(reglages, RETIRER)
+    # La ligne de l'appareil, celle qui porte son « Retirer » : elle dit son adresse.
+    lignes = _lignes_de(reglages, RETIRER)
     attendu(
-        _dit(reglages, OUVERTE_AU_RESEAU) and len(retirer) == 1,
-        f"Réglages devrait dire « {OUVERTE_AU_RESEAU} », avec cet appareil et « {RETIRER} » : il dit "
+        _dit(reglages, OUVERTE_AU_RESEAU) and len(retirer) == 1 and lignes and _dit(lignes[0], TELEPHONE),
+        f"Réglages devrait dire « {OUVERTE_AU_RESEAU} », avec cet appareil ({TELEPHONE}) et « {RETIRER} » sur sa "
+        f"ligne : il dit "
         f"{[t for t in _tous_les_textes(reglages) if 'appareil' in t.casefold() or 'réseau' in t.casefold()]}, "
-        f"{len(retirer)} bouton(s) « {RETIRER} »",
+        f"{len(retirer)} bouton(s) « {RETIRER} », sur la ligne {[_tous_les_textes(ligne) for ligne in lignes]}",
     )
 
     # Un autre appareil demande l'accès ; « Refuser ».
@@ -1435,3 +1475,278 @@ def test_l_app_ne_sert_que_les_appareils_acceptes(atelier):
         f"« {RETIRER} » devrait fermer l'app au téléphone de nouveau : « {RETIRER} » reçoit {r.code}, le téléphone lit "
         f"les projets ({projets.code})",
     )
+
+
+# --- ni une page d'un autre site ni un autre nom ; un appareil retiré ou refusé redemande l'accès ----------------
+
+# Une page d'un autre site, ouverte dans le navigateur de l'ordinateur : ce que le navigateur ajoute à ce qu'elle envoie
+# à l'app, s'il est d'aujourd'hui, ou ancien (l'origine seule). Le client du banc, sans ces en-têtes, est l'app.
+AUTRE_SITE = "http://autre-site.example"
+DEPUIS_UN_AUTRE_SITE = {
+    "un navigateur d'aujourd'hui": {"Origin": AUTRE_SITE, "Sec-Fetch-Site": "cross-site"},
+    "un navigateur ancien, qui n'envoie que l'origine": {"Origin": AUTRE_SITE},
+}
+# Ce que la page de l'autre site envoie aussi, comme les boutons de l'app : « Tester » sur le chemin de Blender, sans
+# chemin tapé (il essaie le chemin enregistré), et « Relancer ».
+TESTER_BLENDER = {"post": "/api/reglages/tester/blender"}
+RELANCER_LE_TRAVAIL = {"post": "/api/worker/relancer"}
+# Le nom d'un autre site, qu'il fait pointer vers l'ordinateur (« DNS rebinding ») : l'en-tête Host que le navigateur
+# de l'ordinateur envoie alors à l'API, sur le port de l'API.
+SOUS_UN_AUTRE_NOM = "autre-site.example:8000"
+# Les noms sous lesquels l'app s'ouvre : l'API sur l'ordinateur, l'interface sur l'ordinateur, et l'adresse de
+# l'ordinateur sur le réseau, par laquelle le téléphone ouvre l'app.
+NOMS_DE_L_APP = ("127.0.0.1:8000", "localhost:5173", "192.168.1.10:5173")
+RETIRE = "L'ordinateur a retiré l'accès à cet appareil"
+REFUSE = "L'ordinateur a refusé l'accès à cet appareil"
+REDEMANDER = "Redemander l'accès"
+# Un appareil retiré ou refusé revient, plusieurs fois : il rouvre l'app, et sa page d'attente relit toutes les 3 s.
+VENUES = 3
+
+
+def _envoyer(atelier, bouton: dict, entetes: dict[str, str]):
+    """Le geste d'un bouton (« post » : /api/…, avec son « corps » s'il en a un), envoyé par le navigateur de
+    l'ordinateur avec ces en-têtes."""
+    chemin = str(bouton.get("post")).removeprefix("/api")
+    return atelier.appeler("POST", chemin, json=bouton.get("corps"), headers=entetes)
+
+
+def _cliquer_depuis(appareil, bouton: dict):
+    """Un clic, sur l'appareil, sur un bouton qui poste à l'API (« post » : /api/…, avec son « corps » s'il en a un)."""
+    return appareil.appeler("POST", str(bouton.get("post")).removeprefix("/api"), json=bouton.get("corps"))
+
+
+def _en_bref(r) -> str:
+    """Ce qu'une réponse de l'API dit, en bref : son code, et la phrase d'un refus."""
+    phrase_du_refus = r.corps.get("erreur") if isinstance(r.corps, dict) else str(r.corps)[:100]
+    return f"{r.code} « {phrase_du_refus} »" if phrase_du_refus else str(r.code)
+
+
+def _demande_de(atelier, adresse: str) -> dict | None:
+    """Sur l'ordinateur, la demande d'accès de l'appareil à cette adresse, à l'accueil (« Un appareil demande
+    l'accès : 192.168.1.42… »)."""
+    for bandeau in atelier.lire("/menu").get("bandeaux") or []:
+        texte = _sans_insecables(str(bandeau.get("texte") or ""))
+        if texte.startswith(DEMANDE_D_ACCES) and adresse in texte:
+            return bandeau
+    return None
+
+
+def _demandes_sur_l_ordinateur(atelier) -> list[str]:
+    """Ce que l'ordinateur montre d'une demande d'accès, à l'accueil et dans Réglages : chaque texte qui la dit (« Un
+    appareil demande l'accès… ») et chaque bouton « Accepter »."""
+    vues = []
+    for ecran, reponse in (("l'accueil", atelier.lire("/menu")), ("Réglages", atelier.lire("/reglages"))):
+        vues += [f"{ecran} dit « {t} »" for t in _tous_les_textes(reponse) if DEMANDE_D_ACCES in _sans_insecables(t)]
+        vues += [f"{ecran} porte « {ACCEPTER} » ({b['post']})" for b in _boutons_de(reponse, ACCEPTER)]
+    return vues
+
+
+def _de_reglages(reponse, page: dict) -> list[str]:
+    """Ce qu'une réponse de l'API montre de Réglages (`page`, tel que l'app elle-même le sert) : ses sections et ses
+    réglages par leur chemin (« services », « services.meshy.alerte_pct »), comme clés à tout niveau, et la valeur
+    écrite en toutes lettres de chacun de ses réglages (« claude-sonnet-5-5 », « http://127.0.0.1:8188 »)."""
+    reglages = page.get("lu") or {}
+    cles = set(page) | set(reglages)
+    valeurs = {v for v in reglages.values() if isinstance(v, str) and len(v) > 3}
+    vus: list[str] = []
+
+    def parcourir(valeur) -> None:
+        if isinstance(valeur, dict):
+            vus.extend(str(k) for k in valeur if k in cles)
+            for v in valeur.values():
+                parcourir(v)
+        elif isinstance(valeur, list):
+            for v in valeur:
+                parcourir(v)
+        elif isinstance(valeur, str) and valeur in valeurs:
+            vus.append(valeur)
+
+    parcourir(reponse)
+    return vus
+
+
+@phrase(
+    "R-30",
+    "Une page d'un autre site, ouverte sur l'ordinateur, envoie « Accepter » pour un appareil en attente, puis "
+    "« Tester » sur le chemin de Blender et « Relancer » : l'app refuse les trois, l'appareil attend toujours et rien "
+    "n'est lancé.",
+    statut="validated",
+)
+def test_une_page_d_un_autre_site_ne_fait_rien_faire_a_l_app(atelier):
+    # Le téléphone ouvre l'app et attend ; l'ordinateur voit sa demande, avec « Accepter ».
+    telephone = atelier.telephone(TELEPHONE)
+    attente = telephone.appeler("GET", "/menu")
+    accepter = _boutons_de(_demande_de(atelier, TELEPHONE) or {}, ACCEPTER)
+    attendu(
+        400 <= attente.code < 500 and accepter,
+        f"le téléphone devrait attendre, et l'ordinateur voir sa demande avec « {ACCEPTER} » : le téléphone reçoit "
+        f"{_en_bref(attente)} ; l'accueil dit {_textes(atelier.lire('/menu').get('bandeaux'))}",
+    )
+    gestes = (
+        (f"« {ACCEPTER} »", accepter[0]),
+        ("« Tester » sur le chemin de Blender", TESTER_BLENDER),
+        (f"« {RELANCER} »", RELANCER_LE_TRAVAIL),
+    )
+
+    # La page de l'autre site envoie les trois gestes, depuis un navigateur d'aujourd'hui, puis depuis un ancien.
+    lances = len(atelier.appels("blender"))
+    passes = []
+    for navigateur, entetes in DEPUIS_UN_AUTRE_SITE.items():
+        for geste, bouton in gestes:
+            r = _envoyer(atelier, bouton, entetes)
+            if not 400 <= r.code < 500:
+                passes.append(f"{geste} depuis {navigateur} ({r.code})")
+    lances = len(atelier.appels("blender")) - lances
+    relance = atelier.relance_demandee()
+
+    defauts = []
+    if passes:
+        defauts.append(
+            f"l'app devrait refuser (4xx) chaque geste de la page de l'autre site : passent {', '.join(passes)}"
+        )
+    accueil, projets = telephone.appeler("GET", "/menu"), telephone.appeler("GET", "/lots")
+    if not (400 <= accueil.code < 500 and _dit(accueil.corps, EN_ATTENTE) and 400 <= projets.code < 500):
+        defauts.append(
+            f"l'appareil devrait attendre toujours (« {EN_ATTENTE} »), sans lire les projets : l'accueil lui répond "
+            f"{_en_bref(accueil)}, les projets {projets.code}"
+        )
+    if not _boutons_de(_demande_de(atelier, TELEPHONE) or {}, ACCEPTER):
+        defauts.append(
+            f"l'ordinateur devrait voir toujours la demande du téléphone, avec « {ACCEPTER} » : l'accueil dit "
+            f"{_textes(atelier.lire('/menu').get('bandeaux'))}"
+        )
+    if lances:
+        defauts.append(f"rien ne devrait être lancé : Blender l'a été {lances} fois")
+    if relance:
+        defauts.append(
+            f"rien ne devrait être lancé : le lanceur de l'app reçoit « {RELANCER} », et relance le travail de fond"
+        )
+    attendu(not defauts, "une page d'un autre site, ouverte sur l'ordinateur : " + " ; ".join(defauts))
+
+    # Le même « Accepter », envoyé par l'app elle-même : il passe.
+    r = _cliquer(atelier, accepter[0])
+    accueil, projets = telephone.appeler("GET", "/menu"), telephone.appeler("GET", "/lots")
+    attendu(
+        200 <= r.code < 300 and accueil.code == 200 and projets.code == 200,
+        f"le même « {ACCEPTER} », envoyé par l'app elle-même, devrait passer : il reçoit {_en_bref(r)} ; le téléphone "
+        f"lit l'accueil ({accueil.code}) et les projets ({projets.code})",
+    )
+
+
+@phrase(
+    "R-31",
+    "Appelée sous un nom de domaine qui pointe vers l'ordinateur (« autre-site.example »), l'app ne montre ni ne "
+    "change Réglages.",
+    statut="validated",
+)
+def test_sous_un_autre_nom_l_app_ne_montre_ni_ne_change_reglages(atelier):
+    # Réglages tel que l'app elle-même le lit : l'alerte d'office, à 80 %.
+    page = atelier.lire("/reglages")
+    (alerte,) = _relu(atelier, "services.meshy.alerte_pct")
+    attendu(alerte == 80, f"l'alerte devrait valoir 80, le réglage d'origine : {alerte!r}")
+
+    # Le navigateur de l'ordinateur, sur la page de l'autre site, appelle l'API sous ce nom, de la boucle locale et sans
+    # X-Forwarded-For, comme l'ordinateur : il lit Réglages, puis y enregistre une alerte à 90.
+    sous_ce_nom = {"Host": SOUS_UN_AUTRE_NOM}
+    defauts = []
+    lu = atelier.appeler("GET", "/reglages", headers=sous_ce_nom)
+    if not 400 <= lu.code < 500:
+        defauts.append(f"lire Réglages devrait être refusé (4xx) : l'app répond {lu.code}")
+    if montre := sorted(set(_de_reglages(lu.corps, page))):
+        defauts.append(
+            f"la réponse ne devrait montrer aucune valeur de Réglages : elle en montre {len(montre)}, dont {montre[:6]}"
+        )
+    changee = atelier.lire("/reglages")
+    changee["services"]["meshy"]["alerte_pct"] = 90
+    ecrit = atelier.appeler("PUT", "/reglages", json=changee, headers=sous_ce_nom)
+    (alerte,) = _relu(atelier, "services.meshy.alerte_pct")
+    if not 400 <= ecrit.code < 500 or alerte != 80:
+        defauts.append(
+            f"« Enregistrer » une alerte à 90 devrait être refusé (4xx) : l'app répond {ecrit.code}, et l'alerte, "
+            f"relue par l'app elle-même, vaut {alerte!r} (80 attendu)"
+        )
+
+    # Les mêmes lectures, sous les noms de l'app : servies.
+    for nom in NOMS_DE_L_APP:
+        r = atelier.appeler("GET", "/reglages", headers={"Host": nom})
+        if r.code != 200 or not isinstance(r.corps, dict) or not set(page) <= set(r.corps):
+            defauts.append(f"sous « {nom} », un nom de l'app, Réglages devrait être servi (200) : {_en_bref(r)}")
+    attendu(not defauts, f"l'app appelée sous « {SOUS_UN_AUTRE_NOM} » : " + " ; ".join(defauts))
+
+
+@phrase(
+    "R-32",
+    "Retiré ou refusé, un appareil voit « L'ordinateur a retiré l'accès à cet appareil » ou « L'ordinateur a refusé "
+    "l'accès à cet appareil », et l'ordinateur ne reçoit plus sa demande, même quand il revient ; « Redemander "
+    "l'accès », sur l'appareil, la lui renvoie.",
+    statut="validated",
+)
+def test_un_appareil_retire_ou_refuse_redemande_l_acces(atelier):
+    # Le téléphone, accepté, puis retiré depuis Réglages : « Retirer », sur sa ligne.
+    retire = _telephone_accepte(atelier, TELEPHONE)
+    lignes = [ligne for ligne in _lignes_de(atelier.lire("/reglages"), RETIRER) if _dit(ligne, TELEPHONE)]
+    attendu(lignes, f"Réglages devrait montrer le téléphone accepté ({TELEPHONE}), avec « {RETIRER} » sur sa ligne")
+    r = _cliquer(atelier, _boutons_de(lignes[0], RETIRER)[0])
+    attendu(200 <= r.code < 300, f"le clic sur « {RETIRER} » devrait passer : {r!r}")
+    # Un autre appareil ouvre l'app ; l'ordinateur refuse sa demande : « Refuser ».
+    refuse = atelier.telephone(AUTRE_TELEPHONE)
+    refuse.appeler("GET", "/menu")
+    refuser = _boutons_de(_demande_de(atelier, AUTRE_TELEPHONE) or {}, REFUSER)
+    attendu(
+        refuser, f"l'ordinateur devrait recevoir la demande de l'autre appareil ({AUTRE_TELEPHONE}), avec « {REFUSER} »"
+    )
+    r = _cliquer(atelier, refuser[0])
+    attendu(200 <= r.code < 300, f"le clic sur « {REFUSER} » devrait passer : {r!r}")
+
+    appareils = ((retire, "retiré", RETIRE), (refuse, "refusé", REFUSE))
+    sur_l_ordinateur, sur_l_appareil = [], {}
+    # Chacun revient, plusieurs fois : il rouvre l'app, et sa page d'attente relit.
+    for venue in range(1, VENUES + 1):
+        for appareil, etat, message in appareils:
+            accueil, projets = appareil.appeler("GET", "/menu"), appareil.appeler("GET", "/lots")
+            if not (400 <= accueil.code < 500 and _dit(accueil.corps, message) and 400 <= projets.code < 500):
+                sur_l_appareil.setdefault(
+                    (etat, "l'app"),
+                    f"{etat}, l'appareil {appareil.adresse} devrait recevoir « {message} » (4xx), sans lire les "
+                    f"projets : à sa venue n° {venue}, l'accueil lui répond {_en_bref(accueil)}, les projets "
+                    f"{projets.code}",
+                )
+            attente = appareil.appeler("GET", "/appareils/moi")
+            if not (attente.code == 200 and _dit(attente.corps, message) and _boutons_de(attente.corps, REDEMANDER)):
+                sur_l_appareil.setdefault(
+                    (etat, "sa page d'attente"),
+                    f"la page d'attente de l'appareil {etat} ({appareil.adresse}) devrait dire « {message} », avec "
+                    f"« {REDEMANDER} » : à sa venue n° {venue}, elle lit {attente.code} {str(attente.corps)[:200]}",
+                )
+        if not sur_l_ordinateur and (vues := _demandes_sur_l_ordinateur(atelier)):
+            sur_l_ordinateur.append(
+                f"l'ordinateur ne devrait recevoir aucune demande d'accès pendant ces venues : à la venue n° {venue}, "
+                f"{', '.join(vues)}"
+            )
+
+    # « Redemander l'accès », sur chaque appareil : sa demande revient à l'ordinateur ; accepté, il se sert de l'app.
+    renvois = []
+    for appareil, etat, _ in appareils:
+        redemander = _boutons_de(appareil.appeler("GET", "/appareils/moi").corps, REDEMANDER)
+        if not redemander:
+            renvois.append(f"l'appareil {etat} ({appareil.adresse}) n'a pas de « {REDEMANDER} » à cliquer")
+            continue
+        clic = _cliquer_depuis(appareil, redemander[0])
+        accepter = _boutons_de(_demande_de(atelier, appareil.adresse) or {}, ACCEPTER)
+        if not (200 <= clic.code < 300 and accepter):
+            renvois.append(
+                f"« {REDEMANDER} », cliqué sur l'appareil {etat} ({appareil.adresse}), devrait renvoyer sa demande à "
+                f"l'ordinateur, « {DEMANDE_D_ACCES} » avec « {ACCEPTER} » : le clic reçoit {_en_bref(clic)}, "
+                f"l'accueil dit {_textes(atelier.lire('/menu').get('bandeaux'))}"
+            )
+            continue
+        oui = _cliquer(atelier, accepter[0])
+        accueil, projets = appareil.appeler("GET", "/menu"), appareil.appeler("GET", "/lots")
+        if not (200 <= oui.code < 300 and accueil.code == 200 and projets.code == 200):
+            renvois.append(
+                f"accepté de nouveau, l'appareil {etat} ({appareil.adresse}) devrait se servir de l'app : "
+                f"« {ACCEPTER} » reçoit {oui.code}, l'appareil lit l'accueil ({accueil.code}) et les projets "
+                f"({projets.code})"
+            )
+    defauts = sur_l_ordinateur + list(sur_l_appareil.values()) + renvois
+    attendu(not defauts, "retiré ou refusé, un appareil revient : " + " ; ".join(defauts))
