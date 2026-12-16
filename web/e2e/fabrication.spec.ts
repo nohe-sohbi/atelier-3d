@@ -21,6 +21,8 @@ test.describe("Étapes 5 et 7 · Fabrication (code et IA)", () => {
     test.skip(!blender, "Blender introuvable sur cette machine");
     const corps: Record<string, unknown> = { ...reglages };
     delete corps.etat; // l'état (présence des outils) se lit, il ne s'envoie pas
+    // Sans ce que la page a lu, la page entière s'écrit : le retour au chemin d'avant, à la fin, compris.
+    delete corps.lu;
     const outils = corps.outils as { blender: { chemin: string } };
     const cheminAvant = outils.blender.chemin;
     outils.blender.chemin = blender!;
@@ -135,6 +137,7 @@ test.describe("Étapes 5 et 7 · Fabrication (code et IA)", () => {
     test.skip(!blender, "Blender introuvable sur cette machine");
     const corps: Record<string, unknown> = { ...reglages };
     delete corps.etat;
+    delete corps.lu;
     const outils = corps.outils as { blender: { chemin: string } };
     const cheminAvant = outils.blender.chemin;
     outils.blender.chemin = blender!;
