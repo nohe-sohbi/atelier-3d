@@ -12,16 +12,26 @@ import { AttenteAbandonnee, attendreTache } from "../../api/taches";
 import type {
   EnTeteLot,
   FaconDeLaLigne,
+  ObjetAjoute,
   ObjetLot,
   ObjetsLot,
   StyleResume,
   Styles,
 } from "../../api/types";
+import {
+  BROUILLONS,
+  ecrireBrouillon,
+  effacerBrouillon,
+  lireBrouillon,
+} from "../../components/brouillon";
 import { ZoneDeTexte } from "../../components/Champ";
 import { allerA, allerAuPremierChampEnErreur } from "../../components/champs";
 import { Chargement, Erreur, EtatVide } from "../../components/Etats";
 import { Fenetre } from "../../components/Fenetre";
+import { AjouterObjet } from "./AjouterObjet";
+import { BoutonAction } from "./BoutonAction";
 import { DemandeClaudeCode } from "./DemandeClaudeCode";
+import { TailleObjet } from "./TailleObjet";
 import {
   LIBELLES_VOIES,
   pluriel,
@@ -62,6 +72,11 @@ export function Brief({ lotId, onChangement }: Props) {
   /** L'objet dont la case pose d'abord sa question (un objet lancé qu'on décoche, un projet dont l'essai est
    *  accepté) : elle est à l'écran. */
   const [aConfirmer, setAConfirmer] = useState<ObjetLot | null>(null);
+  /** La fenêtre « + Ajouter un objet », et celle de la taille d'un objet. */
+  const [ajoutOuvert, setAjoutOuvert] = useState(false);
+  const [tailleDe, setTailleDe] = useState<ObjetLot | null>(null);
+  /** Un objet ajouté une fois la liste validée : il est au Look, où ses looks se préparent. */
+  const [ajouteAuLook, setAjouteAuLook] = useState<string | null>(null);
   const attente = useRef<AbortController | null>(null);
   // La demande déjà envoyée, et l'enregistrement en cours : la proposition l'attend et ne renvoie rien en double.
   const envoye = useRef({ besoin: "" });
@@ -111,7 +126,12 @@ export function Brief({ lotId, onChangement }: Props) {
         api<ObjetsLot>(`/lots/${lotId}/objets`),
       ]);
       setLot(l);
-      setBesoin(l.besoin);
+      // Une demande tapée et pas encore enregistrée (page rechargée, quittée) revient telle quelle, tant que la liste
+      // n'est pas validée.
+      const brouillon = lireBrouillon<string>(BROUILLONS.demande(lotId));
+      setBesoin(brouillon !== null && !l.liste_validee ? brouillon : l.besoin);
+      // La liste validée, la demande ne change plus : un brouillon d'avant ne sert plus.
+      if (l.liste_validee) effacerBrouillon(BROUILLONS.demande(lotId));
       envoye.current = { besoin: l.besoin };
       setStyles(s.styles);
       setObjets(o);
@@ -152,11 +172,33 @@ export function Brief({ lotId, onChangement }: Props) {
       )
       .then((l) => {
         setLot(l);
+        // La demande enregistrée : son brouillon a servi.
+        if (champs.besoin !== undefined)
+          effacerBrouillon(BROUILLONS.demande(lotId));
         changer();
       });
     sauvegarde.current = envoi;
     return envoi;
   };
+
+  /** La demande tapée : gardée en brouillon à chaque frappe. */
+  const taperBesoin = (v: string) => {
+    setBesoin(v);
+    ecrireBrouillon(BROUILLONS.demande(lotId), v);
+  };
+
+  /** Un objet ajouté : l'étape Objets relue ; la liste validée, il est au Look, et l'écran le dit. */
+  const ajoute = (vue: ObjetAjoute, nom: string) => {
+    setAjoutOuvert(false);
+    setObjets(vue);
+    setAjouteAuLook(vue.ajoute.tache_id !== null ? nom : null);
+    changer();
+  };
+
+  const relire = useCallback(async () => {
+    setObjets(await api<ObjetsLot>(`/lots/${lotId}/objets`));
+    changer();
+  }, [lotId, changer]);
 
   /** Un refus de la demande (un champ, ou « Proposer la liste ») : sous le champ, sinon près du bouton. */
   const refuserDemande = (e: unknown) => {
@@ -302,6 +344,8 @@ export function Brief({ lotId, onChangement }: Props) {
   }, [refusVu]);
 
   const fermerDemande = useCallback(() => setDemande(null), []);
+  const fermerAjout = useCallback(() => setAjoutOuvert(false), []);
+  const fermerTaille = useCallback(() => setTailleDe(null), []);
   const fermerConfirmation = useCallback(() => setAConfirmer(null), []);
   const voieChangee = useCallback(async () => {
     setObjets(await api<ObjetsLot>(`/lots/${lotId}/objets`));
@@ -373,7 +417,7 @@ export function Brief({ lotId, onChangement }: Props) {
             valeur={besoin}
             readOnly={lance}
             erreur={champs.besoin}
-            onChange={setBesoin}
+            onChange={taperBesoin}
             onBlur={() =>
               besoin !== envoye.current.besoin && enregistrerChamp({ besoin })
             }
@@ -425,6 +469,14 @@ export function Brief({ lotId, onChangement }: Props) {
             <span className="secondaire">
               {pluriel(resume.retenus, "objet retenu", "objets retenus")}
             </span>
+            <span className="brief__espace" />
+            <button
+              type="button"
+              className="bouton bouton--petit"
+              onClick={() => setAjoutOuvert(true)}
+            >
+              {objets.ajout.texte}
+            </button>
           </div>
           <p className="brief__texte">
             Claude décrit chaque objet, puis l'app choisit comment le fabriquer
@@ -443,6 +495,33 @@ export function Brief({ lotId, onChangement }: Props) {
             <div role="alert" className="brief__alerte">
               {alerte}
             </div>
+          ) : null}
+          {/* Une liste reproposée qui ferait perdre un choix attend la réponse : rien ne change avant. */}
+          {objets.reproposition ? (
+            <div role="alert" className="brief__reproposition">
+              <p>{objets.reproposition.texte}</p>
+              <div className="brief__reproposition-actions">
+                {objets.reproposition.actions.map((a, i) => (
+                  <BoutonAction
+                    key={a.texte}
+                    action={a}
+                    className={
+                      i === 0
+                        ? "bouton bouton--primaire bouton--petit"
+                        : "bouton bouton--petit"
+                    }
+                    onFait={() => void relire()}
+                    onErreur={(m) => setAlerte(m)}
+                  />
+                ))}
+              </div>
+            </div>
+          ) : null}
+          {ajouteAuLook ? (
+            <p role="status" className="brief__progression">
+              « {ajouteAuLook} » est au Look : ses looks se préparent.{" "}
+              <Link to={adresseProjet(lotId, "references")}>Le voir</Link>
+            </p>
           ) : null}
 
           {aDesObjets ? (
@@ -474,6 +553,11 @@ export function Brief({ lotId, onChangement }: Props) {
                     >
                       {o.nom}
                     </label>
+                    {o.marque ? (
+                      <span className="pastille pastille--neutre brief__marque">
+                        {o.marque}
+                      </span>
+                    ) : null}
                     {o.description ? (
                       <div className="brief__objet-desc">{o.description}</div>
                     ) : null}
@@ -526,17 +610,25 @@ export function Brief({ lotId, onChangement }: Props) {
                   <span className={`voie voie--${o.voie}`}>
                     {o.voie_texte ?? LIBELLES_VOIES[o.voie]}
                   </span>
-                  <span
-                    className="brief__dimensions mono"
-                    title={
-                      o.dimensions
-                        ? o.dimensions.source === "style"
-                          ? "Dimensions du style"
-                          : "Dimensions proposées par Claude"
-                        : undefined
-                    }
-                  >
-                    {texteDimensions(o.dimensions)}
+                  <span className="brief__dimensions">
+                    <span className="mono">
+                      {texteDimensions(o.dimensions)}
+                    </span>
+                    {o.dimensions?.origine ? (
+                      <span className="brief__origine">
+                        {o.dimensions.origine}
+                      </span>
+                    ) : null}
+                    {o.changer_taille ? (
+                      <button
+                        type="button"
+                        className="brief__lien"
+                        aria-label={`Changer la taille de ${o.nom}`}
+                        onClick={() => setTailleDe(o)}
+                      >
+                        Changer
+                      </button>
+                    ) : null}
                   </span>
                   {refusLigne?.id === o.id ? (
                     <p
@@ -600,6 +692,23 @@ export function Brief({ lotId, onChangement }: Props) {
         objet={demande}
         onFermer={fermerDemande}
         onVoieChangee={voieChangee}
+      />
+      <AjouterObjet
+        lotId={lotId}
+        ouverte={ajoutOuvert}
+        ajout={objets.ajout}
+        onFermer={fermerAjout}
+        onAjoute={ajoute}
+      />
+      <TailleObjet
+        lotId={lotId}
+        objet={tailleDe}
+        onFermer={fermerTaille}
+        onChangee={(vue) => {
+          setTailleDe(null);
+          setObjets(vue);
+          changer();
+        }}
       />
       {/* La question d'une case (un objet lancé décoché, l'essai accepté), avant que rien ne parte. */}
       <Fenetre

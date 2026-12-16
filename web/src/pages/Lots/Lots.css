@@ -464,10 +464,43 @@ textarea.brief__saisie {
   text-decoration: underline;
 }
 .brief__dimensions {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
   min-width: 112px;
   text-align: right;
   font-size: 12.5px;
   color: var(--texte-secondaire);
+}
+/* D'où vient la taille d'un objet : « du style », « proposée par Claude », « à la main ». */
+.brief__origine {
+  font-size: 12px;
+}
+/* La marque d'un objet ajouté à la main, sous son nom. */
+.brief__marque {
+  display: inline-block;
+  margin-top: 4px;
+}
+.brief__espace {
+  flex: 1 1 auto;
+}
+/* Une liste reproposée qui ferait perdre un choix : ce qui se perdrait, et la réponse. */
+.brief__reproposition {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: var(--alerte-fond);
+  font-size: 13.5px;
+  line-height: 1.5;
+}
+.brief__reproposition-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
 }
 .brief__pied {
   display: flex;
@@ -481,6 +514,40 @@ textarea.brief__saisie {
 }
 .brief__resume {
   font-size: 14px;
+}
+
+/* « + Ajouter un objet » et la taille d'un objet : un nom, puis les trois côtés côte à côte. */
+.ajout__champ {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+.ajout__champ label {
+  font-size: 13.5px;
+  font-weight: 500;
+}
+.ajout__taille {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+.ajout__taille legend {
+  margin-bottom: 8px;
+  padding: 0;
+  font-size: 13.5px;
+  font-weight: 500;
+}
+.ajout__cotes {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px 12px;
+}
+@media (max-width: 480px) {
+  .ajout__cotes {
+    grid-template-columns: 1fr;
+  }
 }
 
 /* --- fenêtres de lot --- */
