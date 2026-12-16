@@ -649,3 +649,57 @@ def test_le_depassement_de_la_planche_se_compte_meme_quand_la_depense_depasse_de
     assert r.status_code == 409 and DEPASSE.format(32) in r.json()["erreur"], r.text
     # Une série de 12 crédits au Look : « de 26 », par la même règle.
     assert client.get(f"/api/lots/{lid}/references").json()["serie_depasse"] == DEPASSE.format(26)
+
+
+def test_une_serie_commandee_par_la_version_d_avant_compte_ses_images_rendues(
+    client, conn, monkeypatch
+):
+    """Une série commandée par la version d'avant le plafond, qui ne notait rien à la commande, encore en dessin à la
+    mise à jour : ses commandes sont notées avec son travail (sa reprise), sans ligne de coût. Reprise, elle les compte
+    avant de lire Meshy ; Meshy rate ensuite une image : les 3 rendues restent comptées, et le plafond tient. Rangée
+    après « Réessayer », la série compte ses 4 images une fois."""
+    from api.adapters import get_meshy
+    from api.adapters.meshy.simule import MeshySimule
+    from api.services import plafond, taches
+    from tests.api.test_fabrication_ia import _worker_tourne
+    from tests.api.test_references import _images_commandees, _objets
+
+    lid, (a, b) = _projet_ia(client, 2)
+    assert client.post(f"/api/lots/{lid}/valider-brief").status_code == 200
+    _worker_tourne(cfgmod.charger())  # 24 crédits
+    _regler_plafond(client, 36)
+
+    # « 4 autres » sur A, ses 4 images commandées par la version d'avant : notées avec le travail, aucune ligne de coût.
+    serie = client.post(f"/api/lots/{lid}/objets/{a}/propositions", json={}).json()["tache_id"]
+    meshy = get_meshy(cfgmod.charger())
+    commandees = [meshy.image_vers_image("série de la version d'avant") for _ in range(4)]
+    taches.noter_reprise(conn, serie, {"meshy": {str(i): m for i, m in enumerate(commandees)}})
+    assert plafond.depense(conn, cfgmod.charger()) == 24
+
+    # Meshy rate la 4e : le travail s'arrête, et ses 3 images rendues comptent dans la dépense (33), une fois.
+    ratees = {commandees[3]}
+    vrai_etat = MeshySimule.etat_tache
+
+    def etat(self, tid):
+        if tid in ratees:
+            return {"id": tid, "status": "FAILED", "task_error": {"message": "contenu refusé"}}
+        return vrai_etat(self, tid)
+
+    monkeypatch.setattr(MeshySimule, "etat_tache", etat)
+    _worker_tourne(cfgmod.charger())
+    assert taches.lire_tache(conn, serie)["etat"] == "echouee"
+    assert plafond.depense(conn, cfgmod.charger()) == 33
+
+    # « Réessayer » passe (33 + 3) ; « 4 autres » sur B dépasserait le plafond de 12 : refusé, rien n'est commandé.
+    assert _objets(client, lid)[a]["erreur"]["relancer"] == "Réessayer · 3 crédits"
+    assert client.post(f"/api/taches/{serie}/relancer", json={"prix": 3}).status_code == 200
+    r = client.post(f"/api/lots/{lid}/objets/{b}/propositions", json={})
+    assert r.status_code == 409 and DEPASSE.format(12) in r.json()["erreur"], r.text
+
+    # La reprise ne commande que la ratée ; rangée, la série compte ses 4 images une fois : 36, le plafond, jamais plus.
+    ratees.clear()
+    images = _images_commandees(cfgmod.charger())
+    _worker_tourne(cfgmod.charger())
+    assert taches.lire_tache(conn, serie)["etat"] == "terminee"
+    assert _images_commandees(cfgmod.charger()) == images + 1
+    assert plafond.depense(conn, cfgmod.charger()) == 36

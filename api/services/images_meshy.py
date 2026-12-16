@@ -12,7 +12,8 @@ commandes.
 Une image se paie à sa commande : elle compte dans les coûts dès qu'elle est passée (`cout`, dans la même transaction
 que son identifiant noté avec le travail), et en sort quand Meshy la rate ; l'appelant note la série entière à son
 rangement, ce qui remplace ces lignes. Le plafond Meshy ne compte donc jamais deux fois une image reçue, et un travail
-ne vérifie que les images qu'il va commander.
+ne vérifie que les images qu'il va commander. Une série commandée par une version d'avant, qui ne notait rien à la
+commande, compte ses images déjà commandées dès sa reprise.
 """
 
 from __future__ import annotations
@@ -158,6 +159,19 @@ def generer(
         int(k): str(v) for k, v in (reprise.get("meshy") or {}).items() if int(k) < len(demandes)
     }
 
+    def compter(commandee: str, cout: dict) -> None:
+        """La ligne de coût d'une image commandée, dans la transaction de l'appelant."""
+        couts.enregistrer(
+            conn,
+            "meshy",
+            cout["type"],
+            simule=simule,
+            credits=meshy.credits_image,
+            lot_id=cout.get("lot_id"),
+            tache_id=tache_id,
+            detail={**(cout.get("detail") or {}), "meshy": commandee},
+        )
+
     def noter(commandee: str | None = None, ratees: tuple[str, ...] = ()) -> None:
         """Les commandes du travail, notées avec lui ; une image `commandee` compte dans les coûts dès maintenant, et
         les `ratees` (Meshy les rembourse) en sortent, d'un seul geste."""
@@ -175,16 +189,7 @@ def generer(
             if cout is None:
                 return
             if commandee is not None:
-                couts.enregistrer(
-                    conn,
-                    "meshy",
-                    cout["type"],
-                    simule=simule,
-                    credits=meshy.credits_image,
-                    lot_id=cout.get("lot_id"),
-                    tache_id=tache_id,
-                    detail={**(cout.get("detail") or {}), "meshy": commandee},
-                )
+                compter(commandee, cout)
             for mid in ratees:
                 conn.execute(
                     "DELETE FROM couts WHERE service = 'meshy' AND tache_id = ? "
@@ -195,6 +200,23 @@ def generer(
     def avancer(pct: float, texte: str) -> None:
         if progression:
             progression(pct, f"{service} : {texte}")
+
+    if tache_id is not None and cout is not None and lances:
+        # Une série commandée par une version d'avant, qui ne notait rien à la commande : ses images déjà commandées
+        # n'ont pas de ligne de coût. Elles comptent dès la reprise, avant que le plafond ne vérifie la suite et que
+        # Meshy ne soit relu (une image rendue reste comptée si une autre rate). Jamais deux fois : une image qui a sa
+        # ligne n'en reçoit pas d'autre, et une série déjà rangée (ses lignes sont celles du rangement) est comptée.
+        with db.transaction(conn):
+            lignes = conn.execute(
+                "SELECT json_extract(detail, '$.meshy') AS meshy FROM couts "
+                "WHERE service = 'meshy' AND tache_id = ?",
+                (tache_id,),
+            ).fetchall()
+            if all(ligne["meshy"] is not None for ligne in lignes):
+                comptees = {ligne["meshy"] for ligne in lignes}
+                for mid in lances.values():
+                    if mid not in comptees:
+                        compter(mid, cout)
 
     a_commander = [i for i in range(len(demandes)) if i not in lances]
     if a_commander:
