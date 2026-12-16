@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import "./Fenetre.css";
 
 export interface FenetreProps {
@@ -11,7 +12,9 @@ export interface FenetreProps {
 
 /**
  * Fenêtre modale accessible : role="dialog", Échap la ferme, le focus est piégé à l'intérieur
- * et rendu à l'élément qui l'a ouverte quand elle se ferme.
+ * et rendu à l'élément qui l'a ouverte quand elle se ferme. Elle se pose au bout de la page (document.body), au-dessus
+ * de tout ce qui est fixé à l'écran : au téléphone, jamais sous la barre de l'étape ni sous les onglets, où qu'elle soit
+ * déclarée.
  */
 export function Fenetre({ ouverte, titre, onFermer, children }: FenetreProps) {
   const idTitre = useId();
@@ -61,7 +64,7 @@ export function Fenetre({ ouverte, titre, onFermer, children }: FenetreProps) {
 
   if (!ouverte) return null;
 
-  return (
+  return createPortal(
     <div
       className="fenetre__voile"
       onMouseDown={(e) => {
@@ -101,7 +104,8 @@ export function Fenetre({ ouverte, titre, onFermer, children }: FenetreProps) {
         </div>
         {children}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 

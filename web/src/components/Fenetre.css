@@ -1,7 +1,9 @@
+/* Au-dessus de tout ce qui est fixé à l'écran : l'en-tête (40), la barre de l'étape (44) et les onglets du
+   téléphone (45). */
 .fenetre__voile {
   position: fixed;
   inset: 0;
-  z-index: 40;
+  z-index: 50;
   background: var(--voile);
   display: flex;
   align-items: center;

@@ -190,7 +190,8 @@ web/            Vite + React + TypeScript. web/src/adresses.ts (la même table d
                 style » ; PagesInconnues.tsx ; titreOnglet.ts)
                 pour le menu, la barre du haut, les fenêtres et les états ; web/src/api/ client typé ;
                 web/e2e/ tests Playwright contre l'application réelle (cibles.spec.ts mesure, à 390 px, chaque cible
-                de chaque écran : 44 × 44 px au moins ; brouillons.spec.ts tape, recharge et retrouve). Le jeton CSS --cible-doigt (0 sur ordinateur, 44 px jusqu'à
+                de chaque écran : 44 × 44 px au moins, et une fenêtre posée au-dessus des barres du bas, ses
+                boutons touchables ; brouillons.spec.ts tape, recharge et retrouve). Le jeton CSS --cible-doigt (0 sur ordinateur, 44 px jusqu'à
                 1 000 px de large) porte la taille des cibles ; web/src/components/afficheur3d/clavier.ts tourne
                 les vues 3D au clavier.
 tests/          pytest : tests/api, tests/pipeline. Les tests qui exigent Blender sont marqués `@pytest.mark.blender`

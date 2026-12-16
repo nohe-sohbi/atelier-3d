@@ -1,4 +1,4 @@
-import type { APIRequestContext, Page } from "@playwright/test";
+import type { APIRequestContext, Locator, Page } from "@playwright/test";
 import { expect, test } from "./garde-fous";
 import { semerValidation } from "./semer";
 
@@ -286,7 +286,9 @@ test.describe("Au doigt · des cibles de 44 px sur téléphone", () => {
     const decider = page.getByRole("group", { name: "Décider" });
     await decider.getByRole("button", { name: "Jeter", exact: true }).click();
     await relever(page, "Validation, « Jeter » ouvert", fautives);
-    await decider.getByRole("button", { name: "Corriger", exact: true }).click();
+    await decider
+      .getByRole("button", { name: "Corriger", exact: true })
+      .click();
     await relever(page, "Validation, « Corriger » ouvert", fautives);
 
     await ouvrir(page, `/projets/${essai.lot_id}/essai`, "Tes objets ensemble");
@@ -310,5 +312,77 @@ test.describe("Au doigt · des cibles de 44 px sur téléphone", () => {
     await relever(page, "Réglages", fautives);
 
     expect(fautives, "cibles de moins de 44 × 44 px").toEqual([]);
+  });
+});
+
+/** Ce qui recouvre la cible là où le doigt la touche (son centre, et à mi-chemin de ses bords) : rien quand elle se
+ *  touche ; sinon, l'élément posé par-dessus (une barre fixée en bas de l'écran). */
+async function recouvert(cible: Locator): Promise<string[]> {
+  return cible.evaluate((el) => {
+    const r = el.getBoundingClientRect();
+    const points: Array<[number, number]> = [
+      [r.left + r.width / 2, r.top + r.height / 2],
+      [r.left + r.width / 4, r.top + r.height / 2],
+      [r.left + (3 * r.width) / 4, r.top + r.height / 2],
+      [r.left + r.width / 2, r.top + r.height / 4],
+      [r.left + r.width / 2, r.top + (3 * r.height) / 4],
+    ];
+    const dessus: string[] = [];
+    for (const [x, y] of points) {
+      const touche = document.elementFromPoint(x, y);
+      if (touche !== null && el.contains(touche)) continue;
+      const classe =
+        touche && typeof touche.className === "string"
+          ? `.${touche.className.split(" ")[0]}`
+          : "";
+      dessus.push(
+        `${touche ? touche.tagName.toLowerCase() + classe : "rien"} en (${Math.round(x)}, ${Math.round(y)})`,
+      );
+    }
+    return dessus;
+  });
+}
+
+test.describe("Au doigt · une fenêtre passe au-dessus des barres du bas", () => {
+  test("au téléphone, « + Ajouter un objet » s'ouvre au-dessus de la barre de l'étape et des onglets : ses boutons se voient et se touchent", async ({
+    page,
+    request,
+  }) => {
+    const { id } = await projetAvecListe(
+      request,
+      "Des filets et des nasses pour une cabane de pêcheur.",
+    );
+    await ouvrir(page, `/projets/${id}/objets`, "Liste proposée");
+    // Les deux barres du bas sont là : celle de l'étape (« Choisir les looks ») et les onglets du téléphone.
+    await expect(
+      page.getByRole("button", { name: /^Choisir les looks/ }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("navigation", { name: "Menu du téléphone" }),
+    ).toBeVisible();
+
+    await page.getByRole("button", { name: "+ Ajouter un objet" }).click();
+    const fenetre = page.getByRole("dialog", { name: "Ajouter un objet" });
+    await fenetre.getByLabel("Nom", { exact: true }).fill("Lanterne");
+    await fenetre.getByLabel("Largeur").fill("0,35");
+    await fenetre.getByLabel("Profondeur").fill("0,35");
+    await fenetre.getByLabel("Hauteur").fill("0,9");
+    for (const nom of ["Annuler", "Ajouter"]) {
+      const bouton = fenetre.getByRole("button", { name: nom, exact: true });
+      await bouton.scrollIntoViewIfNeeded();
+      await expect(bouton).toBeInViewport({ ratio: 1 });
+      expect(
+        await recouvert(bouton),
+        `« ${nom} » se touche, au-dessus des barres du bas`,
+      ).toEqual([]);
+    }
+    await fenetre.getByRole("button", { name: "Ajouter", exact: true }).click();
+    await expect(fenetre).toBeHidden();
+    await expect(
+      page
+        .getByRole("list", { name: "Objets proposés" })
+        .getByRole("listitem")
+        .filter({ hasText: "Lanterne" }),
+    ).toBeVisible();
   });
 });
