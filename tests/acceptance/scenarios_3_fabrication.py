@@ -2,14 +2,15 @@
 travaille, la carte de chaque objet dit où il en est, les crédits prévus suivent ce qui est commandé, et une
 notification arrive dès qu'un objet est prêt. Un objet en échec ne repart que depuis sa carte, au prix affiché, et
 un objet retiré ne bouge plus tant qu'il n'est pas remis. Un objet fait par IA en échec peut repartir par son script,
-quand il en a un."""
+quand il en a un. Une relance automatique qui passerait le plafond Meshy attend qu'il le permette, et les nouvelles
+tentatives d'un travail ne dépendent pas du réglage des relances automatiques."""
 
 import hashlib
 import re
 from datetime import UTC, datetime
 from urllib.parse import parse_qs, urlsplit
 
-from tests.acceptance.acceptance_banc import attendu, phrase
+from tests.acceptance.acceptance_banc import attendu, ko, phrase
 
 THEME = "Fabrication"
 
@@ -58,14 +59,14 @@ def _taches(atelier, lot_id: int, type_: str) -> list[dict]:
 
 
 def _resume(taches: list[dict]) -> str:
-    """Les tâches comme l'écran Fabrication les liste : état, tentatives, erreur."""
+    """Les travaux comme l'écran Fabrication les liste : état, tentatives, erreur."""
     return (
         "; ".join(
             f"{t['type']} {t['etat']} en {t['tentatives']} tentative(s)"
             + (f" ({t['erreur']})" if t["erreur"] else "")
             for t in taches
         )
-        or "aucune tâche"
+        or "aucun travail"
     )
 
 
@@ -287,8 +288,8 @@ def test_refaire_apres_une_panne_de_finition_reprend_l_objet_recu(atelier):
     valide = next(o for o in atelier.validation(lot_id)["objets"] if o["id"] == objet["id"])
     source = valide["source"] or ""
     attendu(
-        "fabrication n° 2" in source,
-        f"la Validation devrait présenter « {objet['nom']} » en « fabrication n° 2 », elle dit "
+        "Fabrication n° 2" in source,
+        f"la Validation devrait présenter « {objet['nom']} » en « Fabrication n° 2 », elle dit "
         f"« {source} »",
     )
 
@@ -772,8 +773,8 @@ def test_un_fichier_recu_abime_se_refait_avec_un_nouvel_objet(atelier):
 @phrase(
     "F-12",
     "Après une panne de Blender à la finition d'un objet fait par IA, sa carte propose « Refaire · gratuit » et "
-    "« Choisir une autre image · 30 crédits » ; l'objet refait, la tâche échouée de sa fabrication n° 1 n'a plus "
-    "« Relancer », et l'app refuse de la relancer.",
+    "« Choisir une autre image · 30 crédits » ; l'objet refait, le travail échoué de sa fabrication n° 1 n'a plus "
+    "« Relancer », et l'app refuse de le relancer.",
     statut="validated",
 )
 def test_la_tache_d_une_fabrication_remplacee_ne_se_relance_plus(atelier):
@@ -806,23 +807,23 @@ def test_la_tache_d_une_fabrication_remplacee_ne_se_relance_plus(atelier):
     )
     listes = {
         "l'écran Fabrication": atelier.fabrication(lot_id)["taches"],
-        "Réglages · File de tâches": atelier.lire("/worker/taches")["taches"],
+        "Réglages · Travaux récents": atelier.lire("/worker/taches")["taches"],
     }
     relancent = [
         ecran for ecran, ts in listes.items() if any(t["id"] == tache and t.get("peut_relancer") for t in ts)
     ]
     attendu(
         not relancent,
-        f"la tâche échouée de la fabrication n° 1 (n° {tache}) ne devrait plus proposer « Relancer » : "
+        f"le travail échoué de la fabrication n° 1 (n° {tache}) ne devrait plus proposer « Relancer » : "
         f"{relancent} le proposent",
     )
     r = atelier.appeler("POST", f"/taches/{tache}/relancer")
     attendu(
         r.code == 409,
-        f"l'app devrait refuser de relancer la tâche échouée de la fabrication n° 1 (409) : {r!r}",
+        f"l'app devrait refuser de relancer le travail échoué de la fabrication n° 1 (409) : {r!r}",
     )
     etat = atelier.lire(f"/taches/{tache}")["etat"]
-    attendu(etat == "echouee", f"refusée, la tâche n° {tache} devrait rester échouée : elle est « {etat} »")
+    attendu(etat == "echouee", f"refusé, le travail n° {tache} devrait rester échoué : il est « {etat} »")
 
 
 @phrase(
@@ -878,9 +879,9 @@ def test_l_echec_d_un_objet_envoie_une_notification(atelier):
     )
     lien = urlsplit(note.get("lien") or "")
     attendu(
-        lien.path == f"/lots/{lot_id}/generation" and parse_qs(lien.query).get("objet") == [str(objet["id"])],
+        lien.path == f"/projets/{lot_id}/fabrication" and parse_qs(lien.query).get("objet") == [str(objet["id"])],
         f"le fichier reçu abîmé, la notification devrait ouvrir la Fabrication du projet sur « {objet['nom']} » "
-        f"(/lots/{lot_id}/generation?objet={objet['id']}) : lien {note.get('lien')!r}",
+        f"(/projets/{lot_id}/fabrication?objet={objet['id']}) : lien {note.get('lien')!r}",
     )
 
 
@@ -1064,7 +1065,7 @@ def _vers_la_validation(atelier, lot_id: int) -> list[dict]:
     return [
         n
         for n in atelier.lire("/notifications")["notifications"]
-        if urlsplit(n.get("lien") or "").path == f"/lots/{lot_id}/revue"
+        if urlsplit(n.get("lien") or "").path == f"/projets/{lot_id}/validation"
     ]
 
 
@@ -1217,7 +1218,7 @@ def test_une_notification_des_qu_un_objet_est_pret(atelier):
     attendu(
         [n["titre"] for n in recues] == [UN_A_VALIDER],
         f"dès qu'un objet est prêt, une notification « {UN_A_VALIDER} » devrait ouvrir la Validation du projet "
-        f"(/lots/{lot_id}/revue), sans attendre l'autre : {[n['titre'] for n in recues]} l'ouvre(nt) ; les dernières "
+        f"(/projets/{lot_id}/validation), sans attendre l'autre : {[n['titre'] for n in recues]} l'ouvre(nt) ; les dernières "
         f"notifications sont {_titres(atelier)}",
     )
     attendu(recues[0]["lu"] is False, f"la notification « {UN_A_VALIDER} » devrait arriver non lue")
@@ -1268,13 +1269,6 @@ def _cliquer(atelier, bouton: dict, **reponse):
 def _commandes(atelier) -> int:
     """Le nombre d'objets 3D commandés à Meshy depuis le début du scénario."""
     return len(atelier.appels("meshy", "image_vers_3d"))
-
-
-def _regler_credits_meshy(atelier, credits_du_mois: int) -> None:
-    """Réglages · Meshy : les crédits du mois changés et enregistrés, les autres réglages tels quels."""
-    reglages = atelier.lire("/reglages")
-    reglages["services"]["meshy"]["credits_mensuels"] = credits_du_mois
-    atelier.appeler("PUT", "/reglages", 200, json=reglages)
 
 
 def _toujours_retire(atelier, lot_id: int, objet: dict, quand: str) -> dict:
@@ -1361,27 +1355,24 @@ def test_une_panne_de_blender_a_l_import_reprend_l_objet_recu(atelier):
 
 @phrase(
     "F-20",
-    "La tâche échouée d'une fabrication n'a « Relancer » ni à la Fabrication ni dans Réglages, et l'app refuse de "
-    "la relancer : l'objet ne repart que depuis sa carte, au prix affiché.",
+    "Le travail échoué d'une fabrication n'a « Relancer » ni à la Fabrication ni dans Réglages, et l'app refuse de "
+    "le relancer : l'objet ne repart que depuis sa carte, au prix affiché.",
     statut="validated",
 )
 def test_la_tache_echouee_d_une_fabrication_ne_se_relance_pas(atelier):
-    # Trois fabrications échouent, une par sorte de tâche. Un premier projet : le script d'un objet échoue, et
+    # Trois fabrications échouent, une par sorte de travail. Un premier projet : le script d'un objet échoue, et
     # Blender tombe en panne à la finition d'un objet fait par IA.
     atelier.programmer("blender", "generer", erreur=ERREUR_DU_SCRIPT)
     atelier.programmer("blender", "finir", erreur="panne de Blender programmée")
     premier, script, ia = _script_et_ia_au_look(atelier)
     atelier.appeler("POST", f"/lots/{premier}/lancer", 202)
     atelier.travailler()
-    # Un second projet : Meshy refuse la commande de son objet, faute de crédits (les crédits du mois ramenés à ce
-    # qui est déjà dépensé). Puis le compte est rechargé : relancée, la commande passerait, pour 30 crédits.
+    # Un second projet : Meshy refuse la commande de son objet, une demande qu'il juge invalide ; rien n'est commandé
+    # ni débité. Il ne refuse que celle-là : relancée, la commande passerait, pour 30 crédits.
     second, commande = _ia_au_look(atelier)
-    depense = ((atelier.lire("/reglages").get("etat") or {}).get("meshy_solde") or {}).get("utilises")
-    attendu(isinstance(depense, int), f"Réglages devrait dire les crédits Meshy déjà dépensés : {depense!r}")
-    _regler_credits_meshy(atelier, depense)
+    atelier.refuser_objets(1)
     atelier.appeler("POST", f"/lots/{second}/lancer", 202)
     atelier.travailler()
-    _regler_credits_meshy(atelier, 1000)
 
     echouees = []
     for lot_id, objet, type_, quoi in (
@@ -1393,13 +1384,13 @@ def test_la_tache_echouee_d_une_fabrication_ne_se_relance_pas(atelier):
         ligne = _carte(atelier, lot_id, objet)
         attendu(
             len(taches) == 1 and ligne["statut"] == EN_ECHEC,
-            f"la tâche {quoi} de « {objet['nom']} » devrait avoir échoué, et l'objet être « {EN_ECHEC} » : "
+            f"le travail {quoi} de « {objet['nom']} » devrait avoir échoué, et l'objet être « {EN_ECHEC} » : "
             f"{_resume(_taches(atelier, lot_id, type_))} ; sa carte dit {_dit(ligne)}",
         )
-        echouees.append((lot_id, objet, taches[0]["id"], f"la tâche échouée {quoi} de « {objet['nom']} »"))
+        echouees.append((lot_id, objet, taches[0]["id"], f"le travail échoué {quoi} de « {objet['nom']} »"))
     solde_avant, deja = _solde(atelier), _commandes(atelier)
 
-    # Ni l'écran Fabrication ni la file de tâches de Réglages ne proposent « Relancer » sur ces tâches.
+    # Ni l'écran Fabrication ni la liste des travaux de Réglages ne proposent « Relancer » sur ces travaux.
     reglages = atelier.lire("/worker/taches")["taches"]
     relancent = []
     for lot_id, _, tache, nom in echouees:
@@ -1409,7 +1400,7 @@ def test_la_tache_echouee_d_une_fabrication_ne_se_relance_pas(atelier):
             relancent.append(f"{nom} : {' et '.join(ecrans)}")
     attendu(
         not relancent,
-        f"la tâche échouée d'une fabrication ne devrait proposer « Relancer » ni à la Fabrication ni dans "
+        f"le travail échoué d'une fabrication ne devrait proposer « Relancer » ni à la Fabrication ni dans "
         f"Réglages : {' ; '.join(relancent)} le proposent",
     )
     # Demandé quand même (un écran resté ouvert) : l'app refuse.
@@ -1419,11 +1410,11 @@ def test_la_tache_echouee_d_une_fabrication_ne_se_relance_pas(atelier):
     atelier.travailler()
     for _, _, tache, nom in echouees:
         etat = atelier.lire(f"/taches/{tache}")["etat"]
-        attendu(etat == "echouee", f"refusée, {nom} devrait rester échouée : elle est « {etat} »")
+        attendu(etat == "echouee", f"refusé, {nom} devrait rester échoué : il est « {etat} »")
     solde_apres, commandes = _solde(atelier), _commandes(atelier)
     attendu(
         commandes == deja and solde_apres == solde_avant,
-        f"aucune tâche relancée, rien ne devrait être commandé à Meshy ni dépensé : {deja} demande(s) d'objet 3D "
+        f"aucun travail relancé, rien ne devrait être commandé à Meshy ni dépensé : {deja} demande(s) d'objet 3D "
         f"avant, {commandes} après ; {solde_avant} crédits restants avant, {solde_apres} après",
     )
 
@@ -1866,7 +1857,8 @@ def test_un_objet_decoche_apres_le_lancement_n_est_pas_commande(atelier):
     )
 
     # À l'étape Objets, l'un des deux est décoché, avant que le travail de fond ait fait un tour : sa commande attend.
-    r = atelier.modifier_objet(lot_id, decoche["id"], retenu=False)
+    # Lancé, il ne se retire qu'après la question de sa case (« Retirer … du projet ? ») : elle est confirmée.
+    r = atelier.modifier_objet(lot_id, decoche["id"], retenu=False, confirme=True)
     attendu(r.code == 200, f"décocher « {decoche['nom']} » à l'étape Objets devrait être accepté : {r!r}")
     tuile("l'objet décoché")
     for n in range(1, 10):
@@ -1979,4 +1971,179 @@ def test_remettre_un_objet_retire_quand_l_essai_est_accepte_se_confirme(atelier)
         etape == A_LA_FABRICATION and ligne["statut"] == EN_ECHEC,
         f"confirmé, le projet {lot_id} devrait revenir à la Fabrication (« {A_LA_FABRICATION} ») et « {retire['nom']} » "
         f"être de nouveau « {EN_ECHEC} » : le projet est à « {etape} », sa carte dit « {ligne['statut']} »",
+    )
+
+
+# --- « Refaire · 30 crédits » envoyé deux fois en même temps ne se paie qu'une fois ----------------------------
+
+# Ce que l'écran dit d'une erreur que l'app n'a pas rattrapée (une réponse 500).
+ERREUR_INATTENDUE = "L'app a rencontré une erreur inattendue"
+
+
+@phrase(
+    "F-28",
+    "Sur un objet en échec, deux « Refaire · 30 crédits » envoyés en même temps ne commandent qu'un objet : 30 crédits, "
+    "une seule fabrication n° 2 ; aucun des deux envois ne répond « L'app a rencontré une erreur inattendue ».",
+    statut="validated",
+)
+def test_refaire_30_credits_envoye_deux_fois_ne_commande_qu_un_objet(atelier):
+    # Le fichier reçu de Meshy est tronqué pour de bon : l'objet finit en échec, et le refaire commande un autre objet.
+    atelier.programmer("blender", "importer", tronque=True)
+    lot_id, objets = atelier.projet_a_valider(BESOIN, 1)
+    objet = objets[0]
+    ligne = _carte(atelier, lot_id, objet)
+    refaire = _bouton(ligne, REFAIRE_30)
+    attendu(
+        ligne["statut"] == EN_ECHEC and refaire is not None and refaire.get("post"),
+        f"« {objet['nom']} » devrait être « {EN_ECHEC} » avec « {REFAIRE_30} » : sa carte dit {_dit(ligne)}, boutons "
+        f"{_boutons(ligne)}",
+    )
+    avant, solde_avant, deja = _credits(atelier, lot_id), _solde(atelier), _commandes(atelier)
+
+    # « Refaire · 30 crédits », cliqué au même instant dans deux onglets : chacun poste le bouton tel qu'il l'a reçu.
+    reponses = atelier.en_meme_temps(
+        "POST", str(refaire["post"]).removeprefix("/api"), json=refaire.get("corps") or None
+    )
+    atelier.travailler()
+
+    defauts = []
+    # Un refus clair (« déjà en cours de fabrication ») reste possible pour l'un des deux ; une erreur inattendue, non.
+    if inattendues := [r for r in reponses if r.code >= 500]:
+        defauts.append(f"aucun des deux envois ne devrait répondre « {ERREUR_INATTENDUE} » : {inattendues}")
+    commandes, apres, solde_apres = _commandes(atelier), _credits(atelier, lot_id), _solde(atelier)
+    histoire = _histoire(atelier, lot_id, objet)
+    numeros = [h.get("numero") for h in histoire]
+    if not (commandes == deja + 1 and apres - avant == 30 and solde_avant - solde_apres == 30 and numeros == [1, 2]):
+        defauts.append(
+            f"un seul objet devrait être commandé, 30 crédits, une seule fabrication n° 2 : Meshy a reçu "
+            f"{commandes - deja} demande(s) d'objet 3D ; le projet compte {avant} crédits avant, {apres} après ; Meshy "
+            f"en a {solde_avant} restants avant, {solde_apres} après ; son histoire dit {_raconte(histoire)} (les "
+            f"envois : {reponses})"
+        )
+    attendu(
+        not defauts,
+        f"« {REFAIRE_30} » envoyé deux fois en même temps sur « {objet['nom']} » : " + " ; ".join(defauts),
+    )
+
+
+# --- une relance automatique attend sous le plafond Meshy ; les nouvelles tentatives d'un travail ---------------
+
+# « Plafond Meshy », dans la carte de Meshy de Réglages.
+PLAFOND_MESHY = "plafond_mensuel_credits"
+# La carte d'un objet dont le nouvel objet à commander passerait le plafond Meshy du mois.
+PLAFOND_ATTEINT = "Plafond Meshy atteint : 50 crédits ce mois · Réglages"
+CONTROLE_RATE = "Accessor element out of range (erreur programmée)"
+# Assez de tours du travail de fond pour mener deux fois un objet fait par IA de Meshy aux rendus.
+TOURS = 20
+
+
+def _regler_plafond_meshy(atelier, credits: int) -> None:
+    """Réglages · Meshy · « Plafond Meshy » : ce nombre de crédits, enregistré, les autres réglages tels quels."""
+    reglages = atelier.lire("/reglages")
+    reglages["services"]["meshy"][PLAFOND_MESHY] = credits
+    atelier.appeler("PUT", "/reglages", 200, json=reglages)
+
+
+def _tant_qu_il_y_a_a_prendre(atelier) -> None:
+    """Le travail de fond tourne tant qu'il prend quelque chose ; ce qui reste en file y attend (un plafond relevé), et
+    le scénario regarde l'app sans exiger, comme travailler(), que tout soit fini."""
+    for _ in range(TOURS):
+        if not atelier.un_tour():
+            return
+    ko(f"le travail de fond prend encore des travaux après {TOURS} tours : il tourne en rond")
+
+
+@phrase(
+    "F-29",
+    "Plafond Meshy à 50 crédits : un objet fait par IA, ses images et son premier objet payés (42 crédits), rate ses "
+    "contrôles ; le nouvel objet ferait passer le mois au-dessus du plafond, alors rien n'est commandé : sa carte dit "
+    "« Plafond Meshy atteint : 50 crédits ce mois · Réglages », sans être « En échec » ni compter de tentative, même "
+    "dix minutes plus tard ; le plafond relevé à 100, l'app commande seule le nouvel objet (30 crédits), et il arrive "
+    "à la Validation prêt à garder.",
+    statut="validated",
+)
+def test_une_relance_automatique_attend_sous_le_plafond_meshy(atelier):
+    atelier.nous_sommes_le("2026-12-14 10:00")
+    # Comme F-03 : le 1er objet reçu rate ses contrôles, le suivant les passe.
+    atelier.programmer("gltf_validator", "valider", erreurs=[CONTROLE_RATE])
+    _regler_plafond_meshy(atelier, 50)
+    lot_id, objet = _ia_au_look(atelier)
+    atelier.appeler("POST", f"/lots/{lot_id}/lancer", 202)
+    _tant_qu_il_y_a_a_prendre(atelier)
+
+    def attend(quand: str) -> None:
+        """Le nouvel objet attend le plafond : rien de plus n'est commandé, la carte le dit, rien n'a échoué."""
+        commandes, credits, ligne = _commandes(atelier), _credits(atelier, lot_id), _carte(atelier, lot_id, objet)
+        taches = atelier.fabrication(lot_id)["taches"]
+        defauts = []
+        if commandes != 1 or credits != 42:
+            defauts.append(
+                f"rien ne devrait être commandé : Meshy a reçu {commandes} demande(s) d'objet 3D, le projet compte "
+                f"{credits} crédits (42 attendus : 4 images et le premier objet)"
+            )
+        if PLAFOND_ATTEINT not in (ligne.get("statut"), ligne.get("detail")):
+            defauts.append(f"sa carte devrait dire « {PLAFOND_ATTEINT} » : elle dit {_dit(ligne)}")
+        if ligne.get("statut") == EN_ECHEC or ligne.get("en_echec"):
+            defauts.append(f"il ne devrait pas être « {EN_ECHEC} » : sa carte dit {_dit(ligne)}")
+        if comptees := [t for t in taches if t["etat"] == "echouee" or t["tentatives"] > 1]:
+            defauts.append(f"aucune tentative ne devrait être comptée : {_resume(comptees)}")
+        attendu(
+            not defauts,
+            f"{quand}, le nouvel objet de « {objet['nom']} » passerait le plafond Meshy de 50 crédits (42 dépensés, 30 "
+            "de plus) : " + " ; ".join(defauts),
+        )
+
+    attend("les contrôles ratés")
+    # Dix minutes plus tard, le travail de fond a tourné encore.
+    atelier.nous_sommes_le("2026-12-14 10:10")
+    _tant_qu_il_y_a_a_prendre(atelier)
+    attend("dix minutes plus tard")
+
+    # Réglages · « Plafond Meshy » : 100. Un peu plus tard, le travail de fond a fini ce qu'il avait à faire.
+    _regler_plafond_meshy(atelier, 100)
+    atelier.nous_sommes_le("2026-12-14 10:20")
+    atelier.travailler()
+    commandes, credits = _commandes(atelier), _credits(atelier, lot_id)
+    essai = _carte(atelier, lot_id, objet)["essai"] or {}
+    attendu(
+        commandes == 2 and credits == 72 and essai.get("numero") == 2 and essai.get("etat") == "pret",
+        f"le plafond relevé à 100, l'app devrait commander seule le nouvel objet (30 crédits), sa fabrication n° 2 : "
+        f"Meshy a reçu {commandes} demande(s) d'objet 3D, le projet compte {credits} crédits (72 attendus), "
+        f"fabrication {essai!r}",
+    )
+    _pret_a_garder(atelier, lot_id, objet)
+    taches = atelier.fabrication(lot_id)["taches"]
+    comptees = [t for t in taches if t["etat"] == "echouee" or (t["etat"] == "terminee" and t["tentatives"] != 1)]
+    attendu(
+        not comptees,
+        f"l'attente du plafond ne devrait compter aucune tentative : chaque travail du projet tourne une fois, "
+        f"{_resume(comptees)}",
+    )
+
+
+@phrase(
+    "F-30",
+    "Les nouvelles tentatives d'un travail ne dépendent pas des relances automatiques : réglées à 0, un Blender qui "
+    "dépasse son délai à chaque tentative de la finition d'un objet fait par IA le fait quand même finir « En échec » "
+    "avec « Blender a mis trop de temps, 4 fois de suite · Refaire ».",
+    statut="validated",
+)
+def test_les_nouvelles_tentatives_d_un_travail_ne_dependent_pas_des_relances_automatiques(atelier):
+    # Réglages · Relances automatiques : 0, enregistré.
+    reglages = atelier.lire("/reglages")
+    reglages["files"]["relances_max"] = 0
+    atelier.appeler("PUT", "/reglages", 200, json=reglages)
+    # Un délai dépassé par tentative de la finition (1 + 3 reprises de la file), comme F-10.
+    for _ in range(4):
+        atelier.programmer("blender", "finir", erreur=DELAI_DEPASSE)
+    lot_id, objets = atelier.projet_a_valider(BESOIN, 1)
+    objet = objets[0]
+
+    finir = atelier.appels("blender", "finir")
+    ligne = _carte(atelier, lot_id, objet)
+    attendu(
+        len(finir) == 4 and ligne["statut"] == EN_ECHEC and ligne.get("detail") == TROP_LONG,
+        f"les relances automatiques réglées à 0, la finition de « {objet['nom']} » devrait garder ses 4 tentatives et "
+        f"finir « {EN_ECHEC} » avec « {TROP_LONG} » : Blender a dépassé son délai {len(finir)} fois ; sa carte dit "
+        f"{_dit(ligne)}",
     )

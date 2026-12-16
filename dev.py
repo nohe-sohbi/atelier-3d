@@ -43,6 +43,11 @@ FIN = "\033[0m"
 RELANCES_MAX = 3
 FENETRE_RELANCES_S = 300.0
 RIEN, RELANCER, ABANDONNER = "rien", "relancer", "abandonner"
+# Ouverte au réseau (--reseau), l'app ne sert un appareil qu'une fois accepté sur cet ordinateur.
+ACCEPTER_UN_APPAREIL = (
+    "Chaque appareil attend ton accord : sur cet ordinateur, l'app affiche « Un appareil demande l'accès » avec "
+    "son adresse ; « Accepter » lui ouvre l'app, « Retirer », dans Réglages, la lui referme."
+)
 
 
 def dire(texte: str) -> None:
@@ -112,10 +117,16 @@ def installer() -> int:
     return 0
 
 
+def _absent(module: str) -> bool:
+    """Le module n'est pas installé (« ruamel.yaml » ne l'est pas non plus quand « ruamel » manque)."""
+    try:
+        return importlib.util.find_spec(module) is None
+    except ModuleNotFoundError:
+        return True
+
+
 def _verifier_installation() -> bool:
-    manquants = [
-        m for m in ("fastapi", "uvicorn", "yaml", "httpx") if importlib.util.find_spec(m) is None
-    ]
+    manquants = [m for m in ("fastapi", "uvicorn", "yaml", "ruamel.yaml", "httpx") if _absent(m)]
     if manquants:
         dire(
             f"dépendances absentes dans cet environnement ({', '.join(manquants)}). Installe-les avec :"
@@ -131,21 +142,27 @@ def _verifier_installation() -> bool:
 
 
 def preparer_config() -> Path:
-    """Crée config.local.yaml au premier lancement, avec le chemin de Blender s'il est trouvé."""
+    """Crée config.local.yaml au premier lancement, avec le chemin de Blender s'il est trouvé, lisible par le seul
+    compte de l'utilisateur (il garde les clés) ; un fichier d'avant lisible par d'autres comptes se resserre.
+    """
     from api import chemins
+    from api import config as cfgmod
     from api.services import outils
 
     chemin = chemins.chemin_config()
     if chemin.exists():
+        if cfgmod.resserrer(chemin):
+            dire(
+                f"{chemin.name} ne se lit plus que par ton compte : il garde les clés des services"
+            )
         return chemin
-    chemin.parent.mkdir(parents=True, exist_ok=True)
     texte = chemins.chemin_config_exemple().read_text(encoding="utf-8")
     blender = outils.detecter_blender()
     if blender:
         # La première clé `chemin: ""` du fichier d'exemple est celle de Blender. Valeur écrite en chaîne JSON :
         # c'est une chaîne YAML valide même avec les antislashs d'un chemin Windows.
         texte = texte.replace('  chemin: ""', f"  chemin: {json.dumps(blender)}", 1)
-    chemin.write_text(texte, encoding="utf-8")
+    cfgmod.creer(texte)
     dire(f"{chemin.name} créé depuis l'exemple (tout en mode simulé)")
     if blender:
         dire(f"Blender détecté : {blender}")
@@ -559,8 +576,8 @@ def main(argv: list[str] | None = None) -> int:
                 ip = adresse_reseau()
                 dire(
                     f"Depuis un autre appareil du réseau : http://{ip or '<adresse de cette machine>'}:{port_web}"
-                    " (sans mot de passe : réseau de confiance seulement)"
                 )
+                dire(ACCEPTER_UN_APPAREIL)
             if not args.sans_navigateur:
                 webbrowser.open(adresse)
         elif all(p.poll() is None for p in sans_worker.values()):

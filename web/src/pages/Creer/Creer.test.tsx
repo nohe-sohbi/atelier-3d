@@ -2,6 +2,7 @@ import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  ESTIMATION_PROPOSITION,
   LOTS_A_TOI,
   LOTS_VIDES,
   LOT_CREE,
@@ -23,6 +24,7 @@ const BASE = {
   "GET /api/notifications": NOTIFICATIONS_VIDES,
   "GET /api/styles": STYLES,
   "GET /api/lots": LOTS_VIDES,
+  "POST /api/lots/estimation-proposition": ESTIMATION_PROPOSITION,
 };
 
 afterEach(() => vi.unstubAllGlobals());
@@ -42,9 +44,40 @@ describe("Créer", () => {
     expect(
       styles.getByRole("radio", { name: new RegExp(prets[0]!.nom) }),
     ).toBeChecked();
+    // Le style se choisit par son nom et sa version, comptée à partir de 1 ; jamais par son code.
+    expect(styles.getByText("Rome antique stylisée · v1")).toBeInTheDocument();
+    expect(styles.queryByText(/rome-stylise/)).not.toBeInTheDocument();
     expect(
       screen.getByRole("button", { name: /Proposer les objets/ }),
     ).toBeDisabled();
+  });
+
+  it("« Proposer les objets » dit son prix avant le clic, donné par l'API pour la phrase et le style, la flèche au bout", async () => {
+    expect(ESTIMATION_PROPOSITION.proposer).toBe(
+      "Proposer les objets · simulé, gratuit",
+    );
+    const { appels } = mockApi(BASE);
+    const utilisateur = userEvent.setup();
+    rendreApp("/");
+    await screen.findByRole("radiogroup", { name: "Style" });
+    await utilisateur.type(screen.getByLabelText("Ta demande"), "Une lanterne");
+    expect(
+      await screen.findByRole("button", {
+        name: "Proposer les objets · simulé, gratuit →",
+      }),
+    ).toBeEnabled();
+    // Le prix suit ce qui est tapé et le style choisi : l'API le chiffre, rien n'est enregistré.
+    await waitFor(() =>
+      expect(
+        appels
+          .filter((a) => a.chemin === "/api/lots/estimation-proposition")
+          .at(-1)?.corps,
+      ).toEqual({
+        besoin: "Une lanterne",
+        style_id: STYLES.styles.find((s) => s.etat === "valide")!.id,
+      }),
+    );
+    expect(appels.some((a) => a.chemin === "/api/lots")).toBe(false);
   });
 
   it("crée le projet avec la phrase et le style, demande la liste d'objets, puis ouvre l'écran Objets", async () => {
@@ -67,7 +100,10 @@ describe("Créer", () => {
     );
 
     expect(
-      await screen.findByRole("heading", { level: 2, name: "Ta demande" }),
+      await screen.findByRole("heading", {
+        level: 2,
+        name: "Ta demande et ton style",
+      }),
     ).toBeInTheDocument();
     const creation = appels.find(
       (a) => a.methode === "POST" && a.chemin === "/api/lots",
@@ -139,7 +175,7 @@ describe("Créer", () => {
     // Le même groupe que la pastille « Projets » du menu : rien n'est recompté ici.
     expect(
       appels
-        .filter((a) => a.chemin.startsWith("/api/lots"))
+        .filter((a) => a.methode === "GET" && a.chemin.startsWith("/api/lots"))
         .map((a) => a.chemin),
     ).toEqual(["/api/lots?groupe=a_toi"]);
     expect(LOTS_A_TOI.lots.length).toBeGreaterThan(3);
@@ -156,7 +192,7 @@ describe("Créer", () => {
     expect(echec.statut).toBe("1 objet en échec");
     expect(
       section.getByRole("link", { name: new RegExp(echec.statut) }),
-    ).toHaveAttribute("href", `/lots/${echec.id}/generation`);
+    ).toHaveAttribute("href", `/projets/${echec.id}/fabrication`);
     const titres = screen.getAllByRole("heading").map((h) => h.textContent);
     expect(titres.indexOf("À toi de jouer")).toBeLessThan(
       titres.indexOf("Que veux-tu créer ?"),
@@ -322,9 +358,17 @@ describe("Créer", () => {
     ).toBeChecked();
 
     // « Réessayer » : la même demande repart, telle quelle.
-    await utilisateur.click(screen.getByRole("button", { name: "Réessayer" }));
+    // Il renvoie la même demande : il dit le même prix que « Proposer les objets ».
+    await utilisateur.click(
+      await screen.findByRole("button", {
+        name: ESTIMATION_PROPOSITION.reessayer,
+      }),
+    );
     expect(
-      await screen.findByRole("heading", { level: 2, name: "Ta demande" }),
+      await screen.findByRole("heading", {
+        level: 2,
+        name: "Ta demande et ton style",
+      }),
     ).toBeInTheDocument();
     const creations = appels.filter(
       (a) => a.methode === "POST" && a.chemin === "/api/lots",
@@ -357,12 +401,25 @@ describe("Créer", () => {
       screen.getByRole("button", { name: /Proposer les objets/ }),
     );
     await screen.findByText("une proposition est déjà en cours");
-    await utilisateur.click(screen.getByRole("button", { name: "Réessayer" }));
+    // Il renvoie la même demande : il dit le même prix que « Proposer les objets ».
+    await utilisateur.click(
+      await screen.findByRole("button", {
+        name: ESTIMATION_PROPOSITION.reessayer,
+      }),
+    );
     expect(
-      await screen.findByRole("heading", { level: 2, name: "Ta demande" }),
+      await screen.findByRole("heading", {
+        level: 2,
+        name: "Ta demande et ton style",
+      }),
     ).toBeInTheDocument();
+    // Les envois (le prix de la demande, lu avant le clic, n'en est pas un).
     const posts = appels
-      .filter((a) => a.methode === "POST")
+      .filter(
+        (a) =>
+          a.methode === "POST" &&
+          a.chemin !== "/api/lots/estimation-proposition",
+      )
       .map((a) => a.chemin);
     expect(posts).toEqual([
       "/api/lots",
@@ -388,5 +445,36 @@ describe("Créer", () => {
     });
     expect(screen.getByLabelText("Ta demande")).toHaveValue("Des amphores");
     expect(appels.some((a) => a.methode === "POST")).toBe(false);
+  });
+  it("la demande tapée se garde : l'écran quitté puis rouvert (une page rechargée) la rend telle quelle ; le projet créé, elle s'efface", async () => {
+    mockApi({
+      ...BASE,
+      "POST /api/lots": LOT_CREE,
+      [`POST /api/lots/${LOT_CREE.id}/proposition`]: { tache_id: 7 },
+      [`GET /api/lots/${LOT_CREE.id}`]: LOT_CREE,
+      [`GET /api/lots/${LOT_CREE.id}/objets`]: OBJETS_VIDES,
+    });
+    const utilisateur = userEvent.setup();
+    const { unmount } = rendreApp("/");
+    await screen.findByRole("radiogroup", { name: "Style" });
+    await utilisateur.type(
+      screen.getByLabelText("Ta demande"),
+      "Des lanternes pour un phare",
+    );
+    unmount();
+    rendreApp("/");
+    expect(await screen.findByLabelText("Ta demande")).toHaveValue(
+      "Des lanternes pour un phare",
+    );
+    await screen.findByRole("radiogroup", { name: "Style" });
+    await utilisateur.click(
+      screen.getByRole("button", { name: /Proposer les objets/ }),
+    );
+    await screen.findByRole("heading", {
+      level: 2,
+      name: "Ta demande et ton style",
+    });
+    // Le projet créé et sa liste demandée : la demande a servi, son brouillon s'efface.
+    expect(window.localStorage.getItem("atelier.brouillon.creer")).toBeNull();
   });
 });

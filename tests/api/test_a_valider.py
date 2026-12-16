@@ -14,7 +14,7 @@ def _notes(client, lid: int) -> list[dict]:
     return [
         n
         for n in client.get("/api/notifications").json()["notifications"]
-        if n["lien"] == f"/lots/{lid}/revue"
+        if n["lien"] == f"/projets/{lid}/validation"
     ]
 
 
@@ -127,7 +127,7 @@ def _ecrire_a_la_main(conn, lid: int) -> int:
         "1 objet à valider · Camp",
         "Amphore",
         niveau="succes",
-        lien=f"/lots/{lid}/revue",
+        lien=f"/projets/{lid}/validation",
         lot_id=lid,
     )
 
@@ -187,8 +187,8 @@ def test_s_il_en_existe_plusieurs_il_n_en_reste_qu_une(client, conn, atelier):
 
 
 def _cocher(client, lid: int, oid: int, retenu: bool) -> None:
-    """La case de l'objet, à l'étape Objets."""
-    r = client.patch(f"/api/lots/{lid}/objets/{oid}", json={"retenu": retenu})
+    """La case de l'objet, à l'étape Objets ; décocher un objet lancé passe la confirmation de sa question."""
+    r = client.patch(f"/api/lots/{lid}/objets/{oid}", json={"retenu": retenu, "confirme": True})
     assert r.status_code == 200, r.text
 
 

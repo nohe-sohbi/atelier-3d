@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { ActionApi } from "../api/types";
 import { BoutonAction } from "../pages/Lots/BoutonAction";
+import { estDemandeDAcces } from "./demandesDAcces";
 import "./Bandeau.css";
 
 /** Après un geste accepté, l'écran se relit tout de suite, puis encore à ces délais : ce que le geste a demandé
@@ -108,5 +109,33 @@ export function NeFabriquePlus({
       precision="la fabrication"
       onFait={onFait}
     />
+  );
+}
+
+/** Les demandes d'accès des appareils du réseau, avec « Accepter » et « Refuser », tels que l'API les donne à
+ *  l'ordinateur ; chaque bouton dit l'appareil qu'il vise, pour le lecteur d'écran. */
+export function DemandesDAcces({
+  bandeaux,
+  onFait,
+}: {
+  bandeaux: Array<{ id: string; texte: string; actions: ActionApi[] }>;
+  onFait: () => void;
+}) {
+  const demandes = bandeaux.filter(estDemandeDAcces);
+  if (demandes.length === 0) return null;
+  return (
+    <div className="demandes-d-acces">
+      {demandes.map((b) => (
+        <Bandeau
+          key={b.id}
+          texte={b.texte}
+          actions={b.actions}
+          ton="alerte"
+          role="status"
+          precision={`: ${b.texte.split(" : ").slice(1).join(" : ") || b.texte}`}
+          onFait={onFait}
+        />
+      ))}
+    </div>
   );
 }

@@ -28,7 +28,7 @@ from datetime import UTC, datetime
 from api import config as cfgmod
 from api import db
 from api.adapters import get_claude, get_comfyui, get_itchio, get_meshy
-from api.services import derniers_tests, fabrication, taches, workers
+from api.services import derniers_tests, fabrication, plafond, taches, workers
 from worker import handlers
 from worker.periodiques import Periodiques
 
@@ -188,7 +188,7 @@ class Worker:
             restantes = [tid for tid, (_, f) in self._en_cours.items() if not f.done()]
         if restantes and self._conn is not None:
             for tid in restantes:
-                taches.remettre_en_attente(self._conn, tid, "arrêt du worker avant la fin")
+                taches.remettre_en_attente(self._conn, tid, "arrêt du travail de fond avant la fin")
             log.warning("arrêt : %d tâche(s) remise(s) en attente %s", len(restantes), restantes)
         self._executeur.shutdown(wait=False, cancel_futures=True)
         if self._conn is not None:
@@ -225,6 +225,9 @@ class Worker:
         if self.arret.is_set():
             return 0
         self.periodiques.tour(conn)
+        # Un travail qui attend le plafond Meshy repart dès que sa commande passe dessous ; sinon la file ne le prend
+        # pas : il ne tourne pas en rond.
+        plafond.liberer(conn, self.config())
         prises = 0
         for file, limite in cfgmod.limites_files(self.config()).items():
             while self.nb_en_cours(file) < limite:
@@ -279,6 +282,9 @@ class Worker:
                 )
                 taches.terminer_tache(conn, t["id"], resultat)
                 log.info("tâche %s (%s) terminée", t["id"], t["type"])
+            except taches.AttendLePlafond as e:
+                taches.attendre_le_plafond(conn, t["id"], e.plafond, e.texte)
+                log.info("tâche %s (%s) : attend le plafond Meshy", t["id"], t["type"])
             except InterruptedError as e:
                 taches.remettre_en_attente(conn, t["id"], f"interrompue : {e}")
                 log.info("tâche %s (%s) remise en attente", t["id"], t["type"])

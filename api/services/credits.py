@@ -3,18 +3,19 @@
 En mode réel il lit GET /openapi/v1/balance ; en mode simulé l'état local du simulateur.
 Si Meshy est injoignable, on renvoie None et on écrit un événement (au plus un toutes les 10 min) :
 l'interface affiche alors « solde non lu », jamais un chiffre inventé.
-Quand la part utilisée atteint le seuil réglé (80 % ou 90 %), une notification « crédits » s'écrit, une fois par mois.
+Quand la part utilisée atteint le seuil réglé (80 % ou 90 %), une notification « crédits » s'écrit, une fois par
+période de renouvellement (api/periode.py) et par mode : une alerte reçue en simulé n'empêche pas celle du réel.
 """
 
 from __future__ import annotations
 
 import sqlite3
 import time
-from datetime import UTC, datetime
 
 from api import config as cfgmod
+from api import periode
 from api.adapters import get_meshy
-from api.services import evenements
+from api.services import evenements, taches
 
 MESHY_INJOIGNABLE = "meshy_injoignable"
 DUREE_CACHE_S = 60.0
@@ -60,7 +61,7 @@ def solde_meshy(conn: sqlite3.Connection, cfg: dict) -> dict | None:
                     conn,
                     MESHY_INJOIGNABLE,
                     "Solde Meshy non lu",
-                    f"{type(e).__name__}: {e}"[:300],
+                    taches.en_clair(f"{type(e).__name__}: {e}"[:300]),
                     niveau="alerte",
                 )
             return None
@@ -89,18 +90,20 @@ def texte_solde(restants: int, mode: str) -> str:
 
 
 def _alerter_si_besoin(conn: sqlite3.Connection, cfg: dict, solde: dict) -> None:
-    """Notification « crédits » quand la part utilisée atteint le seuil de Réglages ; une seule par mois."""
+    """Notification « crédits » quand la part utilisée atteint le seuil de Réglages ; une seule par période de
+    renouvellement et par mode. Le mode se lit dans le détail de l'alerte, jamais dans son titre : une alerte d'une
+    autre période, de l'autre mode, ou d'avant (sans détail) n'empêche pas la nouvelle."""
     seuil = int(cfgmod.service(cfg, "meshy").get("alerte_pct", 80) or 0)
     if seuil <= 0 or solde["total"] <= 0:
         return
     pct = 100 * solde["utilises"] / solde["total"]
     if pct < seuil:
         return
-    d = datetime.now(UTC)
-    debut_du_mois = f"{d.year:04d}-{d.month:02d}-01T00:00:00Z"
+    jour = periode.jour_de(cfg)
     if conn.execute(
-        "SELECT 1 FROM evenements WHERE type = ? AND date >= ?",
-        (evenements.CREDITS_ALERTE, debut_du_mois),
+        "SELECT 1 FROM evenements WHERE type = ? AND date >= ? AND json_valid(detail) "
+        "AND json_extract(detail, '$.mode') = ?",
+        (evenements.CREDITS_ALERTE, periode.debut_iso(jour), solde["mode"]),
     ).fetchone():
         return
     simule = " (simulé)" if solde["mode"] == "simule" else ""
@@ -111,5 +114,6 @@ def _alerter_si_besoin(conn: sqlite3.Connection, cfg: dict, solde: dict) -> None
         f"{solde['restants']} crédits restants sur {solde['total']} ce mois-ci.",
         niveau="alerte",
         lien="/reglages",
+        detail={"mode": solde["mode"], "periode": periode.debut(jour).isoformat()},
     )
     conn.commit()

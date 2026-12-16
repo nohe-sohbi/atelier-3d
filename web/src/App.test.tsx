@@ -38,9 +38,13 @@ describe("Navigation", () => {
     const menu = within(
       screen.getByRole("navigation", { name: "Menu principal" }),
     );
-    for (const libelle of ["Créer", "Projets", "Bibliothèque", "Styles"]) {
+    for (const libelle of ["Créer", "Projets", "Styles"]) {
       expect(menu.getByRole("link", { name: libelle })).toBeInTheDocument();
     }
+    // La Bibliothèque et les Générateurs n'existent pas encore : ils ne sont pas au menu.
+    expect(
+      menu.queryByRole("link", { name: /Bibliothèque|Générateurs/ }),
+    ).not.toBeInTheDocument();
     expect(menu.getByRole("link", { name: "Créer" })).toHaveAttribute(
       "href",
       "/",
@@ -57,9 +61,6 @@ describe("Navigation", () => {
       "aria-current",
       "page",
     );
-
-    await utilisateur.click(menu.getByRole("link", { name: "Bibliothèque" }));
-    expect(screen.getByText("Arrive à l'étape 9 du plan")).toBeInTheDocument();
 
     await utilisateur.click(menu.getByRole("link", { name: "Styles" }));
     expect(
@@ -86,33 +87,30 @@ describe("Navigation", () => {
     ).toBeInTheDocument();
   });
 
-  it.each([
-    ["/bibliotheque", "Bibliothèque", 9],
-    ["/assets/ROM_PROP_Scutum_A", "Fiche asset", 9],
-    ["/generateurs", "Générateurs", 11],
-  ])(
-    "%s (%s) affiche « Arrive à l'étape %i du plan »",
-    async (chemin, titre, etape) => {
+  it.each([["/bibliotheque"], ["/assets/ROM_PROP_Scutum_A"], ["/generateurs"]])(
+    "%s, une page qui n'existe pas encore, dit « Cette page n'existe pas » sans renvoyer à une « étape du plan »",
+    async (chemin) => {
       mockApi(API);
       rendreApp(chemin);
       expect(
-        screen.getByRole("heading", { level: 1, name: titre }),
+        await screen.findByRole("heading", {
+          level: 1,
+          name: "Cette page n'existe pas",
+        }),
       ).toBeInTheDocument();
-      expect(
-        screen.getByText(`Arrive à l'étape ${etape} du plan`),
-      ).toBeInTheDocument();
+      expect(screen.queryByText(/étape \d+ du plan/)).not.toBeInTheDocument();
       // Attend la fin des chargements du menu et des notifications
       await screen.findByText(/Renouvelés le 1er novembre/);
       await screen.findByRole("button", { name: "Notifications : 1 nouvelle" });
     },
   );
 
-  it("/lots/:id/references : l'en-tête du projet, puis l'écran Look", async () => {
+  it("/projets/:id/look : l'en-tête du projet, puis l'écran Look", async () => {
     mockApi({
       ...API,
       [`GET /api/lots/${LOT_ENTETE_PROPOSE.id}/references`]: REFERENCES,
     });
-    rendreApp(`/lots/${LOT_ENTETE_PROPOSE.id}/references`);
+    rendreApp(`/projets/${LOT_ENTETE_PROPOSE.id}/look`);
     expect(
       await screen.findByRole("heading", {
         level: 1,
@@ -124,13 +122,13 @@ describe("Navigation", () => {
     ).toBeInTheDocument();
   });
 
-  it("/lots/:id/revue : l'en-tête du projet, puis la Validation de ses objets", async () => {
+  it("/projets/:id/validation : l'en-tête du projet, puis la Validation de ses objets", async () => {
     mockApi({
       ...API,
       [`GET /api/lots/${LOT_ENTETE_VALIDATION.id}`]: LOT_ENTETE_VALIDATION,
       [`GET /api/lots/${LOT_ENTETE_VALIDATION.id}/validation`]: VALIDATION,
     });
-    rendreApp(`/lots/${LOT_ENTETE_VALIDATION.id}/revue`);
+    rendreApp(`/projets/${LOT_ENTETE_VALIDATION.id}/validation`);
     expect(
       await screen.findByRole("heading", {
         level: 1,

@@ -15,6 +15,7 @@ from __future__ import annotations
 import copy
 import json
 import os
+import re
 import shutil
 import sys
 import tempfile
@@ -31,6 +32,12 @@ RENOUVELLEMENT_FIGE = "Renouvelés le 1er novembre"
 BLENDER_AILLEURS = "/opt/blender-5.2/blender"
 POIDS_ZIP_FIGE = 54_000
 SERVICES_TESTES = ("meshy", "claude", "comfyui", "itchio", "blender", "gltf_validator")
+# Un téléphone du réseau, par le mandataire de l'interface ouverte au réseau (api/acces.py).
+TELEPHONE = "192.168.1.42"
+NAVIGATEUR_TELEPHONE = (
+    "Mozilla/5.0 (iPhone; CPU iPhone OS 18_2 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) "
+    "Version/18.2 Mobile/15E148 Safari/604.1"
+)
 
 
 def _remplir(conn, client) -> None:
@@ -87,7 +94,7 @@ def _remplir(conn, client) -> None:
         evenements.REVUE_PRETE,
         "4 objets à valider · Lot test",
         "Amphore, Caisse, Lanterne et 1 autre",
-        lien="/lots/1/revue",
+        lien="/projets/1/validation",
     )
     n2 = evenements.ecrire(
         conn, evenements.BANC_TERMINE, "Banc d'essai terminé", "", lien="/generateurs"
@@ -182,6 +189,11 @@ def _lots(client, contrat: dict, pilote: int) -> None:
     """Un lot de bout en bout : créé vide, brief rempli, liste proposée (Claude simulé, vrai worker), demande pour
     Claude Code, un objet décoché, un refus de validation, l'« À créer » passé en IA, brief validé ; puis une
     version plus récente du style, pour « Appliquer la v1 »."""
+    # Créer, avant le clic : le prix de « Proposer les objets » pour la demande tapée et le style choisi.
+    contrat["POST /api/lots/estimation-proposition"] = client.post(
+        "/api/lots/estimation-proposition",
+        json={"besoin": "Des tonneaux et des caisses.", "style_id": pilote},
+    ).json()
     lot = client.post("/api/lots", json={}).json()
     contrat["POST /api/lots"] = lot
     lid = lot["id"]
@@ -206,6 +218,14 @@ def _lots(client, contrat: dict, pilote: int) -> None:
     contrat["GET /api/lots/{id}/objets#propose"] = objets
     contrat["GET /api/lots/{id}#propose"] = client.get(
         f"/api/lots/{lid}", params={"etape": "brief"}
+    ).json()
+    # Ouverte par une adresse (un vieux favori, un lien), la Validation d'un projet resté à l'étape Objets : aucun objet
+    # n'est allé au Look ni n'a été fabriqué, rien à valider.
+    contrat["GET /api/lots/{id}#objets_a_la_validation"] = client.get(
+        f"/api/lots/{lid}", params={"etape": "revue"}
+    ).json()
+    contrat["GET /api/lots/{id}/validation#objets"] = client.get(
+        f"/api/lots/{lid}/validation"
     ).json()
     a_creer = next(o for o in objets["objets"] if o["voie"] == "a_creer")
     autre = next(
@@ -255,7 +275,8 @@ def _lots(client, contrat: dict, pilote: int) -> None:
     contrat["POST /api/lots/{id}/objets/{oid}/propositions"] = client.post(
         f"/api/lots/{lid}/objets/{premier['id']}/propositions", json={}
     ).json()
-    contrat["POST /api/lots/{id}/objets/{oid}/propositions#409"] = client.post(
+    # Le même geste, renvoyé pendant la préparation (deux onglets) : la même série, rien de plus à payer.
+    contrat["POST /api/lots/{id}/objets/{oid}/propositions#encore"] = client.post(
         f"/api/lots/{lid}/objets/{premier['id']}/propositions", json={}
     ).json()
     if autres:
@@ -375,6 +396,8 @@ def generer() -> dict:
                 _validation(client, contrat, racine)
                 _echecs(client, contrat)
                 _outils(client, contrat)
+                _etape_objets(client, contrat)
+                _appareils(client, contrat)
     return normaliser(contrat)
 
 
@@ -459,8 +482,12 @@ def _validation(client, contrat: dict, racine: Path) -> None:
     contrat["POST /api/lots/{id}/objets/{oid}/decision#garder"] = client.post(
         f"/api/lots/{lid}/objets/{nette}/decision", json={"decision": "garder"}
     ).json()
-    contrat["POST /api/lots/{id}/objets/{oid}/decision#409"] = client.post(
+    # Déjà gardé dans un autre onglet : la même décision répond sans erreur, avec l'heure ; la contraire est refusée.
+    contrat["POST /api/lots/{id}/objets/{oid}/decision#deja"] = client.post(
         f"/api/lots/{lid}/objets/{nette}/decision", json={"decision": "garder"}
+    ).json()
+    contrat["POST /api/lots/{id}/objets/{oid}/decision#409"] = client.post(
+        f"/api/lots/{lid}/objets/{nette}/decision", json={"decision": "jeter"}
     ).json()
     # L'Essai tant qu'un objet reste à valider : l'objet gardé, et le compte de la Validation.
     contrat["GET /api/lots/{id}/essai#pas_pret"] = client.get(f"/api/lots/{lid}/essai").json()
@@ -657,6 +684,81 @@ def _outils(client, contrat: dict) -> None:
             ).json()
 
 
+def _appareils(client, contrat: dict) -> None:
+    """Ouverte au réseau : un téléphone attend l'accord de l'ordinateur (sa page d'attente), l'ordinateur voit sa
+    demande à l'accueil et l'accepte ; Réglages le montre, lu de l'ordinateur (« Retirer ») comme du téléphone. Un
+    autre appareil, refusé, reste dehors."""
+    from fastapi.testclient import TestClient
+
+    def appareil(adresse: str) -> TestClient:
+        return TestClient(
+            client.app,
+            client=("127.0.0.1", 51234),
+            headers={"X-Forwarded-For": adresse, "User-Agent": NAVIGATEUR_TELEPHONE},
+        )
+
+    telephone = appareil(TELEPHONE)
+    contrat["GET /api/appareils/moi"] = client.get("/api/appareils/moi").json()
+    contrat["GET /api/menu#en_attente"] = telephone.get("/api/menu").json()
+    contrat["GET /api/appareils/moi#en_attente"] = telephone.get("/api/appareils/moi").json()
+    menu = client.get("/api/menu").json()
+    contrat["GET /api/menu#demande_acces"] = menu
+    demande = next(b for b in menu["bandeaux"] if b["id"].startswith("demande_acces_"))
+    accepter = next(a for a in demande["actions"] if a["texte"] == "Accepter")
+    contrat["POST /api/appareils/{id}/accepter"] = client.post(accepter["post"]).json()
+    contrat["GET /api/appareils/moi#accepte"] = telephone.get("/api/appareils/moi").json()
+    contrat["GET /api/reglages#appareil_accepte"] = client.get("/api/reglages").json()
+    contrat["GET /api/reglages#telephone"] = telephone.get("/api/reglages").json()
+    autre = appareil("192.168.1.77")
+    autre.get("/api/menu")
+    demande = next(
+        b
+        for b in client.get("/api/menu").json()["bandeaux"]
+        if b["id"].startswith("demande_acces_")
+    )
+    refuser = next(a for a in demande["actions"] if a["texte"] == "Refuser")
+    contrat["POST /api/appareils/{id}/refuser"] = client.post(refuser["post"]).json()
+    contrat["GET /api/appareils/moi#refuse"] = autre.get("/api/appareils/moi").json()
+    retirer = contrat["GET /api/reglages#appareil_accepte"]["etat"]["appareils"]["appareils"][0]
+    contrat["POST /api/appareils/{id}/retirer"] = client.post(retirer["actions"][0]["post"]).json()
+
+
+def _etape_objets(client, contrat: dict) -> None:
+    """L'étape Objets ne défait rien. Un projet neuf dont la liste reproposée ferait perdre un choix (un objet décoché
+    que Claude ne repropose pas) : elle attend, avec « Reproposer » et « Annuler ». Puis le projet de `_echecs`, lancé :
+    son étape Objets (la question de la case d'un objet lancé, « Ajouter · 12 crédits »), la façon d'un nom tapé, et un
+    objet ajouté, ou refusé sans nom."""
+    lot = client.post("/api/lots", json={"besoin": "Du matériel de pêche pour une barque."}).json()
+    neuf = lot["id"]
+    client.post(f"/api/lots/{neuf}/proposition")
+    _faire_tourner_le_worker()
+    objets = client.get(f"/api/lots/{neuf}/objets").json()["objets"]
+    decor = next(o for o in objets if o["type_objet"].startswith("decor"))
+    client.patch(f"/api/lots/{neuf}/objets/{decor['id']}", json={"retenu": False})
+    client.patch(
+        f"/api/lots/{neuf}",
+        json={"besoin": "Des amphores et des caisses pour un entrepôt du port."},
+    )
+    client.post(f"/api/lots/{neuf}/proposition")
+    _faire_tourner_le_worker()
+    contrat["GET /api/lots/{id}/objets#reproposition"] = client.get(
+        f"/api/lots/{neuf}/objets"
+    ).json()
+
+    lid = contrat["GET /api/lots/{id}/generation"]["lot_id"]
+    contrat["GET /api/lots/{id}/objets#lance"] = client.get(f"/api/lots/{lid}/objets").json()
+    contrat["POST /api/lots/{id}/estimation-ajout"] = client.post(
+        f"/api/lots/{lid}/estimation-ajout", json={"nom": "Lanterne"}
+    ).json()
+    taille = {"largeur": 0.35, "profondeur": 0.35, "hauteur": 0.9}
+    contrat["POST /api/lots/{id}/objets#422"] = client.post(
+        f"/api/lots/{lid}/objets", json={"nom": " ", "dimensions": taille}
+    ).json()
+    contrat["POST /api/lots/{id}/objets"] = client.post(
+        f"/api/lots/{lid}/objets", json={"nom": "Lanterne", "dimensions": taille, "prix": 12}
+    ).json()
+
+
 def _figer_les_tests(valeur) -> None:
     """Le texte daté d'un dernier test (« Introuvable · testé à 10 h 00 ») dépend du fuseau de la machine : figé."""
     if isinstance(valeur, list):
@@ -669,13 +771,29 @@ def _figer_les_tests(valeur) -> None:
             _figer_les_tests(element)
 
 
+# L'heure d'une décision déjà prise (« Déjà gardé à 8 h 00 »), à l'horloge de la machine : figée comme TESTE_FIGE.
+_DECISION_DATEE = re.compile(r"(Déjà (?:gardé|jeté)) (?:le [^·:]+? )?à \d{1,2} h \d{2}")
+DECISION_FIGEE = r"\1 à 8 h 00"
+
+
+def _figer_les_decisions(valeur):
+    """« Déjà gardé à 10 h 12 » dépend du fuseau de la machine : figé."""
+    if isinstance(valeur, str):
+        return _DECISION_DATEE.sub(DECISION_FIGEE, valeur)
+    if isinstance(valeur, list):
+        return [_figer_les_decisions(v) for v in valeur]
+    if isinstance(valeur, dict):
+        return {k: _figer_les_decisions(v) for k, v in valeur.items()}
+    return valeur
+
+
 def normaliser(contrat: dict) -> dict:
     """Fige ce qui dépend du jour (texte de renouvellement de la jauge) et de la machine (durée d'une tâche, poids
     d'un .zip : sa compression dépend de la zlib de la machine ; l'heure locale d'un dernier test).
     """
     from api.services import pack
 
-    contrat = copy.deepcopy(contrat)
+    contrat = _figer_les_decisions(copy.deepcopy(contrat))
     _figer_les_tests(contrat)
     for cle, valeur in contrat.items():
         if isinstance(valeur, dict) and isinstance(valeur.get("pack"), dict):

@@ -24,12 +24,14 @@ import sqlite3
 from pathlib import Path
 from typing import Any, NoReturn
 
+import httpx
+
 from api import config as cfgmod
 from api import db
 from api.adapters import _commun
 from api.adapters.claude import get_claude
 from api.adapters.claude.base import AVIS_MAX_TOKENS, SCHEMA_AVIS, ReponseIllisible
-from api.services import couts, evenements, fabrication, taches
+from api.services import adresses, couts, evenements, fabrication, taches
 from api.services import lots as lots_svc
 from api.services.taches import TacheDefinitive
 from pipeline import validate
@@ -39,8 +41,10 @@ BOUTON = "Demander l'avis de l'IA"
 RELANCE = "Réessayer"
 CONSEILS = {True: "Mieux vaut le garder", False: "Mieux vaut ne pas le garder"}
 DEJA_LA = "L'avis de l'IA est déjà là pour cette fabrication"
-COUPE = "l'appel à Claude a été coupé (arrêt du worker ou coupure)"
+COUPE = "l'appel à Claude a été coupé (l'app s'est arrêtée pendant l'appel)"
 PIXELS_PAR_CASE = 28  # une image coûte ceil(largeur / 28) × ceil(hauteur / 28) jetons
+# Une vue de la Validation (pipeline/rendu.py, TAILLE_PX) : 512 px de côté, 361 jetons.
+TAILLE_VUE_PX = 512
 JETONS_IMAGE_ILLISIBLE = (
     4784  # la plus grosse image qu'un modèle lit : le compte au plus d'une vue illisible
 )
@@ -76,6 +80,11 @@ def _contexte(conn: sqlite3.Connection, essai: dict) -> str:
         "JOIN lots l ON l.id = o.lot_id LEFT JOIN styles s ON s.id = l.style_id WHERE o.id = ?",
         (essai["objet_id"],),
     ) or {"nom": "", "type_objet": "", "description": "", "style": None}
+    return _texte_du_contexte(o)
+
+
+def _texte_du_contexte(o: dict) -> str:
+    """Le texte qui accompagne les 5 vues, pour cet objet ({nom, type_objet, description, style})."""
     return (
         "Voici les 5 vues (face, dos, profil, trois quarts, dessus) d'un objet 3D fabriqué pour un jeu vidéo.\n"
         f"Objet : {o['nom']}"
@@ -111,8 +120,33 @@ def prix_au_plus(cfg: dict, modele: str, images: list[Path], contexte: str) -> f
     return None if usd is None else math.ceil(round(usd * 100, 6)) / 100
 
 
-def _dollars(usd: float) -> str:
+def prix_au_plus_d_un_avis(cfg: dict) -> float | None:
+    """Ce qu'un avis peut coûter au plus en réel, sans vues sous la main (Réglages, avant de passer Claude en réel) :
+    les 5 vues de la Validation, à leur taille (`TAILLE_VUE_PX`), et le texte qui les accompagne, la réponse au plus
+    long, au tarif du modèle réglé ; None quand il n'a pas de tarif connu."""
+    texte = _texte_du_contexte({"nom": "", "type_objet": "", "description": "", "style": None})
+    texte += json.dumps(SCHEMA_AVIS, ensure_ascii=False)
+    vue = math.ceil(TAILLE_VUE_PX / PIXELS_PAR_CASE) ** 2
+    entree = len(validate.VUES) * vue + math.ceil(len(texte) / CARACTERES_PAR_JETON)
+    modele = str(cfgmod.service(cfg, "claude").get("modele") or "")
+    usd = couts.usd_claude(cfg, modele, entree, AVIS_MAX_TOKENS)
+    return None if usd is None else math.ceil(round(usd * 100, 6)) / 100
+
+
+def dollars(usd: float) -> str:
+    """Un prix en dollars comme l'écran l'écrit : « 0,12 $ »."""
     return f"{usd:.2f}".replace(".", ",") + " $"
+
+
+# Le prix d'un appel à Claude, tel qu'un bouton le dit après « · » : en simulé, rien n'est payé ; en réel, son prix au
+# plus ; sans tarif connu pour le modèle, pas de prix inventé.
+SIMULE_GRATUIT = "simulé, gratuit"
+PRIX_INCONNU = "prix inconnu (tarif du modèle absent)"
+
+
+def au_plus(usd: float) -> str:
+    """« 0,12 $ au plus » : le prix au plus d'un appel réel à Claude."""
+    return f"{dollars(usd)} au plus"
 
 
 def _sans_tarif(modele: str) -> str:
@@ -120,6 +154,15 @@ def _sans_tarif(modele: str) -> str:
         f"pas de tarif connu pour le modèle {modele} : renseigne-le dans config.local.yaml "
         "(services.claude.tarifs_usd_par_million) pour demander un avis réel"
     )
+
+
+def prix_d_un_avis(conn: sqlite3.Connection, cfg: dict, essai_id: int) -> float | None:
+    """Ce qu'une demande d'avis sur cette fabrication peut coûter au plus, en réel (`prix_au_plus`) ; None quand la
+    fabrication n'est plus là ou que le modèle n'a pas de tarif connu."""
+    essai = db.une(conn, "SELECT * FROM essais WHERE id = ?", (essai_id,))
+    if essai is None:
+        return None
+    return prix_au_plus(cfg, get_claude(cfg).modele, _images(essai), _contexte(conn, essai))
 
 
 def _prix_reel(cfg: dict, modele: str, images: list[Path], contexte: str) -> float:
@@ -195,12 +238,12 @@ def vue(conn: sqlite3.Connection, cfg: dict | None, essai: dict) -> dict[str, An
             "conseil": CONSEILS[pret["garder"]],
             "phrase": str(pret.get("phrase") or "") or None,
             "prix": (
-                "simulé, gratuit"
+                SIMULE_GRATUIT
                 if simule
                 else (
                     "prix inconnu (tarif du modèle absent)"
                     if usd is None
-                    else ("moins de 0,01 $" if 0 < usd < 0.005 else _dollars(float(usd)))
+                    else ("moins de 0,01 $" if 0 < usd < 0.005 else dollars(float(usd)))
                 )
             ),
         }
@@ -215,13 +258,13 @@ def vue(conn: sqlite3.Connection, cfg: dict | None, essai: dict) -> dict[str, An
     if manquantes:
         base["erreur"] = f"il manque des vues de l'objet : {', '.join(manquantes)}"
     elif not reel:
-        prix_texte = "simulé, gratuit"
+        prix_texte = SIMULE_GRATUIT
     else:
         prix = prix_au_plus(cfg, claude.modele, images, _contexte(conn, essai))
         if prix is None:
             base["erreur"] = _sans_tarif(claude.modele)
         else:
-            prix_texte = f"{_dollars(prix)} au plus"
+            prix_texte = au_plus(prix)
     if prix_texte:
         base["bouton"] = f"{RELANCE if echec else BOUTON} · {prix_texte}"
     if echec:
@@ -352,9 +395,9 @@ def _noter_cout(
 
 
 def _message(e: Exception) -> str:
-    """Une erreur d'appel lisible (HTTP, réseau), sans jamais la clé."""
-    texte = _commun.erreur_http(e)
-    return str(e) if texte.startswith(f"{type(e).__name__}: ") else texte
+    """Une erreur d'appel lisible (HTTP, réseau), sans jamais la clé ni nom d'erreur ; une erreur que l'app a écrite
+    elle-même se lit telle quelle."""
+    return _commun.erreur_http(e) if isinstance(e, httpx.HTTPError) else str(e)
 
 
 # Un appel en vol se note dans la reprise de la tâche (`appel_parti`), qui survit à un arrêt du worker et à une coupure.
@@ -419,7 +462,7 @@ def _noter_estimation(
             "objet_id": essai["objet_id"],
         },
     )
-    return f" ; faute de réponse, son prix au plus ({_dollars(float(prix))}) compte dans la dépense du mois"
+    return f" ; faute de réponse, son prix au plus ({dollars(float(prix))}) compte dans la dépense du mois"
 
 
 def _appel_coupe(
@@ -560,7 +603,7 @@ def executer(
             f"Avis de l'IA{' (simulé)' if simule else ''} : {objet['nom'] if objet else essai['id']}",
             CONSEILS[lu["garder"]],
             niveau="info",
-            lien=(f"/lots/{lot_id}/revue?objet={essai['objet_id']}" if lot_id else None),
+            lien=(adresses.projet(lot_id, "revue", objet=essai["objet_id"]) if lot_id else None),
             lot_id=lot_id,
             objet_id=essai["objet_id"],
             tache_id=tache_id,

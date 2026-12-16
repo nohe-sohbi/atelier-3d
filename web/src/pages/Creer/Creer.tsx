@@ -6,7 +6,8 @@ import {
   type FormEvent,
 } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { api, messageErreur } from "../../api/client";
+import { adresseProjet } from "../../adresses";
+import { api, champsRefuses, messageErreur } from "../../api/client";
 import {
   signalerChangement,
   surChangementEtPeriodique,
@@ -14,6 +15,7 @@ import {
 import type {
   Bandeau as BandeauApi,
   EnTeteLot,
+  EstimationProposition,
   LotResume,
   Lots,
   Menu,
@@ -21,6 +23,9 @@ import type {
   Styles,
 } from "../../api/types";
 import { Bandeau, NeFabriquePlus } from "../../components/Bandeau";
+import { estDemandeDAcces } from "../../components/demandesDAcces";
+import { BROUILLONS, useBrouillon } from "../../components/brouillon";
+import { ZoneDeTexte } from "../../components/Champ";
 import { Erreur } from "../../components/Etats";
 import { nomDuLot } from "../Lots/commun";
 import "./Creer.css";
@@ -28,6 +33,8 @@ import "./Creer.css";
 /** « À toi de jouer » montre les premiers projets qui attendent un geste : l'API dit lesquels (`groupe=a_toi` : un
  *  objet en échec, des objets à valider, un look à choisir, un pack à télécharger), la pastille du menu les compte. */
 const MONTRES = 3;
+/** Une demande : 4 000 caractères au plus (la règle de l'API). */
+const DEMANDE_MAX = 4000;
 
 /**
  * Créer (la page d'accueil) : une phrase, un style, et l'app propose la liste des objets.
@@ -36,12 +43,18 @@ const MONTRES = 3;
  */
 export function Creer() {
   const naviguer = useNavigate();
-  const [besoin, setBesoin] = useState("");
+  // La demande tapée se garde à chaque frappe : un rechargement, une autre page puis celle-ci la rendent telle quelle.
+  const [besoin, setBesoin, effacerBrouillon] = useBrouillon(
+    BROUILLONS.creer,
+    "",
+  );
   const [styles, setStyles] = useState<StyleResume[] | null>(null);
   const [styleId, setStyleId] = useState<number | null>(null);
   const [attente, setAttente] = useState<LotResume[]>([]);
   const [bandeaux, setBandeaux] = useState<BandeauApi[]>([]);
   const [erreur, setErreur] = useState<string | null>(null);
+  // La demande refusée (trop longue) : dit sous son champ.
+  const [refusDemande, setRefusDemande] = useState<string | null>(null);
   // Ce qui a échoué : l'envoi de la demande (« Réessayer » la renvoie telle quelle) ou la lecture de l'écran.
   const [envoiRate, setEnvoiRate] = useState(false);
   const projetCree = useRef<{
@@ -50,12 +63,43 @@ export function Creer() {
     styleId: number;
   } | null>(null);
   const [occupe, setOccupe] = useState(false);
+  // Le prix de la demande, avant le clic : l'API le dit pour la phrase tapée et le style choisi (en simulé « simulé,
+  // gratuit », en réel le prix au plus d'un appel à Claude). Sans lui, le bouton ne dit pas de prix inventé.
+  const [estimation, setEstimation] = useState<EstimationProposition | null>(
+    null,
+  );
+
+  useEffect(() => {
+    if (styleId === null) return;
+    const controle = new AbortController();
+    const minuteur = window.setTimeout(
+      () => {
+        api<EstimationProposition>("/lots/estimation-proposition", {
+          method: "POST",
+          body: JSON.stringify({ besoin: besoin.trim(), style_id: styleId }),
+          signal: controle.signal,
+        })
+          .then(setEstimation)
+          .catch(() => {
+            if (!controle.signal.aborted) setEstimation(null);
+          });
+      },
+      besoin ? 300 : 0,
+    );
+    return () => {
+      window.clearTimeout(minuteur);
+      controle.abort();
+    };
+  }, [besoin, styleId]);
 
   // Les bandeaux suivent l'app sans recharger la page : ils se relisent comme le menu. Sans réponse, l'accueil
   // garde ce qu'il montrait : le formulaire ne dépend pas d'eux.
   const lireBandeaux = useCallback(() => {
     api<Menu>("/menu")
-      .then((m) => setBandeaux(m.bandeaux ?? []))
+      // Une demande d'accès d'un appareil se montre sous l'en-tête, sur chaque page : l'accueil ne la répète pas.
+      .then((m) =>
+        setBandeaux((m.bandeaux ?? []).filter((b) => !estDemandeDAcces(b))),
+      )
       .catch(() => undefined);
   }, []);
 
@@ -104,11 +148,17 @@ export function Creer() {
         projetCree.current = cree;
       }
       await api(`/lots/${cree.id}/proposition`, { method: "POST" });
+      // La demande a servi : son brouillon s'efface.
+      effacerBrouillon();
       signalerChangement();
-      naviguer(`/lots/${cree.id}/brief`);
+      naviguer(adresseProjet(cree.id, "brief"));
     } catch (err) {
-      setErreur(messageErreur(err));
-      setEnvoiRate(true);
+      const sousLaDemande = champsRefuses(err).besoin;
+      if (sousLaDemande) setRefusDemande(sousLaDemande);
+      else {
+        setErreur(messageErreur(err));
+        setEnvoiRate(true);
+      }
       setOccupe(false);
     }
   };
@@ -179,13 +229,19 @@ export function Creer() {
           <label htmlFor="creer-besoin" className="creer__etiquette">
             Ta demande
           </label>
-          <textarea
+          <ZoneDeTexte
             id="creer-besoin"
             className="creer__saisie"
             rows={3}
-            value={besoin}
+            large
+            max={DEMANDE_MAX}
+            valeur={besoin}
+            erreur={refusDemande}
             placeholder="Ex. des tonneaux, des caisses et une lanterne pour un petit port de pêche, un peu usés"
-            onChange={(e) => setBesoin(e.target.value)}
+            onChange={(v) => {
+              setBesoin(v);
+              setRefusDemande(null);
+            }}
           />
         </div>
 
@@ -222,7 +278,7 @@ export function Creer() {
                     <i key={c.hex} style={{ background: c.hex }} />
                   ))}
                 </span>
-                <span className="creer__style-nom">{s.nom}</span>
+                <span className="creer__style-nom">{s.libelle}</span>
                 {s.description ? (
                   <span className="creer__style-texte">{s.description}</span>
                 ) : null}
@@ -235,6 +291,7 @@ export function Creer() {
           <Erreur
             message={erreur}
             onReessayer={occupe ? undefined : envoiRate ? envoyer : charger}
+            reessayer={envoiRate ? estimation?.reessayer : undefined}
           />
         ) : null}
 
@@ -244,7 +301,9 @@ export function Creer() {
             className="bouton bouton--primaire"
             disabled={!besoin.trim() || styleId === null || occupe}
           >
-            {occupe ? "Préparation…" : "Proposer les objets →"}
+            {occupe
+              ? "Préparation…"
+              : `${estimation?.proposer ?? "Proposer les objets"} →`}
           </button>
           <span className="creer__note">
             L'app lit ta phrase et te propose une liste d'objets : tu la valides

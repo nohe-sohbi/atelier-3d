@@ -3,6 +3,7 @@ import copy
 import yaml
 
 from api import config as cfgmod
+from tests.conftest import ecrire_config
 
 CLES_SERVICES = {"meshy", "claude", "comfyui", "itchio"}
 
@@ -19,10 +20,13 @@ def _cles_en_clair(obj) -> list:
 
 
 def _base(client):
+    """La page entière, sans ce qu'elle a lu (`lu`) : tout ce qui est envoyé s'écrit, comme une page envoyée entière
+    avant que l'écran n'envoie que ce qui a changé (tests/api/test_reglages_changes.py)."""
     r = client.get("/api/reglages")
     assert r.status_code == 200
     j = r.json()
     j.pop("etat")
+    j.pop("lu")
     return j
 
 
@@ -35,6 +39,7 @@ def test_get_structure(client):
         "cle_api_definie": False,
         "cle_api_apercu": "",
         "credits_mensuels": 1000,
+        "plafond_mensuel_credits": 1000,
         "renouvellement_jour": 1,
         "alerte_pct": 80,
     }
@@ -120,11 +125,15 @@ def test_put_cle_absente_ou_vide_inchangee_null_efface(client, atelier):
 def test_put_valeurs_conservees_et_relues(client, atelier):
     corps = _base(client)
     corps["services"]["meshy"].update(
-        {"renouvellement_jour": 15, "alerte_pct": 90, "credits_mensuels": 2000}
+        {
+            "renouvellement_jour": 15,
+            "alerte_pct": 90,
+            "credits_mensuels": 2000,
+            "plafond_mensuel_credits": 1500,
+        }
     )
-    corps["services"]["claude"].update(
-        {"modele": "claude-haiku-5-5", "plafond_mensuel_usd": 2.5, "mode": "reel"}
-    )
+    # Passer en réel demande un test réussi de la clé (tests/api/test_reel.py) : le mode reste simulé ici.
+    corps["services"]["claude"].update({"modele": "claude-haiku-5-5", "plafond_mensuel_usd": 2.5})
     corps["files"].update({"gpu": 1, "meshy": 5, "blender": 1, "relances_max": 1})
     corps["notifications"]["bureau"] = True
     corps["outils"]["blender"]["chemin"] = "/opt/blender/blender"
@@ -154,29 +163,38 @@ def test_put_valeurs_conservees_et_relues(client, atelier):
 
 
 def test_put_validation_422(client):
+    """Une valeur hors règle est refusée, avec la phrase de sa règle sous son champ (chemin pointé) ; rien n'est
+    écrit, et rien de ce qui a été envoyé ne ressort (une clé d'API)."""
     corps = _base(client)
     cas = [
-        lambda c: c["services"]["meshy"].update(renouvellement_jour=7),
-        lambda c: c["services"]["meshy"].update(alerte_pct=50),
-        lambda c: c["services"]["claude"].update(modele="gpt-9"),
-        lambda c: c["services"]["claude"].update(mode="peut-etre"),
-        lambda c: c["services"]["comfyui"].update(url="pas une url"),
-        lambda c: c["services"]["itchio"].update(canal=""),
-        lambda c: c["files"].update(gpu=0),
-        lambda c: c["files"].update(relances_max=9),
-        lambda c: c["bibliotheque"].update(purge_rejets_jours=-1),
-        lambda c: c.pop("files"),
+        (
+            "services.meshy.renouvellement_jour",
+            lambda c: c["services"]["meshy"].update(renouvellement_jour=29),
+        ),
+        ("services.meshy.alerte_pct", lambda c: c["services"]["meshy"].update(alerte_pct=50)),
+        ("services.claude.modele", lambda c: c["services"]["claude"].update(modele="gpt-9")),
+        ("services.claude.mode", lambda c: c["services"]["claude"].update(mode="peut-etre")),
+        ("services.comfyui.url", lambda c: c["services"]["comfyui"].update(url="pas une url")),
+        ("services.itchio.canal", lambda c: c["services"]["itchio"].update(canal="")),
+        ("files.gpu", lambda c: c["files"].update(gpu=0)),
+        ("files.relances_max", lambda c: c["files"].update(relances_max=9)),
+        (
+            "bibliotheque.purge_rejets_jours",
+            lambda c: c["bibliotheque"].update(purge_rejets_jours=-1),
+        ),
     ]
-    for modif in cas:
+    for champ, modif in cas:
         c = copy.deepcopy(corps)
         c["services"]["claude"][
             "cle_api"
         ] = "sk-ant-secret-zz99"  # une clé dans un corps refusé ne doit jamais ressortir
         modif(c)
         r = client.put("/api/reglages", json=c)
-        assert r.status_code == 422, (modif, r.text)
-        assert r.json()["erreur"] == "Valeurs invalides" and "secret" not in r.text
-        assert all(set(d) == {"type", "loc", "msg"} for d in r.json()["detail"])
+        assert r.status_code == 422, (champ, r.text)
+        j = r.json()
+        assert list(j["champs"]) == [champ] and j["champs"][champ], (champ, j)
+        assert j["erreur"] == j["champs"][champ] and j["detail"] is None
+        assert "Valeurs invalides" not in r.text and "secret" not in r.text
     # Rien n'a été écrit entre-temps.
     assert client.get("/api/reglages").json()["files"] == corps["files"]
 
@@ -223,10 +241,10 @@ def test_tester_gltf_validator_introuvable(client):
     assert j["ok"] is False and j["etat"] == "Introuvable" and "introuvable" in j["message"]
 
 
-def test_reel_sans_cle_ne_casse_pas_la_route(client, conn):
-    corps = _base(client)
-    corps["services"]["meshy"]["mode"] = "reel"
-    j = client.put("/api/reglages", json=corps).json()
+def test_reel_sans_cle_ne_casse_pas_la_route(client, conn, atelier):
+    # Une config d'avant, passée en réel sans clé (« Enregistrer » le refuse aujourd'hui sans test réussi de la clé).
+    ecrire_config(atelier.config, lambda c: c["services"]["meshy"].update(mode="reel"))
+    j = client.get("/api/reglages").json()
     assert j["etat"]["meshy_solde"] is None
     assert client.post("/api/reglages/tester/meshy").json()["ok"] is False
     assert conn.execute("SELECT 1 FROM evenements WHERE type = 'meshy_injoignable'").fetchall()

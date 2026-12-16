@@ -26,7 +26,16 @@ from pathlib import Path
 from typing import Any
 
 from api import chemins, db
-from api.services import a_valider, echecs, evenements, generateurs_registre, taches
+from api.services import (
+    a_valider,
+    adresses,
+    echecs,
+    evenements,
+    facons,
+    generateurs_registre,
+    refus,
+    taches,
+)
 from api.services import lots as lots_svc
 from api.services import styles as styles_svc
 from api.services.routage import VOIES_SANS_FABRICATION
@@ -53,7 +62,11 @@ FICHIERS_PUBLICS = (
     "trois_quarts.png",
     "dessus.png",
 )
-ARRET = "fabrication arrêtée : sa tâche a été annulée"
+ARRET = "fabrication arrêtée : son travail a été annulé"
+# Ce qui empêche un objet de partir, en mots de l'écran (sa carte, le refus du lancement).
+VALIDE_LA_LISTE = "valide d'abord la liste d'objets"
+CHOISIS_SON_LOOK = "choisis d'abord son look"
+DEJA_FABRIQUE = "déjà fabriqué : il attend la Validation"
 
 
 class FabricationImpossible(RuntimeError):
@@ -143,16 +156,21 @@ def motif_refus(conn: sqlite3.Connection, o: dict, manifestes: dict) -> str | No
             else "objet fait par IA : il passe par Meshy, pas par un script"
         )
     if o["etape"] == "brief":
-        return "valide d'abord le brief"
+        return VALIDE_LA_LISTE
     if o["etape"] == "references" and o.get("reference_id") is None:
-        return "choisis d'abord sa référence (écran Références)"
+        return CHOISIS_SON_LOOK
     if o["etape"] not in ETAPES_RELANCABLES:
-        return "déjà fabriqué : il attend la revue"
+        return DEJA_FABRIQUE
     if _tache_active(conn, o["id"]):
         return "déjà en cours de fabrication"
     if not o["generateur"] or o["generateur"] not in manifestes:
-        return f"générateur « {o['generateur'] or '?'} » introuvable dans generators/"
+        return script_introuvable(o["generateur"])
     return None
+
+
+def script_introuvable(nom: str | None) -> str:
+    """Le script qui construit l'objet n'est plus là (son fichier a été retiré ou ne se lit plus)."""
+    return f"le script qui le construit ({nom or 'sans nom'}) est introuvable"
 
 
 def pieces_declarees(m: dict, params: dict, racine: Path | None = None) -> int:
@@ -218,8 +236,62 @@ def _echec_qualite(
     return {"essai": essai["id"], "relance": suite, "motif": message}
 
 
+# Les axes d'une dimension du style dans les réglages d'un script (`style_dim`), et ceux de la taille d'un objet.
+AXES = {"x": 0, "y": 1, "z": 2}
+
+
+def params_de_taille(m: dict, o: dict) -> dict:
+    """Les réglages d'un script qui suivent la taille de l'objet (`style_dim` de son MANIFESTE : la largeur en x, la
+    profondeur en y, la hauteur en z) quand elle est donnée à la main (`lots.taille_a_la_main`) : elle passe avant
+    celle du style, qui reste la source par défaut (IN-04). Vide sinon."""
+    taille = lots_svc.taille_a_la_main(o)
+    if taille is None:
+        return {}
+    return {
+        nom: taille[AXES[schema["style_dim"]]]
+        for nom, schema in (m.get("parametres") or {}).items()
+        if schema.get("style_dim") in AXES
+    }
+
+
+# Le côté de la taille que suit chaque axe d'un script (`style_dim`).
+COTE_DE_L_AXE = {"x": "largeur", "y": "profondeur", "z": "hauteur"}
+
+
+def taille_hors_script(m: dict, taille: dict) -> list[tuple[str, str]]:
+    """Ce qu'une taille donnée à la main a de trop pour un script, d'après son MANIFESTE : [(côté, règle)], vide quand
+    il sait la faire. Un côté qu'un de ses réglages suit (`style_dim`) reste dans les bornes de ce réglage (« entre
+    0,4 et 1,4 mètres ») ; sans réglage pour la profondeur, elle suit la largeur (une amphore, une colonne : « largeur
+    et profondeur égales »). Hors de là, le script ramène son réglage dans ses bornes, la finition met l'objet à
+    l'échelle en gardant ses proportions, et le contrôle « Dimensions » le bloque : refaite, la fabrication
+    échouerait de même. La taille se refuse donc avant de rien dépenser."""
+    bornes: dict[str, tuple[float, float]] = {}
+    for schema in (m.get("parametres") or {}).values():
+        cote = COTE_DE_L_AXE.get(schema.get("style_dim"))
+        if cote is None or schema.get("min") is None or schema.get("max") is None:
+            continue
+        bas, haut = float(schema["min"]), float(schema["max"])
+        if cote in bornes:
+            bas, haut = max(bas, bornes[cote][0]), min(haut, bornes[cote][1])
+        bornes[cote] = (bas, haut)
+    hors = []
+    for cote in ("largeur", "profondeur", "hauteur"):
+        if cote in bornes:
+            bas, haut = bornes[cote]
+            if not bas - 1e-9 <= float(taille[cote]) <= haut + 1e-9:
+                hors.append((cote, f"entre {refus.nombre(bas)} et {refus.nombre(haut)} mètres"))
+        elif (
+            cote == "profondeur"
+            and "largeur" in bornes
+            and abs(float(taille["profondeur"]) - float(taille["largeur"])) > 0.0005
+        ):
+            hors.append((cote, "largeur et profondeur égales"))
+    return hors
+
+
 def params_choisis(conn: sqlite3.Connection, o: dict, m: dict) -> dict:
-    """Les réglages de la variante choisie aux Références ; sans choix, la première variante du générateur."""
+    """Les réglages de la variante choisie aux Références ; sans choix, la première variante du générateur. La taille
+    donnée à la main à l'objet passe avant ses réglages de taille (`params_de_taille`)."""
     if o.get("reference_id") is not None:
         p = db.une(
             conn,
@@ -227,75 +299,84 @@ def params_choisis(conn: sqlite3.Connection, o: dict, m: dict) -> dict:
             (o["reference_id"],),
         )
         if p is not None:
-            return dict(json.loads(p["params_json"] or "{}"))
+            return {**dict(json.loads(p["params_json"] or "{}")), **params_de_taille(m, o)}
     return {
         "variante": VARIANTE_PAR_DEFAUT,
         **dict((m.get("variantes") or {}).get(VARIANTE_PAR_DEFAUT) or {}),
+        **params_de_taille(m, o),
     }
 
 
 def lancer(
-    conn: sqlite3.Connection, cfg: dict, lot_id: int, objet_id: int | None = None
+    conn: sqlite3.Connection, cfg: dict, lot_id: int, objet_id: int, prix: int | None = None
 ) -> list[int]:
-    """Un essai et sa tâche (file Blender) par objet code prêt ; renvoie les ids des tâches créées."""
+    """Un essai et sa tâche (file Blender) pour un objet fait par script ; renvoie [id de la tâche]. Ce qui empêche de
+    le fabriquer, le prix du clic (`prix` : un script ne coûte rien) et le numéro de la fabrication se relisent, et
+    la fabrication se crée avec sa tâche, dans une seule transaction (`lancer_dans`) : le même clic envoyé deux fois
+    ne fabrique qu'une fois."""
     lot = lots_svc._ligne(conn, lot_id)
     if lot["style_id"] is None:
-        raise FabricationImpossible("le lot n'a pas de style")
-    objets = [
-        o for o in lots_svc.objets_du_lot(conn, lot_id) if objet_id is None or o["id"] == objet_id
-    ]
-    if objet_id is not None and not objets:
-        raise lots_svc.LotIntrouvable(f"objet {objet_id} introuvable dans le lot {lot_id}")
-    manifestes, _ = generateurs_registre.manifestes()
-    prets = [o for o in objets if motif_refus(conn, o, manifestes) is None]
-    if not prets:
-        raise FabricationImpossible(
-            motif_refus(conn, objets[0], manifestes)
-            if objet_id is not None
-            else "aucun objet en voie code prêt à fabriquer dans ce lot"
-        )
-    ids = []
-    for o in prets:
-        m = manifestes[o["generateur"]]
-        numero = 1 + int(
-            db.une(
-                conn,
-                "SELECT COALESCE(MAX(numero), 0) AS n FROM essais WHERE objet_id = ?",
-                (o["id"],),
-            )["n"]
-        )
-        params = params_choisis(conn, o, m)
-        with db.transaction(conn):
-            essai_id = db.inserer(
-                conn,
-                "essais",
-                {
-                    "objet_id": o["id"],
-                    "numero": numero,
-                    "generateur": o["generateur"],
-                    "params_json": json.dumps(params, ensure_ascii=False),
-                    "etat": "en_attente",
-                    "dossier": f"{lot_id}/{o['id']}/essai-{numero}",
-                },
-            )
-            conn.execute("UPDATE objets SET etape = 'generation' WHERE id = ?", (o["id"],))
-            # Il repart : ses échecs d'avant ne sont plus des nouvelles.
-            echecs.marquer_lues(conn, o["id"])
-        ids.append(
-            taches.creer_tache(
-                conn,
-                TYPE_TACHE,
-                "blender",
-                {"essai_id": essai_id},
-                lot_id=lot_id,
-                objet_id=o["id"],
-                essai_id=essai_id,
-                cfg=cfg,
-            )
-        )
-    lots_svc.synchroniser_etat(conn, lot_id)
-    conn.commit()
-    return ids
+        raise FabricationImpossible("le projet n'a pas de style")
+    manifestes, _ = (
+        generateurs_registre.manifestes()
+    )  # les scripts se lisent avant de prendre la main
+    with db.transaction(conn):
+        o = next((x for x in lots_svc.objets_du_lot(conn, lot_id) if x["id"] == objet_id), None)
+        if o is None:
+            raise lots_svc.LotIntrouvable(f"objet {objet_id} introuvable dans le projet {lot_id}")
+        tid = lancer_dans(conn, cfg, lot, o, manifestes, prix)
+        lots_svc.synchroniser_etat(conn, lot_id)
+    return [tid]
+
+
+def lancer_dans(
+    conn: sqlite3.Connection,
+    cfg: dict,
+    lot: dict,
+    o: dict,
+    manifestes: dict,
+    prix: int | None = None,
+) -> int:
+    """Comme `lancer`, dans une transaction que l'appelant a déjà ouverte et où il a relu l'objet `o` (le lancement de
+    tout un projet, depuis le Look)."""
+    motif = motif_refus(conn, o, manifestes)
+    if motif:
+        raise FabricationImpossible(motif)
+    facons.verifier_prix(prix, 0)
+    numero = 1 + int(
+        db.une(
+            conn,
+            "SELECT COALESCE(MAX(numero), 0) AS n FROM essais WHERE objet_id = ?",
+            (o["id"],),
+        )["n"]
+    )
+    essai_id = db.inserer(
+        conn,
+        "essais",
+        {
+            "objet_id": o["id"],
+            "numero": numero,
+            "generateur": o["generateur"],
+            "params_json": json.dumps(
+                params_choisis(conn, o, manifestes[o["generateur"]]), ensure_ascii=False
+            ),
+            "etat": "en_attente",
+            "dossier": f"{lot['id']}/{o['id']}/essai-{numero}",
+        },
+    )
+    conn.execute("UPDATE objets SET etape = 'generation' WHERE id = ?", (o["id"],))
+    # Il repart : ses échecs d'avant ne sont plus des nouvelles.
+    echecs.marquer_lues(conn, o["id"])
+    return taches.inserer_tache(
+        conn,
+        TYPE_TACHE,
+        "blender",
+        {"essai_id": essai_id},
+        lot_id=lot["id"],
+        objet_id=o["id"],
+        essai_id=essai_id,
+        cfg=cfg,
+    )
 
 
 # --- exécuter (worker) --------------------------------------------------------------------------------------
@@ -383,9 +464,15 @@ def arret_demande(conn: sqlite3.Connection, tache_id: int | None, arret):
     return demande
 
 
-def arreter(conn: sqlite3.Connection, essai_id: int | None, tache_id: int | None = None) -> None:
-    """La fabrication arrêtée par « Annuler » : en échec, sans notification (c'est le geste de l'utilisateur). Une
-    fabrication prête ou déjà en échec ne change pas."""
+def arreter(
+    conn: sqlite3.Connection,
+    essai_id: int | None,
+    tache_id: int | None = None,
+    cause: str = echecs.ARRETEE,
+) -> None:
+    """La fabrication arrêtée par « Annuler » (`cause` : `echecs.ARRETEE`), ou par le retrait de son objet du projet
+    (`echecs.RETIRE`) : en échec, sans notification (c'est le geste de l'utilisateur). Une fabrication prête ou déjà
+    en échec ne change pas."""
     essai = db.une(conn, "SELECT * FROM essais WHERE id = ?", (essai_id,)) if essai_id else None
     if essai is None or essai["etat"] in ("pret", "echec"):
         return
@@ -393,29 +480,32 @@ def arreter(conn: sqlite3.Connection, essai_id: int | None, tache_id: int | None
         conn,
         essai,
         ARRET,
-        {"cause": echecs.ARRETEE},
+        {"cause": cause},
         tache_id=tache_id,
         annoncer=False,
     )
 
 
-def annuler(conn: sqlite3.Connection, tache_id: int) -> dict:
+def annuler(conn: sqlite3.Connection, tache_id: int, cause: str = echecs.ARRETEE) -> dict:
     """« Annuler » sur une tâche. Celle d'une fabrication (le script d'un objet, la commande à Meshy, la finition)
     arrête la fabrication : son objet ne reste pas « en cours » sans travail, il est « En échec » (« Tu as arrêté cette
     fabrication ») et repart depuis sa carte, au prix affiché. La fabrication est marquée avant la tâche : coupée entre
     les deux, la tâche reste en file et la fabrication reprend, sans objet laissé sans issue. Une tâche en cours
-    s'arrête dès que son travail lit l'annulation (`arret_demande`, et avant chaque étape).
+    s'arrête dès que son travail lit l'annulation (`arret_demande`, et avant chaque étape). `cause` : celle que la
+    fabrication garde, « Annuler » d'office, le retrait de l'objet pour `annuler_pour` et `ne_part_pas`.
     """
     t = taches.lire_tache(conn, tache_id)
     if t["type"] in taches.TYPES_FABRICATION and t["etat"] not in taches.ETATS_FINAUX:
-        arreter(conn, t["essai_id"], tache_id)
+        arreter(conn, t["essai_id"], tache_id, cause)
     return taches.annuler_tache(conn, tache_id)
 
 
 def annuler_pour(conn: sqlite3.Connection, objet_id: int) -> list[int]:
     """Plus aucun travail ne part pour la fabrication de cet objet (il vient d'être retiré du projet) : ses tâches de
-    fabrication en attente sont annulées, rien n'est commandé, et celle qui tourne est arrêtée, comme par
-    « Annuler » (`annuler`). Renvoie les tâches arrêtées. Hors de toute transaction : chaque arrêt ouvre la sienne.
+    fabrication en attente sont annulées, rien n'est commandé, sa série de looks en attente aussi, et celle qui tourne
+    est arrêtée, comme par
+    « Annuler » (`annuler`), avec la cause du retrait (« Retiré du projet pendant sa fabrication »). Renvoie les tâches
+    arrêtées. Hors de toute transaction : chaque arrêt ouvre la sienne.
     """
     marques = ", ".join("?" for _ in taches.TYPES_FABRICATION)
     arretees = []
@@ -426,9 +516,23 @@ def annuler_pour(conn: sqlite3.Connection, objet_id: int) -> list[int]:
         (objet_id, *taches.TYPES_FABRICATION),
     ):
         try:
-            annuler(conn, t["id"])
+            annuler(conn, t["id"], echecs.RETIRE)
         except taches.TransitionInterdite:
             continue  # finie entre-temps : plus rien à arrêter
+        arretees.append(t["id"])
+    # Au Look, sa série de looks qui attend dans la file ne part pas non plus : annulée, elle n'a rien reçu ni rien
+    # payé ; l'objet remis, elle revient avec son « Réessayer », qui dit ce qu'il commandera. Une série qui se dessine
+    # déjà va au bout : ses images sont commandées.
+    for t in db.toutes(
+        conn,
+        "SELECT id FROM taches WHERE objet_id = ? AND etat = 'en_attente' AND type IN (?, ?) "
+        "ORDER BY id",
+        (objet_id, *taches.TYPES_DU_LOOK),
+    ):
+        try:
+            taches.annuler_tache(conn, t["id"])
+        except taches.TransitionInterdite:
+            continue  # partie entre-temps : elle va au bout
         arretees.append(t["id"])
     return arretees
 
@@ -439,7 +543,7 @@ def ne_part_pas(conn: sqlite3.Connection, t: dict) -> bool:
     tâche ne doit pas partir."""
     if t["type"] not in taches.TYPES_FABRICATION or not taches.objet_retire(conn, t):
         return False
-    annuler(conn, t["id"])
+    annuler(conn, t["id"], echecs.RETIRE)
     return True
 
 
@@ -558,13 +662,17 @@ def _fabriquer(
             raise _echec(
                 conn,
                 essai,
-                f"générateur « {essai['generateur']} » introuvable dans generators/",
+                script_introuvable(essai["generateur"]),
                 tache_id=tache_id,
             )
         m = {
             **m,
             "pieces_declarees": pieces_declarees(m, params_essai),
         }  # selon les réglages (amphore sans anses)
+        taille = lots_svc.taille_a_la_main(objet)
+        if taille:
+            # Sa taille donnée à la main passe avant celle du style : la finition la vise, les contrôles la mesurent.
+            m["dimensions_m"] = taille
     voie = "ia" if ia else "code"
     reprise = taches.lire_reprise(conn, tache_id) if tache_id is not None else {}
     faites: list[str] = list(reprise.get("faites") or [])
@@ -598,12 +706,12 @@ def _fabriquer(
             continuer()
             _etape(conn, essai, etape_courante := "generation")
             if ia:
-                avancer(5, "import : l'objet 3D reçu de Meshy")
+                avancer(5, "Import de l'objet 3D reçu de Meshy")
                 if not source.get("glb") or not recu.is_file():
                     raise _echec(
                         conn,
                         essai,
-                        "objet 3D de Meshy introuvable : relance sa génération",
+                        "l'objet 3D reçu de Meshy est introuvable : refais l'objet",
                         tache_id=tache_id,
                     )
                 r = blender.lancer(
@@ -615,7 +723,7 @@ def _fabriquer(
                     arret=arret,
                 )
             else:
-                avancer(5, f"génération : generators/{m['nom']}.py")
+                avancer(5, "Construction par son script")
                 fichier = generateurs_registre.dossier() / f"{m['nom']}.py"
                 r = blender.lancer(
                     "generer",
@@ -638,9 +746,9 @@ def _fabriquer(
             avancer(
                 30,
                 (
-                    "finition : échelle, débris, textures, LOD, collision, export"
+                    "Finition : échelle, nettoyage, textures, niveaux de détail, collision, fichiers"
                     if ia
-                    else "finition : échelle, matériaux du style, LOD, collision, export"
+                    else "Finition : échelle, matériaux du style, niveaux de détail, collision, fichiers"
                 ),
             )
             if asset.exists():
@@ -720,7 +828,7 @@ def _fabriquer(
         if "tests" not in faites:
             continuer()
             _etape(conn, essai, etape_courante := "tests")
-            avancer(55, "tests : les contrôles du cahier des charges")
+            avancer(55, "Contrôles : les vérifications du cahier des charges")
             rapport = _controler(conn, cfg, essai, asset, style, infos, tache_id)
             rates = [
                 f"{c.nom} ({c.detail})"
@@ -744,7 +852,7 @@ def _fabriquer(
         if "rendus" not in faites:
             continuer()
             _etape(conn, essai, etape_courante := "rendus")
-            avancer(75, "rendus : 5 vues et planche de contact")
+            avancer(75, "Rendus : 5 vues et planche de contact")
             r = _rendre(
                 cfg,
                 asset / f"{id_asset}.blend",
@@ -800,7 +908,7 @@ def _fabriquer(
         raise _echec(conn, essai, str(e), cause, tache_id=tache_id) from e
     continuer()
     _ranger(conn, essai, objet, lot, style, id_asset, m, asset, rapport, voie)
-    avancer(100, "prêt pour la revue")
+    avancer(100, "Prêt à valider")
     return {
         "asset": id_asset,
         "essai": essai["id"],
@@ -880,7 +988,7 @@ def _ranger(
             f"Prêt à valider : {objet['nom']}",
             id_asset,
             niveau="succes",
-            lien=f"/lots/{lot['id']}/generation",
+            lien=adresses.projet(lot["id"], "generation"),
             lot_id=lot["id"],
             objet_id=objet["id"],
         )

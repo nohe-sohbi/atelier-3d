@@ -133,14 +133,17 @@ def tester_blender(cfg: dict, lancer: Lancer = _lancer) -> dict:
         if chemin:
             message = f"Blender introuvable à « {chemin} »"
         else:
-            message = "Aucun Blender renseigné : installe Blender 5.2 LTS (blender.org) ou colle le chemin de l'exécutable"
+            message = (
+                "Aucun Blender renseigné : installe Blender 5.2 LTS (blender.org) ou indique où il est sur "
+                "ton ordinateur"
+            )
         return resultat_test(False, INTROUVABLE, message, {"suggestion": detecter_blender()})
     try:
         r = lancer([exe, "-b", "--version"], 90)
     except subprocess.TimeoutExpired:
         return resultat_test(False, "Erreur", "Blender ne répond pas (délai dépassé)")
-    except OSError as e:
-        return resultat_test(False, "Erreur", f"Blender : {type(e).__name__}")
+    except OSError:
+        return resultat_test(False, "Erreur", "Blender ne se lance pas à cet endroit")
     sortie = r.stdout + "\n" + r.stderr
     m = re.search(r"Blender\s+(\d+\.\d+(?:\.\d+)?)\s*(LTS)?", sortie)
     if r.returncode != 0 or not m:
@@ -188,8 +191,10 @@ def tester_gltf_validator(cfg: dict, lancer: Lancer = _lancer) -> dict:
         r = lancer([exe, "--version"], 30)
     except subprocess.TimeoutExpired:
         return resultat_test(False, "Erreur", "glTF-Validator ne répond pas (délai dépassé)")
-    except OSError as e:
-        return resultat_test(False, "Erreur", f"glTF-Validator : {type(e).__name__}")
+    except OSError:
+        return resultat_test(
+            False, "Erreur", "Le vérificateur de fichiers ne se lance pas à cet endroit"
+        )
     sortie = (r.stdout + r.stderr).strip()
     if r.returncode != 0 and not sortie:
         return resultat_test(False, "Erreur", f"glTF-Validator a échoué (code {r.returncode})")
@@ -234,8 +239,8 @@ def tester_git_lfs(
         )
     try:
         v = lancer([git, "lfs", "version"], 20, cwd=racine)
-    except (OSError, subprocess.SubprocessError) as e:
-        return resultat_test(False, "Erreur", f"git lfs version : {type(e).__name__}")
+    except (OSError, subprocess.SubprocessError):
+        return resultat_test(False, "Erreur", "Git LFS ne se lance pas")
     if v.returncode != 0:
         return resultat_test(
             False,
@@ -247,8 +252,8 @@ def tester_git_lfs(
     version = m.group(1) if m else "?"
     try:
         c = lancer([git, "config", "--get", "filter.lfs.clean"], 20, cwd=racine)
-    except (OSError, subprocess.SubprocessError) as e:
-        return resultat_test(False, "Erreur", f"git config : {type(e).__name__}")
+    except (OSError, subprocess.SubprocessError):
+        return resultat_test(False, "Erreur", "git ne se lance pas")
     if not c.stdout.strip():
         return resultat_test(
             False,

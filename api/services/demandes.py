@@ -13,7 +13,7 @@ import sqlite3
 from pathlib import Path
 
 from api import chemins, db
-from api.services import evenements, generateurs_registre, style_yaml
+from api.services import adresses, evenements, generateurs_registre, style_yaml
 from api.services import lots as lots_svc
 from api.services import styles as styles_svc
 
@@ -69,7 +69,7 @@ def markdown(lot: dict, objet: dict, style: style_yaml.Style, code_style: str) -
     pivot = style.pivot_pour(objet.get("famille"))
     parametres = objet.get("parametres") or ["hauteur", "largeur", "usure"]
     lignes = [
-        f"# Générateur à écrire : {objet['nom'].lower()}",
+        f"# Script à écrire : {objet['nom'].lower()}",
         "",
         f"type        : {nom_module(objet['type_objet'])}",
         f"taille      : {cat}",
@@ -78,12 +78,12 @@ def markdown(lot: dict, objet: dict, style: style_yaml.Style, code_style: str) -
         f"matériaux   : {', '.join(materiaux)} (palette du style)",
         f"pivot       : {'poignée' if pivot == 'poignee' else 'au sol, centré'}",
         f"symétrie    : {objet.get('symetrique') or 'aucune'}",
-        "référence   : aucune image, s'appuyer sur l'intention",
+        "image       : aucune, s'appuyer sur l'intention",
         "",
-        f"Intention : {objet.get('description') or 'voir le brief du lot'}",
+        f"Intention : {objet.get('description') or 'voir la demande du projet'}",
         "",
         f"Paramètres attendus : {', '.join(parametres)}.",
-        f"Demandé par : lot {lot['nom'] or lot['id']}.",
+        f"Demandé par le projet « {lots_svc.nom_ou_numero(lot)} ».",
         "",
         "Contrat : generators/CONTRAT.md (MANIFESTE + build(params, style, seed) ; 1 unité = 1 m, haut +Z, face -Y ;",
         "couleurs, matériaux et budgets lus dans le style, jamais en dur).",
@@ -112,10 +112,10 @@ def etat(conn: sqlite3.Connection, lot_id: int, objet_id: int) -> dict:
     lot = lots_svc._ligne(conn, lot_id)
     objet = next((o for o in lots_svc.objets_du_lot(conn, lot_id) if o["id"] == objet_id), None)
     if objet is None:
-        raise lots_svc.LotIntrouvable(f"objet {objet_id} introuvable dans le lot {lot_id}")
+        raise lots_svc.LotIntrouvable(f"objet {objet_id} introuvable dans le projet {lot_id}")
     style_row = db.une(conn, "SELECT code FROM styles WHERE id = ?", (lot["style_id"],))
     if style_row is None:
-        raise lots_svc.BriefIncomplet("le lot n'a pas de style")
+        raise lots_svc.BriefIncomplet("le projet n'a pas de style")
     style = styles_svc.charger_style(style_row["code"])
     ligne = _ligne(conn, objet["type_objet"])
     nom = nom_module(objet["type_objet"])
@@ -137,7 +137,7 @@ def etat(conn: sqlite3.Connection, lot_id: int, objet_id: int) -> dict:
         "script_detecte_le": ligne["script_detecte_le"] if ligne else None,
         "tests": {
             "disponibles": False,
-            "raison": "Les tests du script (finition, Blender) arrivent à l'étape 5 du plan",
+            "raison": "L'app ne lance pas encore les tests du script : demande-les à Claude Code",
         },
         "voie_objet": objet["voie"],
     }
@@ -187,7 +187,7 @@ def ecrire(conn: sqlite3.Connection, lot_id: int, objet_id: int) -> dict:
                 f"Demande pour Claude Code écrite : {info['objet']}",
                 info["chemin_md"],
                 niveau="info",
-                lien=f"/lots/{lot_id}/brief",
+                lien=adresses.projet(lot_id, "brief"),
                 lot_id=lot_id,
                 objet_id=objet_id,
             )
@@ -219,9 +219,10 @@ def scanner(conn: sqlite3.Connection) -> list[str]:
             conn,
             "script_detecte",
             f"Script détecté : generators/{g}.py",
-            f"Les objets « {d['type_objet']} » à créer passent en voie code.",
+            f"Les objets « {d['type_objet']} » à créer se font maintenant par script.",
             niveau="succes",
-            lien=f"/lots/{d['lot_id']}/brief" if d["lot_id"] else "/generateurs",
+            # Sans projet, aucun écran ne montre les scripts : la notification ne mène nulle part.
+            lien=adresses.projet(d["lot_id"], "brief") if d["lot_id"] else None,
             lot_id=d["lot_id"],
             objet_id=d["objet_id"],
         )

@@ -14,9 +14,9 @@ import "./Taches.css";
 const ETATS: Record<EtatTache, { libelle: string; ton: string }> = {
   en_attente: { libelle: "En attente", ton: "idle" },
   en_cours: { libelle: "En cours", ton: "accent" },
-  terminee: { libelle: "Terminée", ton: "good" },
-  echouee: { libelle: "Échouée", ton: "warn" },
-  annulee: { libelle: "Annulée", ton: "idle" },
+  terminee: { libelle: "Terminé", ton: "good" },
+  echouee: { libelle: "Échoué", ton: "warn" },
+  annulee: { libelle: "Annulé", ton: "idle" },
 };
 
 function heure(iso: string | null): string {
@@ -33,7 +33,7 @@ function heure(iso: string | null): string {
 
 /** L'app fabrique-t-elle ? Quand des travaux attendent, ou étaient en cours, et que rien ne les prend, l'API le
  *  dit (« L'app ne fabrique plus ») avec « Relancer » : aucune commande à taper. Arrêtée sans aucun travail, elle
- *  n'a rien à dire. */
+ *  n'a rien à dire ; prête, sans rien en cours ni en attente, elle dit « Rien ne se fabrique en ce moment ». */
 export function EtatDuWorker({
   worker,
   onChangement,
@@ -52,10 +52,17 @@ export function EtatDuWorker({
     );
   }
   if (!worker.actif) return null;
+  if (worker.en_cours + worker.en_attente === 0)
+    return (
+      <p role="status" className="worker">
+        Rien ne se fabrique en ce moment
+      </p>
+    );
   return (
     <p role="status" className="worker worker--actif">
       <span aria-hidden="true" className="worker__point" />
-      Worker actif · {worker.en_cours} en cours · {worker.en_attente} en attente
+      L'app fabrique · {worker.en_cours} en cours · {worker.en_attente} en
+      attente
     </p>
   );
 }
@@ -98,11 +105,18 @@ function LigneTache({
     setOccupe(true);
     setErreur(null);
     try {
-      await api(`/taches/${t.id}/${action}`, { method: "POST" });
+      // « Relancer » porte le prix qu'il affiche : l'app le refuse s'il a changé (« Le prix a changé »).
+      const corps = action === "relancer" ? t.relancer?.corps : undefined;
+      await api(`/taches/${t.id}/${action}`, {
+        method: "POST",
+        ...(corps ? { body: JSON.stringify(corps) } : {}),
+      });
       signalerChangement();
       onChangement();
     } catch (e) {
       setErreur(messageErreur(e));
+      // Refusée (un prix qui a changé, un travail déjà relancé ailleurs) : la liste se relit.
+      onChangement();
     } finally {
       setOccupe(false);
     }
@@ -132,8 +146,7 @@ function LigneTache({
                 <Link to={t.contexte.lien}>{t.contexte.libelle}</Link> ·{" "}
               </>
             ) : null}
-            file {t.libelle_file} · tentative {t.tentatives} sur{" "}
-            {t.max_tentatives}
+            tentative {t.tentatives} sur {t.max_tentatives}
             {t.reprise_le && t.etat === "en_attente"
               ? ` · nouvelle tentative à ${heure(t.reprise_le)}`
               : ""}
@@ -166,9 +179,9 @@ function LigneTache({
               type="button"
               className="bouton bouton--petit"
               onClick={() => agir("relancer")}
-              disabled={occupe}
+              disabled={occupe || Boolean(t.relancer?.desactive)}
             >
-              Relancer
+              {t.relancer?.texte ?? "Relancer"}
             </button>
           ) : null}
           {t.peut_annuler ? (
@@ -192,6 +205,9 @@ function LigneTache({
           <span>{t.progression.texte}</span>
         </div>
       ) : null}
+      {t.attend_plafond ? (
+        <p className="tache__erreur">{t.attend_plafond}</p>
+      ) : null}
       {t.erreur && t.etat !== "terminee" ? (
         <p className="tache__erreur">{t.erreur}</p>
       ) : null}
@@ -203,7 +219,7 @@ function LigneTache({
       {ouvert ? (
         <ol
           role="list"
-          aria-label={`Journal de la tâche ${t.id}`}
+          aria-label={`Journal du travail ${t.id}`}
           className="tache__journal"
         >
           {!journal ? <li className="secondaire">Chargement…</li> : null}

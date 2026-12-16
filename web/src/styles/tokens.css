@@ -50,6 +50,17 @@
   --rayon: 12px;
   --rayon-carte: 16px;
   --cible: 44px;
+  /* La cible au doigt : rien d'imposé sur ordinateur, où les petites cibles gardent leur taille ; 44 px sur téléphone
+     et tablette (plus bas). Une petite cible s'écrit max(40px, var(--cible-doigt)). */
+  --cible-doigt: 0px;
+}
+
+/* Téléphone et tablette (1 000 px au plus, quand le menu passe en barre d'onglets en bas) : au doigt, chaque bouton,
+   lien isolé, case, segment et commande se touche sur 44 × 44 px au moins. */
+@media (max-width: 1000px) {
+  :root {
+    --cible-doigt: var(--cible);
+  }
 }
 
 /* Thème sombre : proposé en option, le clair reste le thème par défaut. */

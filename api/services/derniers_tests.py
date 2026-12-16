@@ -9,12 +9,18 @@ enregistré d'un outil ; pour un service, l'empreinte de ses réglages, jamais s
   plus de 10 minutes. Un service n'est jamais testé sans clic sur « Tester ».
 - « Tester » essaie ce qui est tapé (`essayer`), sans rien enregistrer. Le résultat n'est gardé que si ce qui est
   tapé est ce qui est enregistré : une clé tapée et pas enregistrée n'est écrite nulle part.
+- Passer Meshy ou Claude en « Réel » (`verifier_passage_en_reel`) : « Enregistrer » n'est accepté qu'après un test
+  réussi de cette clé en réel. Le succès d'un test en réel, tapé ou enregistré, est gardé avec l'empreinte de la clé et
+  du mode (`<service>.reel`, jamais la clé lisible) ; sans lui, « Teste d'abord ta clé Meshy » sous l'interrupteur, et
+  rien de la page n'est enregistré. Le retour en simulé ne demande rien. Avant, Réglages dit ce que coûte le service,
+  d'après les tarifs de son adaptateur réel (`questions_du_reel`).
 """
 
 from __future__ import annotations
 
 import hashlib
 import json
+import logging
 import sqlite3
 import threading
 from datetime import datetime
@@ -22,10 +28,12 @@ from datetime import datetime
 from api import config as cfgmod
 from api import db
 from api.adapters import get_claude, get_comfyui, get_itchio, get_meshy
+from api.adapters.meshy import MeshyReel
 from api.resultat import resultat_test
+from api.services import avis, brief, outils, refus
 from api.services import lots as lots_svc
-from api.services import outils
 
+log = logging.getLogger("api.derniers_tests")
 SERVICES = ("meshy", "claude", "comfyui", "itchio")
 OUTILS = ("blender", "gltf_validator", "butler", "git_lfs")
 # Gratuits à tester : l'app les teste d'elle-même.
@@ -88,7 +96,9 @@ def tester(cfg: dict, nom: str) -> dict:
         if nom == "git_lfs":
             return outils.tester_git_lfs()
     except Exception as e:  # noqa: BLE001 - un test répond toujours
-        return resultat_test(False, "Erreur", f"{type(e).__name__}: {e}"[:300])
+        # Le test répond toujours, en français : le nom et le détail de l'erreur restent dans le journal de l'app.
+        log.warning("test de %s impossible : %s: %s", nom, type(e).__name__, e)
+        return resultat_test(False, "Erreur", "le test n'a pas pu se faire : une erreur inattendue")
     raise KeyError(nom)
 
 
@@ -209,9 +219,13 @@ def essayer(conn: sqlite3.Connection, cfg: dict, nom: str, tape: dict | None = N
     """« Tester » : éprouve ce qui est tapé dans la carte de `nom` (`tape` : son chemin, ou ses réglages de
     service), sans l'enregistrer. Le résultat dit `enregistre` : ce qui est tapé est ce qui est enregistré ; il est
     alors gardé, daté (`test` : la pastille). Sinon rien n'est gardé, et un chemin d'outil se dit « à cet endroit ».
+    Le succès d'une clé de Meshy ou de Claude en réel est gardé à part, en empreinte : « Enregistrer » le demande pour
+    passer en réel (`verifier_passage_en_reel`).
     """
     candidat = _avec(cfg, nom, tape or {})
     resultat = tester(candidat, nom)
+    if nom in PASSAGE and cfgmod.mode(candidat, nom) == "reel" and resultat.get("ok"):
+        garder(conn, f"{nom}.reel", _empreinte_reel(candidat, nom), resultat)
     if valeur(candidat, nom) == valeur(cfg, nom):
         garder(conn, nom, valeur(cfg, nom), resultat)
         return {
@@ -228,3 +242,60 @@ def essayer(conn: sqlite3.Connection, cfg: dict, nom: str, tape: dict | None = N
     ):
         resultat = {**resultat, "etat": PAS_ICI}
     return {**resultat, "enregistre": False}
+
+
+# --- passer en réel ---------------------------------------------------------------------------------------------
+
+# Les services dont le réel se paie, et leur nom à l'écran.
+PASSAGE = {"meshy": "Meshy", "claude": "Claude"}
+
+
+def _empreinte_reel(cfg: dict, service: str) -> str:
+    """La clé de ce service en mode réel, en empreinte : la clé n'y est jamais lisible."""
+    cle = str(cfgmod.service(cfg, service).get("cle_api") or "")
+    brut = json.dumps({"service": service, "mode": "reel", "cle_api": cle}, sort_keys=True)
+    return hashlib.sha256(brut.encode("utf-8")).hexdigest()[:16]
+
+
+def verifier_passage_en_reel(conn: sqlite3.Connection, avant: dict, nouveau: dict) -> None:
+    """« Enregistrer » avec Meshy ou Claude en « Réel » (`nouveau`, la config avec la page reportée) : accepté
+    seulement après un test réussi de cette clé en réel ; sinon refusé sous l'interrupteur (« Teste d'abord ta clé
+    Meshy »), et rien de la page n'est enregistré (`refus.Refus`). Déjà en réel avec la même clé (`avant`) : rien à
+    prouver de nouveau. Le retour en simulé ne demande rien."""
+    champs = {}
+    for service, nom in PASSAGE.items():
+        if cfgmod.mode(nouveau, service) != "reel":
+            continue
+        empreinte = _empreinte_reel(nouveau, service)
+        if cfgmod.mode(avant, service) == "reel" and _empreinte_reel(avant, service) == empreinte:
+            continue
+        test = db.une(
+            conn, "SELECT valeur, ok FROM derniers_tests WHERE nom = ?", (f"{service}.reel",)
+        )
+        if test is None or test["valeur"] != empreinte or not test["ok"]:
+            champs[f"services.{service}.mode"] = f"Teste d'abord ta clé {nom}"
+    if champs:
+        raise refus.Refus(champs)
+
+
+def questions_du_reel(conn: sqlite3.Connection, cfg: dict) -> dict[str, str]:
+    """Ce que Réglages demande avant de passer un service en « Réel », d'après les tarifs de son adaptateur réel :
+    pour Meshy « 3 crédits l'image, 30 l'objet » ; pour Claude, le prix au plus d'une liste et d'un avis, en dollars,
+    et son plafond du mois."""
+
+    def au_plus(usd: float | None) -> str:
+        return avis.PRIX_INCONNU if usd is None else avis.au_plus(usd)
+
+    plafond = float(cfgmod.service(cfg, "claude").get("plafond_mensuel_usd", 5.0) or 0)
+    return {
+        "meshy": (
+            "Passer Meshy en réel : chaque commande se paie avec les crédits de ton compte Meshy, "
+            f"{lots_svc.prix_texte(MeshyReel.credits_image)} l'image, {MeshyReel.credits_3d} l'objet."
+        ),
+        "claude": (
+            "Passer l'API Claude en réel : chaque appel se paie, en dollars. "
+            f"Une liste d'objets coûte {au_plus(brief.prix_au_plus_d_une_liste(conn, cfg))} ; "
+            f"un avis de l'IA, {au_plus(avis.prix_au_plus_d_un_avis(cfg))} ; "
+            f"ton plafond du mois est de {avis.dollars(plafond)}."
+        ),
+    }

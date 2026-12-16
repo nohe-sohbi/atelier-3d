@@ -1,5 +1,6 @@
-import { lazy, Suspense, useCallback, useEffect, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useId, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
+import { adresseProjet } from "../../adresses";
 import { api, messageErreur } from "../../api/client";
 import { signalerChangement } from "../../api/rafraichissement";
 import type { EssaiVue } from "../../api/types";
@@ -24,6 +25,63 @@ interface Props {
 type Question = "tailles" | "ambiance";
 type Reponse = "oui" | "non";
 
+const metres = new Intl.NumberFormat("fr-FR", {
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 2,
+});
+
+/** La scène pour qui ne la voit pas : les objets gardés dans l'ordre de la scène, chacun avec sa hauteur et ce que le
+ *  verdict dit de lui, puis le personnage qui sert d'échelle. Repliée sous la scène ; la vue 3D la donne pour
+ *  description à un lecteur d'écran. */
+function SceneEnTexte({
+  id,
+  donnees,
+  absents,
+}: {
+  id: string;
+  donnees: EssaiVue;
+  /** Les objets qui manquent à la scène (fichier 3D absent ou illisible). */
+  absents: number[];
+}) {
+  return (
+    <details className="scene-texte">
+      <summary>La scène en texte</summary>
+      <div id={id}>
+        <p className="scene-texte__intro">De gauche à droite, vus de face :</p>
+        <ul role="list" className="scene-texte__liste">
+          {donnees.objets.map((o) => {
+            const dit = donnees.verdict.raisons
+              .filter((r) => !r.ok && r.objets.includes(o.id))
+              .map((r) => r.texte);
+            return (
+              <li key={o.id}>
+                <b>{o.nom}</b>
+                {" · "}
+                {o.hauteur_m === null
+                  ? "hauteur inconnue"
+                  : `${metres.format(o.hauteur_m)} m de haut`}
+                {o.marque ? ` · ${o.marque}` : ""}
+                {absents.includes(o.id) ? " · absent de la scène" : ""}
+                {" · "}
+                {dit.length ? dit.join(" ; ") : "rien à signaler"}
+              </li>
+            );
+          })}
+          <li>
+            <b>Personnage</b> · {metres.format(donnees.personnage_m)} m de haut,
+            pour l'échelle
+          </li>
+        </ul>
+      </div>
+    </details>
+  );
+}
+
+/** Un lien qui ramène à une étape d'avant porte la flèche de son rôle, « ← », une seule fois. */
+function retour(texte: string): string {
+  return texte.startsWith("←") ? texte : `← ${texte}`;
+}
+
 /** Essai : les objets gardés ensemble dans une scène, le verdict de l'app, deux questions, puis « Récupérer pour mon jeu ». */
 export function Essai({ lotId, onChangement }: Props) {
   const naviguer = useNavigate();
@@ -41,6 +99,7 @@ export function Essai({ lotId, onChangement }: Props) {
   );
   const [occupe, setOccupe] = useState(false);
   const [refus, setRefus] = useState<string | null>(null);
+  const idTexte = useId();
 
   const charger = useCallback(async () => {
     try {
@@ -62,7 +121,7 @@ export function Essai({ lotId, onChangement }: Props) {
       await api<EssaiVue>(`/lots/${lotId}/essai/accepter`, { method: "POST" });
       signalerChangement();
       onChangement();
-      naviguer(`/lots/${lotId}/jeu`);
+      naviguer(adresseProjet(lotId, "jeu"));
     } catch (e) {
       setRefus(messageErreur(e));
       setOccupe(false);
@@ -72,7 +131,7 @@ export function Essai({ lotId, onChangement }: Props) {
   if (erreur) return <Erreur message={erreur} onReessayer={charger} />;
   if (!donnees) return <Chargement texte="Chargement de l'essai…" />;
 
-  const versValidation = `/lots/${lotId}/revue`;
+  const versValidation = adresseProjet(lotId, "revue");
   // Un objet fabriqué n'est pas décidé : le compte de la Validation, en un seul message, avec son lien.
   const pasPret = donnees.pas_pret;
   if (donnees.objets.length === 0) {
@@ -86,14 +145,11 @@ export function Essai({ lotId, onChangement }: Props) {
         texte={
           pasPret
             ? "Décide chaque objet à la Validation : les objets gardés s'essaient ici."
-            : "Garde au moins un objet à la validation pour l'essayer ici."
+            : "Garde au moins un objet à la Validation pour l'essayer ici."
         }
         enfants={
-          <Link
-            to={pasPret?.lien.vers ?? versValidation}
-            className="bouton bouton--primaire"
-          >
-            {pasPret?.lien.texte ?? "← Revenir à la validation"}
+          <Link to={pasPret?.lien.vers ?? versValidation} className="bouton">
+            {pasPret ? retour(pasPret.lien.texte) : "← Retour à la Validation"}
           </Link>
         }
       />
@@ -107,10 +163,11 @@ export function Essai({ lotId, onChangement }: Props) {
     : null;
   const repondu = Object.keys(reponses).length === 2;
   const tousOui = repondu && Object.values(reponses).every((r) => r === "oui");
-  const nomsManquants = donnees.objets
-    // Sans fichier sur le disque, ou un fichier que le navigateur n'a pas su lire.
-    .filter((o) => !o.modele || manquants.includes(o.id))
-    .map((o) => o.nom);
+  // Sans fichier sur le disque, ou un fichier que le navigateur n'a pas su lire.
+  const absents = donnees.objets.filter(
+    (o) => !o.modele || manquants.includes(o.id),
+  );
+  const nomsManquants = absents.map((o) => o.nom);
   // Les objets repris d'un autre projet : déjà dans la bibliothèque, ils entrent quand même dans la scène et le pack.
   const repris = donnees.objets.filter((o) => o.marque);
   const repondre = (q: Question, r: Reponse) =>
@@ -119,7 +176,7 @@ export function Essai({ lotId, onChangement }: Props) {
   // « Revenir dessus ».
   const suites: Record<Question, string> = {
     tailles: versValidation,
-    ambiance: `${versValidation}?gardes=1`,
+    ambiance: adresseProjet(lotId, "revue", { gardes: 1 }),
   };
 
   return (
@@ -147,6 +204,7 @@ export function Essai({ lotId, onChangement }: Props) {
                 onLumiere={setLumiere}
                 onSelection={setSelection}
                 onManquants={setManquants}
+                description={idTexte}
               />
             </Suspense>
             {selection ? (
@@ -179,6 +237,11 @@ export function Essai({ lotId, onChangement }: Props) {
               ))}
             </ul>
           ) : null}
+          <SceneEnTexte
+            id={idTexte}
+            donnees={donnees}
+            absents={absents.map((o) => o.id)}
+          />
         </div>
 
         <section aria-labelledby="essai-titre" className="validation__decision">
@@ -219,7 +282,7 @@ export function Essai({ lotId, onChangement }: Props) {
                   "Les tailles se tiennent bien entre elles ?",
                   "Passer en vue du joueur",
                   () => setVue("joueur"),
-                  "Corrige la taille de l'objet concerné depuis la validation.",
+                  "Corrige la taille de l'objet concerné depuis la Validation.",
                   "Revoir un objet",
                 ],
                 [
@@ -227,7 +290,7 @@ export function Essai({ lotId, onChangement }: Props) {
                   "L'ambiance te plaît ?",
                   "Voir la scène le soir",
                   () => setLumiere("soir"),
-                  "Essaie un autre éclairage, ou change le look des objets : reviens sur l'objet à la validation, puis refais-le.",
+                  "Essaie un autre éclairage, ou change le look des objets : reviens sur l'objet à la Validation, puis refais-le.",
                   "Changer les looks",
                 ],
               ] as Array<[Question, string, string, () => void, string, string]>
@@ -316,10 +379,11 @@ export function Essai({ lotId, onChangement }: Props) {
                 Récupérer pour mon jeu →
               </button>
             )}
-            <Link to={versValidation} className="lien-bouton essai__retour">
-              ← Revenir à la validation
-            </Link>
           </div>
+          {/* Revenir : un bouton simple, hors de la barre de l'étape qui reste sous le pouce. */}
+          <Link to={versValidation} className="bouton essai__retour">
+            ← Retour à la Validation
+          </Link>
         </section>
       </div>
     </div>

@@ -21,6 +21,8 @@ test.describe("Étapes 5 et 7 · Fabrication (code et IA)", () => {
     test.skip(!blender, "Blender introuvable sur cette machine");
     const corps: Record<string, unknown> = { ...reglages };
     delete corps.etat; // l'état (présence des outils) se lit, il ne s'envoie pas
+    // Sans ce que la page a lu, la page entière s'écrit : le retour au chemin d'avant, à la fin, compris.
+    delete corps.lu;
     const outils = corps.outils as { blender: { chemin: string } };
     const cheminAvant = outils.blender.chemin;
     outils.blender.chemin = blender!;
@@ -72,11 +74,11 @@ test.describe("Étapes 5 et 7 · Fabrication (code et IA)", () => {
         (await request.post(`/api/lots/${lot.id}/valider-brief`)).ok(),
       ).toBe(true);
 
-      // Références : les 4 versions du générateur arrivent (Blender, gratuit) ; on choisit la 2e, puis on lance.
-      await page.goto(`/lots/${lot.id}/references`);
+      // Look : les 4 versions du script arrivent (Blender, gratuit) ; on choisit la 2e, puis on lance.
+      await page.goto(`/projets/${lot.id}/look`);
       const carte = page.getByRole("region", { name: scutum.nom });
       await expect(
-        carte.getByText("4 versions du générateur · gratuites"),
+        carte.getByText("4 versions du script · gratuites"),
       ).toBeVisible();
       const versions = carte.getByRole("button", {
         name: /^Version \d sur 4 pour/,
@@ -88,7 +90,9 @@ test.describe("Étapes 5 et 7 · Fabrication (code et IA)", () => {
       await page
         .getByRole("button", { name: "Lancer la fabrication 3D" })
         .click();
-      await expect(page).toHaveURL(new RegExp(`/lots/${lot.id}/generation$`));
+      await expect(page).toHaveURL(
+        new RegExp(`/projets/${lot.id}/fabrication$`),
+      );
       await expect(page.getByText("Prêt à valider")).toBeVisible({
         timeout: 180_000,
       });
@@ -112,7 +116,9 @@ test.describe("Étapes 5 et 7 · Fabrication (code et IA)", () => {
       ).notifications;
       expect(
         notifications.filter(
-          (n) => n.type === "revue_prete" && n.lien === `/lots/${lot.id}/revue`,
+          (n) =>
+            n.type === "revue_prete" &&
+            n.lien === `/projets/${lot.id}/validation`,
         ),
       ).toHaveLength(1);
     } finally {
@@ -131,6 +137,7 @@ test.describe("Étapes 5 et 7 · Fabrication (code et IA)", () => {
     test.skip(!blender, "Blender introuvable sur cette machine");
     const corps: Record<string, unknown> = { ...reglages };
     delete corps.etat;
+    delete corps.lu;
     const outils = corps.outils as { blender: { chemin: string } };
     const cheminAvant = outils.blender.chemin;
     outils.blender.chemin = blender!;
@@ -181,7 +188,7 @@ test.describe("Étapes 5 et 7 · Fabrication (code et IA)", () => {
       ).toBe(true);
 
       // Références : 4 images ; on choisit la 2e, puis on lance.
-      await page.goto(`/lots/${lot.id}/references`);
+      await page.goto(`/projets/${lot.id}/look`);
       const carte = page.getByRole("region", { name: cible.nom });
       const images = carte.getByRole("button", {
         name: /^Image \d sur 4 pour/,
@@ -192,7 +199,9 @@ test.describe("Étapes 5 et 7 · Fabrication (code et IA)", () => {
       await page
         .getByRole("button", { name: "Lancer la fabrication 3D" })
         .click();
-      await expect(page).toHaveURL(new RegExp(`/lots/${lot.id}/generation$`));
+      await expect(page).toHaveURL(
+        new RegExp(`/projets/${lot.id}/fabrication$`),
+      );
       // Meshy (simulé) rend l'objet 3D, Blender le finit : prêt pour la revue, avec sa vignette et sa planche.
       await expect(page.getByText("Prêt à valider")).toBeVisible({
         timeout: 180_000,
@@ -204,7 +213,7 @@ test.describe("Étapes 5 et 7 · Fabrication (code et IA)", () => {
         page.getByRole("link", { name: "Voir la planche" }),
       ).toBeVisible();
       await expect(
-        page.getByText("Finition d'un objet IA (Blender)"),
+        page.getByText("Finition d'un objet fait par IA (Blender)"),
       ).toBeVisible();
     } finally {
       outils.blender.chemin = cheminAvant;

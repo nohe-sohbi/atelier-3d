@@ -163,8 +163,8 @@ def test_le_lien_de_chaque_cause():
         echecs.ARRETEE,
         echecs.AUTRE,
     ):
-        assert echecs.lien({"cause": cause}, 3, 7) == "/lots/3/generation?objet=7"
-    assert echecs.lien(None, 3, 7) == "/lots/3/generation?objet=7"
+        assert echecs.lien({"cause": cause}, 3, 7) == "/projets/3/fabrication?objet=7"
+    assert echecs.lien(None, 3, 7) == "/projets/3/fabrication?objet=7"
 
 
 # --- un projet d'un objet fait par IA, son objet 3D reçu de Meshy ------------------------------------------
@@ -273,7 +273,7 @@ def test_blender_introuvable_l_objet_est_en_echec_partout(client, conn, cfg):
     assert _bouton(carte, AUTRE_IMAGE) == {
         "texte": AUTRE_IMAGE,
         "post": f"/api/lots/{lid}/objets/{oid}/rouvrir",
-        "puis": f"/lots/{lid}/references",
+        "puis": f"/projets/{lid}/look",
     }
     # Meshy a livré : c'est à l'import, faute de Blender, que la fabrication s'est arrêtée.
     assert [(e["libelle"], e["etat"]) for e in carte["etapes"]][:2] == [
@@ -307,14 +307,14 @@ def test_blender_introuvable_l_objet_est_en_echec_partout(client, conn, cfg):
         (evenements.TACHE_ECHEC_FINAL,),
     )
     assert (journal["titre"], journal["notification"]) == (
-        "Tâche finir_ia impossible",
+        "Finition d'un objet fait par IA (Blender) : impossible",
         0,
     )
 
     # Projets : la ligne dit ce qui attend, « Réparer » ouvre la Fabrication, et le projet est à toi.
     ligne = client.get("/api/lots").json()["lots"][0]
     assert (ligne["statut"], ligne["ton"]) == ("1 objet en échec", "echec")
-    assert ligne["actions"] == [{"texte": "Réparer", "vers": f"/lots/{lid}/generation"}]
+    assert ligne["actions"] == [{"texte": "Réparer", "vers": f"/projets/{lid}/fabrication"}]
     a_toi = client.get("/api/lots?groupe=a_toi").json()
     assert [x["id"] for x in a_toi["lots"]] == [lid]
     assert a_toi["compteurs"]["a_toi"] == 1
@@ -335,12 +335,19 @@ def test_le_nom_du_projet_est_dans_la_notification(client, conn, cfg):
     assert [n["titre"] for n in _notifications(client, evenements.OBJET_ECHEC)] == [
         f"{nom} (Port de pêche) a échoué"
     ]
-    # Un projet sans nom se dit par son numéro, comme dans ses autres notifications.
+    # Un projet sans nom se dit par le début de sa demande, comme dans son en-tête et dans Projets ; sans
+    # demande non plus, par son numéro.
     conn.execute("UPDATE lots SET nom = '' WHERE id = ?", (lid,))
     essai = db.une(conn, "SELECT * FROM essais WHERE objet_id = ?", (oid,))
     echecs.annoncer(conn, essai, echecs.lire(essai))
+    debut = client.get(f"/api/lots/{lid}").json()["nom"]
+    assert debut and _notifications(client, evenements.OBJET_ECHEC)[0]["titre"] == (
+        f"{nom} ({debut}) a échoué"
+    )
+    conn.execute("UPDATE lots SET besoin = '' WHERE id = ?", (lid,))
+    echecs.annoncer(conn, essai, echecs.lire(essai))
     assert _notifications(client, evenements.OBJET_ECHEC)[0]["titre"] == (
-        f"{nom} (projet {lid}) a échoué"
+        f"{nom} (Projet n° {lid}) a échoué"
     )
 
 
@@ -392,7 +399,7 @@ def test_un_fichier_recu_abime_ne_se_reprend_pas(client, conn, cfg, monkeypatch)
     assert _commandes_meshy(cfg) == 1
     note = _notifications(client, evenements.OBJET_ECHEC)[0]
     assert note["texte"] == carte["detail"]
-    assert note["lien"] == f"/lots/{lid}/generation?objet={oid}"
+    assert note["lien"] == f"/projets/{lid}/fabrication?objet={oid}"
 
     r = client.post(f"/api/lots/{lid}/fabriquer", json={"objet_id": oid})
     assert r.status_code == 202
@@ -446,7 +453,7 @@ def test_blender_s_arrete_refaire_reprend_l_objet_recu(
     assert carte["essai"]["erreur"] == str(panne)
     assert _boutons(carte) == [REFAIRE_GRATUIT, AUTRE_IMAGE, RETIRER]
     assert _notifications(client, evenements.OBJET_ECHEC)[0]["lien"] == (
-        f"/lots/{lid}/generation?objet={oid}"
+        f"/projets/{lid}/fabrication?objet={oid}"
     )
     # « Refaire · gratuit » dit vrai : la finition repart de l'objet reçu, sans Meshy.
     r = client.post(f"/api/lots/{lid}/fabriquer", json={"objet_id": oid})
@@ -1148,7 +1155,7 @@ def test_choisir_une_autre_image_ne_se_propose_qu_a_la_fabrication(client, conn,
     assert carte["peut_rechoisir"] is False
     r = client.post(autre["post"])
     assert r.status_code == 409
-    assert r.json()["erreur"] == ("seul un objet en échec de fabrication revient aux Références")
+    assert r.json()["erreur"] == ("seul un objet en échec de fabrication revient au Look")
 
 
 def test_l_aide_dit_ce_que_l_app_fait_d_un_echec(client, conn, cfg):
@@ -1304,7 +1311,7 @@ def test_le_travail_d_une_fabrication_remplacee_ne_se_relance_plus(client, conn,
     _refuse_de_relancer(
         client,
         tid,
-        "cette fabrication a été remplacée par une plus récente : sa tâche ne se relance plus",
+        "cette fabrication a été remplacée par une plus récente : son travail ne se relance plus",
     )
 
 
@@ -1533,10 +1540,9 @@ def test_le_travail_d_un_objet_retire_ne_se_relance_pas(client, conn, cfg):
     lid, oid = _objet_recu(client, conn, cfg)
     _second_objet(conn, lid)
     _worker_tourne(cfg)
-    # Un travail de l'objet qui n'est pas sa fabrication (les images de son Look), en échec.
-    tache = taches.creer_tache(
-        conn, "references_images", "meshy", lot_id=lid, objet_id=oid, cfg=cfg
-    )
+    # Un travail de l'objet qui n'est pas sa fabrication, en échec. (Pas une série de son Look : l'objet est à la
+    # Fabrication, et une série du Look d'un objet parti du Look ne se relance jamais, retiré ou non.)
+    tache = taches.creer_tache(conn, "echec", "api", lot_id=lid, objet_id=oid, cfg=cfg)
     conn.execute("UPDATE taches SET etat = 'echouee' WHERE id = ?", (tache,))
     assert _peut_relancer(client, lid, tache) == [True, True]
     commandes = _commandes_meshy(cfg)
@@ -1656,7 +1662,7 @@ def test_retirer_le_dernier_objet_laisse_le_projet_a_la_fabrication(client, conn
         "warn",
         "1 objet retiré",
     )
-    assert ligne["actions"] == [{"texte": "Reprendre", "vers": f"/lots/{lid}/generation"}]
+    assert ligne["actions"] == [{"texte": "Reprendre", "vers": f"/projets/{lid}/fabrication"}]
     a_toi = client.get("/api/lots?groupe=a_toi").json()
     assert [x["id"] for x in a_toi["lots"]] == [lid]
     assert client.get("/api/lots?groupe=brouillons").json()["lots"] == []
@@ -1773,39 +1779,39 @@ def test_la_ligne_d_un_projet_dit_ce_qui_l_attend_dans_l_ordre():
     # Un objet en échec passe avant tout le reste.
     assert dit([echec, pret, look, en_cours]) == (
         "1 objet en échec",
-        [{"texte": "Réparer", "vers": "/lots/5/generation"}],
+        [{"texte": "Réparer", "vers": "/projets/5/fabrication"}],
         True,
     )
     assert _ligne([echec, echec, pret])["statut"] == "2 objets en échec"
     # Puis les objets à valider, même si d'autres se fabriquent ou attendent leur look.
     assert dit([pret, pret, look, en_cours]) == (
         "2 objets à valider",
-        [{"texte": "Valider", "vers": "/lots/5/revue"}],
+        [{"texte": "Valider", "vers": "/projets/5/validation"}],
         True,
     )
     # Puis les looks à choisir.
     assert dit([look, choisi, en_cours]) == (
         "1 look à choisir",
-        [{"texte": "Choisir", "vers": "/lots/5/references"}],
+        [{"texte": "Choisir", "vers": "/projets/5/look"}],
         True,
     )
     # Les looks choisis, la fabrication attend d'être lancée.
     assert dit([choisi]) == (
         "À toi",
-        [{"texte": "Reprendre", "vers": "/lots/5/references"}],
+        [{"texte": "Reprendre", "vers": "/projets/5/look"}],
         True,
     )
     # L'app travaille seule : rien n'attend.
     assert dit([en_cours, en_cours]) == (
         "En fabrication",
-        [{"texte": "Suivre", "vers": "/lots/5/generation"}],
+        [{"texte": "Suivre", "vers": "/projets/5/fabrication"}],
         False,
     )
     # Au Jeu, le pack attend d'être téléchargé.
     garde = _o("garde")
     assert dit([garde], essai_fait=1) == (
         "Pack à télécharger",
-        [{"texte": "Récupérer", "vers": "/lots/5/jeu"}],
+        [{"texte": "Récupérer", "vers": "/projets/5/jeu"}],
         True,
     )
     # L'Essai et « Aucun objet gardé » attendent un geste ; un brouillon, un projet terminé ou archivé, non.
@@ -1831,7 +1837,7 @@ def test_un_projet_dont_tous_les_objets_sont_retires_reste_a_la_fabrication():
         True,
         "Étape 3 sur 6 · Fabrication",
     )
-    assert s["actions"] == [{"texte": "Reprendre", "vers": "/lots/5/generation"}]
+    assert s["actions"] == [{"texte": "Reprendre", "vers": "/projets/5/fabrication"}]
     # Archivé, il n'attend plus rien.
     assert _ligne([retire], etat="archive")["a_toi"] is False
     # Un autre objet à fabriquer, ou un objet repris de la Bibliothèque : le projet avance avec lui.

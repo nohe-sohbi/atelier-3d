@@ -3,17 +3,18 @@
 - Identifiants déterministes (même séquence d'appels = mêmes ids).
 - La progression avance à chaque appel de etat_tache().
 - GLB simulé = petite boîte valide générée avec trimesh ; images = PNG unis.
-- Crédits : 30 par objet texturé, 3 par image ; solde conservé dans lots/.simule/meshy.json.
+- Crédits : son tarif (`credits_3d`, `credits_image` : 30 par objet texturé, 3 par image d'office) ; solde conservé dans lots/.simule/meshy.json, avec le début de la
+  période de ses dépenses (`periode`) : une période nouvelle (le jour de renouvellement réglé, api/periode.py) remet
+  la dépense à 0, et le compteur revient à son total, comme chez Meshy ; les commandes en cours restent connues.
 """
 
 from __future__ import annotations
 
 from pathlib import Path
 
+from api import periode
 from api.adapters import _commun
 from api.adapters.meshy.base import (
-    CREDITS_3D,
-    CREDITS_IMAGE,
     CommandeInconnue,
     CreditsInsuffisants,
     Images,
@@ -31,10 +32,19 @@ class MeshySimule(Meshy):
         self.credits_mensuels = int(
             config.get("services", {}).get("meshy", {}).get("credits_mensuels", 1000)
         )
+        self.jour_renouvellement = periode.jour_de(config)
         self.etat = _commun.EtatSimule("meshy", dossier_etat)
 
     # --- solde -----------------------------------------------------------
+    def _periode(self) -> str:
+        """Le début de la période en cours, tel que l'état le garde (« 2026-12-15 »)."""
+        return periode.debut(self.jour_renouvellement).isoformat()
+
     def _utilises(self, e: dict) -> int:
+        """Ce qui est dépensé dans la période en cours : une dépense d'une autre période (ou d'un état d'avant, qui ne
+        disait pas la sienne) ne compte plus."""
+        if e.get("periode") != self._periode():
+            return 0
         return int(e.get("credits_utilises", 0))
 
     def solde(self) -> dict:
@@ -55,6 +65,7 @@ class MeshySimule(Meshy):
         if self.credits_mensuels - self._utilises(e) < credits:
             raise CreditsInsuffisants("crédits Meshy insuffisants (simulé)")
         e["credits_utilises"] = self._utilises(e) + credits
+        e["periode"] = self._periode()
 
     # --- tâches ----------------------------------------------------------
     def _creer(self, genre: str, credits: int, entree: dict) -> str:
@@ -76,13 +87,13 @@ class MeshySimule(Meshy):
         return task_id
 
     def image_vers_3d(self, image: str | Path, options: dict | None = None) -> str:
-        return self._creer("3d", CREDITS_3D, {"image": str(image), "options": options or {}})
+        return self._creer("3d", self.credits_3d, {"image": str(image), "options": options or {}})
 
     def image_vers_image(self, prompt: str, image: Images = None, n: int = 1) -> str:
         n = max(1, int(n))
         return self._creer(
             "image",
-            CREDITS_IMAGE * n,
+            self.credits_image * n,
             {"prompt": prompt, "images": [str(i) for i in liste_images(image)], "n": n},
         )
 
@@ -119,7 +130,7 @@ class MeshySimule(Meshy):
         if t is None:
             raise CommandeInconnue(f"commande {task_id} inconnue de Meshy simulé")
         if t["status"] != "SUCCEEDED":
-            raise RuntimeError(f"tâche {task_id} pas finie ({t['status']}, {t['progress']} %)")
+            raise RuntimeError(f"commande {task_id} pas finie ({t['status']}, {t['progress']} %)")
         dossier = Path(dossier)
         if t["genre"] == "3d":
             _commun.ecrire_png_simule(dossier / f"{task_id}.png", task_id)

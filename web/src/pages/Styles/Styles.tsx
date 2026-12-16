@@ -3,6 +3,7 @@ import { useSearchParams } from "react-router-dom";
 import { api, messageErreur } from "../../api/client";
 import type {
   EstimationPlanche,
+  PlancheEnEchec,
   StyleDetail,
   StyleResume,
   Styles as StylesApi,
@@ -12,10 +13,13 @@ import { ModifierStyle } from "./ModifierStyle";
 import { NouveauStyle } from "./NouveauStyle";
 import {
   coutPlanche,
+  depassePlanche,
   dateCourte,
   formatNombre,
   libelleEtat,
+  lisible,
   usageTexte,
+  versionAffichee,
 } from "./commun";
 import "./Styles.css";
 
@@ -32,6 +36,8 @@ export function Styles() {
   const [message, setMessage] = useState<string | null>(null);
   const [codeInconnu, setCodeInconnu] = useState<string | null>(null);
   const [estimation, setEstimation] = useState<EstimationPlanche | null>(null);
+  /** « Réessayer » une planche arrêtée est parti : le bouton attend la réponse. */
+  const [relance, setRelance] = useState(false);
 
   // Tarif de l'adaptateur Meshy : sans lui, les boutons donnent le nombre d'images sans chiffrer.
   useEffect(() => {
@@ -86,6 +92,31 @@ export function Styles() {
     chargerDetail(selection);
   }, [selection, chargerDetail]);
 
+  // Tant que sa planche se dessine, la fiche du style se relit : « Planche en cours · 3 images sur 6 » avance.
+  useEffect(() => {
+    if (!detail?.planche_en_cours || fenetre !== "aucune") return;
+    const minuteur = window.setTimeout(() => chargerDetail(detail.id), 2000);
+    return () => window.clearTimeout(minuteur);
+  }, [detail, fenetre, chargerDetail]);
+
+  /** « Réessayer · 3 crédits » : la planche arrêtée repart, le clic porte son prix (refusé s'il a changé). */
+  const reessayerPlanche = async (echec: PlancheEnEchec) => {
+    if (!detail) return;
+    setRelance(true);
+    setMessage(null);
+    try {
+      await api(`/taches/${echec.tache_id}/relancer`, {
+        method: "POST",
+        body: JSON.stringify(echec.corps),
+      });
+    } catch (e) {
+      setMessage(messageErreur(e));
+    } finally {
+      await chargerDetail(detail.id);
+      setRelance(false);
+    }
+  };
+
   const choisir = (s: StyleResume) => {
     setSelection(s.id);
     setParams({ style: s.code }, { replace: true });
@@ -112,7 +143,7 @@ export function Styles() {
         body: JSON.stringify({ note: "" }),
       });
       setMessage(
-        `Version ${v.code} créée : l'ancienne reste telle quelle pour les projets qui l'utilisent.`,
+        `${v.libelle} créée : l'ancienne version reste telle quelle pour les projets qui l'utilisent.`,
       );
       await rafraichir(v.id);
     } catch (e) {
@@ -157,8 +188,8 @@ export function Styles() {
       ) : null}
       {codeInconnu && liste.length > 0 ? (
         <p role="status" className="secondaire">
-          Aucun style ne porte le code « {codeInconnu} » : voici{" "}
-          {liste.find((s) => s.id === selection)?.nom ??
+          Ce style n'existe pas (ou plus) : voici{" "}
+          {liste.find((s) => s.id === selection)?.libelle ??
             "le premier de la liste"}
           .
         </p>
@@ -189,14 +220,13 @@ export function Styles() {
                   onClick={() => choisir(s)}
                 >
                   <span className="styles__carte-ligne">
-                    <span className="styles__carte-nom">{s.nom}</span>
+                    <span className="styles__carte-nom">{s.libelle}</span>
                     <span
                       className={`pastille ${s.etat === "valide" ? "pastille--succes" : "pastille--neutre"}`}
                     >
                       {libelleEtat(s.etat)}
                     </span>
                   </span>
-                  <span className="styles__code">{s.code}</span>
                   <span aria-hidden="true" className="styles__bande">
                     {s.palette.map((c) => (
                       <span key={c.nom} style={{ background: c.hex }} />
@@ -226,10 +256,9 @@ export function Styles() {
               <>
                 <div className="styles__detail-entete">
                   <div>
-                    <h2 id="sd-h">{detail.nom}</h2>
+                    <h2 id="sd-h">{detail.libelle}</h2>
                     <div className="styles__detail-sous">
-                      <span className="mono">{detail.code}</span> ·{" "}
-                      {detail.etat === "valide" ? "créé" : "brouillon créé"} le{" "}
+                      {detail.etat === "valide" ? "Créé" : "Brouillon créé"} le{" "}
                       {dateCourte(detail.cree_le)}
                       {detail.lots.length > 0
                         ? ` · utilisé par ${detail.lots.length > 1 ? `${detail.lots.length} projets` : "1 projet"}`
@@ -242,7 +271,7 @@ export function Styles() {
                       className="bouton bouton--petit"
                       onClick={dupliquer}
                     >
-                      Dupliquer en v{prochaineVersion}
+                      Dupliquer en {versionAffichee(prochaineVersion)}
                     </button>
                     <button
                       type="button"
@@ -262,29 +291,66 @@ export function Styles() {
                 {!detail.peut_modifier ? (
                   <p className="styles__legende">
                     Un projet utilise cette version : elle ne change plus. «
-                    Dupliquer en v{prochaineVersion} » crée une version
-                    modifiable.
+                    Dupliquer en {versionAffichee(prochaineVersion)} » crée une
+                    version modifiable.
                   </p>
                 ) : null}
 
                 <div>
-                  <h3 className="styles__h3">Planche de référence</h3>
-                  {planche.length === 0 ? (
+                  <h3 className="styles__h3">Planche du style</h3>
+                  {detail.planche_en_echec && !detail.planche_en_cours ? (
+                    // Arrêtée sur une image ratée : « Réessayer » reprend les images reçues, ne recommande que la
+                    // ratée, au prix qu'il dit.
+                    <p role="alert" className="styles__legende">
+                      La planche s'est arrêtée :{" "}
+                      {detail.planche_en_echec.message}{" "}
+                      <button
+                        type="button"
+                        className="bouton bouton--petit"
+                        onClick={() =>
+                          reessayerPlanche(detail.planche_en_echec!)
+                        }
+                        disabled={
+                          relance || Boolean(detail.planche_en_echec.desactive)
+                        }
+                      >
+                        {detail.planche_en_echec.relancer}
+                      </button>
+                    </p>
+                  ) : null}
+                  {detail.planche_en_cours ? (
+                    // Elle se dessine : la page le dit, rechargée ou non, et ne propose rien qui la repaie.
+                    <p role="status" className="styles__legende">
+                      {detail.planche_en_cours.texte}{" "}
+                      <button
+                        type="button"
+                        className="bouton bouton--petit"
+                        onClick={() => setFenetre("planche")}
+                      >
+                        La suivre
+                      </button>
+                    </p>
+                  ) : null}
+                  {planche.length === 0 && !detail.planche_en_cours ? (
                     <EtatVide
                       titre="Aucune image validée pour ce style"
-                      texte="La planche est faite d'images générées dans ce style (Meshy, simulé par défaut) que tu gardes ou refais."
+                      texte="La planche est faite d'images dessinées dans ce style (Meshy, simulé par défaut) que tu gardes ou refais."
                       enfants={
                         <button
                           type="button"
                           className="bouton bouton--petit"
                           onClick={() => setFenetre("planche")}
+                          disabled={
+                            depassePlanche(detail.images_planche, estimation) >
+                            0
+                          }
                         >
-                          Générer la planche ·{" "}
+                          Dessiner la planche ·{" "}
                           {coutPlanche(detail.images_planche, estimation)}
                         </button>
                       }
                     />
-                  ) : (
+                  ) : planche.length === 0 ? null : (
                     <>
                       <ul
                         role="list"
@@ -295,7 +361,7 @@ export function Styles() {
                           <li key={img.id}>
                             <img
                               src={img.url}
-                              alt={`${img.objet}${img.gardee ? " (gardée)" : ""}`}
+                              alt={`${lisible(img.objet)}${img.gardee ? " (gardée)" : ""}`}
                             />
                             {img.simule ? (
                               <span className="pastille pastille--neutre styles__simule">
@@ -306,9 +372,11 @@ export function Styles() {
                         ))}
                       </ul>
                       <p className="styles__legende">
-                        Images validées à la main : elles servent d'entrée à la
-                        voie IA et de cible à la voie code.
-                        {detail.etat === "brouillon" ? (
+                        Images validées à la main : elles guident les objets
+                        faits par IA et servent de modèle aux objets faits par
+                        script.
+                        {detail.etat === "brouillon" &&
+                        !detail.planche_en_cours ? (
                           <>
                             {" "}
                             <button
@@ -343,7 +411,7 @@ export function Styles() {
                   </div>
                   <div className="styles__colonne">
                     <h3 className="styles__h3">
-                      Matériaux partagés · voie code
+                      Matériaux partagés · objets faits par script
                     </h3>
                     <ul role="list">
                       {detail.materiaux.map((m) => (
@@ -359,10 +427,10 @@ export function Styles() {
                           {m.usage_assets === null ? null : (
                             <span className="styles__ligne-info">
                               {m.usage_assets === 0
-                                ? "aucun asset code"
+                                ? "aucun objet fait par script"
                                 : m.usage_assets > 1
-                                  ? `${formatNombre.format(m.usage_assets)} assets`
-                                  : "1 asset"}
+                                  ? `${formatNombre.format(m.usage_assets)} objets`
+                                  : "1 objet"}
                             </span>
                           )}
                         </li>
@@ -381,20 +449,20 @@ export function Styles() {
                           <span className="styles__kv-val">
                             {b.tris === null
                               ? "—"
-                              : `${formatNombre.format(b.tris)} tris`}
+                              : `${formatNombre.format(b.tris)} triangles`}
                           </span>
                         </li>
                       ))}
                       <li className="styles__kv">
                         <span className="styles__kv-cle">
-                          Densité de texels
+                          Finesse des textures
                         </span>
                         <span className="styles__kv-val">
                           {formatNombre.format(detail.texel_density)} px/m
                         </span>
                       </li>
                       <li className="styles__kv">
-                        <span className="styles__kv-cle">Unité</span>
+                        <span className="styles__kv-cle">Unité de mesure</span>
                         <span className="styles__kv-val">{detail.unite}</span>
                       </li>
                     </ul>
@@ -405,7 +473,7 @@ export function Styles() {
                       {detail.versions.map((v) => (
                         <li key={v.id} className="styles__version">
                           <span className="styles__version-num">
-                            v{v.version}
+                            {versionAffichee(v.version)}
                           </span>
                           <div>
                             <div className="styles__version-note">
@@ -420,10 +488,9 @@ export function Styles() {
                       ))}
                     </ol>
                     <p className="styles__legende">
-                      Une nouvelle version ne touche aucun lot. Dans chaque lot,
-                      « Appliquer la v{prochaineVersion} » refait gratuitement
-                      les objets code et chiffre les objets IA à régénérer avant
-                      de les lancer.
+                      Une nouvelle version ne touche aucun projet. Dans chaque
+                      projet, « Appliquer la {versionAffichee(prochaineVersion)}
+                      » chiffre ce qu'il faudrait refaire pour la reprendre.
                     </p>
                   </div>
                 </div>
@@ -469,9 +536,9 @@ function Entete({ onNouveau }: { onNouveau: () => void }) {
       <div className="styles__entete-texte">
         <h1 className="page-titre">Styles</h1>
         <p className="page-sous-titre">
-          Tes moodboards exécutables. Chaque projet en applique un. Un matériau
-          partagé modifié se répercute sur les assets de la voie code ; les
-          assets IA, eux, se régénèrent à partir de la planche.
+          Chaque projet suit un style : sa palette, ses matériaux, ses budgets
+          et sa planche d'images. Une nouvelle version d'un style ne change
+          aucun projet tant qu'il ne la reprend pas.
         </p>
       </div>
       <button type="button" className="bouton" onClick={onNouveau}>

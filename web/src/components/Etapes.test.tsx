@@ -49,18 +49,18 @@ describe("Etapes", () => {
   it("affiche le détail de l'étape (« 2 à valider ») ; une étape à venir s'affiche verrouillée", () => {
     const etapes = ETAPES.map((e) => ({
       ...e,
-      lien: `/lots/1/${e.cle}`,
+      lien: `/projets/1/${e.cle}`,
       detail: e.cle === "validation" ? "2 à valider" : undefined,
     }));
     rendre(3, etapes);
     expect(screen.getByText("2 à valider")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /Objets/ })).toHaveAttribute(
       "href",
-      "/lots/1/objets",
+      "/projets/1/objets",
     );
     expect(screen.getByRole("link", { name: /Validation/ })).toHaveAttribute(
       "href",
-      "/lots/1/validation",
+      "/projets/1/validation",
     );
     expect(screen.getByRole("link", { name: /Essai/ })).toHaveAttribute(
       "aria-disabled",
@@ -75,7 +75,7 @@ describe("Etapes", () => {
   it("suit l'avancement du projet : on regarde l'étape 2 alors que le projet en est à la 4", () => {
     const etapes = ETAPES.map((e, i) => ({
       ...e,
-      lien: `/lots/1/${e.cle}`,
+      lien: `/projets/1/${e.cle}`,
       faite: i < 3,
       atteinte: i <= 3,
     }));
@@ -87,7 +87,7 @@ describe("Etapes", () => {
     // L'étape 4 est atteinte : on peut l'ouvrir. Les étapes 5 et 6 sont verrouillées et le disent.
     expect(screen.getByRole("link", { name: /Validation/ })).toHaveAttribute(
       "href",
-      "/lots/1/validation",
+      "/projets/1/validation",
     );
     expect(screen.getByRole("link", { name: /Essai/ })).toHaveAttribute(
       "aria-disabled",
@@ -102,7 +102,7 @@ describe("Etapes", () => {
   it("une étape passée rouverte : l'étape regardée garde aria-current, celle du projet est mise en avant, dite « en cours », et « Aller à l'étape en cours » y mène", () => {
     const etapes = ETAPES.map((e, i) => ({
       ...e,
-      lien: `/lots/1/${e.cle}`,
+      lien: `/projets/1/${e.cle}`,
       faite: i < 2,
       atteinte: i <= 2,
     }));
@@ -127,14 +127,14 @@ describe("Etapes", () => {
     const aller = screen.getByRole("link", {
       name: "Aller à l'étape en cours",
     });
-    expect(aller).toHaveAttribute("href", "/lots/1/fabrication");
+    expect(aller).toHaveAttribute("href", "/projets/1/fabrication");
     expect(
       screen.getByText("Le projet en est à l'étape 3, Fabrication."),
     ).toBeInTheDocument();
   });
 
   it("on regarde l'étape où en est le projet, ou le projet est terminé : pas de « Aller à l'étape en cours »", () => {
-    const etapes = ETAPES.map((e) => ({ ...e, lien: `/lots/1/${e.cle}` }));
+    const etapes = ETAPES.map((e) => ({ ...e, lien: `/projets/1/${e.cle}` }));
     const { unmount } = render(
       <MemoryRouter>
         <Etapes etapes={etapes} courante={2} enCours={2} />

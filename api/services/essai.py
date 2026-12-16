@@ -26,8 +26,8 @@ import sqlite3
 from typing import Any
 
 from api import db
+from api.services import accords, adresses, pack, palette, styles, validation
 from api.services import lots as lots_svc
-from api.services import pack, palette, styles, validation
 
 PERSONNAGE_M = 1.75  # l'étalon de la scène, le même que celui de la Validation
 ECART_M = 0.40  # entre deux voisins de la scène
@@ -55,6 +55,15 @@ def _largeur_prevue(o: dict, mesure: dict | None) -> float:
     return float(mesure["largeur"]) if mesure else 0.0
 
 
+def _enfonce(g: dict, profondeur: str) -> str:
+    """« Amphore est enfoncée de 2,0 cm sous le sol », accordé avec l'objet ; sans genre connu, « « Amphore » : objet
+    enfoncé de 2,0 cm sous le sol »."""
+    if g.get("_genre") in accords.GENRES:
+        enfonce = accords.accorde(g["_genre"], "enfoncé", "enfoncée")
+        return f"{g['nom']} est {enfonce} de {profondeur} sous le sol"
+    return accords.dit(g["nom"], None, "enfoncé", "enfoncée", f" de {profondeur} sous le sol")
+
+
 def _garde(g: dict) -> dict[str, Any]:
     """Un objet gardé (`lots.objets_gardes`) : son fichier 3D, ses mesures et les contrôles qui servent au verdict
     d'ensemble ; un objet repris de la Bibliothèque porte sa marque."""
@@ -65,6 +74,7 @@ def _garde(g: dict) -> dict[str, Any]:
     return {
         "id": o["id"],
         "nom": o["nom"],
+        "_genre": o.get("genre_nom"),
         "modele": f"/api/fichiers/essais/{essai['id']}/modele.glb" if glb else None,
         "hauteur_m": round(mesure["hauteur"], 4) if mesure else None,
         "triangles": mesure["triangles"] if mesure else None,
@@ -134,6 +144,7 @@ def _palette(gardes: list[dict], style: Any | None) -> tuple[list[dict], dict | 
                     "ok": False,
                     "texte": f"{g['nom']} sort de la palette du style : {round(hors)} % de sa surface "
                     f"en {c['hors_nom']}",
+                    "objets": [g["id"]],
                 }
             )
         aire = float(aires.sum())
@@ -150,6 +161,7 @@ def _palette(gardes: list[dict], style: Any | None) -> tuple[list[dict], dict | 
         "ok": True,
         "texte": f"Même palette : {_liste(noms)}, {'tirée' if len(noms) == 1 else 'tirées'} "
         f"du style {style.brut.get('nom') or style.nom}",
+        "objets": [],
     }
 
 
@@ -157,7 +169,9 @@ def verdict(
     gardes: list[dict], style: Any | None = None, positions: list[dict] | None = None
 ) -> dict:
     """« Ça tient bien ensemble » ou « À regarder avant de récupérer », avec ses raisons : les défauts d'abord, objet
-    par objet, puis ce qui va bien. `positions` : la place de chaque objet dans la scène (`disposer` par défaut).
+    par objet, puis ce qui va bien. Chaque raison nomme les objets gardés dont elle parle (`objets`, leurs ids ; vide
+    pour l'ensemble) : la scène en texte dit ainsi, sous chaque objet, ce que le verdict dit de lui. `positions` : la
+    place de chaque objet dans la scène (`disposer` par défaut).
     """
     positions = positions if positions is not None else disposer(gardes)
     if not gardes:
@@ -166,7 +180,9 @@ def verdict(
     illisibles = [g for g in gardes if g["_mesure"] is None]
     lisibles = [g for g in gardes if g["_mesure"] is not None]
     for g in illisibles:
-        pas_bien.append({"ok": False, "texte": f"Fichier 3D illisible : {g['nom']}"})
+        pas_bien.append(
+            {"ok": False, "texte": f"Fichier 3D illisible : {g['nom']}", "objets": [g["id"]]}
+        )
 
     # Une raison qui va bien ne s'affiche que si chaque objet a été contrôlé : un contrôle absent n'a rien mesuré.
     tailles_ok = all(_controle(g["_controles"], "Dimensions") for g in lisibles)
@@ -175,7 +191,13 @@ def verdict(
         if c is not None and not c.get("ok"):
             tailles_ok = False
             detail = f" ({c['detail']})" if c.get("detail") else ""
-            pas_bien.append({"ok": False, "texte": f"{g['nom']} n'a pas la taille prévue{detail}"})
+            pas_bien.append(
+                {
+                    "ok": False,
+                    "texte": f"{g['nom']} n'a pas la taille prévue{detail}",
+                    "objets": [g["id"]],
+                }
+            )
 
     hors_palette, meme_palette = _palette(lisibles, style)
     pas_bien += hors_palette
@@ -191,8 +213,9 @@ def verdict(
                     "texte": (
                         f"{g['nom']} flotte à {validation.cm(pied)} au-dessus du sol"
                         if pied > 0
-                        else f"{g['nom']} est enfoncé de {validation.cm(pied)} sous le sol"
+                        else _enfonce(g, validation.cm(pied))
                     ),
+                    "objets": [g["id"]],
                 }
             )
 
@@ -208,6 +231,7 @@ def verdict(
                     {
                         "ok": False,
                         "texte": f"{a['nom']} et {b['nom']} se chevauchent de {validation.cm(mord)}",
+                        "objets": [a["id"], b["id"]],
                     }
                 )
 
@@ -221,6 +245,7 @@ def verdict(
                 {
                     "ok": False,
                     "texte": f"{g['nom']} dépasse son budget de triangles{detail}",
+                    "objets": [g["id"]],
                 }
             )
 
@@ -233,12 +258,13 @@ def verdict(
             {
                 "ok": True,
                 "texte": f"Proportions réalistes : {hauteurs}, personnage {validation.metre(PERSONNAGE_M)} m",
+                "objets": [],
             }
         )
     if meme_palette:
         bien.append(meme_palette)
     if lisibles and au_sol and not chevauchent:
-        bien.append({"ok": True, "texte": "Rien ne flotte et rien ne se chevauche"})
+        bien.append({"ok": True, "texte": "Rien ne flotte et rien ne se chevauche", "objets": []})
     if lisibles and legers:
         total = sum(int(g["_mesure"]["triangles"]) for g in lisibles)
         n = len(lisibles)
@@ -247,6 +273,7 @@ def verdict(
                 "ok": True,
                 "texte": f"Assez léger : {_nombre(total)} triangles pour {n} objet{'s' if n > 1 else ''}, "
                 f"chacun dans son budget",
+                "objets": [],
             }
         )
     attention = bool(pas_bien)
@@ -290,7 +317,7 @@ def vue(conn: sqlite3.Connection, lot_id: int) -> dict:
                     if lot.get("essai_accepte_le")
                     else "Essai accepté"
                 ),
-                "bouton": {"texte": "Aller au Jeu →", "vers": f"/lots/{lot_id}/jeu"},
+                "bouton": {"texte": "Aller au Jeu →", "vers": adresses.projet(lot_id, "jeu")},
             }
             if accepte
             else None
@@ -300,7 +327,7 @@ def vue(conn: sqlite3.Connection, lot_id: int) -> dict:
                 "texte": reste,
                 "lien": {
                     "texte": "Aller à la Validation",
-                    "vers": f"/lots/{lot_id}/revue",
+                    "vers": adresses.projet(lot_id, "revue"),
                 },
             }
             if reste

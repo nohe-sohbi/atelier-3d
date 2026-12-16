@@ -3,10 +3,13 @@ worker qui s'arrête est relancé, 3 fois au plus en 5 minutes, puis attend « R
 """
 
 import importlib
+import os
 import socket
 import sqlite3
+import stat
 import threading
 
+import pytest
 import yaml
 
 from api import config as cfgmod
@@ -98,6 +101,40 @@ def test_reseau_port_pris_sur_toutes_les_interfaces_et_adresse():
         assert not dev.port_libre(port, "0.0.0.0")
     ip = dev.adresse_reseau()
     assert ip is None or (ip.count(".") == 3 and not ip.startswith("127."))
+
+
+@pytest.mark.skipif(
+    os.name == "nt", reason="sous Windows, les droits d'un fichier ne s'écrivent pas ainsi"
+)
+def test_preparer_config_ecrit_un_fichier_que_seul_le_compte_lit(atelier, monkeypatch, capsys):
+    """Au premier lancement, le fichier des réglages (il gardera les clés) naît lisible par le seul compte ; un fichier
+    d'avant, lisible par tous, se resserre au lancement suivant, et le terminal le dit."""
+    dev = importlib.import_module("dev")
+    monkeypatch.setattr(outils, "detecter_blender", lambda *a, **k: None)
+    atelier.config.unlink()
+    ancien = os.umask(0o022)
+    try:
+        chemin = dev.preparer_config()
+    finally:
+        os.umask(ancien)
+    assert stat.S_IMODE(chemin.stat().st_mode) == 0o600
+    assert "# Copie ce fichier" in chemin.read_text(encoding="utf-8")
+    chemin.chmod(0o644)
+    capsys.readouterr()
+    assert dev.preparer_config() == chemin
+    assert stat.S_IMODE(chemin.stat().st_mode) == 0o600
+    assert "ne se lit plus que par ton compte" in capsys.readouterr().out
+
+
+def test_ouverte_au_reseau_le_terminal_dit_comment_accepter_un_appareil():
+    """`python dev.py --reseau` ne dit plus « réseau de confiance seulement » : chaque appareil attend l'accord de
+    l'ordinateur, avec les mots que l'app lui montre."""
+    from api.services import appareils
+
+    dev = importlib.import_module("dev")
+    assert appareils.DEMANDE in dev.ACCEPTER_UN_APPAREIL
+    assert "« Accepter »" in dev.ACCEPTER_UN_APPAREIL and "« Retirer »" in dev.ACCEPTER_UN_APPAREIL
+    assert "confiance" not in dev.ACCEPTER_UN_APPAREIL
 
 
 def test_port_web_pris_par_un_autre_projet_le_suivant_libre(monkeypatch):

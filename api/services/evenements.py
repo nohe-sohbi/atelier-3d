@@ -7,6 +7,7 @@ banc terminé, crédits à 80 %, pack prêt.
 
 from __future__ import annotations
 
+import json
 import sqlite3
 from datetime import UTC, datetime, timedelta
 
@@ -47,8 +48,11 @@ def ecrire(
     objet_id: int | None = None,
     tache_id: int | None = None,
     notification: bool | None = None,
+    detail: dict | None = None,
 ) -> int:
-    """Écrit un événement ; renvoie son id. `notification` par défaut selon le type."""
+    """Écrit un événement ; renvoie son id. `notification` par défaut selon le type. `detail` : ce qu'un contrôle
+    relira de l'événement (le mode d'une alerte de crédits), gardé en JSON, jamais à lire dans son texte.
+    """
     if niveau not in NIVEAUX:
         raise ValueError(f"niveau inconnu : {niveau}")
     if notification is None:
@@ -68,6 +72,7 @@ def ecrire(
             "tache_id": tache_id,
             "notification": 1 if notification else 0,
             "lu": 0,
+            "detail": json.dumps(detail, ensure_ascii=False) if detail is not None else None,
         },
     )
 

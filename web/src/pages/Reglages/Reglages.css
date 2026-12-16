@@ -110,7 +110,7 @@
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  min-height: 32px;
+  min-height: max(32px, var(--cible-doigt));
   cursor: pointer;
 }
 .case input {
@@ -131,7 +131,7 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-height: 40px;
+  min-height: max(40px, var(--cible-doigt));
   min-width: 72px;
   padding: 0 12px;
   font-size: 13px;
@@ -170,6 +170,13 @@
   bottom: 0;
   padding: 12px 0;
   background: var(--fond);
+}
+/* Téléphone et tablette : « Annuler » et « Enregistrer » restent au-dessus de la barre d'onglets du bas, comme les
+   barres d'étape, même quand un refus fait grandir la barre. */
+@media (max-width: 1000px) {
+  .reglages__barre {
+    bottom: calc(62px + env(safe-area-inset-bottom));
+  }
 }
 .reglages__confirmation {
   margin-right: auto;
@@ -223,4 +230,76 @@
   margin: 0;
   font-size: 12.5px;
   color: var(--texte-secondaire);
+}
+/* Le refus d'« Enregistrer », dans la barre, à gauche des boutons ; sur une ligne entière quand la place manque. */
+.reglages__refus {
+  margin-right: auto;
+  flex: 1 1 260px;
+}
+
+/* La question posée avant de passer un service en « Réel » : son prix, puis « Rester en simulé » ou « Passer en
+   réel ». */
+.reglages__question {
+  font-size: 14px;
+  line-height: 1.5;
+}
+.reglages__question-pied {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  padding-top: 16px;
+  margin-top: 14px;
+  border-top: 1px solid var(--separateur);
+}
+
+/* Les appareils du réseau : « Ouverte aux appareils de ton réseau », chacun avec « Retirer ». */
+.reglages__ouverture {
+  margin-top: 8px;
+  font-size: 14px;
+  font-weight: 500;
+}
+.reglages__appareils {
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.reglages__appareil {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  font-size: 13.5px;
+  overflow-wrap: anywhere;
+}
+.reglages__note-appareils {
+  display: block;
+  margin: 10px 0;
+}
+
+/* Lue d'un appareil du réseau, la carte d'un outil dit pourquoi son chemin ne se change pas ici. */
+.reglages__verrou {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--texte-secondaire);
+}
+.reglages .champ[readonly] {
+  background: var(--fond);
+  color: var(--texte-secondaire);
+}
+
+/* Un réglage changé sur un autre appareil depuis la lecture de la page : le refus, puis le choix de garder l'une ou
+   l'autre valeur. */
+.reglages__conflit {
+  flex: 1 1 100%;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  margin-top: 4px;
 }

@@ -172,8 +172,11 @@
   font-size: 12.5px;
   overflow-wrap: anywhere;
 }
+/* « Revoir cet objet », « Ouvrir les Réglages » : un lien seul sous sa ligne ; au doigt, il se touche sur 44 px. */
 .jeu__revoir {
-  display: inline-block;
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--cible-doigt);
   margin-top: 4px;
   color: var(--accent);
   font-size: 13px;

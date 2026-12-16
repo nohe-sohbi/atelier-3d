@@ -1,9 +1,11 @@
 """Écran Styles : lister, créer, modifier, dupliquer, planche simulée, valider, fichiers."""
 
 import copy
+import io
 
 import pytest
 import yaml
+from PIL import Image
 
 from api import config as cfgmod
 from api.adapters import get_meshy
@@ -50,6 +52,7 @@ def test_le_style_pilote_est_importe_au_demarrage(client):
             "id": s["id"],
             "code": "rome-stylise-v0",
             "version": 0,
+            "libelle": "Rome antique stylisée · v1",
             "note": "Version initiale du thème pilote.",
             "date": d["cree_le"],
             "etat": "valide",
@@ -118,7 +121,8 @@ def test_creer_refuse_palette_trop_courte_et_code_pris(client):
             "budgets_depuis": pilote["id"],
         },
     )
-    assert r.status_code == 422 and r.json()["erreur"] == "Valeurs invalides"
+    assert r.status_code == 422 and list(r.json()["champs"]) == ["palette"]
+    assert "Valeurs invalides" not in r.text
     r = client.post(
         "/api/styles",
         json={
@@ -127,7 +131,10 @@ def test_creer_refuse_palette_trop_courte_et_code_pris(client):
             "budgets_depuis": pilote["id"],
         },
     )
-    assert r.status_code == 422 and "Style invalide" in r.json()["erreur"]
+    # La couleur mal écrite, sous son champ, avec la règle ; jamais un nom interne.
+    assert r.status_code == 422 and r.json()["champs"] == {
+        "palette.mauvais": "Une couleur s'écrit #RRGGBB, par exemple #8A6A45"
+    }
     r = client.post(
         "/api/styles",
         json={
@@ -139,7 +146,13 @@ def test_creer_refuse_palette_trop_courte_et_code_pris(client):
     )
     assert r.status_code == 409
     r = client.post("/api/styles", json={"nom": "Sans référence", "palette": PALETTE})
-    assert r.status_code == 422 and "dimensions_m" in r.json()["erreur"]
+    assert r.status_code == 422 and r.json()["champs"] == {
+        "dimensions_m": "Saisis les tailles des objets, ou reprends celles d'un style"
+    }
+    # Le refus en une phrase nomme le réglage comme la fenêtre « Nouveau style ».
+    assert r.json()["erreur"] == (
+        "Dimensions réelles par type : saisis les tailles des objets, ou reprends celles d'un style"
+    )
 
 
 def test_creer_a_la_main(client):
@@ -204,7 +217,10 @@ def test_un_style_d_apres_un_ancien_style_recoit_les_tolerances_de_couleur(clien
             "tolerances": {"dimensions_pct": 3},
         },
     )
-    assert r.status_code >= 400 and "texel_pct manquant" in r.text
+    assert r.status_code == 422 and r.json()["champs"] == {
+        "tolerances.texel_pct": "Indique un nombre"
+    }
+    assert r.json()["erreur"] == "Tolérances : indique un nombre"
 
 
 def test_modifier_puis_refus_si_un_lot_utilise(client, conn):
@@ -273,6 +289,35 @@ def test_dupliquer_en_v1_laisse_la_v0_intacte(client, conn, atelier):
     )
     r = client.post(f"/api/styles/{pilote['id']}/versions", json={})
     assert r.json()["code"] == "rome-stylise-v2"
+    # Sans note, la nouvelle version se dit avec les numéros de l'écran, comptés à partir de 1.
+    assert r.json()["note_version"] == "Version 3, copiée de la v1."
+    assert [v["libelle"] for v in r.json()["versions"]] == [
+        "Rome antique stylisée · v1",
+        "Rome antique stylisée · v2",
+        "Rome antique stylisée · v3",
+    ]
+
+
+def test_un_style_se_nomme_par_son_nom_et_sa_version_comptee_a_partir_de_1(client):
+    assert styles.numero_de_version(0) == 1 and styles.numero_de_version(4) == 5
+    assert styles.libelle("Médiéval rustique", 2) == "Médiéval rustique · v3"
+    pilote = _pilote(client)
+    assert pilote["libelle"] == "Rome antique stylisée · v1"
+    assert client.get(f"/api/styles/{pilote['id']}").json()["libelle"] == pilote["libelle"]
+    # Un projet nomme son style de même, dans son en-tête et dans Projets ; une version plus récente aussi.
+    lid = client.post("/api/lots", json={"besoin": "Trois amphores"}).json()["id"]
+    v2 = client.post(f"/api/styles/{pilote['id']}/versions", json={}).json()
+    en_tete = client.get(f"/api/lots/{lid}").json()
+    assert en_tete["style"]["libelle"] == "Rome antique stylisée · v1"
+    assert en_tete["style_plus_recent"] == {
+        "id": v2["id"],
+        "code": "rome-stylise-v1",
+        "nom": "Rome antique stylisée",
+        "version": 1,
+        "libelle": "Rome antique stylisée · v2",
+    }
+    ligne = client.get("/api/lots").json()["lots"][0]
+    assert ligne["style"]["libelle"] == "Rome antique stylisée · v1"
 
 
 def _worker_tourne(conn, cfg):
@@ -372,7 +417,7 @@ def test_planche_credits_insuffisants_echec_sans_relance(client, conn, cfg, atel
         conn.execute("SELECT titre FROM evenements WHERE type = 'tache_echec_final'").fetchone()[
             "titre"
         ]
-        == "Tâche planche_style impossible"
+        == "Planche de style (images Meshy) : impossible"
     )
 
 
@@ -384,13 +429,19 @@ def test_fichiers_refusent_la_traversee(client):
     assert client.get("/api/fichiers/styles/rome-stylise-v0/board/absent.png").status_code == 404
 
 
+def _png(cote: int = 64) -> bytes:
+    tampon = io.BytesIO()
+    Image.new("RGB", (cote, cote), (181, 88, 46)).save(tampon, "PNG")
+    return tampon.getvalue()
+
+
 def test_inspirations(client, atelier):
     pilote = _pilote(client)
     r = client.post(
         f"/api/styles/{pilote['id']}/inspirations",
         files=[
-            ("fichiers", ("ref 1.png", b"\x89PNG\r\n", "image/png")),
-            ("fichiers", ("ref 1.png", b"\x89PNG\r\n", "image/png")),
+            ("fichiers", ("ref 1.png", _png(), "image/png")),
+            ("fichiers", ("ref 1.png", _png(), "image/png")),
         ],
     )
     assert r.status_code == 201 and r.json()["inspirations"] == [
@@ -407,6 +458,108 @@ def test_inspirations(client, atelier):
         files=[("fichiers", ("x.txt", b"non", "text/plain"))],
     )
     assert r.status_code == 422
+
+
+def test_une_inspiration_qui_n_est_pas_une_image_est_refusee_avant_rien_d_ecrire(client, atelier):
+    """L'extension ne suffit pas : l'image est ouverte. Un envoi qui en porte une fausse n'écrit aucune des autres ;
+    une image trop petite pour Meshy est refusée aussi, sous le champ des images."""
+    pilote = _pilote(client)
+    avant = client.get(f"/api/styles/{pilote['id']}").json()["inspirations"]
+    r = client.post(
+        f"/api/styles/{pilote['id']}/inspirations",
+        files=[
+            ("fichiers", ("bonne.png", _png(), "image/png")),
+            ("fichiers", ("vue-du-port.png", b"un texte renomme en .png", "image/png")),
+        ],
+    )
+    assert r.status_code == 422
+    assert r.json()["champs"] == {"fichiers": "Ce fichier n'est pas une image"}
+    assert "vue-du-port.png" in r.json()["erreur"]
+    assert client.get(f"/api/styles/{pilote['id']}").json()["inspirations"] == avant
+    r = client.post(
+        f"/api/styles/{pilote['id']}/inspirations",
+        files=[("fichiers", ("minuscule.png", _png(16), "image/png"))],
+    )
+    assert r.status_code == 422
+    assert r.json()["champs"] == {
+        "fichiers": "Une image de 32 × 32 px au moins (16 × 16 aujourd'hui)"
+    }
+    assert client.get(f"/api/styles/{pilote['id']}").json()["inspirations"] == avant
+
+
+def _photo_jpg() -> bytes:
+    """Une photo .jpg de 128 × 128 px, du bruit : ses données pèsent bien plus que son en-tête."""
+    import random
+
+    im = Image.frombytes("RGB", (128, 128), random.Random(7).randbytes(128 * 128 * 3))
+    tampon = io.BytesIO()
+    im.save(tampon, "JPEG", quality=90)
+    return tampon.getvalue()
+
+
+def test_une_inspiration_coupee_en_route_est_refusee_et_rien_ne_s_ecrit(client, atelier):
+    """Une photo .jpg coupée à la moitié de ses octets s'ouvre (son en-tête est entier) mais ne se décode pas : refusée
+    au dépôt, sous le champ des images, rien n'est écrit dans le dossier du style ; la palette de « Nouveau style » la
+    refuse de même. Entière, la même photo est reçue."""
+    pilote = _pilote(client)
+    avant = client.get(f"/api/styles/{pilote['id']}").json()["inspirations"]
+    entiere = _photo_jpg()
+    coupee = ("fichiers", ("vue-du-port.jpg", entiere[: len(entiere) // 2], "image/jpeg"))
+    abimee = {"fichiers": "Cette image est abîmée : elle ne s'ouvre pas en entier"}
+    r = client.post(f"/api/styles/{pilote['id']}/inspirations", files=[coupee])
+    assert r.status_code == 422
+    assert r.json()["champs"] == abimee and "vue-du-port.jpg" in r.json()["erreur"]
+    assert client.get(f"/api/styles/{pilote['id']}").json()["inspirations"] == avant
+    assert not (styles.dossier_style(pilote["code"]) / "inspiration" / "vue-du-port.jpg").exists()
+    r = client.post("/api/styles/palette", files=[coupee])
+    assert r.status_code == 422 and r.json()["champs"] == abimee
+    r = client.post(
+        f"/api/styles/{pilote['id']}/inspirations",
+        files=[("fichiers", ("vue-du-port.jpg", entiere, "image/jpeg"))],
+    )
+    assert r.status_code == 201 and r.json()["inspirations"] == ["vue-du-port.jpg"]
+
+
+def png_qui_annonce(largeur: int, hauteur: int) -> bytes:
+    """Un .png dont l'en-tête annonce largeur × hauteur pixels, sans leurs données : une centaine d'octets."""
+    import struct
+    import zlib
+
+    def bloc(genre: bytes, donnees: bytes) -> bytes:
+        crc = zlib.crc32(genre + donnees) & 0xFFFFFFFF
+        return struct.pack(">I", len(donnees)) + genre + donnees + struct.pack(">I", crc)
+
+    en_tete = struct.pack(">IIBBBBB", largeur, hauteur, 8, 2, 0, 0, 0)  # 8 bits, RVB
+    return (
+        b"\x89PNG\r\n\x1a\n"
+        + bloc(b"IHDR", en_tete)
+        + bloc(b"IDAT", zlib.compress(b""))
+        + bloc(b"IEND", b"")
+    )
+
+
+# Au-delà de 89 millions de pixels (`Image.MAX_IMAGE_PIXELS` de Pillow) : 100 millions, que Pillow ouvre en avertissant,
+# et 400 millions, qu'il refuse d'ouvrir.
+GEANTES = [(10_000, 10_000), (20_000, 20_000)]
+TROP_GRANDE = "Cette image est trop grande : 89 millions de pixels au plus"
+
+
+def test_une_inspiration_geante_est_refusee_avant_d_etre_decodee(client, atelier):
+    """Une image dont l'en-tête annonce plus de 89 millions de pixels est refusée sous le champ des images, au dépôt
+    comme à la palette de « Nouveau style », avant d'être décodée : rien n'est écrit, jamais d'erreur inattendue.
+    """
+    pilote = _pilote(client)
+    avant = client.get(f"/api/styles/{pilote['id']}").json()["inspirations"]
+    for largeur, hauteur in GEANTES:
+        geante = ("fichiers", ("panorama.png", png_qui_annonce(largeur, hauteur), "image/png"))
+        r = client.post(f"/api/styles/{pilote['id']}/inspirations", files=[geante])
+        assert r.status_code == 422, (largeur, hauteur, r.status_code)
+        assert r.json()["champs"] == {"fichiers": TROP_GRANDE}
+        assert "panorama.png" in r.json()["erreur"]
+        r = client.post("/api/styles/palette", files=[geante])
+        assert r.status_code == 422 and r.json()["champs"] == {"fichiers": TROP_GRANDE}
+    assert client.get(f"/api/styles/{pilote['id']}").json()["inspirations"] == avant
+    assert not (styles.dossier_style(pilote["code"]) / "inspiration" / "panorama.png").exists()
 
 
 def test_slug_et_codes():

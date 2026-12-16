@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { api, messageErreur } from "../../api/client";
+import { adresseProjet } from "../../adresses";
+import { api, champsRefuses, messageErreur } from "../../api/client";
 import { signalerChangement } from "../../api/rafraichissement";
 import type {
   Lancement,
@@ -8,8 +9,13 @@ import type {
   Proposition,
   References as ReferencesApi,
 } from "../../api/types";
+import { ZoneDeTexte } from "../../components/Champ";
+import { allerAuPremierChampEnErreur } from "../../components/champs";
 import { Chargement, Erreur } from "../../components/Etats";
 import { LIBELLES_VOIES, pluriel } from "./commun";
+
+/** Une consigne d'image : 1 000 caractères au plus (la règle de l'API). */
+const CONSIGNE_MAX = 1000;
 
 /** Relecture toutes les 2 s pendant qu'une préparation tourne, toutes les 15 s sinon. */
 const RAPIDE_MS = 2000;
@@ -64,9 +70,9 @@ function IconeChoisie() {
   );
 }
 
-/** Ce que reçoit l'objet : « 4 images · 12 crédits », « 4 versions du générateur · gratuites ». */
+/** Ce que reçoit l'objet : « 4 images · 12 crédits », « 4 versions du script · gratuites ». */
 function texteGenre(o: ObjetReferences, credits: number): string {
-  if (o.genre === "variantes") return "4 versions du générateur · gratuites";
+  if (o.genre === "variantes") return "4 versions du script · gratuites";
   const images = `4 images · ${pluriel(credits, "crédit", "crédits")}`;
   return o.piece_ia ? `Pièce IA seulement (${o.piece_ia}) · ${images}` : images;
 }
@@ -87,31 +93,53 @@ interface CarteProps {
   lotId: number;
   o: ObjetReferences;
   credits: number;
+  /** Une série de plus ferait passer le plafond Meshy : ses boutons le disent et ne se cliquent pas. */
+  depasse: string | null;
   onObjet: (o: ObjetReferences) => void;
   onRecharger: () => void;
 }
 
 /** Un objet : ses propositions, « 4 autres », sa consigne et ton image (objets IA). */
-function CarteObjet({ lotId, o, credits, onObjet, onRecharger }: CarteProps) {
+function CarteObjet({
+  lotId,
+  o,
+  credits,
+  depasse,
+  onObjet,
+  onRecharger,
+}: CarteProps) {
   const [alerte, setAlerte] = useState<string | null>(null);
   const [occupe, setOccupe] = useState(false);
   const [edition, setEdition] = useState<string | null>(null);
+  // La consigne refusée (trop longue) : dit sous son champ, qui reçoit le focus.
+  const [refusConsigne, setRefusConsigne] = useState<string | null>(null);
+  const refConsigne = useRef<HTMLDivElement>(null);
   const refFichier = useRef<HTMLInputElement>(null);
   const base = `/lots/${lotId}/objets/${o.id}`;
   const prepare = o.preparation !== null;
   const actif = o.peut_changer && !occupe;
+  // Le prix d'une série de 4 images, et ce qu'elle dépasserait du plafond Meshy (« · dépasse ton plafond Meshy de 6 »).
+  const prixSerie = `${pluriel(credits, "crédit", "crédits")}${depasse ? ` · ${depasse}` : ""}`;
 
   const agir = async (action: () => Promise<void>) => {
     setAlerte(null);
+    setRefusConsigne(null);
     setOccupe(true);
     try {
       await action();
     } catch (e) {
-      setAlerte(messageErreur(e));
+      const sousLaConsigne = champsRefuses(e).consigne;
+      if (sousLaConsigne) setRefusConsigne(sousLaConsigne);
+      else setAlerte(messageErreur(e));
     } finally {
       setOccupe(false);
     }
   };
+
+  useEffect(() => {
+    if (refusConsigne && refConsigne.current)
+      allerAuPremierChampEnErreur(refConsigne.current);
+  }, [refusConsigne]);
 
   const choisir = (p: Proposition) =>
     agir(async () => {
@@ -172,10 +200,18 @@ function CarteObjet({ lotId, o, credits, onObjet, onRecharger }: CarteProps) {
       signalerChangement();
     });
 
-  const reessayer = (tacheId: number) =>
+  // « Réessayer » porte le prix qu'il affiche : l'app le refuse s'il a changé (« Le prix a changé »), et le Look se
+  // relit dans les deux cas.
+  const reessayer = (tacheId: number, prix: number) =>
     agir(async () => {
-      await api(`/taches/${tacheId}/relancer`, { method: "POST" });
-      onRecharger();
+      try {
+        await api(`/taches/${tacheId}/relancer`, {
+          method: "POST",
+          body: JSON.stringify({ prix }),
+        });
+      } finally {
+        onRecharger();
+      }
     });
 
   // Pendant une préparation, la série en cours remplace la précédente ; ton image et le choix restent visibles.
@@ -239,11 +275,13 @@ function CarteObjet({ lotId, o, credits, onObjet, onRecharger }: CarteProps) {
               type="button"
               className="references__autres"
               onClick={() => quatreAutres()}
-              disabled={!actif || prepare}
+              disabled={
+                !actif || prepare || (o.genre === "images" && Boolean(depasse))
+              }
             >
               <IconeRefaire />
               {o.genre === "images"
-                ? `4 autres · ${pluriel(credits, "crédit", "crédits")}`
+                ? `4 autres · ${prixSerie}`
                 : "4 autres versions"}
             </button>
           </div>
@@ -251,19 +289,26 @@ function CarteObjet({ lotId, o, credits, onObjet, onRecharger }: CarteProps) {
       </div>
 
       {edition !== null ? (
-        <div className="references__consigne">
+        <div className="references__consigne" ref={refConsigne}>
           <label
             htmlFor={`consigne-${o.id}`}
             className="references__consigne-titre"
           >
             Consigne envoyée à l'IA
           </label>
-          <textarea
+          <ZoneDeTexte
             id={`consigne-${o.id}`}
             rows={4}
             className="brief__saisie"
-            value={edition}
-            onChange={(e) => setEdition(e.target.value)}
+            large
+            max={CONSIGNE_MAX}
+            compteur
+            valeur={edition}
+            erreur={refusConsigne}
+            onChange={(v) => {
+              setEdition(v);
+              setRefusConsigne(null);
+            }}
           />
           <p className="references__aide">
             Décris ce que tu veux voir : forme, matières, détails. Les 4
@@ -274,10 +319,11 @@ function CarteObjet({ lotId, o, credits, onObjet, onRecharger }: CarteProps) {
               type="button"
               className="bouton bouton--primaire bouton--petit"
               onClick={() => enregistrerConsigne(edition)}
-              disabled={occupe || prepare || !edition.trim()}
+              disabled={
+                occupe || prepare || !edition.trim() || Boolean(depasse)
+              }
             >
-              Refaire 4 images avec cette consigne ·{" "}
-              {pluriel(credits, "crédit", "crédits")}
+              Refaire 4 images avec cette consigne · {prixSerie}
             </button>
             <button
               type="button"
@@ -308,10 +354,10 @@ function CarteObjet({ lotId, o, credits, onObjet, onRecharger }: CarteProps) {
             <button
               type="button"
               className="bouton bouton--petit"
-              onClick={() => reessayer(o.erreur!.tache_id)}
-              disabled={occupe}
+              onClick={() => reessayer(o.erreur!.tache_id, o.erreur!.prix)}
+              disabled={occupe || Boolean(o.erreur.desactive)}
             >
-              Réessayer
+              {o.erreur.relancer}
             </button>
           ) : null}
         </div>
@@ -330,9 +376,10 @@ function CarteObjet({ lotId, o, credits, onObjet, onRecharger }: CarteProps) {
               >
                 <span className="references__attente">
                   {i === 0
-                    ? o.preparation!.etat === "en_attente"
-                      ? "En attente…"
-                      : (o.preparation!.texte ?? "En préparation…")
+                    ? (o.preparation!.plafond ??
+                      (o.preparation!.etat === "en_attente"
+                        ? "En attente…"
+                        : (o.preparation!.texte ?? "En préparation…")))
                     : ""}
                 </span>
               </li>
@@ -367,9 +414,11 @@ function CarteObjet({ lotId, o, credits, onObjet, onRecharger }: CarteProps) {
               type="button"
               className="bouton bouton--petit"
               onClick={() => quatreAutres()}
-              disabled={!actif}
+              disabled={!actif || (o.genre === "images" && Boolean(depasse))}
             >
-              Préparer 4 propositions
+              {o.genre === "images"
+                ? `Préparer 4 propositions · ${prixSerie}`
+                : "Préparer 4 propositions"}
             </button>
           </li>
         ) : null}
@@ -385,9 +434,9 @@ function CarteObjet({ lotId, o, credits, onObjet, onRecharger }: CarteProps) {
             type="button"
             className="bouton bouton--petit"
             onClick={() => quatreAutres(choisie.id)}
-            disabled={!actif || prepare}
+            disabled={!actif || prepare || Boolean(depasse)}
           >
-            4 images d'après ton image · {pluriel(credits, "crédit", "crédits")}
+            4 images d'après ton image · {prixSerie}
           </button>
         </div>
       ) : null}
@@ -448,15 +497,28 @@ export function References({ lotId, onChangement }: Props) {
   );
 
   const lancer = async () => {
+    if (!r) return;
     setAlerte(null);
     setOccupe(true);
     try {
-      await api<Lancement>(`/lots/${lotId}/lancer`, { method: "POST" });
+      // Le prix affiché part avec le clic : l'app refuse le lancement s'il a changé (« Le prix a changé »).
+      const lance = await api<Lancement>(`/lots/${lotId}/lancer`, {
+        method: "POST",
+        body: JSON.stringify(r.lancer.corps ?? {}),
+      });
       signalerChangement();
       onChangement();
-      naviguer(`/lots/${lotId}/generation`);
+      if (lance.deja_lance) {
+        // Un autre onglet a déjà tout lancé : rien n'est commandé, l'écran le dit et se relit.
+        setAlerte(lance.message);
+        await charger();
+        setOccupe(false);
+        return;
+      }
+      naviguer(adresseProjet(lotId, "generation"));
     } catch (e) {
       setAlerte(messageErreur(e));
+      await charger();
       setOccupe(false);
     }
   };
@@ -476,8 +538,8 @@ export function References({ lotId, onChangement }: Props) {
               Objets faits par IA : 4 images dans ton style (
               {pluriel(r.credits_serie, "crédit", "crédits")} la série), ta
               consigne si tu la réécris, ou ta propre image. Objets faits par
-              code : 4 versions rendues par Blender, gratuites. Ton choix sert
-              d'entrée à la fabrication.
+              script : 4 versions dessinées par Blender, gratuites. Ton choix
+              sert d'entrée à la fabrication.
             </p>
             {r.credits_note ? (
               <p className="brief__simule">
@@ -514,6 +576,7 @@ export function References({ lotId, onChangement }: Props) {
                 lotId={lotId}
                 o={o}
                 credits={r.credits_serie}
+                depasse={r.serie_depasse}
                 onObjet={objetChange}
                 onRecharger={charger}
               />
@@ -528,17 +591,17 @@ export function References({ lotId, onChangement }: Props) {
         ) : null}
 
         <div className="references__pied barre-etape">
-          <Link to={`/lots/${lotId}/brief`} className="bouton">
-            Retour au brief
+          <Link to={adresseProjet(lotId, "brief")} className="bouton">
+            ← Retour aux Objets
           </Link>
           <div className="references__lancer">
             {r.sans_choix.length > 0 ? (
               <span className="references__manque">
-                {pluriel(r.sans_choix.length, "objet", "objets")} sans look :{" "}
-                {r.sans_choix.join(", ")}
+                {pluriel(r.sans_choix.length, "objet", "objets")} sans look{" "}
                 {r.sans_choix.length > 1
-                  ? " seront mis de côté"
-                  : " sera mis de côté"}
+                  ? "seront mis de côté"
+                  : "sera mis de côté"}{" "}
+                : {r.sans_choix.join(", ")}
               </span>
             ) : null}
             {r.sans_reference.length > 0 ? (
@@ -546,25 +609,26 @@ export function References({ lotId, onChangement }: Props) {
                 Sans look à choisir : {r.sans_reference.join(", ")}
               </span>
             ) : null}
-            <button
-              type="button"
-              className="bouton bouton--primaire"
-              onClick={lancer}
-              disabled={occupe || !r.peut_lancer}
-            >
-              Lancer la fabrication 3D
-              <svg
-                width="16"
-                height="16"
-                viewBox="0 0 16 16"
-                aria-hidden="true"
+            {r.lancer.vers ? (
+              <Link to={r.lancer.vers} className="bouton bouton--primaire">
+                {r.lancer.texte} →
+              </Link>
+            ) : (
+              <button
+                type="button"
+                className="bouton bouton--primaire"
+                onClick={lancer}
+                disabled={occupe || !r.peut_lancer}
               >
-                <path
-                  d="M3 8 H13 M9 4 L13 8 L9 12"
-                  className="references__trait"
-                />
-              </svg>
-            </button>
+                {r.lancer.texte} →
+              </button>
+            )}
+            {r.lancer.note ? (
+              <span className="references__manque">{r.lancer.note}</span>
+            ) : null}
+            {r.lancer.ensuite ? (
+              <p className="generation__ensuite">{r.lancer.ensuite}</p>
+            ) : null}
           </div>
         </div>
       </div>
@@ -577,10 +641,10 @@ export function References({ lotId, onChangement }: Props) {
           <h2 id="style-lot-h" className="generation__h">
             Style du projet
           </h2>
-          <p className="mono secondaire references__code">{s.code}</p>
+          <p className="secondaire references__code">{s.libelle}</p>
           <p className="generation__texte">
-            Ton moodboard, sous forme de règles : palette et budgets pour tout
-            le projet, matériaux partagés pour la voie code.
+            Les règles du style : palette et budgets pour tout le projet,
+            matériaux partagés par les objets faits par script.
           </p>
         </div>
         <div>
@@ -598,7 +662,9 @@ export function References({ lotId, onChangement }: Props) {
           </ul>
         </div>
         <div>
-          <h3 className="references__h3">Matériaux partagés · voie code</h3>
+          <h3 className="references__h3">
+            Matériaux partagés · objets faits par script
+          </h3>
           <ul role="list" className="references__materiaux">
             {s.materiaux.map((m) => (
               <li key={m}>{m.replace(/_/g, " ")}</li>
@@ -614,16 +680,16 @@ export function References({ lotId, onChangement }: Props) {
                 <dd className="mono">
                   {b.tris === null
                     ? "—"
-                    : `${b.tris.toLocaleString("fr-FR")} tris`}
+                    : `${b.tris.toLocaleString("fr-FR")} triangles`}
                 </dd>
               </div>
             ))}
             <div>
-              <dt>Densité de texels</dt>
+              <dt>Finesse des textures</dt>
               <dd className="mono">{s.texel_density} px/m</dd>
             </div>
             <div>
-              <dt>Unité</dt>
+              <dt>Unité de mesure</dt>
               <dd className="mono">{s.unite}</dd>
             </div>
           </dl>

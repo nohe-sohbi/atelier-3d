@@ -4,8 +4,8 @@ import { dateCourte, formatNombre, pluriel } from "../Styles/commun";
 export { formatNombre, pluriel };
 
 export const LIBELLES_VOIES: Record<Voie, string> = {
-  code: "Code",
-  ia: "IA",
+  code: "Par script",
+  ia: "Par IA",
   mixte: "Mixte",
   cc0: "CC0",
   a_creer: "À créer",
@@ -37,10 +37,11 @@ const decimales = new Intl.NumberFormat("fr-FR", {
   maximumFractionDigits: 2,
 });
 
-/** « 0,65 × 1,10 m » : largeur × hauteur, comme la maquette ; « — » sans dimensions. */
+/** « 0,65 × 0,20 × 1,10 m » : largeur × profondeur × hauteur, comme la fenêtre de la taille et la Validation (la
+ *  maquette n'en montrait que deux ; la taille se change sur la ligne, profondeur comprise) ; « — » sans dimensions. */
 export function texteDimensions(d: ObjetLot["dimensions"]): string {
   if (!d) return "—";
-  return `${decimales.format(d.largeur)} × ${decimales.format(d.hauteur)} m`;
+  return `${decimales.format(d.largeur)} × ${decimales.format(d.profondeur)} × ${decimales.format(d.hauteur)} m`;
 }
 
 /** « il y a 12 min », « il y a 5 h », « hier », puis la date courte. */
@@ -72,7 +73,7 @@ export function ilYA(iso: string, maintenant: Date = new Date()): string {
   return dateCourte(iso);
 }
 
-/** « 3 à fabriquer · 0 réutilisé · ≈ 42 crédits Meshy · 2 générateurs à écrire avant de lancer ». */
+/** « 3 à fabriquer · 0 réutilisé · ≈ 42 crédits Meshy · 2 objets à créer avant de lancer ». */
 export function texteResume(r: ResumeBrief): string {
   const parties = [
     `${formatNombre.format(r.a_fabriquer)} à fabriquer`,
@@ -81,7 +82,7 @@ export function texteResume(r: ResumeBrief): string {
   ];
   if (r.a_creer > 0)
     parties.push(
-      `${pluriel(r.a_creer, "générateur", "générateurs")} à écrire avant de lancer`,
+      `${pluriel(r.a_creer, "objet", "objets")} à créer avant de lancer`,
     );
   return parties.join(" · ");
 }

@@ -12,8 +12,9 @@ rangés dans un .zip ; son téléchargement rend le projet « Terminé ».
   « Réessayer ». Une seule à la fois par projet et logiciel. Le .zip s'écrit à part et ne prend sa place qu'une fois
   tout réussi : jamais de .zip à moitié. Un échec nomme l'objet et dit quoi faire ; les packs des autres logiciels,
   prêts, restent servis.
-- L'empreinte d'un pack : son logiciel et les fichiers de ses objets. Un pack dont l'empreinte n'est plus celle du
-  projet n'est ni montré prêt ni servi.
+- L'empreinte d'un pack : son logiciel, le nom du projet (celui du .zip, de son dossier et du LISEZ-MOI) et les
+  fichiers de ses objets. Un pack dont l'empreinte n'est plus celle du projet n'est ni montré prêt ni servi : il se
+  refait, au nom d'aujourd'hui, après un renommage (un pack d'avant, « lot-simule-….zip », aussi).
 - « Vérification finale » : cinq lignes mesurées sur les fichiers du pack, cochées seulement quand la mesure tient,
   aux tolérances du style (la pose au sol et le point d'ancrage : les mêmes qu'à la Validation et à l'Essai).
 """
@@ -27,15 +28,15 @@ import os
 import re
 import shutil
 import sqlite3
-import unicodedata
 import zipfile
 from datetime import datetime
 from pathlib import Path
 from typing import Any
 
 from api import chemins, db
-from api.services import evenements, styles, taches, validation
+from api.services import adresses, evenements, styles, taches, validation
 from api.services import lots as lots_svc
+from api.services.noms_de_fichiers import nom_de_dossier
 from api.services.taches import TacheDefinitive
 
 TYPE_TACHE = "preparer_pack"
@@ -120,13 +121,7 @@ def _logiciel(code: str) -> str:
 
 
 def _nom_projet(lot: dict) -> str:
-    return (lot["nom"] or "").strip() or f"Projet {lot['id']}"
-
-
-def nom_de_dossier(nom: str) -> str:
-    """« Port de pêche » → « port-de-peche » : minuscules, sans accents, mots reliés par des tirets ; « pack » sinon."""
-    ascii_ = unicodedata.normalize("NFKD", nom or "").encode("ascii", "ignore").decode("ascii")
-    return re.sub(r"[^a-z0-9]+", "-", ascii_.lower()).strip("-") or "pack"
+    return lots_svc.nom_ou_numero(lot)
 
 
 def _nombre(n: int) -> str:
@@ -185,8 +180,9 @@ def _identifiant(g: dict) -> str:
     return glb.stem if glb else f"objet-{g['objet']['id']}"
 
 
-def _empreinte(logiciel: str, gardes: list[dict]) -> str:
-    morceaux = [logiciel]
+def _empreinte(lot: dict, logiciel: str, gardes: list[dict]) -> str:
+    """Ce qui dit qu'un pack est à jour : son logiciel, le nom du projet et les fichiers de ses objets."""
+    morceaux = [logiciel, _nom_projet(lot)]
     for g in sorted(gardes, key=lambda x: x["objet"]["id"]):
         glb = validation.glb_essai(g["essai"]) if g["essai"] else None
         etat = glb.stat() if glb is not None and glb.is_file() else None
@@ -266,7 +262,7 @@ def preparer(conn: sqlite3.Connection, cfg: dict, lot_id: int, logiciel: str | N
                 {
                     "lot_id": lot_id,
                     "logiciel": logiciel,
-                    "empreinte": _empreinte(logiciel, gardes),
+                    "empreinte": _empreinte(lot, logiciel, gardes),
                     "etat": "preparation",
                     "tache_id": tache_id,
                     "objets_total": len(gardes),
@@ -291,7 +287,7 @@ def preparer_si_besoin(
     lot = lots_svc._ligne(conn, lot_id)
     logiciel = _logiciel(logiciel or lot["logiciel"])
     gardes = lots_svc.objets_gardes(conn, lot_id)
-    if not gardes or _servi(_pack(conn, lot_id, logiciel), _empreinte(logiciel, gardes)):
+    if not gardes or _servi(_pack(conn, lot_id, logiciel), _empreinte(lot, logiciel, gardes)):
         return None
     return preparer(conn, cfg, lot_id, logiciel)
 
@@ -301,7 +297,7 @@ def choisir_logiciel(conn: sqlite3.Connection, cfg: dict, lot_id: int, logiciel:
     ni en échec sur les mêmes objets (l'écran montre alors l'échec et « Réessayer ») : l'id de la tâche qui le
     prépare, ou None."""
     logiciel = _logiciel(logiciel)
-    lots_svc._ligne(conn, lot_id)
+    lot = lots_svc._ligne(conn, lot_id)
     with db.transaction(conn):
         conn.execute(
             "UPDATE lots SET logiciel = ?, maj_le = ? WHERE id = ?",
@@ -310,7 +306,9 @@ def choisir_logiciel(conn: sqlite3.Connection, cfg: dict, lot_id: int, logiciel:
     gardes = lots_svc.objets_gardes(conn, lot_id)
     p = _pack(conn, lot_id, logiciel)
     if not gardes or (
-        p is not None and p["etat"] == "echec" and p["empreinte"] == _empreinte(logiciel, gardes)
+        p is not None
+        and p["etat"] == "echec"
+        and p["empreinte"] == _empreinte(lot, logiciel, gardes)
     ):
         return None
     return preparer_si_besoin(conn, cfg, lot_id, logiciel)
@@ -442,7 +440,7 @@ def executer(
     except lots_svc.LotIntrouvable as e:
         raise TacheDefinitive(str(e)) from e
     gardes = lots_svc.objets_gardes(conn, lot_id)
-    empreinte = _empreinte(logiciel, gardes)
+    empreinte = _empreinte(lot, logiciel, gardes)
     p = _pack(conn, lot_id, logiciel)
     if p is None:  # tâche relancée à la main depuis la liste des tâches
         maintenant = db.maintenant()
@@ -483,7 +481,7 @@ def executer(
     _avancer(conn, pack_id, 0, len(gardes), progression)
     for g in gardes:
         if arret is not None and arret():
-            raise InterruptedError("préparation du pack arrêtée (arrêt du worker)")
+            raise InterruptedError("préparation du pack arrêtée (arrêt du travail de fond)")
         o, id_asset = g["objet"], _identifiant(g)
         fichier = f"{id_asset}{EXTENSIONS[logiciel]}"
         try:
@@ -524,7 +522,7 @@ def executer(
         f"Pack prêt · {_nom_projet(lot)}",
         f"{LIBELLES[logiciel]} · {resultat['nom_zip']} · {poids(resultat['poids_octets'])}",
         niveau="succes",
-        lien=f"/lots/{lot_id}/jeu",
+        lien=adresses.projet(lot_id, "jeu"),
         lot_id=lot_id,
         tache_id=tache_id,
     )
@@ -590,7 +588,7 @@ def _finir(
             }
         )
 
-    dossier = nom_de_dossier(lot["nom"])
+    dossier = nom_de_dossier(_nom_projet(lot))
     nom_zip = f"{dossier}.zip"
     partiel = racine / f"{logiciel}.zip.partiel"
     with zipfile.ZipFile(partiel, "w", compression=zipfile.ZIP_DEFLATED) as z:
@@ -672,11 +670,11 @@ def _lisez_moi(lot: dict, logiciel: str, objets: list[dict]) -> str:
 def _lien_revue(conn: sqlite3.Connection, lot_id: int, x: dict) -> str | None:
     """« Revoir cet objet » : sa Validation ; pour un objet repris, celle du projet qui l'a fait."""
     if not x["repris"]:
-        return f"/lots/{lot_id}/revue?objet={x['objet']['id']}"
+        return adresses.projet(lot_id, "revue", objet=x["objet"]["id"])
     a = db.une(conn, "SELECT lot_id, objet_id FROM assets WHERE id = ?", (x["asset_id"],))
     if a is None or a["lot_id"] is None or a["objet_id"] is None:
         return None
-    return f"/lots/{a['lot_id']}/revue?objet={a['objet_id']}"
+    return adresses.projet(a["lot_id"], "revue", objet=a["objet_id"])
 
 
 def _ligne_verif(
@@ -913,7 +911,7 @@ def _vue_pack(conn: sqlite3.Connection, p: dict | None, empreinte: str) -> dict[
             progression=_progression(p["objets_faits"], p["objets_total"]),
         )
     elif p["empreinte"] != empreinte:
-        pass  # les objets ont changé depuis : le pack est à refaire
+        pass  # les objets ou le nom du projet ont changé depuis : le pack est à refaire
     elif p["etat"] == "echec":
         vue.update(etat="echec", tache_id=p["tache_id"], erreur=_json(p["erreur_json"], None))
     elif _servi(p, empreinte):
@@ -944,7 +942,7 @@ def vue(conn: sqlite3.Connection, lot_id: int) -> dict[str, Any]:
     packs = {
         p["logiciel"]: p for p in db.toutes(conn, "SELECT * FROM packs WHERE lot_id = ?", (lot_id,))
     }
-    empreintes = {code: _empreinte(code, gardes) for code in LIBELLES}
+    empreintes = {code: _empreinte(lot, code, gardes) for code in LIBELLES}
     autres = [
         {
             "logiciel": code,
@@ -1005,7 +1003,7 @@ def dernier_telechargement(
     if p is None:
         return None
     gardes = gardes if gardes is not None else lots_svc.objets_gardes(conn, lot_id)
-    servi = _servi(p, _empreinte(p["logiciel"], gardes))
+    servi = _servi(p, _empreinte(lots_svc._ligne(conn, lot_id), p["logiciel"], gardes))
     return {"date": p["telecharge_le"], "url": _url(p) if servi else None}
 
 
@@ -1016,7 +1014,7 @@ def telecharger(conn: sqlite3.Connection, pack_id: int, nom: str) -> tuple[Path,
     if p is None or p["nom_zip"] != nom:
         raise FileNotFoundError(nom)
     lot = lots_svc._ligne(conn, p["lot_id"])
-    if not _servi(p, _empreinte(p["logiciel"], lots_svc.objets_gardes(conn, p["lot_id"]))):
+    if not _servi(p, _empreinte(lot, p["logiciel"], lots_svc.objets_gardes(conn, p["lot_id"]))):
         raise FileNotFoundError(nom)
     maintenant = db.maintenant()
     with db.transaction(conn):
@@ -1032,7 +1030,7 @@ def telecharger(conn: sqlite3.Connection, pack_id: int, nom: str) -> tuple[Path,
             f"Pack téléchargé · {_nom_projet(lot)}",
             f"{LIBELLES[p['logiciel']]} · {p['nom_zip']}",
             niveau="info",
-            lien=f"/lots/{lot['id']}/jeu",
+            lien=adresses.projet(lot["id"], "jeu"),
             lot_id=lot["id"],
         )
     lots_svc.synchroniser_etat(conn, lot["id"])

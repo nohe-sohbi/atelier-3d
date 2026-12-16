@@ -57,7 +57,7 @@
   gap: 6px;
 }
 .lots__filtre {
-  min-height: 40px;
+  min-height: max(40px, var(--cible-doigt));
   padding: 0 14px;
   border-radius: 999px;
   border: 1px solid var(--bordure-forte);
@@ -107,6 +107,14 @@
 }
 .lots__nom:hover {
   color: var(--accent);
+}
+@media (max-width: 1000px) {
+  .lots__nom {
+    display: inline-flex;
+    align-items: center;
+    min-height: var(--cible);
+    min-width: var(--cible);
+  }
 }
 .lots__theme,
 .lots__date {
@@ -174,6 +182,12 @@
 .entete-lot .etapes {
   margin: 14px 0 16px;
 }
+/* Téléphone : la frise prend 8 px de chaque marge du cadre, pour que chaque étape garde ses 44 px. */
+@media (max-width: 720px) {
+  .entete-lot .etapes {
+    margin-inline: -8px;
+  }
+}
 /* « Aller à l'étape en cours », sous la frise d'une étape rouverte : le même espace dessous que sur les côtés du
    cadre (son padding). */
 .entete-lot .etapes__aller {
@@ -193,7 +207,7 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  min-height: 36px;
+  min-height: max(36px, var(--cible-doigt));
   color: var(--accent);
   text-decoration: none;
   font-weight: 500;
@@ -215,8 +229,8 @@
   letter-spacing: -0.015em;
 }
 .entete-lot__icone {
-  width: 40px;
-  height: 40px;
+  width: max(40px, var(--cible-doigt));
+  height: max(40px, var(--cible-doigt));
   padding: 0;
   border: 1px solid transparent;
   border-radius: var(--rayon);
@@ -235,7 +249,8 @@
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
-  align-items: center;
+  /* Le champ porte dessous sa règle et son compte : les boutons s'alignent sur le champ, pas sur le bloc. */
+  align-items: flex-start;
 }
 .entete-lot__renommer .champ {
   min-width: 260px;
@@ -252,6 +267,15 @@
 }
 a.entete-lot__puce:hover {
   color: var(--accent);
+}
+/* Au doigt, la puce du style, un lien, se touche sur 44 px de haut : sa zone grandit (un bord transparent, compensé
+   par une marge), pas son dessin. */
+@media (max-width: 1000px) {
+  a.entete-lot__puce {
+    border-block: 11px solid transparent;
+    margin-block: -11px;
+    background-clip: padding-box;
+  }
 }
 .entete-lot__etat {
   font-size: 13px;
@@ -380,6 +404,16 @@ textarea.brief__saisie {
   accent-color: var(--accent);
   cursor: pointer;
 }
+/* La zone de la case : son dessin seul sur ordinateur ; au doigt, 44 × 44 px autour de lui, sans déplacer la ligne. */
+.brief__case-zone {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: var(--cible-doigt);
+  min-height: var(--cible-doigt);
+  margin: calc((20px - max(20px, var(--cible-doigt))) / 2);
+  cursor: pointer;
+}
 .brief__objet--retire .brief__objet-nom {
   color: var(--texte-secondaire);
 }
@@ -405,7 +439,7 @@ textarea.brief__saisie {
 }
 .brief__lien,
 .fenetre-lot__lien {
-  min-height: 40px;
+  min-height: max(40px, var(--cible-doigt));
   padding: 0 4px;
   border: 0;
   background: none;
@@ -430,10 +464,43 @@ textarea.brief__saisie {
   text-decoration: underline;
 }
 .brief__dimensions {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
   min-width: 112px;
   text-align: right;
   font-size: 12.5px;
   color: var(--texte-secondaire);
+}
+/* D'où vient la taille d'un objet : « du style », « proposée par Claude », « à la main ». */
+.brief__origine {
+  font-size: 12px;
+}
+/* La marque d'un objet ajouté à la main, sous son nom. */
+.brief__marque {
+  display: inline-block;
+  margin-top: 4px;
+}
+.brief__espace {
+  flex: 1 1 auto;
+}
+/* Une liste reproposée qui ferait perdre un choix : ce qui se perdrait, et la réponse. */
+.brief__reproposition {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: var(--alerte-fond);
+  font-size: 13.5px;
+  line-height: 1.5;
+}
+.brief__reproposition-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
 }
 .brief__pied {
   display: flex;
@@ -447,6 +514,40 @@ textarea.brief__saisie {
 }
 .brief__resume {
   font-size: 14px;
+}
+
+/* « + Ajouter un objet » et la taille d'un objet : un nom, puis les trois côtés côte à côte. */
+.ajout__champ {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+.ajout__champ label {
+  font-size: 13.5px;
+  font-weight: 500;
+}
+.ajout__taille {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+.ajout__taille legend {
+  margin-bottom: 8px;
+  padding: 0;
+  font-size: 13.5px;
+  font-weight: 500;
+}
+.ajout__cotes {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px 12px;
+}
+@media (max-width: 480px) {
+  .ajout__cotes {
+    grid-template-columns: 1fr;
+  }
 }
 
 /* --- fenêtres de lot --- */
@@ -748,6 +849,7 @@ textarea.brief__saisie {
   background: var(--alerte);
 }
 .generation__pied {
+  flex: 1 1 100%;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -923,8 +1025,8 @@ textarea.brief__saisie {
   align-items: center;
   justify-content: center;
   gap: 6px;
-  min-height: 36px;
-  min-width: 36px;
+  min-height: max(36px, var(--cible-doigt));
+  min-width: max(36px, var(--cible-doigt));
   padding: 0 8px;
   border: 0;
   border-radius: var(--rayon);
@@ -1057,15 +1159,20 @@ textarea.brief__saisie {
   font-size: 10.5px;
   padding: 1px 6px;
 }
+/* Une version légendée (« Épaule basse · Col étroit ») : la légende va sous l'image, jamais par-dessus le dessin. */
+.references__tuile:has(.references__legende) {
+  display: flex;
+  flex-direction: column;
+  aspect-ratio: auto;
+}
+.references__tuile:has(.references__legende) .references__image {
+  height: auto;
+  aspect-ratio: 1 / 1;
+}
 .references__legende {
-  position: absolute;
-  left: 6px;
-  right: 6px;
-  bottom: 6px;
-  padding: 2px 4px;
-  border-radius: 6px;
-  background: var(--voile-clair);
+  padding: 5px 6px 6px;
   font-size: 11.5px;
+  line-height: 1.3;
   color: var(--texte);
   text-align: center;
 }
@@ -1173,4 +1280,15 @@ textarea.brief__saisie {
   .page-lot:has(.barre-etape) {
     padding-bottom: 100px;
   }
+}
+/* Un refus dit près du geste qui l'a provoqué : sous la ligne de l'objet, ou au-dessus de « Choisir les looks → ». */
+.brief__refus-ligne,
+.brief__refus {
+  flex: 1 1 100%;
+  margin: 0;
+}
+/* Le refus d'une action de ligne de Projets, sous ses boutons. */
+.lots__action > .lots__refus {
+  margin: 6px 0 0;
+  text-align: right;
 }

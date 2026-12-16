@@ -55,9 +55,11 @@ test.describe("Étape 6 · Références", () => {
     }
 
     // Brief → « Choisir les looks » : l'onglet Références s'ouvre, les images arrivent seules.
-    await page.goto(`/lots/${lot.id}/brief`);
-    await page.getByRole("button", { name: "Choisir les looks →" }).click();
-    await expect(page).toHaveURL(new RegExp(`/lots/${lot.id}/references$`));
+    await page.goto(`/projets/${lot.id}/objets`);
+    await page
+      .getByRole("button", { name: /^Choisir les looks · .+ →$/ })
+      .click();
+    await expect(page).toHaveURL(new RegExp(`/projets/${lot.id}/look$`));
     await expect(
       page.getByRole("heading", { name: "Choisis un look par objet" }),
     ).toBeVisible();
@@ -105,13 +107,11 @@ test.describe("Étape 6 · Références", () => {
 
     // Objet 2 : ton image, choisie d'office.
     const deux = cartes.nth(1);
-    await deux
-      .getByLabel(/^Choisir ton image pour /)
-      .setInputFiles({
-        name: "croquis.png",
-        mimeType: "image/png",
-        buffer: PNG,
-      });
+    await deux.getByLabel(/^Choisir ton image pour /).setInputFiles({
+      name: "croquis.png",
+      mimeType: "image/png",
+      buffer: PNG,
+    });
     await expect(
       deux.getByRole("button", { name: /^Ton image pour / }),
     ).toHaveAttribute("aria-pressed", "true");
@@ -124,7 +124,7 @@ test.describe("Étape 6 · Références", () => {
     await page
       .getByRole("button", { name: "Lancer la fabrication 3D" })
       .click();
-    await expect(page).toHaveURL(new RegExp(`/lots/${lot.id}/generation$`));
+    await expect(page).toHaveURL(new RegExp(`/projets/${lot.id}/fabrication$`));
     await expect(
       page.getByText("Objet 3D par IA (Meshy)").first(),
     ).toBeVisible(); // ton image part à Meshy

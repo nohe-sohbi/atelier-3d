@@ -58,7 +58,7 @@ export function BoutonAction({
           type="button"
           className={className}
           aria-label={ariaLabel}
-          disabled={occupe}
+          disabled={occupe || Boolean(action.desactive)}
           onClick={action.confirmation ? () => setQuestion(true) : envoyer}
         >
           {action.texte}

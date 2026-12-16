@@ -22,9 +22,12 @@ export function EtatVide({
 export function Erreur({
   message,
   onReessayer,
+  reessayer = "Réessayer",
 }: {
   message: string;
   onReessayer?: () => void;
+  /** Le bouton, quand réessayer dépense : avec son prix, donné par l'API (« Réessayer · simulé, gratuit »). */
+  reessayer?: string;
 }) {
   return (
     <div className="etat etat--erreur" role="alert">
@@ -38,7 +41,7 @@ export function Erreur({
           className="bouton bouton--petit"
           onClick={onReessayer}
         >
-          Réessayer
+          {reessayer}
         </button>
       ) : null}
     </div>

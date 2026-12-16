@@ -1,18 +1,32 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Link } from "react-router-dom";
-import { api, messageErreur } from "../../api/client";
+import {
+  ErreurApi,
+  api,
+  champsRefuses,
+  messageErreur,
+  type ChampsRefuses,
+} from "../../api/client";
 import type {
   AlertePct,
   DepenseClaude,
   DernierTest,
   ModeleClaude,
+  ModeService,
   Reglages as ReglagesApi,
   ReglagesEnvoyes,
-  RenouvellementJour,
   ResultatTest,
   ServiceEnLigne,
 } from "../../api/types";
+import { ChampNombre } from "../../components/Champ";
+import {
+  INDIQUE_UN_NOMBRE,
+  allerA,
+  allerAuPremierChampEnErreur,
+} from "../../components/champs";
 import { Chargement, Erreur } from "../../components/Etats";
+import { Fenetre } from "../../components/Fenetre";
+import { QuestionDeSortie } from "../../components/QuitterSansPerdre";
+import { useQuitterSansPerdre } from "../../components/gardeDeSortie";
 import { BoutonAction } from "../Lots/BoutonAction";
 import {
   ChampCle,
@@ -25,7 +39,14 @@ import { FileDeTaches } from "./FileDeTaches";
 import "./Reglages.css";
 
 type ServiceAvecCle = "meshy" | "claude" | "itchio";
-type Brouillon = Omit<ReglagesApi, "etat">;
+/** Les services dont le réel se paie : passer en « Réel » se confirme, avec leur prix. */
+type ServicePayant = "meshy" | "claude";
+const NOMS_PAYANTS: Record<ServicePayant, string> = {
+  meshy: "Meshy",
+  claude: "l'API Claude",
+};
+type Brouillon = Omit<ReglagesApi, "etat" | "lu">;
+const SERVICES_AVEC_CLE: ServiceAvecCle[] = ["meshy", "claude", "itchio"];
 /** Les cartes qui ont une pastille et un bouton « Tester ». */
 type Carte = ServiceEnLigne | "blender" | "gltf_validator" | "git_lfs";
 /** Les outils dont la carte porte des boutons donnés par l'API (« Utiliser », « Relancer les N travaux en échec »). */
@@ -86,7 +107,35 @@ function sansEtat(r: ReglagesApi): Brouillon {
   // Copie profonde : le brouillon ne doit jamais modifier l'objet chargé.
   const copie = JSON.parse(JSON.stringify(r)) as Partial<ReglagesApi>;
   delete copie.etat;
+  delete copie.lu;
   return copie as Brouillon;
+}
+
+/** Les réglages d'une page, par leur chemin pointé (« services.meshy.alerte_pct »), comme l'API dit ce que la page a
+ *  lu (`lu`) ; l'aperçu d'une clé n'en est pas. */
+function aplatir(page: object): Record<string, unknown> {
+  const plat: Record<string, unknown> = {};
+  const lire = (chemin: string, valeur: unknown) => {
+    if (valeur && typeof valeur === "object" && !Array.isArray(valeur)) {
+      for (const [cle, v] of Object.entries(valeur))
+        lire(chemin ? `${chemin}.${cle}` : cle, v);
+    } else if (!/\.cle_api_(definie|apercu)$/.test(chemin)) {
+      plat[chemin] = valeur;
+    }
+  };
+  lire("", page);
+  return plat;
+}
+
+/** Pose une valeur à son chemin pointé, dans un objet de réglages. */
+function poser(cible: object, chemin: string, valeur: unknown) {
+  const cles = chemin.split(".");
+  let objet = cible as Record<string, unknown>;
+  for (const cle of cles.slice(0, -1)) {
+    if (!objet[cle] || typeof objet[cle] !== "object") objet[cle] = {};
+    objet = objet[cle] as Record<string, unknown>;
+  }
+  objet[cles[cles.length - 1]!] = valeur;
 }
 
 function pluriel(n: number, singulier: string, plurielMot: string): string {
@@ -99,7 +148,7 @@ const dollars = new Intl.NumberFormat("fr-FR", {
   maximumFractionDigits: 4,
 });
 
-/** « 0,03 $ · 2 briefs, 1 avis » ; les appels simulés sont gratuits et comptés à part. */
+/** « 0,03 $ · 2 listes, 1 avis » ; les appels simulés sont gratuits et comptés à part. */
 function texteDepense(d: DepenseClaude): string {
   const simules =
     d.appels_simules > 0
@@ -108,7 +157,7 @@ function texteDepense(d: DepenseClaude): string {
   if (d.appels === 0)
     return ["Rien dépensé ce mois", simules].filter(Boolean).join(" · ");
   const detail = [
-    pluriel(d.briefs, "brief", "briefs"),
+    pluriel(d.briefs, "liste", "listes"),
     pluriel(d.avis, "avis", "avis"),
   ].join(", ");
   const sansTarif =
@@ -120,11 +169,45 @@ function texteDepense(d: DepenseClaude): string {
     .join(" · ");
 }
 
+/** Le nom de chaque réglage qu'« Enregistrer » peut refuser, tel que l'écran le montre : le refus dit lequel. */
+const NOMS_DES_REGLAGES: Record<string, string> = {
+  "services.meshy.credits_mensuels": "Crédits mensuels de Meshy",
+  "services.meshy.renouvellement_jour": "Renouvellement de Meshy",
+  "services.meshy.plafond_mensuel_credits": "Plafond Meshy",
+  "services.meshy.alerte_pct": "Alerte de Meshy",
+  "services.meshy.cle_api": "Clé de Meshy",
+  "services.claude.plafond_mensuel_usd": "Plafond mensuel de l'API Claude",
+  "services.claude.modele": "Modèle de l'API Claude",
+  "services.claude.cle_api": "Clé de l'API Claude",
+  "outils.blender.chemin": "Chemin de Blender",
+  "outils.gltf_validator.chemin": "Chemin du vérificateur de fichiers",
+  "files.meshy": "Objets chez Meshy en même temps",
+  "files.blender": "Objets dans Blender en même temps",
+  "files.relances_max": "Relances automatiques",
+  "services.meshy.mode": "Mode Meshy",
+  "services.claude.mode": "Mode de l'API Claude",
+};
+
+/** Le refus d'« Enregistrer », près du bouton : quel réglage, sa règle, et que rien n'est enregistré (« Crédits
+ *  mensuels de Meshy : un nombre entre 0 et 1 000 000. Rien n'est enregistré. »). Plusieurs réglages : leurs noms,
+ *  chacun dit sa règle sous son champ. `phrase` : ce que dit le refus quand un réglage n'a pas de nom connu. */
+function refusDEnregistrement(champs: ChampsRefuses, phrase: string): string {
+  const refuses = Object.entries(champs);
+  const noms = refuses.map(([chemin]) => NOMS_DES_REGLAGES[chemin]);
+  const debut =
+    refuses.length === 1 && noms[0]
+      ? `${noms[0]} : ${refuses[0]![1].charAt(0).toLowerCase()}${refuses[0]![1].slice(1)}`
+      : refuses.length > 1 && noms.every(Boolean)
+        ? `${refuses.length} réglages à revoir : ${noms.join(", ")}`
+        : phrase;
+  return `${debut.replace(/\.$/, "")}. Rien n'est enregistré.`;
+}
+
 function optionsTaches(valeurs: number[], courante: number) {
   const liste = valeurs.includes(courante) ? valeurs : [courante, ...valeurs];
   return liste.map((v) => (
     <option key={v} value={v}>
-      {v > 1 ? `${v} tâches à la fois` : "1 tâche à la fois"}
+      {v > 1 ? `${v} à la fois` : "1 à la fois"}
     </option>
   ));
 }
@@ -132,6 +215,12 @@ function optionsTaches(valeurs: number[], courante: number) {
 export function Reglages() {
   const [charge, setCharge] = useState<ReglagesApi | null>(null);
   const [brouillon, setBrouillon] = useState<Brouillon | null>(null);
+  // Ce que la page a lu, chaque réglage par son chemin : « Enregistrer » l'envoie avec les réglages changés. Il ne
+  // change qu'à la lecture de la page entière, à l'enregistrement, et quand un conflit est tranché.
+  const [lu, setLu] = useState<Record<string, unknown>>({});
+  // Les réglages qu'« Enregistrer » a trouvés changés sur un autre appareil depuis la lecture de la page : leur refus
+  // se dit sous leur champ, avec le choix de garder l'une ou l'autre valeur.
+  const [conflits, setConflits] = useState<string[]>([]);
   const [erreurChargement, setErreurChargement] = useState<string | null>(null);
   const [erreurEnregistrement, setErreurEnregistrement] = useState<
     string | null
@@ -151,9 +240,28 @@ export function Reglages() {
   const [refus, setRefus] = useState<Partial<Record<OutilReparable, string>>>(
     {},
   );
+  // « Retirer » un appareil du réseau, refusé : dit dans sa carte.
+  const [refusAppareils, setRefusAppareils] = useState<string | null>(null);
   const [enregistrement, setEnregistrement] = useState(false);
   const [confirmation, setConfirmation] = useState<string | null>(null);
+  // L'interrupteur d'un service payant vient de passer à « Réel » : l'écran pose d'abord la question, avec son prix.
+  const [question, setQuestion] = useState<ServicePayant | null>(null);
   const refMinuteur = useRef<number | undefined>(undefined);
+  // Ce que dit le refus d'« Enregistrer » sous chaque champ en cause (chemin pointé : « files.relances_max »), et les
+  // champs de nombre vidés ou mal tapés, qui ne s'enregistrent pas.
+  const [champs, setChamps] = useState<ChampsRefuses>({});
+  const [vides, setVides] = useState<Record<string, boolean>>({});
+  const [refusVu, setRefusVu] = useState(0);
+  const refFormulaire = useRef<HTMLFormElement>(null);
+  const refRefus = useRef<HTMLSpanElement>(null);
+
+  // Un refus : la page descend jusqu'au premier champ en cause, qui reçoit le focus ; sans champ affiché, jusqu'au
+  // refus, près d'« Enregistrer ».
+  useEffect(() => {
+    if (!refusVu) return;
+    if (!allerAuPremierChampEnErreur(refFormulaire.current ?? document))
+      allerA(refRefus.current);
+  }, [refusVu]);
 
   const charger = useCallback(async () => {
     setErreurChargement(null);
@@ -161,10 +269,15 @@ export function Reglages() {
       const r = await api<ReglagesApi>("/reglages");
       setCharge(r);
       setBrouillon(sansEtat(r));
+      setLu(r.lu);
+      setConflits([]);
       setCles({ meshy: "", claude: "", itchio: "" });
       setEffacees({ meshy: false, claude: false, itchio: false });
       setEssais({});
       setRefus({});
+      setChamps({});
+      setVides({});
+      setErreurEnregistrement(null);
     } catch (e) {
       setErreurChargement(messageErreur(e));
     }
@@ -190,20 +303,99 @@ export function Reglages() {
     return v ? { cle_api: v } : {};
   };
 
-  const enregistrer = async () => {
-    if (!brouillon) return;
-    const corps: ReglagesEnvoyes = {
-      services: {
-        meshy: { ...brouillon.services.meshy, ...cleEnvoyee("meshy") },
-        claude: { ...brouillon.services.claude, ...cleEnvoyee("claude") },
-        comfyui: { ...brouillon.services.comfyui },
-        itchio: { ...brouillon.services.itchio, ...cleEnvoyee("itchio") },
-      },
-      outils: brouillon.outils,
-      bibliotheque: brouillon.bibliotheque,
-      files: brouillon.files,
-      notifications: brouillon.notifications,
-    };
+  /** Un conflit tranché : la page tient pour lu ce que l'autre appareil a enregistré, et le refus s'efface. */
+  const trancher = (chemin: string) => {
+    setConflits((c) => c.filter((x) => x !== chemin));
+    if (charge && chemin in charge.lu)
+      setLu((l) => ({ ...l, [chemin]: charge.lu[chemin] }));
+  };
+
+  /** Un champ retapé n'est plus refusé ; changé sur un autre appareil, c'est la valeur tapée ici qui compte. */
+  const retape = (chemin: string) => {
+    if (conflits.includes(chemin)) trancher(chemin);
+    setChamps((c) => {
+      if (!(chemin in c)) return c;
+      const reste = { ...c };
+      delete reste[chemin];
+      return reste;
+    });
+  };
+
+  /** Un choix de la page (une liste, un chemin) : changé, il n'est plus refusé. */
+  const changer = (chemin: string, fn: (b: Brouillon) => void) => {
+    retape(chemin);
+    modifier(fn);
+  };
+
+  /** « Garder celle de l'autre appareil » : la page prend la valeur enregistrée ailleurs. */
+  const garderLaSienne = (chemin: string) => {
+    if (!charge) return;
+    const service = chemin.match(/^services\.(\w+)\.cle_api$/)?.[1];
+    if (service) {
+      setCles((c) => ({ ...c, [service]: "" }));
+      setEffacees((e) => ({ ...e, [service]: false }));
+    } else {
+      const valeur = aplatir(sansEtat(charge))[chemin];
+      modifier((b) => poser(b, chemin, valeur));
+      setVides((v) => ({ ...v, [chemin]: false }));
+    }
+    retape(chemin);
+  };
+
+  /** Ce qu'« Enregistrer » envoie : les seuls réglages changés sur la page, et ce qu'elle avait lu pour chacun. */
+  const changements = (b: Brouillon): ReglagesEnvoyes => {
+    const corps: ReglagesEnvoyes = {};
+    const luEnvoye: Record<string, unknown> = {};
+    for (const [chemin, valeur] of Object.entries(aplatir(b)))
+      if (chemin in lu && valeur !== lu[chemin]) {
+        poser(corps, chemin, valeur);
+        luEnvoye[chemin] = lu[chemin];
+      }
+    for (const service of SERVICES_AVEC_CLE) {
+      const cle = cleEnvoyee(service);
+      if (!("cle_api" in cle)) continue;
+      const chemin = `services.${service}.cle_api`;
+      poser(corps, chemin, cle.cle_api);
+      luEnvoye[chemin] = lu[chemin];
+    }
+    return { ...corps, lu: luEnvoye };
+  };
+
+  /** Un champ de nombre : vidé ou mal tapé, il le reste à l'écran et l'enregistrement le refuse. */
+  const changerNombre = (
+    chemin: string,
+    valeur: number | null,
+    ecrire: (b: Brouillon, n: number) => void,
+  ) => {
+    setVides((v) => ({ ...v, [chemin]: valeur === null }));
+    retape(chemin);
+    if (valeur !== null) modifier((b) => ecrire(b, valeur));
+  };
+  const nombre = (chemin: string, valeur: number) =>
+    vides[chemin] ? null : valeur;
+
+  /** « Enregistrer » : vrai quand tout est enregistré ; refusé, le refus se dit, sous les champs et près du bouton. */
+  const enregistrer = async (): Promise<boolean> => {
+    if (!brouillon) return false;
+    // Un nombre vidé ou mal tapé : refusé sous son champ, rien ne part.
+    const sansNombre = Object.keys(vides).filter((k) => vides[k]);
+    if (sansNombre.length > 0) {
+      const champsVides = Object.fromEntries(
+        sansNombre.map((k) => [k, INDIQUE_UN_NOMBRE]),
+      );
+      setChamps(champsVides);
+      setErreurEnregistrement(
+        refusDEnregistrement(
+          champsVides,
+          sansNombre.length > 1
+            ? `${sansNombre.length} réglages attendent un nombre`
+            : "Un réglage attend un nombre",
+        ),
+      );
+      setRefusVu((n) => n + 1);
+      return false;
+    }
+    const corps = changements(brouillon);
     setEnregistrement(true);
     setErreurEnregistrement(null);
     try {
@@ -213,17 +405,41 @@ export function Reglages() {
       });
       setCharge(r);
       setBrouillon(sansEtat(r));
+      setLu(r.lu);
+      setConflits([]);
       setCles({ meshy: "", claude: "", itchio: "" });
       setEffacees({ meshy: false, claude: false, itchio: false });
       setEssais({});
+      setChamps({});
       setConfirmation("Réglages enregistrés");
       window.clearTimeout(refMinuteur.current);
       refMinuteur.current = window.setTimeout(
         () => setConfirmation(null),
         DUREE_CONFIRMATION_MS,
       );
+      return true;
     } catch (e) {
-      setErreurEnregistrement(messageErreur(e));
+      // Chaque valeur refusée se dit sous son champ ; le refus, en une phrase, près d'« Enregistrer » : quel réglage,
+      // et que rien n'est enregistré.
+      const refuses = champsRefuses(e);
+      if (e instanceof ErreurApi && e.statut === 409) {
+        // Changés sur un autre appareil : la page relit ce qui est enregistré, pour proposer de garder l'une ou
+        // l'autre valeur ; ce qui est tapé reste.
+        try {
+          setCharge(await api<ReglagesApi>("/reglages"));
+          setConflits(Object.keys(refuses));
+        } catch {
+          setConflits([]);
+        }
+      }
+      setChamps(refuses);
+      setErreurEnregistrement(
+        Object.keys(refuses).length > 0
+          ? refusDEnregistrement(refuses, messageErreur(e))
+          : messageErreur(e),
+      );
+      setRefusVu((n) => n + 1);
+      return false;
     } finally {
       setEnregistrement(false);
     }
@@ -313,11 +529,53 @@ export function Reglages() {
             copie.outils[o].chemin = r.outils[o].chemin;
         return copie;
       });
+      // Un chemin que le geste a enregistré est ce que la page a lu : il n'est pas un changement à enregistrer.
+      if (avant)
+        setLu((l) => {
+          const suite = { ...l };
+          for (const o of ["blender", "gltf_validator", "butler"] as const)
+            if (avant.outils[o].chemin !== r.outils[o].chemin)
+              suite[`outils.${o}.chemin`] = r.lu[`outils.${o}.chemin`];
+          return suite;
+        });
       setRefus((x) => ({ ...x, [outil]: undefined }));
     } catch (e) {
       setRefus((x) => ({ ...x, [outil]: messageErreur(e) }));
     }
   };
+
+  /** Après « Retirer » un appareil du réseau : la carte des appareils se relit ; le reste de la page, et ce qui y est
+   *  tapé, ne bouge pas. */
+  const relireAppareils = async () => {
+    try {
+      const r = await api<ReglagesApi>("/reglages");
+      setCharge((c) =>
+        c ? { ...c, etat: { ...c.etat, appareils: r.etat.appareils } } : c,
+      );
+      setRefusAppareils(null);
+    } catch (e) {
+      setRefusAppareils(messageErreur(e));
+    }
+  };
+
+  /** L'interrupteur d'un service payant : « Réel » pose d'abord la question, avec le prix que donne l'API ; le
+   *  retour en simulé ne demande rien. */
+  const changerMode = (service: ServicePayant, m: ModeService) => {
+    retape(`services.${service}.mode`);
+    if (m === "reel" && brouillon?.services[service].mode !== "reel") {
+      setQuestion(service);
+      return;
+    }
+    modifier((b) => (b.services[service].mode = m));
+  };
+
+  // Quitter Réglages avec des changements non enregistrés (un réglage changé, une clé tapée ou effacée, un nombre
+  // vidé) : la question d'abord ; fermer l'onglet ou recharger, l'avertissement du navigateur.
+  const aDesChangements =
+    brouillon !== null &&
+    (Object.keys(changements(brouillon)).some((k) => k !== "lu") ||
+      Object.values(vides).some(Boolean));
+  const bloqueur = useQuitterSansPerdre(aDesChangements);
 
   if (erreurChargement) {
     return (
@@ -336,7 +594,9 @@ export function Reglages() {
     );
   }
 
-  const { services, outils, bibliotheque, files, notifications } = brouillon;
+  // Les réglages qui ne font encore rien (notifications, bibliothèque, itch.io, carte graphique) ne s'affichent
+  // pas ; leurs valeurs restent dans la configuration et repartent telles quelles à l'enregistrement.
+  const { services, outils, files } = brouillon;
   const { etat } = charge;
   const solde = etat.meshy_solde;
 
@@ -377,6 +637,56 @@ export function Reglages() {
     };
   };
 
+  /** Un réglage changé sur un autre appareil depuis la lecture de la page : ce que l'API en dit (« Changé sur un autre
+   *  appareil à 10 h 12 : 90 % »), sauf quand le champ le dit déjà lui-même (`texte` faux), et le choix de garder
+   *  l'une ou l'autre valeur. */
+  const conflit = (chemin: string, texte = true) => {
+    if (!conflits.includes(chemin)) return null;
+    const nom = NOMS_DES_REGLAGES[chemin] ?? chemin;
+    return (
+      <div className="reglages__conflit">
+        {texte && champs[chemin] ? (
+          <span
+            role="alert"
+            className="reglages__message-test reglages__message-test--erreur"
+          >
+            {champs[chemin]}
+          </span>
+        ) : null}
+        <button
+          type="button"
+          className="bouton bouton--petit"
+          aria-label={`Garder celle de l'autre appareil : ${nom}`}
+          onClick={() => garderLaSienne(chemin)}
+        >
+          Garder celle de l'autre appareil
+        </button>
+        <button
+          type="button"
+          className="bouton bouton--petit"
+          aria-label={`Garder la mienne : ${nom}`}
+          onClick={() => retape(chemin)}
+        >
+          Garder la mienne
+        </button>
+      </div>
+    );
+  };
+
+  /** Le refus d'« Enregistrer » sous l'interrupteur d'un service passé en réel sans test réussi de sa clé
+   *  (« Teste d'abord ta clé Meshy »). */
+  const refusDuMode = (service: ServicePayant) => {
+    const refuse = champs[`services.${service}.mode`];
+    return refuse ? (
+      <span
+        role="alert"
+        className="reglages__message-test reglages__message-test--erreur"
+      >
+        {refuse}
+      </span>
+    ) : null;
+  };
+
   const pastille = (carte: Carte) => {
     const a = affichage(carte);
     return <Pastille texte={a.texte} ton={a.ton} />;
@@ -392,6 +702,30 @@ export function Reglages() {
         {a.message}
       </span>
     );
+  };
+
+  /** « Tester » le chemin d'un outil : sur l'ordinateur seulement ; lue d'un appareil du réseau, la carte ne se
+   *  teste pas (l'API le refuserait). */
+  const boutonTester = (outil: OutilReparable) =>
+    etat.outils[outil].verrou ? null : (
+      <button
+        type="button"
+        className="bouton bouton--petit"
+        onClick={() => tester(outil)}
+        disabled={enTest[outil] === true}
+      >
+        Tester
+      </button>
+    );
+
+  /** Lue d'un appareil du réseau, la carte d'un outil dit pourquoi son chemin ne se change pas ici. */
+  const verrou = (outil: OutilReparable) => {
+    const texte = etat.outils[outil].verrou;
+    return texte ? (
+      <p id={`${outil}-verrou`} className="reglages__verrou">
+        {texte}
+      </p>
+    ) : null;
   };
 
   /** Les boutons que l'API propose sur la carte d'un outil : « Utiliser » (Blender trouvé ailleurs sur la machine),
@@ -434,7 +768,9 @@ export function Reglages() {
 
   return (
     <form
+      ref={refFormulaire}
       className="reglages"
+      noValidate
       onSubmit={(e) => {
         e.preventDefault();
         enregistrer();
@@ -453,14 +789,17 @@ export function Reglages() {
             <h3>Meshy</h3>
             {pastille("meshy")}
             <span className="reglages__description">
-              Voie IA et images de référence
+              Fabrique les objets faits par IA et dessine les images de leur
+              look
             </span>
             <Interrupteur
               nom="meshy"
               libelle="Mode Meshy"
               valeur={services.meshy.mode}
-              onChange={(m) => modifier((b) => (b.services.meshy.mode = m))}
+              onChange={(m) => changerMode("meshy", m)}
             />
+            {refusDuMode("meshy")}
+            {conflit("services.meshy.mode", false)}
             <button
               type="button"
               className="bouton bouton--petit"
@@ -480,9 +819,16 @@ export function Reglages() {
                 valeur={cles.meshy}
                 effacee={effacees.meshy}
                 note="Jamais écrite dans la bibliothèque"
-                onChange={(v) => setCles((c) => ({ ...c, meshy: v }))}
-                onEffacer={(v) => setEffacees((e) => ({ ...e, meshy: v }))}
+                onChange={(v) => {
+                  retape("services.meshy.cle_api");
+                  setCles((c) => ({ ...c, meshy: v }));
+                }}
+                onEffacer={(v) => {
+                  retape("services.meshy.cle_api");
+                  setEffacees((e) => ({ ...e, meshy: v }));
+                }}
               />
+              {conflit("services.meshy.cle_api")}
             </Ligne>
             <Ligne libelle="Solde">
               {solde ? (
@@ -491,7 +837,7 @@ export function Reglages() {
                   <span className="secondaire">
                     {solde.mode === "simule"
                       ? "· rien n'est relié à Meshy, rien n'est payé"
-                      : "· lu par l'API à l'ouverture de l'app"}
+                      : "· lu chez Meshy à l'ouverture de l'app"}
                   </span>
                 </span>
               ) : (
@@ -499,44 +845,68 @@ export function Reglages() {
               )}
             </Ligne>
             <Ligne libelle="Crédits mensuels" htmlFor="meshy-credits">
-              <input
+              <ChampNombre
                 id="meshy-credits"
-                type="number"
-                min={0}
-                className="champ champ--nombre"
-                value={services.meshy.credits_mensuels}
-                onChange={(e) =>
-                  modifier(
-                    (b) =>
-                      (b.services.meshy.credits_mensuels = Number(
-                        e.target.value,
-                      )),
+                valeur={nombre(
+                  "services.meshy.credits_mensuels",
+                  services.meshy.credits_mensuels,
+                )}
+                erreur={champs["services.meshy.credits_mensuels"]}
+                onChange={(v) =>
+                  changerNombre(
+                    "services.meshy.credits_mensuels",
+                    v,
+                    (b, n) => (b.services.meshy.credits_mensuels = n),
                   )
                 }
               />
+              {conflit("services.meshy.credits_mensuels", false)}
               <span className="note">
                 Total de ton offre : base de la jauge du menu et de l'alerte.
               </span>
             </Ligne>
-            <Ligne libelle="Renouvellement" htmlFor="meshy-renew">
-              <select
-                id="meshy-renew"
-                className="champ"
-                value={services.meshy.renouvellement_jour}
-                onChange={(e) =>
-                  modifier(
-                    (b) =>
-                      (b.services.meshy.renouvellement_jour = Number(
-                        e.target.value,
-                      ) as RenouvellementJour),
+            <Ligne libelle="Plafond Meshy" htmlFor="meshy-plafond">
+              <ChampNombre
+                id="meshy-plafond"
+                valeur={nombre(
+                  "services.meshy.plafond_mensuel_credits",
+                  services.meshy.plafond_mensuel_credits,
+                )}
+                erreur={champs["services.meshy.plafond_mensuel_credits"]}
+                onChange={(v) =>
+                  changerNombre(
+                    "services.meshy.plafond_mensuel_credits",
+                    v,
+                    (b, n) => (b.services.meshy.plafond_mensuel_credits = n),
                   )
                 }
-              >
-                <option value={1}>Le 1er de chaque mois</option>
-                <option value={15}>Le 15 de chaque mois</option>
-              </select>
+              />
+              {conflit("services.meshy.plafond_mensuel_credits", false)}
               <span className="note">
-                L'API donne le solde, pas la date : elle se règle ici.
+                Ce que l'app peut dépenser chez Meshy par mois, relances
+                comprises : d'office tes crédits mensuels, jamais plus.
+              </span>
+            </Ligne>
+            <Ligne libelle="Renouvellement" htmlFor="meshy-renew">
+              <ChampNombre
+                id="meshy-renew"
+                valeur={nombre(
+                  "services.meshy.renouvellement_jour",
+                  services.meshy.renouvellement_jour,
+                )}
+                erreur={champs["services.meshy.renouvellement_jour"]}
+                onChange={(v) =>
+                  changerNombre(
+                    "services.meshy.renouvellement_jour",
+                    v,
+                    (b, n) => (b.services.meshy.renouvellement_jour = n),
+                  )
+                }
+              />
+              {conflit("services.meshy.renouvellement_jour", false)}
+              <span className="note">
+                Le jour du mois où tes crédits reviennent, du 1er au 28 : Meshy
+                donne le solde, pas cette date.
               </span>
             </Ligne>
             <Ligne libelle="Alerte" htmlFor="meshy-alert">
@@ -545,7 +915,8 @@ export function Reglages() {
                 className="champ"
                 value={services.meshy.alerte_pct}
                 onChange={(e) =>
-                  modifier(
+                  changer(
+                    "services.meshy.alerte_pct",
                     (b) =>
                       (b.services.meshy.alerte_pct = Number(
                         e.target.value,
@@ -557,6 +928,7 @@ export function Reglages() {
                 <option value={90}>Prévenir à 90 %</option>
                 <option value={0}>Ne pas prévenir</option>
               </select>
+              {conflit("services.meshy.alerte_pct")}
             </Ligne>
           </dl>
         </div>
@@ -566,15 +938,17 @@ export function Reglages() {
             <h3>API Claude</h3>
             {pastille("claude")}
             <span className="reglages__description">
-              Liste du brief et avis IA ; distincte de ton abonnement Claude
-              Code
+              Propose la liste d'objets et donne son avis sur un objet fabriqué
+              ; distincte de ton abonnement Claude Code
             </span>
             <Interrupteur
               nom="claude"
               libelle="Mode API Claude"
               valeur={services.claude.mode}
-              onChange={(m) => modifier((b) => (b.services.claude.mode = m))}
+              onChange={(m) => changerMode("claude", m)}
             />
+            {refusDuMode("claude")}
+            {conflit("services.claude.mode", false)}
             <button
               type="button"
               className="bouton bouton--petit"
@@ -594,9 +968,16 @@ export function Reglages() {
                 valeur={cles.claude}
                 effacee={effacees.claude}
                 note="Créée dans la Console Anthropic"
-                onChange={(v) => setCles((c) => ({ ...c, claude: v }))}
-                onEffacer={(v) => setEffacees((e) => ({ ...e, claude: v }))}
+                onChange={(v) => {
+                  retape("services.claude.cle_api");
+                  setCles((c) => ({ ...c, claude: v }));
+                }}
+                onEffacer={(v) => {
+                  retape("services.claude.cle_api");
+                  setEffacees((e) => ({ ...e, claude: v }));
+                }}
               />
+              {conflit("services.claude.cle_api")}
             </Ligne>
             <Ligne libelle="Modèle" htmlFor="claude-model">
               <select
@@ -604,7 +985,8 @@ export function Reglages() {
                 className="champ"
                 value={services.claude.modele}
                 onChange={(e) =>
-                  modifier(
+                  changer(
+                    "services.claude.modele",
                     (b) =>
                       (b.services.claude.modele = e.target
                         .value as ModeleClaude),
@@ -614,125 +996,34 @@ export function Reglages() {
                 <option value="claude-sonnet-5-5">Sonnet 5.5</option>
                 <option value="claude-haiku-5-5">Haiku 5.5</option>
               </select>
+              {conflit("services.claude.modele")}
             </Ligne>
             <Ligne libelle="Plafond mensuel" htmlFor="claude-cap">
-              <input
+              <ChampNombre
                 id="claude-cap"
-                type="number"
-                min={1}
-                step="0.5"
-                className="champ champ--nombre"
-                value={services.claude.plafond_mensuel_usd}
-                onChange={(e) =>
-                  modifier(
-                    (b) =>
-                      (b.services.claude.plafond_mensuel_usd = Number(
-                        e.target.value,
-                      )),
+                entier={false}
+                valeur={nombre(
+                  "services.claude.plafond_mensuel_usd",
+                  services.claude.plafond_mensuel_usd,
+                )}
+                erreur={champs["services.claude.plafond_mensuel_usd"]}
+                onChange={(v) =>
+                  changerNombre(
+                    "services.claude.plafond_mensuel_usd",
+                    v,
+                    (b, n) => (b.services.claude.plafond_mensuel_usd = n),
                   )
                 }
               />
+              {conflit("services.claude.plafond_mensuel_usd", false)}
               <span>$</span>
               <span className="note">
-                Règle le même plafond dans la Console : c'est elle qui bloque
-                vraiment.
+                Règle le même plafond dans la Console Anthropic : c'est elle qui
+                bloque vraiment.
               </span>
             </Ligne>
             <Ligne libelle="Dépensé ce mois">
               <span>{texteDepense(etat.claude_depense_mois)}</span>
-            </Ligne>
-          </dl>
-        </div>
-
-        <div className="reglages__carte">
-          <div className="reglages__entete">
-            <h3>itch.io</h3>
-            {pastille("itchio")}
-            <span className="reglages__description">
-              Publication des packs avec butler
-            </span>
-            <Interrupteur
-              nom="itchio"
-              libelle="Mode itch.io"
-              valeur={services.itchio.mode}
-              onChange={(m) => modifier((b) => (b.services.itchio.mode = m))}
-            />
-            <button
-              type="button"
-              className="bouton bouton--petit"
-              onClick={() => tester("itchio")}
-              disabled={enTest.itchio === true}
-            >
-              Tester butler
-            </button>
-            {messageTest("itchio")}
-          </div>
-          <dl className="reglages__dl">
-            <Ligne libelle="Clé API" htmlFor="itch-key">
-              <ChampCle
-                id="itch-key"
-                definie={services.itchio.cle_api_definie}
-                apercu={services.itchio.cle_api_apercu}
-                valeur={cles.itchio}
-                effacee={effacees.itchio}
-                note="Clé butler, créée sur itch.io"
-                onChange={(v) => setCles((c) => ({ ...c, itchio: v }))}
-                onEffacer={(v) => setEffacees((e) => ({ ...e, itchio: v }))}
-              />
-            </Ligne>
-            <Ligne libelle="Compte itch.io" htmlFor="itch-project">
-              <input
-                id="itch-project"
-                type="text"
-                className="champ champ--mono champ--large"
-                value={services.itchio.compte}
-                onChange={(e) =>
-                  modifier((b) => (b.services.itchio.compte = e.target.value))
-                }
-              />
-              <span className="note">
-                Chaque pack a sa propre page :{" "}
-                {services.itchio.compte || "ton-compte"}/nom-du-pack
-              </span>
-            </Ligne>
-            <Ligne libelle="Canal" htmlFor="itch-channel">
-              <input
-                id="itch-channel"
-                type="text"
-                className="champ champ--mono champ--canal"
-                value={services.itchio.canal}
-                onChange={(e) =>
-                  modifier((b) => (b.services.itchio.canal = e.target.value))
-                }
-              />
-              <span className="note">
-                Le dossier part sur ce canal à chaque publication
-              </span>
-            </Ligne>
-            <Ligne libelle="butler" htmlFor="butler-path">
-              <input
-                id="butler-path"
-                type="text"
-                className="champ champ--mono champ--large"
-                value={outils.butler.chemin}
-                onChange={(e) =>
-                  modifier((b) => (b.outils.butler.chemin = e.target.value))
-                }
-              />
-              <span className="note">
-                Exécutable butler sur ta machine ·{" "}
-                {etat.outils.butler.present
-                  ? "présent"
-                  : "introuvable (le test en mode réel le dira ; en simulé, butler n'est pas appelé)"}
-              </span>
-            </Ligne>
-            <Ligne libelle="Déclaration IA">
-              <span>
-                Faite à la main sur la page itch.io{" "}
-                <span className="secondaire">
-                  · à revoir si un pack contient un nouveau générateur
-                </span>
-              </span>
             </Ligne>
           </dl>
         </div>
@@ -748,29 +1039,31 @@ export function Reglages() {
             <div className="reglages__entete reglages__entete--outil">
               <h3>Blender</h3>
               {pastille("blender")}
-              <button
-                type="button"
-                className="bouton bouton--petit"
-                onClick={() => tester("blender")}
-                disabled={enTest.blender === true}
-              >
-                Tester
-              </button>
+              {boutonTester("blender")}
               {messageTest("blender")}
             </div>
             <label htmlFor="blender-path" className="reglages__etiquette">
-              Exécutable
+              Où est Blender sur ton ordinateur
             </label>
             <input
               id="blender-path"
               type="text"
               className="champ champ--mono"
               value={outils.blender.chemin}
+              readOnly={Boolean(etat.outils.blender.verrou)}
+              aria-describedby={
+                etat.outils.blender.verrou ? "blender-verrou" : undefined
+              }
               onChange={(e) =>
-                modifier((b) => (b.outils.blender.chemin = e.target.value))
+                changer(
+                  "outils.blender.chemin",
+                  (b) => (b.outils.blender.chemin = e.target.value),
+                )
               }
             />
-            {etat.outils.blender.suggestion ? (
+            {conflit("outils.blender.chemin")}
+            {verrou("blender")}
+            {etat.outils.blender.suggestion && !etat.outils.blender.verrou ? (
               <p className="reglages__trouve">
                 Blender trouvé sur cette machine :{" "}
                 <span className="mono">{etat.outils.blender.suggestion}</span>
@@ -778,244 +1071,170 @@ export function Reglages() {
             ) : null}
             {boutonsOutil("blender", "Blender")}
             <p className="note">
-              Générateurs code, finition, contrôles, rendus et export FBX.
-              Version figée : tous les projets passent par le même Blender.
+              Construit les objets faits par script, finit chaque objet, le
+              contrôle et dessine ses vues. Tous les projets passent par le même
+              Blender.
             </p>
           </div>
 
           <div className="reglages__carte reglages__carte--outil">
             <div className="reglages__entete reglages__entete--outil">
-              <h3>ComfyUI</h3>
-              {pastille("comfyui")}
-              <Interrupteur
-                nom="comfyui"
-                libelle="Mode ComfyUI"
-                valeur={services.comfyui.mode}
-                onChange={(m) => modifier((b) => (b.services.comfyui.mode = m))}
-              />
-              <button
-                type="button"
-                className="bouton bouton--petit"
-                onClick={() => tester("comfyui")}
-                disabled={enTest.comfyui === true}
-              >
-                Tester
-              </button>
-              {messageTest("comfyui")}
-            </div>
-            <label htmlFor="comfy-url" className="reglages__etiquette">
-              Adresse
-            </label>
-            <input
-              id="comfy-url"
-              type="text"
-              className="champ champ--mono"
-              value={services.comfyui.url}
-              onChange={(e) =>
-                modifier((b) => (b.services.comfyui.url = e.target.value))
-              }
-            />
-            <p className="note">
-              Les workflows disponibles, la carte graphique et sa mémoire sont
-              lus au test de connexion.
-            </p>
-          </div>
-
-          <div className="reglages__carte reglages__carte--outil">
-            <div className="reglages__entete reglages__entete--outil">
-              <h3>glTF-Validator</h3>
+              <h3>Vérificateur de fichiers</h3>
               {pastille("gltf_validator")}
-              <button
-                type="button"
-                className="bouton bouton--petit"
-                onClick={() => tester("gltf_validator")}
-                disabled={enTest.gltf_validator === true}
-              >
-                Tester
-              </button>
+              {boutonTester("gltf_validator")}
               {messageTest("gltf_validator")}
             </div>
             <label htmlFor="validator-path" className="reglages__etiquette">
-              Exécutable
+              Où est le vérificateur de fichiers sur ton ordinateur
             </label>
             <input
               id="validator-path"
               type="text"
               className="champ champ--mono"
               value={outils.gltf_validator.chemin}
+              readOnly={Boolean(etat.outils.gltf_validator.verrou)}
+              aria-describedby={
+                etat.outils.gltf_validator.verrou
+                  ? "gltf_validator-verrou"
+                  : undefined
+              }
               onChange={(e) =>
-                modifier(
+                changer(
+                  "outils.gltf_validator.chemin",
                   (b) => (b.outils.gltf_validator.chemin = e.target.value),
                 )
               }
             />
+            {conflit("outils.gltf_validator.chemin")}
+            {verrou("gltf_validator")}
             {boutonsOutil("gltf_validator", "glTF-Validator")}
             <p className="note">
-              Vérifie chaque GLB contre la norme glTF 2.0 ; son rapport JSON
-              alimente les contrôles.
-            </p>
-          </div>
-
-          <div className="reglages__carte reglages__carte--outil">
-            <div className="reglages__entete reglages__entete--outil">
-              <h3>Bibliothèque</h3>
-              {pastille("git_lfs")}
-              <button
-                type="button"
-                className="bouton bouton--petit"
-                onClick={() => tester("git_lfs")}
-                disabled={enTest.git_lfs === true}
-              >
-                Tester Git LFS
-              </button>
-              {messageTest("git_lfs")}
-            </div>
-            <label htmlFor="lib-path" className="reglages__etiquette">
-              Dossier
-            </label>
-            <input
-              id="lib-path"
-              type="text"
-              className="champ champ--mono"
-              value={bibliotheque.dossier}
-              onChange={(e) =>
-                modifier((b) => (b.bibliotheque.dossier = e.target.value))
-              }
-            />
-            <label htmlFor="lib-purge" className="reglages__etiquette">
-              Effacer les fichiers des essais rejetés après (jours)
-            </label>
-            <input
-              id="lib-purge"
-              type="number"
-              min={0}
-              className="champ champ--nombre"
-              value={bibliotheque.purge_rejets_jours}
-              onChange={(e) =>
-                modifier(
-                  (b) =>
-                    (b.bibliotheque.purge_rejets_jours = Number(
-                      e.target.value,
-                    )),
-                )
-              }
-            />
-            <p className="note">
-              Relatif au dossier du projet. Seules les versions gardées passent
-              par Git LFS. Les fichiers des essais rejetés restent en local et
-              sont effacés après{" "}
-              {pluriel(bibliotheque.purge_rejets_jours, "jour", "jours")} ; leur
-              motif et leur image sont conservés.
+              Vérifie que chaque objet fini respecte la norme des fichiers 3D
+              (glTF-Validator) ; ce qu'il relève compte dans les contrôles.
             </p>
           </div>
         </div>
       </section>
 
+      {/* ---------- Appareils du réseau ---------- */}
+      <section aria-labelledby="appareils-h" className="reglages__carte">
+        <h2 id="appareils-h" className="reglages__h2">
+          Appareils de ton réseau
+        </h2>
+        <p className="reglages__ouverture">{etat.appareils.texte}</p>
+        {etat.appareils.appareils.length > 0 ? (
+          <ul role="list" className="reglages__appareils">
+            {etat.appareils.appareils.map((a) => (
+              <li key={a.id} className="reglages__appareil">
+                <span className="mono">{a.texte}</span>
+                {a.actions.map((action) => (
+                  <BoutonAction
+                    key={action.texte}
+                    action={action}
+                    className="bouton bouton--petit"
+                    ariaLabel={`${action.texte} : ${a.texte}`}
+                    onFait={relireAppareils}
+                    onErreur={setRefusAppareils}
+                  />
+                ))}
+              </li>
+            ))}
+          </ul>
+        ) : null}
+        <p className="note reglages__note-appareils">{etat.appareils.note}</p>
+        {refusAppareils ? (
+          <span
+            role="alert"
+            className="reglages__message-test reglages__message-test--erreur"
+          >
+            {refusAppareils}
+          </span>
+        ) : null}
+      </section>
+
       {/* ---------- File de tâches ---------- */}
       <section aria-labelledby="queue-h" className="reglages__carte">
         <h2 id="queue-h" className="reglages__h2">
-          File de tâches
+          Travaux de l'app
         </h2>
         <dl className="reglages__dl">
-          <Ligne libelle="File carte graphique" htmlFor="q-gpu">
-            <select
-              id="q-gpu"
-              className="champ"
-              value={files.gpu}
-              onChange={(e) =>
-                modifier((b) => (b.files.gpu = Number(e.target.value)))
-              }
-            >
-              {optionsTaches([1], files.gpu)}
-            </select>
-            <span className="note">
-              ComfyUI : ta carte ne fait tourner qu'un modèle à la fois.
-            </span>
-          </Ligne>
-          <Ligne libelle="File Meshy" htmlFor="q-meshy">
+          <Ligne libelle="Objets chez Meshy en même temps" htmlFor="q-meshy">
             <select
               id="q-meshy"
               className="champ"
               value={files.meshy}
               onChange={(e) =>
-                modifier((b) => (b.files.meshy = Number(e.target.value)))
+                changer(
+                  "files.meshy",
+                  (b) => (b.files.meshy = Number(e.target.value)),
+                )
               }
             >
               {optionsTaches([1, 3, 5], files.meshy)}
             </select>
+            {conflit("files.meshy")}
             <span className="note">
               Les calculs se font chez Meshy ; reste sous la limite de ton
               offre.
             </span>
           </Ligne>
-          <Ligne libelle="File Blender" htmlFor="q-blender">
+          <Ligne
+            libelle="Objets dans Blender en même temps"
+            htmlFor="q-blender"
+          >
             <select
               id="q-blender"
               className="champ"
               value={files.blender}
               onChange={(e) =>
-                modifier((b) => (b.files.blender = Number(e.target.value)))
+                changer(
+                  "files.blender",
+                  (b) => (b.files.blender = Number(e.target.value)),
+                )
               }
             >
               {optionsTaches([1, 2], files.blender)}
             </select>
+            {conflit("files.blender")}
             <span className="note">
-              Générateurs code, finition, contrôles et rendus, sur ton
-              processeur.
+              Construction par script, finition, contrôles et vues, sur ton
+              ordinateur.
             </span>
           </Ligne>
           <Ligne libelle="Relances automatiques" htmlFor="q-retries">
-            <input
+            <ChampNombre
               id="q-retries"
-              type="number"
-              min={0}
-              max={5}
-              className="champ champ--nombre"
-              value={files.relances_max}
-              onChange={(e) =>
-                modifier((b) => (b.files.relances_max = Number(e.target.value)))
+              valeur={nombre("files.relances_max", files.relances_max)}
+              erreur={champs["files.relances_max"]}
+              onChange={(v) =>
+                changerNombre(
+                  "files.relances_max",
+                  v,
+                  (b, n) => (b.files.relances_max = n),
+                )
               }
             />
+            {conflit("files.relances_max", false)}
             <span className="note">
-              par objet, seulement quand la finition ne peut pas corriger
+              De 0 à 3 par objet, seulement quand la finition ne peut pas
+              corriger. {etat.notes["files.relances_max"]}
             </span>
-          </Ligne>
-          <Ligne libelle="Notifications" colonne>
-            <label className="case">
-              <input
-                type="checkbox"
-                checked={notifications.app}
-                onChange={(e) =>
-                  modifier((b) => (b.notifications.app = e.target.checked))
-                }
-              />
-              Dans l'app : revue prête, échec après{" "}
-              {pluriel(files.relances_max, "relance", "relances")}, banc
-              terminé, crédits à{" "}
-              {services.meshy.alerte_pct > 0
-                ? `${services.meshy.alerte_pct} %`
-                : "l'alerte réglée"}
-            </label>
-            <label className="case">
-              <input
-                type="checkbox"
-                checked={notifications.bureau}
-                onChange={(e) =>
-                  modifier((b) => (b.notifications.bureau = e.target.checked))
-                }
-              />
-              Aussi en notification de l'ordinateur, même onglet fermé : revue
-              prête, échec après{" "}
-              {pluriel(files.relances_max, "relance", "relances")}
-            </label>
           </Ligne>
         </dl>
         <FileDeTaches />
       </section>
 
-      {erreurEnregistrement ? <Erreur message={erreurEnregistrement} /> : null}
-
       <div className="reglages__barre">
+        {/* Le refus d'« Enregistrer » se dit près du bouton, dans la barre qui reste à l'écran. */}
+        {erreurEnregistrement ? (
+          <span
+            ref={refRefus}
+            className="refus-du-geste reglages__refus"
+            role="alert"
+          >
+            {erreurEnregistrement}
+          </span>
+        ) : null}
         {confirmation ? (
           <span
             className="reglages__confirmation"
@@ -1041,6 +1260,47 @@ export function Reglages() {
           {enregistrement ? "Enregistrement…" : "Enregistrer"}
         </button>
       </div>
+      <QuestionDeSortie
+        ouverte={bloqueur.state === "blocked"}
+        texte="Des réglages changés sur cette page ne sont pas enregistrés : abandonnés, ils restent comme avant."
+        occupe={enregistrement}
+        onEnregistrer={async () => {
+          // Refusé, l'enregistrement le dit sous ses champs : la page reste.
+          if (await enregistrer()) bloqueur.proceed?.();
+          else bloqueur.reset?.();
+        }}
+        onAbandonner={() => bloqueur.proceed?.()}
+        onRester={() => bloqueur.reset?.()}
+      />
+      <Fenetre
+        ouverte={question !== null}
+        titre={question ? `Passer ${NOMS_PAYANTS[question]} en réel ?` : ""}
+        onFermer={() => setQuestion(null)}
+      >
+        <div className="reglages__question">
+          <p>{question ? etat.reel[question] : null}</p>
+        </div>
+        <div className="reglages__question-pied">
+          <button
+            type="button"
+            className="bouton"
+            onClick={() => setQuestion(null)}
+          >
+            Rester en simulé
+          </button>
+          <button
+            type="button"
+            className="bouton bouton--primaire"
+            onClick={() => {
+              const service = question;
+              setQuestion(null);
+              if (service) modifier((b) => (b.services[service].mode = "reel"));
+            }}
+          >
+            Passer en réel
+          </button>
+        </div>
+      </Fenetre>
     </form>
   );
 }
@@ -1073,12 +1333,8 @@ function Entete() {
       <h1 className="page-titre">Réglages</h1>
       <p className="page-sous-titre">
         Les clés des services, les outils de ta machine et les limites que l'app
-        respecte. Tout est rangé dans un fichier de configuration local, hors de
-        la bibliothèque et de Git.
-      </p>
-      <p className="page-sous-titre">
-        Les modèles d'objets fabriqués par code :{" "}
-        <Link to="/generateurs">Générateurs</Link>.
+        respecte. Tout est gardé sur ton ordinateur, dans un fichier de réglages
+        à part.
       </p>
     </div>
   );

@@ -29,8 +29,10 @@ from tests.api.test_fabrication_ia import (
     _worker_tourne,
 )
 from tests.api.test_prevision_credits import _tuile
+from tests.api.test_validation import _depenser, _projet
 
-ARRETEE = "Tu as arrêté cette fabrication · Refaire"
+# Un objet retiré du projet pendant sa fabrication, remis : son motif dit le retrait, pas un « Annuler ».
+RETIRE_PENDANT = "Retiré du projet pendant sa fabrication · Refaire"
 
 
 def _deux_objets_lances(client, conn, cfg) -> tuple[int, list[int], list[int]]:
@@ -65,7 +67,9 @@ def _travaux(conn) -> int:
 
 
 def _decocher(client, lid, oid, retenu: bool = False) -> None:
-    r = client.patch(f"/api/lots/{lid}/objets/{oid}", json={"retenu": retenu})
+    """La case de l'objet à l'étape Objets. Décocher un objet lancé, c'est le retirer du projet : le geste passe la
+    confirmation de sa question (« Retirer … du projet ? »)."""
+    r = client.patch(f"/api/lots/{lid}/objets/{oid}", json={"retenu": retenu, "confirme": True})
     assert r.status_code == 200, r.text
 
 
@@ -99,7 +103,7 @@ def test_un_objet_decoche_apres_le_lancement_n_est_jamais_commande(client, conn,
     _worker_tourne(cfg)
     assert _travaux(conn) == avant and _commandes_meshy(cfg) == 1
     carte = _carte(client, lid, decoche)
-    assert (carte["statut"], carte["detail"]) == ("En échec", ARRETEE)
+    assert (carte["statut"], carte["detail"]) == ("En échec", RETIRE_PENDANT)
     assert _boutons(carte) == [REFAIRE_30, AUTRE_IMAGE, RETIRER]
     assert _tuile(client, lid) == (54, 54)
 
@@ -141,7 +145,7 @@ def test_decocher_un_objet_arrete_son_travail_en_cours_et_garde_la_commande_pass
     assert taches.lire_tache(conn, tache)["etat"] == "annulee"
     essai = _essai(conn, oid)
     assert essai["etat"] == "echec"
-    assert echecs.cause(essai) == echecs.ARRETEE
+    assert echecs.cause(essai) == echecs.RETIRE
     # Rien n'a suivi : pas de finition en file. La commande déjà passée reste gardée et comptée.
     assert not db.une(conn, "SELECT 1 FROM taches WHERE type = 'finir_ia'")
     assert _commandes_meshy(cfg) == 1 and _credits_comptes(conn, lid) == 30
@@ -152,9 +156,44 @@ def test_decocher_un_objet_arrete_son_travail_en_cours_et_garde_la_commande_pass
     # Remis, l'objet reprend cette commande : « Refaire · gratuit ».
     assert client.post(f"/api/lots/{lid}/objets/{oid}/remettre").status_code == 200
     carte = _carte(client, lid, oid)
-    assert (carte["statut"], carte["detail"]) == ("En échec", ARRETEE)
+    assert (carte["statut"], carte["detail"]) == ("En échec", RETIRE_PENDANT)
     assert _boutons(carte) == [REFAIRE_GRATUIT, AUTRE_IMAGE, RETIRER]
     assert _commandes_meshy(cfg) == 1
+
+
+def test_decoche_pendant_sa_finition_son_objet_meshy_recu_et_paye_il_revient_refaire_gratuit(
+    client, conn, cfg
+):
+    """L'objet de Meshy reçu et payé (30 crédits), sa finition attend dans la file : décoché, sa finition est
+    annulée ; remis, il revient « En échec » avec le motif du retrait, et « Refaire · gratuit » reprend l'objet déjà
+    reçu, jamais « Refaire · 30 crédits »."""
+    lid, oid = _objet_ia_choisi(client, cfg)
+    tache = client.post(f"/api/lots/{lid}/lancer").json()["taches"][0]
+    _prendre(conn, tache)
+    fabrication_ia.executer_generation(
+        conn,
+        get_meshy(cfg),
+        cfg,
+        {"essai_id": _essai(conn, oid)["id"]},
+        tache_id=tache,
+        attente_s=0,
+    )
+    finition = db.une(
+        conn, "SELECT id FROM taches WHERE type = 'finir_ia' AND objet_id = ?", (oid,)
+    )["id"]
+    assert _commandes_meshy(cfg) == 1 and _credits_comptes(conn, lid) == 30
+
+    _decocher(client, lid, oid)
+    assert taches.lire_tache(conn, finition)["etat"] == "annulee"
+    essai = _essai(conn, oid)
+    assert (essai["etat"], echecs.cause(essai)) == ("echec", echecs.RETIRE)
+    assert _carte(client, lid, oid)["statut"] == "Retiré"
+
+    assert client.post(f"/api/lots/{lid}/objets/{oid}/remettre").status_code == 200
+    carte = _carte(client, lid, oid)
+    assert (carte["statut"], carte["detail"]) == ("En échec", RETIRE_PENDANT)
+    assert _boutons(carte) == [REFAIRE_GRATUIT, AUTRE_IMAGE, RETIRER]
+    assert _commandes_meshy(cfg) == 1 and _credits_comptes(conn, lid) == 30
 
 
 def test_le_travail_de_fond_ne_commence_pas_la_fabrication_d_un_objet_retire(client, conn, cfg):
@@ -169,7 +208,7 @@ def test_le_travail_de_fond_ne_commence_pas_la_fabrication_d_un_objet_retire(cli
     assert _commandes_meshy(cfg) == 0 and _credits_comptes(conn, lid) == 0
     assert taches.lire_tache(conn, tache)["etat"] == "annulee"
     essai = _essai(conn, oid)
-    assert (essai["etat"], echecs.cause(essai)) == ("echec", echecs.ARRETEE)
+    assert (essai["etat"], echecs.cause(essai)) == ("echec", echecs.RETIRE)
     carte = _carte(client, lid, oid)
     assert carte["statut"] == "Retiré" and _boutons(carte) == [REMETTRE]
 
@@ -281,3 +320,119 @@ def test_retirer_du_projet_dit_aussi_que_l_essai_accepte_sera_a_refaire(client, 
     assert r.status_code == 200
     assert _carte(client, lid, oid)["statut"] == "Retiré"
     assert _essai_fait(conn, lid) == 0
+
+
+# --- décocher un objet lancé se confirme, quel que soit son état ---------------------------------------------
+
+
+def test_decocher_un_objet_pret_le_retire_et_le_remettre_le_ramene_a_valider(client, conn, atelier):
+    """Un objet prêt, à valider, décoché à l'étape Objets : sa question dit ce qui est perdu, et sans le oui rien ne
+    change ; confirmé, il est « Retiré » à la Fabrication (le projet, sans autre objet lancé, y reste), et « Remettre
+    dans le projet » le ramène à valider, sans rien payer. Un objet pas encore lancé (au Look) se décoche sans
+    question."""
+    lid, pret, _ = _projet(client, conn, atelier)
+    _depenser(conn, lid, pret)
+    conn.execute(
+        "INSERT INTO objets(lot_id, nom, type_objet, etape, voie, generateur) "
+        "VALUES (?, 'Caisse', 'caisse', 'references', 'ia', 'meshy')",
+        (lid,),
+    )
+    au_look = conn.execute("SELECT last_insert_rowid() AS id").fetchone()["id"]
+    conn.commit()
+
+    def ligne(oid: int) -> dict:
+        return next(
+            o for o in client.get(f"/api/lots/{lid}/objets").json()["objets"] if o["id"] == oid
+        )
+
+    def etape() -> str:
+        return client.get(f"/api/lots/{lid}").json()["libelle_etape"]
+
+    def depense() -> tuple:
+        return (
+            db.une(conn, "SELECT COUNT(*) AS n, SUM(credits) AS c FROM couts")["c"],
+            _travaux(conn),
+        )
+
+    # Au Look, rien n'est lancé : la case se décoche sans question.
+    assert ligne(au_look)["confirmation_retrait"] is None
+    r = client.patch(f"/api/lots/{lid}/objets/{au_look}", json={"retenu": False})
+    assert r.status_code == 200 and ligne(au_look)["retire"] is True
+
+    # Prêt, à valider : sans le oui, refusé avec la question, et rien ne change.
+    question = (
+        "Retirer « Amphore » du projet ? 42 crédits dépensés pour lui ne reviennent pas ; tu peux le remettre sans "
+        "rien payer."
+    )
+    assert ligne(pret)["confirmation_retrait"] == question
+    r = client.patch(f"/api/lots/{lid}/objets/{pret}", json={"retenu": False})
+    assert r.status_code == 409 and r.json()["erreur"] == question
+    assert ligne(pret)["retire"] is False and etape() == "Étape 4 sur 6 · Validation"
+    avant = depense()
+
+    # Confirmé : « Retiré » à la Fabrication, où le projet reste, avec « Remettre dans le projet ».
+    r = client.patch(f"/api/lots/{lid}/objets/{pret}", json={"retenu": False, "confirme": True})
+    assert r.status_code == 200
+    carte = _carte(client, lid, pret)
+    assert carte["statut"] == "Retiré" and _boutons(carte) == [REMETTRE]
+    assert etape() == "Étape 3 sur 6 · Fabrication"
+    en_tete = client.get(f"/api/lots/{lid}").json()
+    assert en_tete["statut"] == "Tous ses objets sont retirés"
+
+    # Remis : de nouveau à valider, sans rien payer ni rien lancer.
+    r = client.post(f"/api/lots/{lid}/objets/{pret}/remettre")
+    assert r.status_code == 200
+    assert ligne(pret)["retire"] is False and etape() == "Étape 4 sur 6 · Validation"
+    validation = client.get(f"/api/lots/{lid}/validation").json()["objets"]
+    assert [(o["id"], o["etat"]) for o in validation] == [(pret, "a_valider")]
+    assert depense() == avant
+    # Un objet dans le projet ne se remet pas : il n'en est pas sorti.
+    r = client.post(f"/api/lots/{lid}/objets/{pret}/remettre")
+    assert r.status_code == 409
+
+
+def test_la_case_se_decide_dans_la_transaction_qui_retire_meme_quand_un_lancement_arrive(
+    client, conn, cfg, monkeypatch
+):
+    """La question de la case se décide dans la transaction qui retire l'objet : un lancement qui arrive au même
+    instant, d'un autre onglet, passe avant (l'objet est lancé : la case pose sa question, rien ne change) ou après
+    (l'objet retiré ne part pas). Jamais un objet qui vient de partir n'est retiré sans la question.
+    """
+    import threading
+
+    from api.services import lots as lots_svc
+
+    lid, oid = _objet_ia_choisi(client, cfg)
+    vraie = lots_svc.question_decoche
+    fils: list[threading.Thread] = []
+
+    def question_decoche(conn_, lot_id, o):
+        question = vraie(conn_, lot_id, o)
+        # « Lancer la fabrication 3D », cliqué au même instant dans un autre onglet.
+        fil = threading.Thread(target=lambda: client.post(f"/api/lots/{lid}/lancer"), daemon=True)
+        fils.append(fil)
+        fil.start()
+        fil.join(1)
+        return question
+
+    monkeypatch.setattr(lots_svc, "question_decoche", question_decoche)
+    r = client.patch(f"/api/lots/{lid}/objets/{oid}", json={"retenu": False})
+    for fil in fils:
+        fil.join(30)
+    assert fils and not any(f.is_alive() for f in fils)
+
+    objet = db.une(conn, "SELECT retire FROM objets WHERE id = ?", (oid,))
+    parties = db.une(
+        conn,
+        "SELECT COUNT(*) AS n FROM taches WHERE objet_id = ? AND type IN (?, ?, ?)",
+        (oid, *taches.TYPES_FABRICATION),
+    )["n"]
+    if r.status_code == 409:
+        # Le lancement est passé avant : la case a posé sa question, et l'objet est resté dans le projet.
+        assert r.json()["erreur"].startswith("Retirer « ") and not objet["retire"]
+    else:
+        # Le retrait est passé avant : l'objet retiré n'est jamais parti.
+        assert r.status_code == 200, r.text
+        assert (
+            objet["retire"] and parties == 0
+        ), f"retiré sans la question alors que sa fabrication est partie ({parties} travaux)"

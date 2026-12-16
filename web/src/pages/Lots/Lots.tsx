@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
+import { adresseProjet } from "../../adresses";
 import { api, messageErreur } from "../../api/client";
 import type { GroupeLots, Lots as LotsApi } from "../../api/types";
+import { allerA } from "../../components/champs";
 import { Chargement, Erreur, EtatVide } from "../../components/Etats";
 import { BoutonAction } from "./BoutonAction";
 import { estUnFichier, ilYA, nomDuLot, pluriel } from "./commun";
@@ -26,8 +28,15 @@ export function Lots() {
   const groupe = groupeDepuis(params.get("groupe"));
   const [donnees, setDonnees] = useState<LotsApi | null>(null);
   const [erreur, setErreur] = useState<string | null>(null);
-  // Le refus d'une action de ligne (« Archiver ce projet » pendant qu'un travail tourne) : dit tel quel.
-  const [alerte, setAlerte] = useState<string | null>(null);
+  // Le refus d'une action de ligne (« Archiver ce projet » pendant qu'un travail tourne) : dit tel quel, sous les
+  // boutons de sa ligne, et la page y descend.
+  const [alerte, setAlerte] = useState<{ id: number; texte: string } | null>(
+    null,
+  );
+
+  useEffect(() => {
+    if (alerte) allerA(document.getElementById(`refus-projet-${alerte.id}`));
+  }, [alerte]);
 
   const charger = useCallback(async () => {
     try {
@@ -94,11 +103,6 @@ export function Lots() {
       </div>
 
       {erreur ? <Erreur message={erreur} onReessayer={charger} /> : null}
-      {alerte ? (
-        <p role="alert" className="entete-lot__message">
-          {alerte}
-        </p>
-      ) : null}
       {!donnees && !erreur ? <Chargement /> : null}
       {donnees && donnees.lots.length === 0 ? (
         <EtatVide
@@ -137,25 +141,25 @@ export function Lots() {
                 <tr key={l.id}>
                   <td>
                     <Link
-                      to={estUnFichier(l.lien) ? `/lots/${l.id}/jeu` : l.lien}
+                      to={
+                        estUnFichier(l.lien)
+                          ? adresseProjet(l.id, "jeu")
+                          : l.lien
+                      }
                       className="lots__nom"
                     >
                       {nomDuLot(l.nom)}
                     </Link>
                     <div className="lots__theme">
-                      {/* Sans liste (Claude l'écrit, ou rien n'est demandé), la ligne ne compte pas « 0 objet ». */}
-                      {[
-                        l.theme,
-                        l.nb_objets > 0
-                          ? pluriel(l.nb_objets, "objet", "objets")
-                          : "",
-                      ]
-                        .filter(Boolean)
-                        .join(" · ")}
+                      {/* Sans liste (Claude l'écrit, ou rien n'est demandé), la ligne ne compte pas « 0 objet ». Le
+                          thème d'un projet d'avant reste en base : il ne s'affiche plus. */}
+                      {l.nb_objets > 0
+                        ? pluriel(l.nb_objets, "objet", "objets")
+                        : ""}
                     </div>
                   </td>
-                  <td className="lots__style mono">
-                    {l.style ? l.style.code : "—"}
+                  <td className="lots__style">
+                    {l.style ? l.style.libelle : "—"}
                   </td>
                   <td>
                     <span aria-hidden="true" className="lots__segments">
@@ -188,9 +192,18 @@ export function Lots() {
                           setAlerte(null);
                           charger();
                         }}
-                        onErreur={setAlerte}
+                        onErreur={(texte) => setAlerte({ id: l.id, texte })}
                       />
                     ))}
+                    {alerte?.id === l.id ? (
+                      <p
+                        id={`refus-projet-${l.id}`}
+                        role="alert"
+                        className="refus-du-geste lots__refus"
+                      >
+                        {alerte.texte}
+                      </p>
+                    ) : null}
                   </td>
                 </tr>
               ))}

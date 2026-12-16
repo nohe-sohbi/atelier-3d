@@ -15,10 +15,13 @@
   gap: 28px;
 }
 .entete__logo {
+  flex: none;
   display: flex;
   align-items: center;
+  justify-content: center;
   gap: 10px;
   min-height: var(--cible);
+  min-width: var(--cible-doigt);
   color: var(--texte);
   text-decoration: none;
   font-weight: 700;
@@ -88,6 +91,7 @@
   color: var(--texte-secondaire);
 }
 .entete__theme {
+  flex: none;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -123,6 +127,7 @@
   background: var(--accent);
 }
 .entete__icone {
+  flex: none;
   width: var(--cible);
   padding: 0;
   border-radius: 999px;

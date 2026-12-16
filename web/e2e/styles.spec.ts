@@ -45,13 +45,11 @@ test.describe("Étape 2 · Styles", () => {
       .fill("Formes simples, couleurs franches.");
     await expect(fenetre.getByLabel(/^Nom de la couleur/)).toHaveCount(10); // palette reprise du style pilote
     // Une image d'inspiration : la palette en est tirée (ses 4 couleurs, pas le fond blanc), complétée à 8.
-    await fenetre
-      .getByLabel("Choisir des images d'inspiration")
-      .setInputFiles({
-        name: "inspiration.png",
-        mimeType: "image/png",
-        buffer: INSPIRATION,
-      });
+    await fenetre.getByLabel("Choisir des images d'inspiration").setInputFiles({
+      name: "inspiration.png",
+      mimeType: "image/png",
+      buffer: INSPIRATION,
+    });
     await expect(fenetre.getByText(/Tirée de ton image/)).toBeVisible();
     await expect(fenetre.getByLabel(/^Nom de la couleur/)).toHaveCount(8);
     const noms = await fenetre
@@ -63,7 +61,7 @@ test.describe("Étape 2 · Styles", () => {
       expect.arrayContaining(["vert forêt", "bois", "fer", "or"]),
     );
     await fenetre
-      .getByRole("button", { name: /Générer la première planche/ })
+      .getByRole("button", { name: /Dessiner la première planche/ })
       .click();
 
     // Le worker exécute la tâche Meshy simulée : 6 images, toutes marquées simulées.
@@ -88,7 +86,10 @@ test.describe("Étape 2 · Styles", () => {
     await expect(nouveau).toHaveAttribute("aria-pressed", "true");
     await expect(nouveau.getByText("Actif")).toBeVisible();
     await expect(
-      page.getByRole("heading", { level: 2, name: "Style de bout en bout" }),
+      page.getByRole("heading", {
+        level: 2,
+        name: "Style de bout en bout · v1",
+      }),
     ).toBeVisible();
     await expect(
       page.getByRole("list", { name: "Images de la planche" }).getByRole("img"),
@@ -97,15 +98,17 @@ test.describe("Étape 2 · Styles", () => {
       page.getByRole("progressbar", { name: "Crédits Meshy utilisés" }),
     ).toHaveAttribute("aria-valuenow", String(avant + 18));
 
-    // Dupliquer en v1 : nouvelle version ouverte, l'ancienne reste dans la liste.
-    await page.getByRole("button", { name: "Dupliquer en v1" }).click();
+    // Dupliquer en v2 (les versions se comptent à partir de 1) : nouvelle version ouverte, l'ancienne reste dans la
+    // liste ; chacune se nomme par son nom et sa version, jamais par son code.
+    await page.getByRole("button", { name: "Dupliquer en v2" }).click();
     await expect(
-      page.getByRole("button", { name: /style-de-bout-en-bout-v1/ }),
+      page.getByRole("button", { name: /Style de bout en bout · v2/ }),
     ).toHaveAttribute("aria-pressed", "true");
     await expect(
-      page.getByRole("button", { name: /style-de-bout-en-bout-v0/ }),
+      page.getByRole("button", { name: /Style de bout en bout · v1/ }),
     ).toBeVisible();
-    await expect(page.getByText("Dupliquer en v2")).toBeVisible();
+    await expect(page.getByText("Dupliquer en v3")).toBeVisible();
+    await expect(page.getByText(/style-de-bout-en-bout-v/)).toHaveCount(0);
   });
 
   test("Modifier change la description et le budget, et l'écran le montre", async ({
@@ -133,16 +136,18 @@ test.describe("Étape 2 · Styles", () => {
       `/styles?style=${((await r.json()) as { code: string }).code}`,
     );
     await expect(
-      page.getByRole("heading", { level: 2, name: "Style à modifier" }),
+      page.getByRole("heading", { level: 2, name: "Style à modifier · v1" }),
     ).toBeVisible();
     await page.getByRole("button", { name: "Modifier", exact: true }).click();
     const fenetre = page.getByRole("dialog");
-    await fenetre.getByLabel("Petit objet (tris)").fill("2500");
+    await fenetre.getByLabel("Petit objet (triangles)").fill("2500");
     await fenetre
       .getByLabel("Description", { exact: true })
       .fill("Description modifiée par le test.");
     await fenetre.getByRole("button", { name: "Enregistrer" }).click();
     await expect(fenetre).toBeHidden();
-    await expect(page.getByText(/2[\s\u202f\u00a0]500 tris/)).toBeVisible();
+    await expect(
+      page.getByText(/2[\s\u202f\u00a0]500 triangles/),
+    ).toBeVisible();
   });
 });
