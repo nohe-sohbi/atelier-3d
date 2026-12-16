@@ -277,3 +277,49 @@ def test_une_taille_donnee_a_la_main_passe_avant_celle_du_style_pour_un_script(a
     assert fabrication.params_de_taille(MANIFESTE, du_style) == {}
     choisis = fabrication.params_choisis(conn, {**a_la_main, "reference_id": None}, MANIFESTE)
     assert (choisis["variante"], choisis["hauteur_m"], choisis["diametre_m"]) == ("A", 1.2, 0.5)
+
+
+def test_une_taille_que_son_script_ne_sait_pas_faire_est_refusee_avant_de_rien_depenser(
+    client, avec_amphore
+):
+    """Pour un objet fait par script, une taille hors de ce que son script sait faire est refusée sous son champ, avec
+    la règle tirée de son MANIFESTE (ses bornes ; largeur et profondeur égales pour l'amphore, qui ne règle que son
+    diamètre) : à l'ajout, au changement de taille et au passage par script. Par IA, toute taille bornée passe.
+    """
+    lid = _projet_vide(client)
+    plate = {"largeur": 0.5, "profondeur": 0.3, "hauteur": 1.2}
+    haute = {"largeur": 0.35, "profondeur": 0.35, "hauteur": 2.0}
+
+    # À l'ajout : refusée sous le champ en cause, rien n'est ajouté.
+    r = _ajouter(client, lid, "Amphore", plate)
+    assert r.status_code == 422 and r.json()["champs"] == {
+        "dimensions.profondeur": "Largeur et profondeur égales pour le script « Amphore »"
+    }, r.text
+    r = _ajouter(client, lid, "Amphore", haute)
+    assert r.status_code == 422 and r.json()["champs"] == {
+        "dimensions.hauteur": "Entre 0,4 et 1,4 mètres pour le script « Amphore »"
+    }, r.text
+    assert _lignes(client, lid) == {}
+    # Dans ses bornes (celles de O-16) : ajoutée, par script.
+    r = _ajouter(client, lid, "Amphore", {"largeur": 0.5, "profondeur": 0.5, "hauteur": 1.2})
+    assert r.status_code == 201, r.text
+    oid = r.json()["ajoute"]["objet_id"]
+    assert _lignes(client, lid)["Amphore"]["voie"] == "code"
+
+    # Au changement de taille, de même ; la taille reste celle d'avant.
+    ligne = f"/api/lots/{lid}/objets/{oid}"
+    r = client.patch(ligne, json={"dimensions": haute})
+    assert r.status_code == 422 and r.json()["champs"] == {
+        "dimensions.hauteur": "Entre 0,4 et 1,4 mètres pour le script « Amphore »"
+    }, r.text
+    assert _lignes(client, lid)["Amphore"]["dimensions"]["hauteur"] == 1.2
+
+    # Par IA, toute taille bornée passe ; repassée par script, cette taille est refusée avec la règle du script.
+    assert client.patch(ligne, json={"voie": "ia"}).status_code == 200
+    assert client.patch(ligne, json={"dimensions": haute}).status_code == 200
+    r = client.patch(ligne, json={"voie": "code"})
+    assert r.status_code == 422 and r.json()["erreur"] == (
+        "sa taille ne se fait pas par le script « Amphore » : hauteur entre 0,4 et 1,4 mètres ; change d'abord sa "
+        "taille"
+    ), r.text
+    assert _lignes(client, lid)["Amphore"]["voie"] == "ia"

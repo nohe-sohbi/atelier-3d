@@ -33,6 +33,7 @@ from api.services import (
     evenements,
     facons,
     generateurs_registre,
+    refus,
     taches,
 )
 from api.services import lots as lots_svc
@@ -251,6 +252,41 @@ def params_de_taille(m: dict, o: dict) -> dict:
         for nom, schema in (m.get("parametres") or {}).items()
         if schema.get("style_dim") in AXES
     }
+
+
+# Le côté de la taille que suit chaque axe d'un script (`style_dim`).
+COTE_DE_L_AXE = {"x": "largeur", "y": "profondeur", "z": "hauteur"}
+
+
+def taille_hors_script(m: dict, taille: dict) -> list[tuple[str, str]]:
+    """Ce qu'une taille donnée à la main a de trop pour un script, d'après son MANIFESTE : [(côté, règle)], vide quand
+    il sait la faire. Un côté qu'un de ses réglages suit (`style_dim`) reste dans les bornes de ce réglage (« entre
+    0,4 et 1,4 mètres ») ; sans réglage pour la profondeur, elle suit la largeur (une amphore, une colonne : « largeur
+    et profondeur égales »). Hors de là, le script ramène son réglage dans ses bornes, la finition met l'objet à
+    l'échelle en gardant ses proportions, et le contrôle « Dimensions » le bloque : refaite, la fabrication
+    échouerait de même. La taille se refuse donc avant de rien dépenser."""
+    bornes: dict[str, tuple[float, float]] = {}
+    for schema in (m.get("parametres") or {}).values():
+        cote = COTE_DE_L_AXE.get(schema.get("style_dim"))
+        if cote is None or schema.get("min") is None or schema.get("max") is None:
+            continue
+        bas, haut = float(schema["min"]), float(schema["max"])
+        if cote in bornes:
+            bas, haut = max(bas, bornes[cote][0]), min(haut, bornes[cote][1])
+        bornes[cote] = (bas, haut)
+    hors = []
+    for cote in ("largeur", "profondeur", "hauteur"):
+        if cote in bornes:
+            bas, haut = bornes[cote]
+            if not bas - 1e-9 <= float(taille[cote]) <= haut + 1e-9:
+                hors.append((cote, f"entre {refus.nombre(bas)} et {refus.nombre(haut)} mètres"))
+        elif (
+            cote == "profondeur"
+            and "largeur" in bornes
+            and abs(float(taille["profondeur"]) - float(taille["largeur"])) > 0.0005
+        ):
+            hors.append((cote, "largeur et profondeur égales"))
+    return hors
 
 
 def params_choisis(conn: sqlite3.Connection, o: dict, m: dict) -> dict:

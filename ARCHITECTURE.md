@@ -155,7 +155,9 @@ api/            API FastAPI. Point d'entrée : api/main.py (app = create_app()).
                 façon et sa taille, `objets.ligne` et `objets.changer` : au Look, le même clic commande la série
                 nouvelle de ses looks, au prix dit ; la taille donnée à la main, `lots.taille_a_la_main`, passe avant
                 celle du style pour la consigne de ses images, les réglages de son script,
-                `fabrication.params_de_taille`, sa finition et ses contrôles), noms_de_fichiers.py (le nom de dossier et de .zip qu'un nom de projet donne, `nom_de_dossier`,
+                `fabrication.params_de_taille`, sa finition et ses contrôles ; fait par script, une taille que son
+                script ne sait pas faire est refusée avant de rien dépenser, `fabrication.taille_hors_script`),
+                noms_de_fichiers.py (le nom de dossier et de .zip qu'un nom de projet donne, `nom_de_dossier`,
                 sans dépendance : la migration 22 s'en sert, et une base s'ouvre sans `pipeline`),
                 adresses.py (les adresses des pages que le serveur écrit, /projets/{id}/{mot de l'étape} : une
                 seule table des mots des étapes), refus.py (le format des refus et la traduction des règles des

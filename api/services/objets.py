@@ -35,6 +35,7 @@ from api.services import (
     accords,
     adresses,
     evenements,
+    fabrication,
     facons,
     gestes,
     plafond,
@@ -60,6 +61,33 @@ CATEGORIE_PAR_DEFAUT = "prop_moyen"
 
 class AjoutImpossible(RuntimeError):
     """L'ajout est refusé (409). Sans confirmation, le message est la question à poser."""
+
+
+def _titre(m: dict) -> str:
+    return str(m.get("titre") or m.get("nom") or "")
+
+
+def refus_de_taille(m: dict, taille: dict) -> dict[str, str]:
+    """Sous chaque côté qu'un script ne sait pas faire, sa règle (`fabrication.taille_hors_script`) : « Entre 0,4 et
+    1,4 mètres pour le script « Amphore » », « Largeur et profondeur égales pour le script « Amphore » ». Vide quand
+    il sait faire cette taille."""
+    return {
+        f"dimensions.{cote}": f"{regle[0].upper()}{regle[1:]} pour le script « {_titre(m)} »"
+        for cote, regle in fabrication.taille_hors_script(m, taille)
+    }
+
+
+def _taille_pour_le_script(m: dict, taille: dict) -> None:
+    """Passer par script un objet dont la taille donnée à la main n'est pas une taille que son script sait faire :
+    refusé avec sa règle (ValueError), avant de rien dépenser."""
+    hors = fabrication.taille_hors_script(m, taille)
+    if hors:
+        regles = " ; ".join(
+            regle if regle.startswith("largeur") else f"{cote} {regle}" for cote, regle in hors
+        )
+        raise ValueError(
+            f"sa taille ne se fait pas par le script « {_titre(m)} » : {regles} ; change d'abord sa taille"
+        )
 
 
 def facon(nom: str, generateurs: dict | None = None) -> dict:
@@ -164,6 +192,11 @@ def ajouter(
     generateurs, _ = registre.manifestes()
     f = facon(nom, generateurs)
     manifeste = generateurs.get(f["generateur"] or "") if f["voie"] == facons.SCRIPT else None
+    # Fait par son script, une taille qu'il ne sait pas faire est refusée sous son champ, avant de rien dépenser.
+    if manifeste is not None:
+        champs = refus_de_taille(manifeste, dimensions)
+        if champs:
+            raise refus.Refus(champs)
     try:
         _, style = references._style_du_lot(conn, lot)
     except references.ReferenceImpossible:
@@ -401,6 +434,23 @@ def changer(
             )
         if not champs:
             return None
+        # Fait par son script, sa taille donnée à la main doit être une taille que son script sait faire : refusée
+        # sous son champ au changement de taille, avec sa règle au passage par script.
+        manifeste = (
+            generateurs.get(champs.get("generateur", o["generateur"]) or "")
+            if champs.get("voie", o["voie"]) == facons.SCRIPT
+            else None
+        )
+        if manifeste is not None and dimensions is not None:
+            refuses = refus_de_taille(manifeste, dimensions)
+            if refuses:
+                raise refus.Refus(refuses)
+        elif manifeste is not None and "voie" in champs:
+            a_la_main = lots_svc.taille_a_la_main(o)
+            if a_la_main is not None:
+                _taille_pour_le_script(
+                    manifeste, dict(zip(("largeur", "profondeur", "hauteur"), a_la_main))
+                )
         relooke = au_look and style is not None
         # Revenu à une façon dont une série existe à sa taille, l'objet la retrouve sans rien payer ; une taille
         # changée demande toujours une série nouvelle.
