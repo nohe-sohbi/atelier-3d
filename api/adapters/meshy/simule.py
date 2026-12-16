@@ -3,7 +3,7 @@
 - Identifiants déterministes (même séquence d'appels = mêmes ids).
 - La progression avance à chaque appel de etat_tache().
 - GLB simulé = petite boîte valide générée avec trimesh ; images = PNG unis.
-- Crédits : 30 par objet texturé, 3 par image ; solde conservé dans lots/.simule/meshy.json, avec le début de la
+- Crédits : son tarif (`credits_3d`, `credits_image` : 30 par objet texturé, 3 par image d'office) ; solde conservé dans lots/.simule/meshy.json, avec le début de la
   période de ses dépenses (`periode`) : une période nouvelle (le jour de renouvellement réglé, api/periode.py) remet
   la dépense à 0, et le compteur revient à son total, comme chez Meshy ; les commandes en cours restent connues.
 """
@@ -15,8 +15,6 @@ from pathlib import Path
 from api import periode
 from api.adapters import _commun
 from api.adapters.meshy.base import (
-    CREDITS_3D,
-    CREDITS_IMAGE,
     CommandeInconnue,
     CreditsInsuffisants,
     Images,
@@ -89,13 +87,13 @@ class MeshySimule(Meshy):
         return task_id
 
     def image_vers_3d(self, image: str | Path, options: dict | None = None) -> str:
-        return self._creer("3d", CREDITS_3D, {"image": str(image), "options": options or {}})
+        return self._creer("3d", self.credits_3d, {"image": str(image), "options": options or {}})
 
     def image_vers_image(self, prompt: str, image: Images = None, n: int = 1) -> str:
         n = max(1, int(n))
         return self._creer(
             "image",
-            CREDITS_IMAGE * n,
+            self.credits_image * n,
             {"prompt": prompt, "images": [str(i) for i in liste_images(image)], "n": n},
         )
 

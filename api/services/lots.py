@@ -30,11 +30,6 @@ import sqlite3
 from datetime import datetime
 
 from api import chemins, db
-from api.adapters.meshy.base import (
-    CREDITS_3D,
-    CREDITS_IMAGE,
-    IMAGES_REFERENCE_PAR_OBJET,
-)
 from api.services import accords, adresses, couts, evenements, gestes, plafond, refus, styles
 from api.services.routage import VOIES_PAS_CONSTRUITES, VOIES_SANS_FABRICATION
 
@@ -67,7 +62,6 @@ TOUS_RETIRES = "Tous ses objets sont retirés"
 # Ce que dit la question d'un geste qui change les objets d'un projet dont l'essai est accepté.
 ESSAI_A_REFAIRE = "L'essai accepté sera à refaire."
 EN_FABRICATION = "En fabrication"  # la ligne d'un projet où l'app travaille seule : rien n'attend
-CREDITS_PAR_OBJET_IA = CREDITS_3D + CREDITS_IMAGE * IMAGES_REFERENCE_PAR_OBJET  # 30 + 4 × 3 = 42
 
 
 class LotIntrouvable(LookupError):
@@ -1065,14 +1059,16 @@ def _dupliquer_dans(conn: sqlite3.Connection, lot_id: int) -> int:
     return nouveau
 
 
-def estimation_credits(objets: list[dict]) -> int:
-    """Voie IA ou mixte : 3D texturée + 4 images de référence. Code : variantes Blender gratuites (correction 1)."""
-    return sum(
-        CREDITS_PAR_OBJET_IA for o in objets if not o["retire"] and o["voie"] in ("ia", "mixte")
-    )
+def estimation_credits(objets: list[dict], par_objet_ia: int) -> int:
+    """Ce que coûteront les objets retenus faits par IA (ou « mixte », une liste d'avant) : chacun ses 4 images du Look
+    puis son objet 3D, `par_objet_ia` crédits au tarif de l'adaptateur Meshy, que l'appelant lit par `facons.prix_de`
+    (la seule règle, jamais un nombre écrit ici). Par script : des variantes Blender, gratuites (correction 1).
+    """
+    return sum(par_objet_ia for o in objets if not o["retire"] and o["voie"] in ("ia", "mixte"))
 
 
-def resume_brief(objets: list[dict]) -> dict:
+def resume_brief(objets: list[dict], par_objet_ia: int) -> dict:
+    """Le pied de l'étape Objets : ce qui est retenu, et son prix au tarif de Meshy (`estimation_credits`)."""
     retenus = [o for o in objets if not o["retire"]]
     return {
         "retenus": len(retenus),
@@ -1081,8 +1077,8 @@ def resume_brief(objets: list[dict]) -> dict:
         "reutilises": len([o for o in retenus if o["voie"] == "reutilise"]),
         "hors_perimetre": len([o for o in retenus if o["voie"] == "hors_perimetre"]),
         "a_creer": len([o for o in retenus if o["voie"] == "a_creer"]),
-        "credits_estimes": estimation_credits(objets),
-        "credits_par_objet_ia": CREDITS_PAR_OBJET_IA,
+        "credits_estimes": estimation_credits(objets, par_objet_ia),
+        "credits_par_objet_ia": par_objet_ia,
     }
 
 
@@ -1324,10 +1320,13 @@ def a_l_etape_objets(objets: list[dict]) -> list[dict]:
     return [o for o in objets if not o["retire"] and o["etape"] == "brief"]
 
 
-def valider_la_liste(conn: sqlite3.Connection, lot: dict, objets: list[dict]) -> None:
+def valider_la_liste(
+    conn: sqlite3.Connection, lot: dict, objets: list[dict], par_objet_ia: int
+) -> None:
     """« Choisir les looks », dans la transaction de l'appelant, la liste vérifiée (`verifier_la_liste`) : les objets
     retenus de l'étape Objets passent au Look ; les réutilisés sont déjà faits ; les hors périmètre sont retirés. Rien
-    n'est réécrit qui ne change pas : recliqué une fois tout passé, ni « Liste validée » ni prévision de nouveau.
+    n'est réécrit qui ne change pas : recliqué une fois tout passé, ni « Liste validée » ni prévision de nouveau. La
+    prévision du projet compte `par_objet_ia` crédits par objet fait par IA, au tarif de Meshy (`facons.prix_de`).
     """
     passes = a_l_etape_objets(objets)
     if not passes:
@@ -1343,7 +1342,7 @@ def valider_la_liste(conn: sqlite3.Connection, lot: dict, objets: list[dict]) ->
     # La liste validée ne se repropose plus : une liste reproposée qui attendait une réponse ne vaut plus.
     conn.execute(
         "UPDATE lots SET credits_prevus = ?, liste_en_attente_json = NULL WHERE id = ?",
-        (estimation_credits(objets), lot["id"]),
+        (estimation_credits(objets, par_objet_ia), lot["id"]),
     )
     _touch(conn, lot["id"])
     evenements.ecrire(

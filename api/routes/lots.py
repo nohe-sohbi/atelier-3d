@@ -310,7 +310,8 @@ def _objets(conn, cfg: dict, lot_id: int) -> dict:
     return {
         "lot_id": lot_id,
         "objets": objets,
-        "resume": lots_svc.resume_brief(objets),
+        # Le prix d'un objet fait par IA, au tarif de Meshy : la même règle que ses boutons.
+        "resume": lots_svc.resume_brief(objets, facons.prix_de(facons.IA, cfg)),
         "proposition": tache,
         "simule": bool(simule) and bool(objets),
         # « Choisir les looks · 24 crédits », ou « Looks déjà demandés · Les voir » une fois tout demandé.

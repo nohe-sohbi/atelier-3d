@@ -540,6 +540,37 @@ def test_appliquer_une_nouvelle_version_du_style_estimation_seulement(client, co
     assert client.get(f"/api/lots/{lid}/appliquer-style").status_code == 422
 
 
+def test_les_totaux_de_l_etape_objets_et_meshy_simule_suivent_le_tarif_de_l_adaptateur(
+    client, conn, cfg, monkeypatch
+):
+    """Une seule règle pour le prix d'un objet fait par IA : le tarif de l'adaptateur Meshy, partout, jamais un nombre
+    écrit dans l'app. Le tarif changé (2 crédits l'image, 20 l'objet 3D), l'étape Objets compte 28 crédits par objet
+    fait par IA ou mixte, la prévision du projet validé aussi, et Meshy simulé fait payer ce tarif.
+    """
+    from api.adapters import get_meshy
+
+    monkeypatch.setattr(MeshySimule, "credits_image", 2)
+    monkeypatch.setattr(MeshySimule, "credits_3d", 20)
+    lid = _creer(client, nom="Tarif")["id"]
+    _objet(conn, lid, "Scutum", voie="code", generateur="scutum")
+    _objet(conn, lid, "Amphore", voie="ia")
+    _objet(conn, lid, "Caisse", voie="ia")
+    resume = client.get(f"/api/lots/{lid}/objets").json()["resume"]
+    assert (resume["credits_estimes"], resume["credits_par_objet_ia"]) == (2 * 28, 28)
+    r = client.post(f"/api/lots/{lid}/valider-brief")
+    assert r.status_code == 200 and r.json()["credits_prevus"] == 2 * 28, r.text
+
+    meshy = get_meshy(cfg)
+    images = meshy.image_vers_image("une amphore", n=4)
+    objet = meshy.image_vers_3d("amphore.png")
+    for _ in range(3):
+        consommes = (
+            meshy.etat_tache(images)["consumed_credits"],
+            meshy.etat_tache(objet)["consumed_credits"],
+        )
+    assert consommes == (4 * 2, 20)
+
+
 # --- archiver un projet ---------------------------------------------------------------------------------------
 
 

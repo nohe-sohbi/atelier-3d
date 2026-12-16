@@ -478,7 +478,7 @@ def choisir_les_looks(
         cout = prix_des_looks(conn, objets, credits_image)
         facons.verifier_prix(prix, cout, relire="Relis l'étape Objets avant de recommencer.")
         plafond.verifier(conn, cfg, cout)
-        lots_svc.valider_la_liste(conn, lot, objets)
+        lots_svc.valider_la_liste(conn, lot, objets, facons.prix_de(facons.IA, cfg))
         return [] if style is None else preparer_lot_dans(conn, cfg, lot_id, style)
 
 
