@@ -674,6 +674,55 @@ def test_une_serie_arretee_a_qui_rien_ne_manque_le_dit_et_ne_reessaie_rien(
     assert _depense(conn, lid) == paye and _images_commandees(cfg) == commandees
 
 
+def test_deux_travaux_ne_partagent_jamais_un_numero_de_serie(
+    client, conn, cfg, avec_scutum, monkeypatch
+):
+    """Dans une base d'avant, une série arrêtée (sans propositions) dont la série suivante a repris le numéro : relancée
+    depuis la liste des travaux (« Relancer · 3 crédits »), elle se range sous un numéro neuf, et c'est elle que le Look
+    montre, comme toute série qu'on vient de recevoir ; ses images ne se mêlent pas à celles de l'autre.
+    """
+    lid, oid = _scutum_seul_au_look(client, conn, cfg, "ia")
+    rater = _rater(monkeypatch)
+    rater["quatrieme"] = True
+    arretee = client.post(f"/api/lots/{lid}/objets/{oid}/propositions", json={}).json()["tache_id"]
+    _worker_tourne(cfg)
+    recue = client.post(f"/api/lots/{lid}/objets/{oid}/propositions", json={}).json()["tache_id"]
+    _worker_tourne(cfg)
+    # Comme une version d'avant numérotait : la série reçue a repris le numéro de l'arrêtée, qui n'avait rien rangé.
+    numero = taches.lire_tache(conn, arretee)["params"]["serie"]
+    conn.execute(
+        "UPDATE taches SET params_json = json_set(params_json, '$.serie', ?) WHERE id = ?",
+        (numero, recue),
+    )
+    conn.execute("UPDATE propositions SET serie = ? WHERE tache_id = ?", (numero, recue))
+    conn.commit()
+    avant = _depense(conn, lid)
+
+    bouton = next(
+        t for t in client.get("/api/worker/taches").json()["taches"] if t["id"] == arretee
+    )["relancer"]
+    assert (bouton["texte"], bouton["corps"]) == ("Relancer · 3 crédits", {"prix": 3})
+    assert client.post(f"/api/taches/{arretee}/relancer", json={"prix": 3}).status_code == 200
+    _worker_tourne(cfg)
+
+    # Deux travaux ne partagent jamais un numéro : chaque série a ses propositions d'un seul travail.
+    series = db.toutes(
+        conn,
+        "SELECT serie, COUNT(DISTINCT tache_id) AS travaux, COUNT(*) AS n FROM propositions "
+        "WHERE objet_id = ? AND serie > 0 GROUP BY serie",
+        (oid,),
+    )
+    assert all(x["travaux"] == 1 and x["n"] == 4 for x in series), series
+    neuf = taches.lire_tache(conn, arretee)["params"]["serie"]
+    assert neuf > numero
+    look = _look_de(client, lid, oid)
+    ids = db.toutes(
+        conn, "SELECT id FROM propositions WHERE tache_id = ? ORDER BY rang", (arretee,)
+    )
+    assert [p["id"] for p in look["propositions"]] == [x["id"] for x in ids]
+    assert look["series"] == neuf and _depense(conn, lid) == avant + 3
+
+
 def test_un_objet_mixte_d_avant_n_est_pas_converti_en_silence(client, conn, cfg, avec_scutum):
     lid, objets = _liste(client, cfg)
     ia = next(o for o in objets if o["voie"] == "ia")

@@ -123,14 +123,16 @@ ARRETEE = ("echouee", "annulee")
 
 
 def _travaux_du_look(conn: sqlite3.Connection, objet_id: int, genre: str) -> list[dict]:
-    """Les travaux des séries de ce genre de look (« images », « variantes ») pour l'objet, du plus récent au plus
-    ancien : une série se lit par son travail (sa taille notée, son état, ce qu'il a reçu), qu'elle ait des
+    """Les travaux des séries de ce genre de look (« images », « variantes ») pour l'objet, de la série la plus récente
+    (son numéro : une série rangée sous un numéro neuf est la plus récente) à la plus ancienne : une série se lit par
+    son travail (sa taille notée, son état, ce qu'il a reçu), qu'elle ait des
     propositions ou non (une série arrêtée n'en a pas : son rangement attend la série entière)."""
     return [
         taches._charger(r)
         for r in db.toutes(
             conn,
-            "SELECT * FROM taches WHERE objet_id = ? AND type = ? ORDER BY id DESC",
+            "SELECT * FROM taches WHERE objet_id = ? AND type = ? "
+            "ORDER BY CAST(json_extract(params_json, '$.serie') AS INTEGER) DESC, id DESC",
             (objet_id, TYPE_IMAGES if genre == "images" else TYPE_VARIANTES),
         )
     ]
@@ -454,6 +456,33 @@ def _serie_suivante(conn: sqlite3.Connection, objet_id: int) -> int:
     return 1 + max(int(propositions), int(travaux))
 
 
+def _numero_de_rangement(
+    conn: sqlite3.Connection, objet_id: int, tache_id: int | None, serie: int
+) -> int:
+    """Le numéro sous lequel une série se range : le sien, sauf quand il sert déjà aux propositions d'un autre travail
+    (une base d'avant a pu donner le même numéro à deux travaux, une série arrêtée sans propositions et la suivante).
+    Elle en prend alors un neuf, noté avec son travail : deux travaux ne partagent jamais un numéro, et la série qu'on
+    vient de recevoir est la plus récente. Rien ne lit le numéro d'un travail avant son rangement, sauf le tirage de
+    ses versions (`variantes_candidates`), qui n'en garde rien."""
+    with db.transaction(conn):
+        pris = db.une(
+            conn,
+            "SELECT 1 FROM propositions WHERE objet_id = ? AND serie = ? "
+            "AND (tache_id IS NULL OR tache_id != ?)",
+            (objet_id, serie, tache_id if tache_id is not None else -1),
+        )
+        if pris is None:
+            return serie
+        neuf = _serie_suivante(conn, objet_id)
+        if tache_id is not None:
+            params = {**taches.lire_tache(conn, tache_id)["params"], "serie": neuf}
+            conn.execute(
+                "UPDATE taches SET params_json = ? WHERE id = ?",
+                (json.dumps(params, ensure_ascii=False), tache_id),
+            )
+        return neuf
+
+
 DEJA_EN_PREPARATION = "des propositions sont déjà en préparation pour cet objet"
 
 
@@ -773,6 +802,7 @@ def executer_images(
             # Chaque image compte dans les crédits du projet, et de l'objet, dès sa commande.
             cout={"type": "reference", "lot_id": lot["id"], "detail": {"objet_id": o["id"]}},
         )
+        serie = _numero_de_rangement(conn, o["id"], tache_id, serie)
         lignes = []
         for image in recues:
             nom = f"s{serie}-{image.rang + 1}-{image.meshy_id[-8:]}{image.fichier.suffix.lower()}"
@@ -910,6 +940,7 @@ def executer_variantes(
             raise TacheDefinitive(
                 "aucune version ne se construit : " + (erreurs[0] if erreurs else "motif inconnu")
             )
+        serie = _numero_de_rangement(conn, o["id"], tache_id, serie)
         lignes = []
         for rang, (p, texte, chemin) in enumerate(gardees[:PAR_SERIE]):
             nom = f"s{serie}-{rang + 1}.png"
