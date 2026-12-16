@@ -229,6 +229,13 @@ web/            Vite + React + TypeScript. web/src/adresses.ts (la même table d
                 par écran et par projet (par objet pour sa taille), à chaque frappe, effacé quand il a servi : Créer,
                 l'étape Objets, « Nouveau style » ; PagesInconnues.tsx ; titreOnglet.ts)
                 pour le menu, la barre du haut, les fenêtres et les états ; web/src/api/ client typé ;
+                main.tsx monte l'app sous un routeur « de données » (`createBrowserRouter`, une seule route qui porte
+                les routes de `App`) : il sait retenir un changement de page. Quitter une page ou fermer une fenêtre
+                dont des changements ne sont pas enregistrés (Réglages, « Modifier » et « Nouveau style » d'un style)
+                demande « Enregistrer, abandonner ou rester ? » (`useQuitterSansPerdre` dans
+                web/src/components/gardeDeSortie.ts, la question dans web/src/components/QuitterSansPerdre.tsx, posée
+                à la place du contenu d'une fenêtre par `question` de `Fenetre`), et fermer l'onglet ou recharger,
+                l'avertissement du navigateur ; les tests de l'interface montent l'app de même (`routeurDeTest`).
                 web/e2e/ tests Playwright contre l'application réelle (cibles.spec.ts mesure, à 390 px, chaque cible
                 de chaque écran : 44 × 44 px au moins, et une fenêtre posée au-dessus des barres du bas, ses
                 boutons touchables ; brouillons.spec.ts tape, recharge et retrouve). Le jeton CSS --cible-doigt (0 sur ordinateur, 44 px jusqu'à

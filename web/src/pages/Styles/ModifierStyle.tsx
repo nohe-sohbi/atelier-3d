@@ -13,6 +13,8 @@ import {
   allerAuPremierChampEnErreur,
 } from "../../components/champs";
 import { Fenetre } from "../../components/Fenetre";
+import { ContenuQuestionDeSortie } from "../../components/QuitterSansPerdre";
+import { useQuitterSansPerdre } from "../../components/gardeDeSortie";
 import {
   DESCRIPTION_MAX,
   NOM_STYLE_MAX,
@@ -29,7 +31,9 @@ interface Props {
 
 /** Fenêtre « Modifier » (non dessinée dans la maquette, voir A-TRANCHER.md) : nom, description, palette, budgets, texels.
  *  Une valeur refusée se dit sous son champ, avec sa règle ; un refus qui ne vient pas d'un champ, près
- *  d'« Enregistrer ». */
+ *  d'« Enregistrer ». Avec des changements non enregistrés, la fermer (« Annuler », « Fermer », Échap, un clic à
+ *  côté) ou quitter la page demande d'abord « Enregistrer, abandonner ou rester ? » ; fermer l'onglet ou recharger,
+ *  l'avertissement du navigateur. */
 export function ModifierStyle({ ouverte, style, onFermer, onModifie }: Props) {
   const [nom, setNom] = useState(style.nom);
   const [description, setDescription] = useState(style.description);
@@ -40,6 +44,8 @@ export function ModifierStyle({ ouverte, style, onFermer, onModifie }: Props) {
   const [champs, setChamps] = useState<ChampsRefuses>({});
   const [refusVu, setRefusVu] = useState(0);
   const [occupe, setOccupe] = useState(false);
+  // « Enregistrer, abandonner ou rester ? » : la fenêtre se ferme avec des changements non enregistrés.
+  const [question, setQuestion] = useState(false);
   const refCorps = useRef<HTMLDivElement>(null);
   const refPalette = useRef<HTMLParagraphElement>(null);
   const refRefus = useRef<HTMLParagraphElement>(null);
@@ -53,7 +59,30 @@ export function ModifierStyle({ ouverte, style, onFermer, onModifie }: Props) {
     setTexel(style.texel_density);
     setErreur(null);
     setChamps({});
+    setQuestion(false);
   }, [ouverte, style]);
+
+  const aDesChangements =
+    ouverte &&
+    (nom !== style.nom ||
+      description !== style.description ||
+      texel !== style.texel_density ||
+      JSON.stringify(palette) !== JSON.stringify(style.palette) ||
+      style.budgets.some((b) => b.cle in budgets && budgets[b.cle] !== b.tris));
+  const bloqueur = useQuitterSansPerdre(aDesChangements);
+  const bloque = bloqueur.state === "blocked";
+
+  /** Fermer la fenêtre : avec des changements non enregistrés, la question d'abord. */
+  const fermer = () => (aDesChangements ? setQuestion(true) : onFermer());
+  const rester = () => {
+    setQuestion(false);
+    bloqueur.reset?.();
+  };
+  const abandonner = () => {
+    setQuestion(false);
+    if (bloque) bloqueur.proceed?.();
+    else onFermer();
+  };
 
   // Un refus : la fenêtre descend jusqu'au premier champ en cause (le focus y va), sinon jusqu'à la palette refusée,
   // sinon jusqu'au refus, près d'« Enregistrer ».
@@ -75,7 +104,8 @@ export function ModifierStyle({ ouverte, style, onFermer, onModifie }: Props) {
       return reste;
     });
 
-  const enregistrer = async () => {
+  /** « Enregistrer » : vrai quand le style est enregistré (la fenêtre se ferme) ; refusé, le refus se dit. */
+  const enregistrer = async (): Promise<boolean> => {
     // Les règles que l'écran connaît, dites avant l'envoi : rien ne part.
     const locaux: ChampsRefuses = {};
     if (!nom.trim()) locaux.nom = NOM_STYLE_VIDE;
@@ -86,7 +116,7 @@ export function ModifierStyle({ ouverte, style, onFermer, onModifie }: Props) {
       setChamps(locaux);
       setErreur(null);
       setRefusVu((n) => n + 1);
-      return;
+      return false;
     }
     const corps: StyleModifie = {
       nom: nom.trim(),
@@ -109,6 +139,7 @@ export function ModifierStyle({ ouverte, style, onFermer, onModifie }: Props) {
           body: JSON.stringify(corps),
         }),
       );
+      return true;
     } catch (e) {
       const sousLesChamps = champsRefuses(e);
       setChamps(sousLesChamps);
@@ -117,16 +148,39 @@ export function ModifierStyle({ ouverte, style, onFermer, onModifie }: Props) {
         Object.keys(sousLesChamps).length > 0 ? null : messageErreur(e),
       );
       setRefusVu((n) => n + 1);
+      return false;
     } finally {
       setOccupe(false);
     }
+  };
+
+  /** « Enregistrer » depuis la question : enregistré, la fenêtre se ferme (et la page change, si c'est ce qui était
+   *  demandé) ; refusé, la fenêtre revient, le refus sous son champ. */
+  const enregistrerPuisSortir = async () => {
+    if (await enregistrer()) {
+      setQuestion(false);
+      if (bloque) bloqueur.proceed?.();
+    } else rester();
   };
 
   return (
     <Fenetre
       ouverte={ouverte}
       titre={`Modifier · ${style.nom}`}
-      onFermer={onFermer}
+      onFermer={question || bloque ? rester : fermer}
+      question={
+        question || bloque ? (
+          <div className="fenetre-style__corps">
+            <ContenuQuestionDeSortie
+              texte="Tes changements de ce style ne sont pas enregistrés : abandonnés, le style reste comme avant."
+              occupe={occupe}
+              onEnregistrer={enregistrerPuisSortir}
+              onAbandonner={abandonner}
+              onRester={rester}
+            />
+          </div>
+        ) : null
+      }
     >
       <div className="fenetre-style__corps" ref={refCorps}>
         <div className="fenetre-style__grille2">
@@ -257,7 +311,7 @@ export function ModifierStyle({ ouverte, style, onFermer, onModifie }: Props) {
         </div>
       </div>
       <div className="fenetre-style__pied">
-        <button type="button" className="bouton" onClick={onFermer}>
+        <button type="button" className="bouton" onClick={fermer}>
           Annuler
         </button>
         <span className="fenetre-style__espace" />

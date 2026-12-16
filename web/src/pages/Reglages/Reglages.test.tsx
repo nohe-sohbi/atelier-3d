@@ -9,6 +9,7 @@ import {
   REGLAGES,
   REGLAGES_APPAREIL_ACCEPTE,
   REGLAGES_TELEPHONE,
+  STYLES,
   REGLAGES_BLENDER_AILLEURS,
   REGLAGES_BLENDER_UTILISE,
   REGLAGES_RELANCES,
@@ -76,6 +77,136 @@ function carte(nom: string) {
       .closest(".reglages__carte") as HTMLElement,
   );
 }
+
+describe("Réglages : quitter sans perdre", () => {
+  const QUESTION = "Enregistrer, abandonner ou rester ?";
+  const API_STYLES = { "GET /api/styles": STYLES };
+
+  /** Le lien « Styles » du menu de l'en-tête : une autre page de l'app. */
+  const versStyles = () =>
+    within(
+      screen.getByRole("navigation", { name: "Menu principal" }),
+    ).getByRole("link", { name: /Styles/ });
+
+  it("quitter Réglages avec un changement non enregistré demande « Enregistrer, abandonner ou rester ? » ; « Rester » garde la page, « Abandonner » la quitte sans rien enregistrer", async () => {
+    const { appels } = monter(API_STYLES);
+    const utilisateur = userEvent.setup();
+    rendreApp("/reglages");
+    const alerte = await screen.findByLabelText("Alerte");
+    await utilisateur.selectOptions(alerte, "0");
+
+    await utilisateur.click(versStyles());
+    let question = await screen.findByRole("dialog", {
+      name: "Des changements ne sont pas enregistrés",
+    });
+    expect(question).toHaveTextContent(QUESTION);
+    await utilisateur.click(
+      within(question).getByRole("button", { name: "Rester" }),
+    );
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { level: 1, name: "Réglages" }),
+    ).toBeInTheDocument();
+    expect(alerte).toHaveValue("0");
+
+    await utilisateur.click(versStyles());
+    question = await screen.findByRole("dialog", {
+      name: "Des changements ne sont pas enregistrés",
+    });
+    await utilisateur.click(
+      within(question).getByRole("button", { name: "Abandonner" }),
+    );
+    expect(
+      await screen.findByRole("heading", { level: 1, name: "Styles" }),
+    ).toBeInTheDocument();
+    expect(appels.some((a) => a.methode === "PUT")).toBe(false);
+  });
+
+  it("« Enregistrer » à la question enregistre les changements, puis quitte la page ; refusé, la page reste et dit pourquoi", async () => {
+    let refuse = true;
+    const { appels } = monter({
+      ...API_STYLES,
+      "PUT /api/reglages": (init: RequestInit | undefined) => {
+        if (refuse) {
+          refuse = false;
+          return reponseRefus(422, {
+            "files.relances_max": "Un nombre entre 0 et 3",
+          });
+        }
+        return enregistres(
+          REGLAGES,
+          JSON.parse(String(init?.body)) as ReglagesEnvoyes,
+        );
+      },
+    });
+    const utilisateur = userEvent.setup();
+    rendreApp("/reglages");
+    const relances = await screen.findByLabelText("Relances automatiques");
+    await utilisateur.clear(relances);
+    await utilisateur.type(relances, "1");
+
+    // Refusé : la page reste, le refus sous son champ.
+    await utilisateur.click(versStyles());
+    await utilisateur.click(
+      within(
+        await screen.findByRole("dialog", {
+          name: "Des changements ne sont pas enregistrés",
+        }),
+      ).getByRole("button", { name: "Enregistrer" }),
+    );
+    expect(
+      await screen.findByText("Un nombre entre 0 et 3", {
+        selector: ".champ-bloc__erreur",
+      }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { level: 1, name: "Réglages" }),
+    ).toBeInTheDocument();
+
+    // Accepté : enregistré, puis la page change.
+    await utilisateur.click(versStyles());
+    await utilisateur.click(
+      within(
+        await screen.findByRole("dialog", {
+          name: "Des changements ne sont pas enregistrés",
+        }),
+      ).getByRole("button", { name: "Enregistrer" }),
+    );
+    expect(
+      await screen.findByRole("heading", { level: 1, name: "Styles" }),
+    ).toBeInTheDocument();
+    const puts = appels.filter((a) => a.methode === "PUT");
+    expect(puts).toHaveLength(2);
+    expect(puts[1]!.corps).toEqual({
+      files: { relances_max: 1 },
+      lu: { "files.relances_max": 3 },
+    });
+  });
+
+  it("sans changement, Réglages se quitte sans question ; fermer l'onglet ou recharger ne prévient qu'avec des changements", async () => {
+    monter(API_STYLES);
+    const utilisateur = userEvent.setup();
+    rendreApp("/reglages");
+    const alerte = await screen.findByLabelText("Alerte");
+    const fermerLOnglet = () => {
+      const e = new Event("beforeunload", { cancelable: true });
+      window.dispatchEvent(e);
+      return e.defaultPrevented;
+    };
+    expect(fermerLOnglet()).toBe(false);
+    await utilisateur.selectOptions(alerte, "0");
+    expect(fermerLOnglet()).toBe(true);
+    // Remis comme il était lu : plus rien n'est à enregistrer.
+    await utilisateur.selectOptions(alerte, "80");
+    expect(fermerLOnglet()).toBe(false);
+    await utilisateur.click(versStyles());
+    expect(
+      await screen.findByRole("heading", { level: 1, name: "Styles" }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+});
 
 describe("Réglages", () => {
   /** Réglages tels qu'un autre appareil les a laissés : « Prévenir à 90 % » enregistré après l'ouverture de la page. */

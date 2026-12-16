@@ -25,6 +25,8 @@ import {
 } from "../../components/champs";
 import { Chargement, Erreur } from "../../components/Etats";
 import { Fenetre } from "../../components/Fenetre";
+import { QuestionDeSortie } from "../../components/QuitterSansPerdre";
+import { useQuitterSansPerdre } from "../../components/gardeDeSortie";
 import { BoutonAction } from "../Lots/BoutonAction";
 import {
   ChampCle,
@@ -372,8 +374,9 @@ export function Reglages() {
   const nombre = (chemin: string, valeur: number) =>
     vides[chemin] ? null : valeur;
 
-  const enregistrer = async () => {
-    if (!brouillon) return;
+  /** « Enregistrer » : vrai quand tout est enregistré ; refusé, le refus se dit, sous les champs et près du bouton. */
+  const enregistrer = async (): Promise<boolean> => {
+    if (!brouillon) return false;
     // Un nombre vidé ou mal tapé : refusé sous son champ, rien ne part.
     const sansNombre = Object.keys(vides).filter((k) => vides[k]);
     if (sansNombre.length > 0) {
@@ -390,7 +393,7 @@ export function Reglages() {
         ),
       );
       setRefusVu((n) => n + 1);
-      return;
+      return false;
     }
     const corps = changements(brouillon);
     setEnregistrement(true);
@@ -414,6 +417,7 @@ export function Reglages() {
         () => setConfirmation(null),
         DUREE_CONFIRMATION_MS,
       );
+      return true;
     } catch (e) {
       // Chaque valeur refusée se dit sous son champ ; le refus, en une phrase, près d'« Enregistrer » : quel réglage,
       // et que rien n'est enregistré.
@@ -435,6 +439,7 @@ export function Reglages() {
           : messageErreur(e),
       );
       setRefusVu((n) => n + 1);
+      return false;
     } finally {
       setEnregistrement(false);
     }
@@ -563,6 +568,14 @@ export function Reglages() {
     }
     modifier((b) => (b.services[service].mode = m));
   };
+
+  // Quitter Réglages avec des changements non enregistrés (un réglage changé, une clé tapée ou effacée, un nombre
+  // vidé) : la question d'abord ; fermer l'onglet ou recharger, l'avertissement du navigateur.
+  const aDesChangements =
+    brouillon !== null &&
+    (Object.keys(changements(brouillon)).some((k) => k !== "lu") ||
+      Object.values(vides).some(Boolean));
+  const bloqueur = useQuitterSansPerdre(aDesChangements);
 
   if (erreurChargement) {
     return (
@@ -1247,6 +1260,18 @@ export function Reglages() {
           {enregistrement ? "Enregistrement…" : "Enregistrer"}
         </button>
       </div>
+      <QuestionDeSortie
+        ouverte={bloqueur.state === "blocked"}
+        texte="Des réglages changés sur cette page ne sont pas enregistrés : abandonnés, ils restent comme avant."
+        occupe={enregistrement}
+        onEnregistrer={async () => {
+          // Refusé, l'enregistrement le dit sous ses champs : la page reste.
+          if (await enregistrer()) bloqueur.proceed?.();
+          else bloqueur.reset?.();
+        }}
+        onAbandonner={() => bloqueur.proceed?.()}
+        onRester={() => bloqueur.reset?.()}
+      />
       <Fenetre
         ouverte={question !== null}
         titre={question ? `Passer ${NOMS_PAYANTS[question]} en réel ?` : ""}

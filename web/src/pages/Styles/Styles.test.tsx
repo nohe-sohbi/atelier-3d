@@ -1,9 +1,8 @@
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { StrictMode } from "react";
-import { MemoryRouter } from "react-router-dom";
+import { RouterProvider } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { App } from "../../App";
 import type {
   StyleDetail,
   StyleEnvoye,
@@ -26,7 +25,7 @@ import {
   reponseErreur,
   reponseRefus,
 } from "../../test/api-mock";
-import { rendreApp } from "../../test/rendre";
+import { rendreApp, routeurDeTest } from "../../test/rendre";
 import { lireDimensions, slug } from "./commun";
 
 afterEach(() => vi.unstubAllGlobals());
@@ -1124,8 +1123,18 @@ describe("Nouveau style · rien de tapé ne se perd", () => {
       fenetre.getByLabelText("Nom de la couleur 1"),
       "fer forgé",
     );
-    // Fermée (« Annuler »), puis rouverte : tout revient, sauf les images, que le navigateur ne garde pas.
+    // Fermée (« Annuler », puis « Enregistrer » à la question : le brouillon reste), puis rouverte : tout revient,
+    // sauf les images, que le navigateur ne garde pas.
     await utilisateur.click(fenetre.getByRole("button", { name: "Annuler" }));
+    expect(
+      fenetre.getByText("Enregistrer, abandonner ou rester ?"),
+    ).toBeInTheDocument();
+    await utilisateur.click(
+      fenetre.getByRole("button", { name: "Enregistrer" }),
+    );
+    expect(
+      screen.queryByRole("dialog", { name: "Nouveau style" }),
+    ).not.toBeInTheDocument();
     await utilisateur.click(
       screen.getByRole("button", { name: "Nouveau style" }),
     );
@@ -1202,9 +1211,7 @@ describe("Nouveau style · rien de tapé ne se perd", () => {
     });
     render(
       <StrictMode>
-        <MemoryRouter initialEntries={["/styles"]}>
-          <App />
-        </MemoryRouter>
+        <RouterProvider router={routeurDeTest("/styles")} />
       </StrictMode>,
     );
     await utilisateur.click(
@@ -1256,5 +1263,132 @@ describe("Nouveau style · rien de tapé ne se perd", () => {
         window.localStorage.getItem("atelier.brouillon.nouveau-style"),
       ).toBeNull(),
     );
+  });
+});
+
+describe("Styles : fermer une fenêtre sans perdre ce qui est tapé", () => {
+  const QUESTION = "Enregistrer, abandonner ou rester ?";
+  const MODIFIER = `Modifier · ${STYLE_DETAIL.nom}`;
+
+  it("fermer « Modifier » avec des changements demande « Enregistrer, abandonner ou rester ? » ; « Rester » rend ce qui est tapé, « Abandonner » ferme sans rien envoyer", async () => {
+    const { appels } = mockApi(BASE);
+    const utilisateur = userEvent.setup();
+    rendreApp("/styles");
+    await utilisateur.click(
+      await screen.findByRole("button", { name: "Modifier" }),
+    );
+    const fenetre = within(screen.getByRole("dialog", { name: MODIFIER }));
+    const nom = fenetre.getByLabelText("Nom");
+    await utilisateur.clear(nom);
+    await utilisateur.type(nom, "Rome du soir");
+
+    // Échap : la question, dans la fenêtre ; « Rester » rend le formulaire, tel quel.
+    await utilisateur.keyboard("{Escape}");
+    expect(fenetre.getByText(QUESTION)).toBeInTheDocument();
+    await utilisateur.click(fenetre.getByRole("button", { name: "Rester" }));
+    expect(fenetre.getByLabelText("Nom")).toHaveValue("Rome du soir");
+
+    // « Fermer », puis « Abandonner » : la fenêtre se ferme, rien n'est envoyé ; rouverte, le style comme avant.
+    await utilisateur.click(fenetre.getByRole("button", { name: "Fermer" }));
+    await utilisateur.click(
+      fenetre.getByRole("button", { name: "Abandonner" }),
+    );
+    expect(
+      screen.queryByRole("dialog", { name: MODIFIER }),
+    ).not.toBeInTheDocument();
+    expect(appels.some((a) => a.methode === "PUT")).toBe(false);
+    await utilisateur.click(screen.getByRole("button", { name: "Modifier" }));
+    expect(
+      within(screen.getByRole("dialog", { name: MODIFIER })).getByLabelText(
+        "Nom",
+      ),
+    ).toHaveValue(STYLE_DETAIL.nom);
+  });
+
+  it("« Enregistrer » à la question de « Modifier » enregistre le style, puis ferme ; sans changement, « Annuler » ferme sans question", async () => {
+    const corps: StyleModifie[] = [];
+    mockApi({
+      ...BASE,
+      [`PUT /api/styles/${STYLE_DETAIL.id}`]: (
+        init: RequestInit | undefined,
+      ) => {
+        const envoye = JSON.parse(String(init?.body)) as StyleModifie;
+        corps.push(envoye);
+        return { ...STYLE_DETAIL, nom: envoye.nom };
+      },
+    });
+    const utilisateur = userEvent.setup();
+    rendreApp("/styles");
+    await utilisateur.click(
+      await screen.findByRole("button", { name: "Modifier" }),
+    );
+    let fenetre = within(screen.getByRole("dialog", { name: MODIFIER }));
+    await utilisateur.click(fenetre.getByRole("button", { name: "Annuler" }));
+    expect(
+      screen.queryByRole("dialog", { name: MODIFIER }),
+    ).not.toBeInTheDocument();
+
+    await utilisateur.click(screen.getByRole("button", { name: "Modifier" }));
+    fenetre = within(screen.getByRole("dialog", { name: MODIFIER }));
+    const nom = fenetre.getByLabelText("Nom");
+    await utilisateur.clear(nom);
+    await utilisateur.type(nom, "Rome du soir");
+    // Fermer l'onglet ou recharger, la fenêtre ouverte avec un changement : le navigateur prévient.
+    const fermerLOnglet = new Event("beforeunload", { cancelable: true });
+    window.dispatchEvent(fermerLOnglet);
+    expect(fermerLOnglet.defaultPrevented).toBe(true);
+    await utilisateur.click(fenetre.getByRole("button", { name: "Annuler" }));
+    expect(fenetre.getByText(QUESTION)).toBeInTheDocument();
+    await utilisateur.click(
+      fenetre.getByRole("button", { name: "Enregistrer" }),
+    );
+    await waitFor(() => expect(corps).toHaveLength(1));
+    expect(corps[0]!.nom).toBe("Rome du soir");
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("dialog", { name: MODIFIER }),
+      ).not.toBeInTheDocument(),
+    );
+  });
+
+  it("fermer « Nouveau style » avec quelque chose de tapé demande la même chose : « Abandonner » efface le brouillon", async () => {
+    mockApi(BASE);
+    const utilisateur = userEvent.setup();
+    rendreApp("/styles");
+    await screen.findByRole("button", { name: /Rome antique stylisée/ });
+    await utilisateur.click(
+      screen.getByRole("button", { name: "Nouveau style" }),
+    );
+    let fenetre = within(screen.getByRole("dialog", { name: "Nouveau style" }));
+    // Rien de tapé : « Annuler » ferme sans question.
+    await utilisateur.click(fenetre.getByRole("button", { name: "Annuler" }));
+    expect(
+      screen.queryByRole("dialog", { name: "Nouveau style" }),
+    ).not.toBeInTheDocument();
+
+    await utilisateur.click(
+      screen.getByRole("button", { name: "Nouveau style" }),
+    );
+    fenetre = within(screen.getByRole("dialog", { name: "Nouveau style" }));
+    await utilisateur.type(fenetre.getByLabelText("Nom"), "Forêt");
+    await utilisateur.keyboard("{Escape}");
+    expect(fenetre.getByText(QUESTION)).toBeInTheDocument();
+    await utilisateur.click(
+      fenetre.getByRole("button", { name: "Abandonner" }),
+    );
+    expect(
+      screen.queryByRole("dialog", { name: "Nouveau style" }),
+    ).not.toBeInTheDocument();
+    expect(
+      window.localStorage.getItem("atelier.brouillon.nouveau-style"),
+    ).toBeNull();
+    await utilisateur.click(
+      screen.getByRole("button", { name: "Nouveau style" }),
+    );
+    expect(
+      within(
+        screen.getByRole("dialog", { name: "Nouveau style" }),
+      ).getByLabelText("Nom"),
+    ).toHaveValue("");
   });
 });

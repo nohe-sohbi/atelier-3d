@@ -1,5 +1,5 @@
 import { render, screen, waitFor } from "@testing-library/react";
-import { MemoryRouter, useLocation } from "react-router-dom";
+import { RouterProvider, useLocation } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { App } from "./App";
 import {
@@ -22,7 +22,7 @@ import {
   mockApi,
   reponseErreur,
 } from "./test/api-mock";
-import { rendreApp } from "./test/rendre";
+import { rendreApp, routeurDeTest } from "./test/rendre";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -43,10 +43,15 @@ function Adresse() {
 
 function rendreAvecAdresse(chemin: string) {
   return render(
-    <MemoryRouter initialEntries={[chemin]}>
-      <App />
-      <Adresse />
-    </MemoryRouter>,
+    <RouterProvider
+      router={routeurDeTest(
+        chemin,
+        <>
+          <App />
+          <Adresse />
+        </>,
+      )}
+    />,
   );
 }
 

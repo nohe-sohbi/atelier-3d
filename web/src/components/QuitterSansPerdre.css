@@ -1,0 +1,20 @@
+/* « Enregistrer, abandonner ou rester ? » : la question, ce que deviennent les changements, puis les trois réponses. */
+.question-de-sortie {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 14px;
+  line-height: 1.5;
+}
+.question-de-sortie__question {
+  font-weight: 600;
+}
+.question-de-sortie__pied {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  padding-top: 16px;
+  margin-top: 14px;
+  border-top: 1px solid var(--separateur);
+}

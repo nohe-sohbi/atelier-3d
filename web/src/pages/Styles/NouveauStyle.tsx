@@ -35,6 +35,7 @@ import {
   allerAuPremierChampEnErreur,
 } from "../../components/champs";
 import { Fenetre } from "../../components/Fenetre";
+import { ContenuQuestionDeSortie } from "../../components/QuitterSansPerdre";
 import {
   DESCRIPTION_MAX,
   NOM_STYLE_MAX,
@@ -129,6 +130,8 @@ export function NouveauStyle({
   // Un refus de « Dessiner la première planche » qui ne vient pas d'un champ : dit près de ce bouton.
   const [refusEnvoi, setRefusEnvoi] = useState<string | null>(null);
   const [refusVu, setRefusVu] = useState(0);
+  // « Enregistrer, abandonner ou rester ? » : la fenêtre se ferme avec quelque chose de tapé à l'étape 1.
+  const [question, setQuestion] = useState(false);
   const refFichiers = useRef<HTMLInputElement>(null);
   const attente = useRef<AbortController | null>(null);
   const refCorps = useRef<HTMLDivElement>(null);
@@ -165,6 +168,7 @@ export function NouveauStyle({
   // Ouverture : repart à zéro, ou à l'étape 2 pour un style existant.
   useEffect(() => {
     if (!ouverte) return;
+    setQuestion(false);
     setErreur(null);
     setChamps({});
     setRefusEnvoi(null);
@@ -505,8 +509,47 @@ export function NouveauStyle({
     }
   };
 
+  /** Fermer la fenêtre : à l'étape 1, quelque chose de tapé (son brouillon est gardé), la question d'abord. */
+  const fermer = () => {
+    if (
+      etape === 1 &&
+      !styleExistant &&
+      !creeSansImages &&
+      lireBrouillon(BROUILLONS.nouveauStyle) !== null
+    )
+      setQuestion(true);
+    else onFermer();
+  };
+  /** « Enregistrer » : ce qui est tapé reste en brouillon, rendu à la prochaine ouverture ; rien n'est créé. */
+  const garderLeBrouillon = () => {
+    setQuestion(false);
+    onFermer();
+  };
+  /** « Abandonner » : le brouillon s'efface ; la prochaine fenêtre sera neuve. */
+  const abandonner = () => {
+    effacerBrouillon(BROUILLONS.nouveauStyle);
+    setQuestion(false);
+    onFermer();
+  };
+
   return (
-    <Fenetre ouverte={ouverte} titre={titre} onFermer={onFermer}>
+    <Fenetre
+      ouverte={ouverte}
+      titre={titre}
+      onFermer={question ? () => setQuestion(false) : fermer}
+      question={
+        question ? (
+          <div className="fenetre-style__corps">
+            <ContenuQuestionDeSortie
+              texte="Ce que tu as tapé n'est pas encore un style. Enregistré, il reste en brouillon et revient à la prochaine ouverture ; abandonné, il s'efface."
+              onEnregistrer={garderLeBrouillon}
+              onAbandonner={abandonner}
+              onRester={() => setQuestion(false)}
+            />
+          </div>
+        ) : null
+      }
+    >
       <p className="fenetre-style__sous-titre">
         {etape === 1
           ? "Un style fixe la palette, les matériaux et les budgets de tous les projets qui l'utilisent."
@@ -864,7 +907,7 @@ export function NouveauStyle({
             ) : null}
           </div>
           <div className="fenetre-style__pied">
-            <button type="button" className="bouton" onClick={onFermer}>
+            <button type="button" className="bouton" onClick={fermer}>
               Annuler
             </button>
             <span className="fenetre-style__espace" />
