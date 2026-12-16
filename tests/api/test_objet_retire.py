@@ -353,3 +353,50 @@ def test_decocher_un_objet_pret_le_retire_et_le_remettre_le_ramene_a_valider(cli
     # Un objet dans le projet ne se remet pas : il n'en est pas sorti.
     r = client.post(f"/api/lots/{lid}/objets/{pret}/remettre")
     assert r.status_code == 409
+
+
+def test_la_case_se_decide_dans_la_transaction_qui_retire_meme_quand_un_lancement_arrive(
+    client, conn, cfg, monkeypatch
+):
+    """La question de la case se décide dans la transaction qui retire l'objet : un lancement qui arrive au même
+    instant, d'un autre onglet, passe avant (l'objet est lancé : la case pose sa question, rien ne change) ou après
+    (l'objet retiré ne part pas). Jamais un objet qui vient de partir n'est retiré sans la question.
+    """
+    import threading
+
+    from api.services import lots as lots_svc
+
+    lid, oid = _objet_ia_choisi(client, cfg)
+    vraie = lots_svc.question_decoche
+    fils: list[threading.Thread] = []
+
+    def question_decoche(conn_, lot_id, o):
+        question = vraie(conn_, lot_id, o)
+        # « Lancer la fabrication 3D », cliqué au même instant dans un autre onglet.
+        fil = threading.Thread(target=lambda: client.post(f"/api/lots/{lid}/lancer"), daemon=True)
+        fils.append(fil)
+        fil.start()
+        fil.join(1)
+        return question
+
+    monkeypatch.setattr(lots_svc, "question_decoche", question_decoche)
+    r = client.patch(f"/api/lots/{lid}/objets/{oid}", json={"retenu": False})
+    for fil in fils:
+        fil.join(30)
+    assert fils and not any(f.is_alive() for f in fils)
+
+    objet = db.une(conn, "SELECT retire FROM objets WHERE id = ?", (oid,))
+    parties = db.une(
+        conn,
+        "SELECT COUNT(*) AS n FROM taches WHERE objet_id = ? AND type IN (?, ?, ?)",
+        (oid, *taches.TYPES_FABRICATION),
+    )["n"]
+    if r.status_code == 409:
+        # Le lancement est passé avant : la case a posé sa question, et l'objet est resté dans le projet.
+        assert r.json()["erreur"].startswith("Retirer « ") and not objet["retire"]
+    else:
+        # Le retrait est passé avant : l'objet retiré n'est jamais parti.
+        assert r.status_code == 200, r.text
+        assert (
+            objet["retire"] and parties == 0
+        ), f"retiré sans la question alors que sa fabrication est partie ({parties} travaux)"

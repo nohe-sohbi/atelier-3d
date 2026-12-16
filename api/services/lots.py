@@ -1093,21 +1093,23 @@ def retenir_objet(
     par api/services/objets.py). Décocher un objet lancé, c'est le retirer du projet : la case se confirme d'abord,
     avec ce qui est perdu (`question_decoche`), et plus aucun travail ne part pour sa fabrication
     (`_arreter_sa_fabrication`). Dans un projet dont l'essai est accepté, la case cochée se confirme aussi, comme
-    « Remettre dans le projet » (`question_remise`). Sans `confirme`, refusé avec la question, et rien ne change. Hors
-    de toute transaction.
+    « Remettre dans le projet » (`question_remise`). Sans `confirme`, refusé avec la question, et rien ne change. La
+    question se décide dans la transaction qui coche ou décoche : un lancement qui arrive au même instant passe avant
+    (l'objet est lancé, la case pose sa question) ou après (l'objet retiré ne part pas). Hors de toute transaction.
     """
-    avant = next((x for x in objets_du_lot(conn, lot_id) if x["id"] == objet_id), None)
-    # La case change vraiment quelque chose : l'objet est retiré du projet, ou y revient.
-    change = retenu is not None and avant is not None and bool(avant["retire"]) == retenu
-    if change and not confirme:
-        question = (
-            question_remise(conn, lot_id, avant["nom"])
-            if retenu
-            else question_decoche(conn, lot_id, avant)
-        )
-        if question:
-            raise RetraitImpossible(question)
-    o = _retenir(conn, lot_id, objet_id, retenu)
+    with db.transaction(conn):
+        avant = next((x for x in objets_du_lot(conn, lot_id) if x["id"] == objet_id), None)
+        # La case change vraiment quelque chose : l'objet est retiré du projet, ou y revient.
+        change = retenu is not None and avant is not None and bool(avant["retire"]) == retenu
+        if change and not confirme:
+            question = (
+                question_remise(conn, lot_id, avant["nom"])
+                if retenu
+                else question_decoche(conn, lot_id, avant)
+            )
+            if question:
+                raise RetraitImpossible(question)
+        o = _retenir(conn, lot_id, objet_id, retenu)
     if retenu is False:
         o = _arreter_sa_fabrication(conn, lot_id, objet_id)
     if change:
@@ -1237,16 +1239,21 @@ def retirer_objet(
     garde sa fabrication, et « Remettre dans le projet » le retrouve tel quel. Sans confirmation, refusé avec la
     question à poser. Le dernier objet du projet retiré, le projet reste à la Fabrication (`tous_retires`).
     """
-    objets = objets_du_lot(conn, lot_id)
-    o = next((x for x in objets if x["id"] == objet_id), None)
-    if o is None:
-        raise LotIntrouvable(f"objet {objet_id} introuvable dans le projet {lot_id}")
-    if o["retire"] or not o["en_echec"]:
-        raise RetraitImpossible("seul un objet en échec se retire du projet depuis la Fabrication")
-    dernier = dernier_objet(objets, objet_id)
-    if not confirme:
-        raise RetraitImpossible(question_retrait(o["nom"], dernier, essai_accepte(conn, lot_id)))
     with db.transaction(conn):
+        # La question se décide dans la transaction qui retire, comme pour la case de l'étape Objets.
+        objets = objets_du_lot(conn, lot_id)
+        o = next((x for x in objets if x["id"] == objet_id), None)
+        if o is None:
+            raise LotIntrouvable(f"objet {objet_id} introuvable dans le projet {lot_id}")
+        if o["retire"] or not o["en_echec"]:
+            raise RetraitImpossible(
+                "seul un objet en échec se retire du projet depuis la Fabrication"
+            )
+        dernier = dernier_objet(objets, objet_id)
+        if not confirme:
+            raise RetraitImpossible(
+                question_retrait(o["nom"], dernier, essai_accepte(conn, lot_id))
+            )
         _retenir(conn, lot_id, objet_id, retenu=False)
         evenements.ecrire(
             conn,
@@ -1270,11 +1277,12 @@ def remettre_objet(
     projet dont l'essai est accepté, le projet revient en arrière et son essai sera à refaire : sans confirmation,
     refusé avec la question à poser (`question_remise`), et rien ne change.
     """
-    o = _objet(conn, lot_id, objet_id)
-    if not o["retire"] or not est_lance(o):
-        raise RetraitImpossible("seul un objet retiré du projet après son lancement s'y remet")
-    _demander_avant_de_remettre(conn, lot_id, o["nom"], confirme)
     with db.transaction(conn):
+        # La question se décide dans la transaction qui remet, comme pour la case de l'étape Objets.
+        o = _objet(conn, lot_id, objet_id)
+        if not o["retire"] or not est_lance(o):
+            raise RetraitImpossible("seul un objet retiré du projet après son lancement s'y remet")
+        _demander_avant_de_remettre(conn, lot_id, o["nom"], confirme)
         _retenir(conn, lot_id, objet_id, retenu=True)
         evenements.ecrire(
             conn,
