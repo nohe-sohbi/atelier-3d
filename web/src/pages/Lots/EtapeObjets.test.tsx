@@ -478,6 +478,56 @@ describe("Rien de tapé ne se perd à l'étape Objets", () => {
     expect(fenetre.getByLabelText("Nom")).toHaveValue("");
   });
 
+  it("la fenêtre de la taille garde ce qui est tapé, par objet : fermée puis rouverte, l'écran remonté, il revient ; enregistrée, il s'efface", async () => {
+    const objet = OBJETS.objets[0]!;
+    const { appels } = mockApi({
+      ...AVANT,
+      [`PATCH /api/lots/${LID}/objets/${objet.id}`]: OBJETS,
+    });
+    const utilisateur = userEvent.setup();
+    const ouvrirTaille = async () => {
+      await utilisateur.click(
+        await screen.findByRole("button", {
+          name: `Changer la taille de ${objet.nom}`,
+        }),
+      );
+      return within(
+        screen.getByRole("dialog", { name: `Taille de « ${objet.nom} »` }),
+      );
+    };
+    const { unmount } = rendreApp(`/projets/${LID}/objets`);
+    let fenetre = await ouvrirTaille();
+    await utilisateur.clear(fenetre.getByLabelText("Hauteur"));
+    await utilisateur.type(fenetre.getByLabelText("Hauteur"), "1,25");
+    await utilisateur.click(fenetre.getByRole("button", { name: "Annuler" }));
+    fenetre = await ouvrirTaille();
+    expect(fenetre.getByLabelText("Hauteur")).toHaveValue("1,25");
+    expect(fenetre.getByLabelText("Largeur")).toHaveValue("0,65");
+    // L'écran quitté puis rouvert (une page rechargée) : rien n'est perdu.
+    unmount();
+    rendreApp(`/projets/${LID}/objets`);
+    fenetre = await ouvrirTaille();
+    await waitFor(() =>
+      expect(fenetre.getByLabelText("Hauteur")).toHaveValue("1,25"),
+    );
+    // Enregistrée : son brouillon a servi, il s'efface.
+    await utilisateur.click(
+      fenetre.getByRole("button", { name: "Changer la taille" }),
+    );
+    await waitFor(() =>
+      expect(appels.find((a) => a.methode === "PATCH")?.corps).toEqual({
+        dimensions: { largeur: 0.65, profondeur: 0.2, hauteur: 1.25 },
+      }),
+    );
+    await waitFor(() =>
+      expect(
+        window.localStorage.getItem(
+          `atelier.brouillon.objets.${LID}.taille.${objet.id}`,
+        ),
+      ).toBeNull(),
+    );
+  });
+
   it("la demande tapée revient telle quelle sur l'écran remonté ; enregistrée, son brouillon s'efface", async () => {
     const { appels } = mockApi({
       ...AVANT,

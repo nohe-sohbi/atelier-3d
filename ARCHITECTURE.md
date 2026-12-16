@@ -190,8 +190,8 @@ web/            Vite + React + TypeScript. web/src/adresses.ts (la même table d
                 les renvois des anciennes adresses /lots/…). web/src/pages/<Ecran>/ par écran, web/src/components/
                 (dont Champ.tsx, le champ commun : limite de saisie, compte des caractères, nombre vidé qui reste
                 vide, refus sous le champ ; brouillon.ts, le brouillon gardé dans le navigateur (localStorage), un
-                par écran et par projet, à chaque frappe, effacé quand il a servi : Créer, l'étape Objets, « Nouveau
-                style » ; PagesInconnues.tsx ; titreOnglet.ts)
+                par écran et par projet (par objet pour sa taille), à chaque frappe, effacé quand il a servi : Créer,
+                l'étape Objets, « Nouveau style » ; PagesInconnues.tsx ; titreOnglet.ts)
                 pour le menu, la barre du haut, les fenêtres et les états ; web/src/api/ client typé ;
                 web/e2e/ tests Playwright contre l'application réelle (cibles.spec.ts mesure, à 390 px, chaque cible
                 de chaque écran : 44 × 44 px au moins, et une fenêtre posée au-dessus des barres du bas, ses

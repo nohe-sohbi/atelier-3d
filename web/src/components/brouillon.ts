@@ -1,8 +1,9 @@
 import { useCallback, useState } from "react";
 
-/* Rien de tapé ne se perd : un brouillon par écran, et par projet pour l'étape Objets, gardé dans le navigateur
-   (localStorage) à chaque frappe, rendu tel quel au retour (une page rechargée, un retour en arrière, une autre page
-   puis celle-ci), et effacé quand il a servi (le projet créé, la demande enregistrée, l'objet ajouté, le style créé).
+/* Rien de tapé ne se perd : un brouillon par écran, et par projet pour l'étape Objets (par objet pour sa taille), gardé
+   dans le navigateur (localStorage) à chaque frappe, rendu tel quel au retour (une page rechargée, un retour en arrière,
+   une autre page puis celle-ci), et effacé quand il a servi (le projet créé, la demande enregistrée, l'objet ajouté,
+   la taille enregistrée, le style créé).
    Il reste sur cet appareil : tapé sur le téléphone, il ne se retrouve pas sur l'ordinateur. Un fichier choisi (une
    image d'inspiration) ne se garde pas : seul son nom, pour que l'écran redemande de le choisir. */
 
@@ -16,6 +17,9 @@ export const BROUILLONS = {
   demande: (lotId: number) => `objets.${lotId}.demande`,
   /** L'étape Objets d'un projet : la fenêtre « + Ajouter un objet ». */
   ajout: (lotId: number) => `objets.${lotId}.ajout`,
+  /** L'étape Objets d'un projet : la fenêtre de la taille d'un objet, une par objet. */
+  taille: (lotId: number, objetId: number) =>
+    `objets.${lotId}.taille.${objetId}`,
   /** « Nouveau style ». */
   nouveauStyle: "nouveau-style",
 } as const;

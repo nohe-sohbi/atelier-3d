@@ -6,6 +6,12 @@ import {
   type ChampsRefuses,
 } from "../../api/client";
 import type { ObjetLot, ObjetsLot } from "../../api/types";
+import {
+  BROUILLONS,
+  ecrireBrouillon,
+  effacerBrouillon,
+  lireBrouillon,
+} from "../../components/brouillon";
 import { ChampNombre } from "../../components/Champ";
 import {
   INDIQUE_UN_NOMBRE,
@@ -28,7 +34,8 @@ interface Props {
 
 /** La taille d'un objet pas encore parti à la Fabrication, changée sur sa ligne : largeur, profondeur, hauteur, en
  *  mètres. Elle passe avant celle du style pour cet objet. Au Look, le bouton dit ce que son clic commande (« Changer
- *  la taille · 12 crédits » : ses 4 images se redessinent), et le clic porte ce prix. */
+ *  la taille · 12 crédits » : ses 4 images se redessinent), et le clic porte ce prix. Ce qui est tapé se garde en
+ *  brouillon, un par objet, fenêtre fermée comme page rechargée ; il s'efface une fois la taille enregistrée. */
 export function TailleObjet({ lotId, objet, onFermer, onChangee }: Props) {
   const [taille, setTaille] = useState<Taille>({
     largeur: null,
@@ -42,18 +49,24 @@ export function TailleObjet({ lotId, objet, onFermer, onChangee }: Props) {
   const refCorps = useRef<HTMLDivElement>(null);
   const refRefus = useRef<HTMLParagraphElement>(null);
 
-  // Ouverte : la taille d'aujourd'hui.
-  useEffect(() => {
-    if (!objet) return;
-    const d = objet.dimensions;
-    setTaille({
-      largeur: d?.largeur ?? null,
-      profondeur: d?.profondeur ?? null,
-      hauteur: d?.hauteur ?? null,
-    });
-    setChamps({});
-    setRefus(null);
-  }, [objet]);
+  // Ouverte : la taille tapée et pas encore enregistrée revient telle quelle ; sinon, celle d'aujourd'hui. Posée dans
+  // le rendu même qui ouvre la fenêtre, pas après lui : aucune frappe ne part d'une taille vide.
+  const [ouvertePour, setOuvertePour] = useState<ObjetLot | null>(null);
+  if (objet !== ouvertePour) {
+    setOuvertePour(objet);
+    if (objet) {
+      const d = objet.dimensions;
+      setTaille(
+        lireBrouillon<Taille>(BROUILLONS.taille(lotId, objet.id)) ?? {
+          largeur: d?.largeur ?? null,
+          profondeur: d?.profondeur ?? null,
+          hauteur: d?.hauteur ?? null,
+        },
+      );
+      setChamps({});
+      setRefus(null);
+    }
+  }
 
   useEffect(() => {
     if (!refusVu) return;
@@ -78,12 +91,13 @@ export function TailleObjet({ lotId, objet, onFermer, onChangee }: Props) {
     setOccupe(true);
     try {
       // Au Look, le prix que dit le bouton part avec le clic : l'app refuse le geste s'il a changé.
-      onChangee(
-        await api<ObjetsLot>(`/lots/${lotId}/objets/${objet.id}`, {
-          method: "PATCH",
-          body: JSON.stringify({ dimensions: taille, ...bouton.corps }),
-        }),
-      );
+      const vue = await api<ObjetsLot>(`/lots/${lotId}/objets/${objet.id}`, {
+        method: "PATCH",
+        body: JSON.stringify({ dimensions: taille, ...bouton.corps }),
+      });
+      // Enregistrée : son brouillon a servi.
+      effacerBrouillon(BROUILLONS.taille(lotId, objet.id));
+      onChangee(vue);
     } catch (e) {
       const sousLesChamps = champsRefuses(e);
       setChamps(sousLesChamps);
@@ -116,7 +130,13 @@ export function TailleObjet({ lotId, objet, onFermer, onChangee }: Props) {
                 valeur={taille[cote]}
                 erreur={champs[`dimensions.${cote}`]}
                 onChange={(v) => {
-                  setTaille((t) => ({ ...t, [cote]: v }));
+                  const suivante = { ...taille, [cote]: v };
+                  setTaille(suivante);
+                  if (objet)
+                    ecrireBrouillon(
+                      BROUILLONS.taille(lotId, objet.id),
+                      suivante,
+                    );
                   setChamps((c) => {
                     const reste = { ...c };
                     delete reste[`dimensions.${cote}`];

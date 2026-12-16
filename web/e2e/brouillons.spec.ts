@@ -89,6 +89,28 @@ test.describe("Rien de tapé ne se perd", () => {
     // Sa taille, ses trois côtés : largeur × profondeur × hauteur, dite « à la main ».
     await expect(ligne.getByText("0,35 × 0,35 × 0,90 m")).toBeVisible();
     await expect(ligne.getByText("à la main", { exact: true })).toBeVisible();
+
+    // Sa taille changée sur sa ligne, pas encore enregistrée : la page rechargée, elle revient ; enregistrée, son
+    // brouillon s'efface et la ligne la dit.
+    const taille = page.getByRole("dialog", { name: "Taille de « Lanterne »" });
+    await ligne
+      .getByRole("button", { name: "Changer la taille de Lanterne" })
+      .click();
+    await taille.getByLabel("Hauteur").fill("1,1");
+    await page.reload();
+    await ligne
+      .getByRole("button", { name: "Changer la taille de Lanterne" })
+      .click();
+    await expect(taille.getByLabel("Hauteur")).toHaveValue("1,1");
+    await expect(taille.getByLabel("Largeur")).toHaveValue("0,35");
+    await taille.getByRole("button", { name: "Changer la taille" }).click();
+    await expect(taille).toHaveCount(0);
+    await expect(ligne.getByText("0,35 × 0,35 × 1,10 m")).toBeVisible();
+    expect(
+      await page.evaluate(() =>
+        Object.keys(window.localStorage).filter((k) => k.includes(".taille.")),
+      ),
+    ).toEqual([]);
     await ouvrir.click();
     await expect(fenetre.getByLabel("Nom", { exact: true })).toHaveValue("");
   });
