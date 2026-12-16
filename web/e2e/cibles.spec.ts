@@ -300,6 +300,16 @@ test.describe("Au doigt · des cibles de 44 px sur téléphone", () => {
     await expect(page).toHaveURL(new RegExp(`/projets/${essai.lot_id}/jeu$`));
     await expect(page.getByText("Pour quel logiciel ?")).toBeVisible();
     await relever(page, "Jeu", fautives);
+    // Le pack se prépare seul après « Récupérer pour mon jeu » : l'écran se mesure aussi une fois le pack prêt, sa
+    // vérification finale affichée avec ses liens (« Revoir cet objet », « Ouvrir les Réglages »). Sans cette attente,
+    // ce qui est mesuré dépendait de la vitesse du worker.
+    await expect(
+      page
+        .getByRole("region", { name: "Vérification finale" })
+        .getByRole("listitem")
+        .first(),
+    ).toBeVisible({ timeout: 60_000 });
+    await relever(page, "Jeu, le pack prêt", fautives);
 
     // Styles, avec « Nouveau style » ouvert, et Réglages.
     await ouvrir(page, "/styles", "Styles");
