@@ -159,7 +159,9 @@ def _ecrire_a_l_abri(chemin: Path, ecrire: Callable[[IO[str]], None]) -> None:
     n'est jamais lisible par un autre compte, ni à moitié écrit."""
     tmp = chemin.with_suffix(".yaml.tmp")
     tmp.unlink(missing_ok=True)
-    descripteur = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, DROITS)
+    # O_BINARY sous Windows : les fins de ligne ne se traduisent qu'une fois, par l'écriture du texte, comme open().
+    drapeaux = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_BINARY", 0)
+    descripteur = os.open(tmp, drapeaux, DROITS)
     with os.fdopen(descripteur, "w", encoding="utf-8") as f:
         ecrire(f)
     os.replace(tmp, chemin)
