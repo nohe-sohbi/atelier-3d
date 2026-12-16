@@ -31,7 +31,8 @@ from tests.api.test_fabrication_ia import (
 from tests.api.test_prevision_credits import _tuile
 from tests.api.test_validation import _depenser, _projet
 
-ARRETEE = "Tu as arrêté cette fabrication · Refaire"
+# Un objet retiré du projet pendant sa fabrication, remis : son motif dit le retrait, pas un « Annuler ».
+RETIRE_PENDANT = "Retiré du projet pendant sa fabrication · Refaire"
 
 
 def _deux_objets_lances(client, conn, cfg) -> tuple[int, list[int], list[int]]:
@@ -102,7 +103,7 @@ def test_un_objet_decoche_apres_le_lancement_n_est_jamais_commande(client, conn,
     _worker_tourne(cfg)
     assert _travaux(conn) == avant and _commandes_meshy(cfg) == 1
     carte = _carte(client, lid, decoche)
-    assert (carte["statut"], carte["detail"]) == ("En échec", ARRETEE)
+    assert (carte["statut"], carte["detail"]) == ("En échec", RETIRE_PENDANT)
     assert _boutons(carte) == [REFAIRE_30, AUTRE_IMAGE, RETIRER]
     assert _tuile(client, lid) == (54, 54)
 
@@ -144,7 +145,7 @@ def test_decocher_un_objet_arrete_son_travail_en_cours_et_garde_la_commande_pass
     assert taches.lire_tache(conn, tache)["etat"] == "annulee"
     essai = _essai(conn, oid)
     assert essai["etat"] == "echec"
-    assert echecs.cause(essai) == echecs.ARRETEE
+    assert echecs.cause(essai) == echecs.RETIRE
     # Rien n'a suivi : pas de finition en file. La commande déjà passée reste gardée et comptée.
     assert not db.une(conn, "SELECT 1 FROM taches WHERE type = 'finir_ia'")
     assert _commandes_meshy(cfg) == 1 and _credits_comptes(conn, lid) == 30
@@ -155,9 +156,44 @@ def test_decocher_un_objet_arrete_son_travail_en_cours_et_garde_la_commande_pass
     # Remis, l'objet reprend cette commande : « Refaire · gratuit ».
     assert client.post(f"/api/lots/{lid}/objets/{oid}/remettre").status_code == 200
     carte = _carte(client, lid, oid)
-    assert (carte["statut"], carte["detail"]) == ("En échec", ARRETEE)
+    assert (carte["statut"], carte["detail"]) == ("En échec", RETIRE_PENDANT)
     assert _boutons(carte) == [REFAIRE_GRATUIT, AUTRE_IMAGE, RETIRER]
     assert _commandes_meshy(cfg) == 1
+
+
+def test_decoche_pendant_sa_finition_son_objet_meshy_recu_et_paye_il_revient_refaire_gratuit(
+    client, conn, cfg
+):
+    """L'objet de Meshy reçu et payé (30 crédits), sa finition attend dans la file : décoché, sa finition est
+    annulée ; remis, il revient « En échec » avec le motif du retrait, et « Refaire · gratuit » reprend l'objet déjà
+    reçu, jamais « Refaire · 30 crédits »."""
+    lid, oid = _objet_ia_choisi(client, cfg)
+    tache = client.post(f"/api/lots/{lid}/lancer").json()["taches"][0]
+    _prendre(conn, tache)
+    fabrication_ia.executer_generation(
+        conn,
+        get_meshy(cfg),
+        cfg,
+        {"essai_id": _essai(conn, oid)["id"]},
+        tache_id=tache,
+        attente_s=0,
+    )
+    finition = db.une(
+        conn, "SELECT id FROM taches WHERE type = 'finir_ia' AND objet_id = ?", (oid,)
+    )["id"]
+    assert _commandes_meshy(cfg) == 1 and _credits_comptes(conn, lid) == 30
+
+    _decocher(client, lid, oid)
+    assert taches.lire_tache(conn, finition)["etat"] == "annulee"
+    essai = _essai(conn, oid)
+    assert (essai["etat"], echecs.cause(essai)) == ("echec", echecs.RETIRE)
+    assert _carte(client, lid, oid)["statut"] == "Retiré"
+
+    assert client.post(f"/api/lots/{lid}/objets/{oid}/remettre").status_code == 200
+    carte = _carte(client, lid, oid)
+    assert (carte["statut"], carte["detail"]) == ("En échec", RETIRE_PENDANT)
+    assert _boutons(carte) == [REFAIRE_GRATUIT, AUTRE_IMAGE, RETIRER]
+    assert _commandes_meshy(cfg) == 1 and _credits_comptes(conn, lid) == 30
 
 
 def test_le_travail_de_fond_ne_commence_pas_la_fabrication_d_un_objet_retire(client, conn, cfg):
@@ -172,7 +208,7 @@ def test_le_travail_de_fond_ne_commence_pas_la_fabrication_d_un_objet_retire(cli
     assert _commandes_meshy(cfg) == 0 and _credits_comptes(conn, lid) == 0
     assert taches.lire_tache(conn, tache)["etat"] == "annulee"
     essai = _essai(conn, oid)
-    assert (essai["etat"], echecs.cause(essai)) == ("echec", echecs.ARRETEE)
+    assert (essai["etat"], echecs.cause(essai)) == ("echec", echecs.RETIRE)
     carte = _carte(client, lid, oid)
     assert carte["statut"] == "Retiré" and _boutons(carte) == [REMETTRE]
 

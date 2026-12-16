@@ -27,6 +27,9 @@ MESHY_ECHEC = (
 )
 VERIFICATEUR_INTROUVABLE = "verificateur_introuvable"
 ARRETEE = "arretee"  # « Annuler » sur la tâche de la fabrication
+# L'objet retiré du projet pendant sa fabrication (sa case de l'étape Objets, « Retirer du projet ») : remis, il
+# revient la refaire, au prix que dit son bouton (gratuit quand l'objet de Meshy est déjà commandé ou reçu).
+RETIRE = "retire"
 AUTRE = "autre"
 
 # Un outil de la machine manque : il se règle dans Réglages (le texte du bouton qui y mène).
@@ -93,6 +96,8 @@ def motif(echec: dict | None, voie: str = "ia") -> str:
         return "Meshy n'a pas réussi à fabriquer l'objet · Refaire"
     if quoi == ARRETEE:
         return "Tu as arrêté cette fabrication · Refaire"
+    if quoi == RETIRE:
+        return "Retiré du projet pendant sa fabrication · Refaire"
     return "La fabrication a échoué · Refaire"
 
 

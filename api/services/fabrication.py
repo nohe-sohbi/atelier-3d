@@ -428,9 +428,15 @@ def arret_demande(conn: sqlite3.Connection, tache_id: int | None, arret):
     return demande
 
 
-def arreter(conn: sqlite3.Connection, essai_id: int | None, tache_id: int | None = None) -> None:
-    """La fabrication arrêtée par « Annuler » : en échec, sans notification (c'est le geste de l'utilisateur). Une
-    fabrication prête ou déjà en échec ne change pas."""
+def arreter(
+    conn: sqlite3.Connection,
+    essai_id: int | None,
+    tache_id: int | None = None,
+    cause: str = echecs.ARRETEE,
+) -> None:
+    """La fabrication arrêtée par « Annuler » (`cause` : `echecs.ARRETEE`), ou par le retrait de son objet du projet
+    (`echecs.RETIRE`) : en échec, sans notification (c'est le geste de l'utilisateur). Une fabrication prête ou déjà
+    en échec ne change pas."""
     essai = db.une(conn, "SELECT * FROM essais WHERE id = ?", (essai_id,)) if essai_id else None
     if essai is None or essai["etat"] in ("pret", "echec"):
         return
@@ -438,29 +444,31 @@ def arreter(conn: sqlite3.Connection, essai_id: int | None, tache_id: int | None
         conn,
         essai,
         ARRET,
-        {"cause": echecs.ARRETEE},
+        {"cause": cause},
         tache_id=tache_id,
         annoncer=False,
     )
 
 
-def annuler(conn: sqlite3.Connection, tache_id: int) -> dict:
+def annuler(conn: sqlite3.Connection, tache_id: int, cause: str = echecs.ARRETEE) -> dict:
     """« Annuler » sur une tâche. Celle d'une fabrication (le script d'un objet, la commande à Meshy, la finition)
     arrête la fabrication : son objet ne reste pas « en cours » sans travail, il est « En échec » (« Tu as arrêté cette
     fabrication ») et repart depuis sa carte, au prix affiché. La fabrication est marquée avant la tâche : coupée entre
     les deux, la tâche reste en file et la fabrication reprend, sans objet laissé sans issue. Une tâche en cours
-    s'arrête dès que son travail lit l'annulation (`arret_demande`, et avant chaque étape).
+    s'arrête dès que son travail lit l'annulation (`arret_demande`, et avant chaque étape). `cause` : celle que la
+    fabrication garde, « Annuler » d'office, le retrait de l'objet pour `annuler_pour` et `ne_part_pas`.
     """
     t = taches.lire_tache(conn, tache_id)
     if t["type"] in taches.TYPES_FABRICATION and t["etat"] not in taches.ETATS_FINAUX:
-        arreter(conn, t["essai_id"], tache_id)
+        arreter(conn, t["essai_id"], tache_id, cause)
     return taches.annuler_tache(conn, tache_id)
 
 
 def annuler_pour(conn: sqlite3.Connection, objet_id: int) -> list[int]:
     """Plus aucun travail ne part pour la fabrication de cet objet (il vient d'être retiré du projet) : ses tâches de
     fabrication en attente sont annulées, rien n'est commandé, et celle qui tourne est arrêtée, comme par
-    « Annuler » (`annuler`). Renvoie les tâches arrêtées. Hors de toute transaction : chaque arrêt ouvre la sienne.
+    « Annuler » (`annuler`), avec la cause du retrait (« Retiré du projet pendant sa fabrication »). Renvoie les tâches
+    arrêtées. Hors de toute transaction : chaque arrêt ouvre la sienne.
     """
     marques = ", ".join("?" for _ in taches.TYPES_FABRICATION)
     arretees = []
@@ -471,7 +479,7 @@ def annuler_pour(conn: sqlite3.Connection, objet_id: int) -> list[int]:
         (objet_id, *taches.TYPES_FABRICATION),
     ):
         try:
-            annuler(conn, t["id"])
+            annuler(conn, t["id"], echecs.RETIRE)
         except taches.TransitionInterdite:
             continue  # finie entre-temps : plus rien à arrêter
         arretees.append(t["id"])
@@ -484,7 +492,7 @@ def ne_part_pas(conn: sqlite3.Connection, t: dict) -> bool:
     tâche ne doit pas partir."""
     if t["type"] not in taches.TYPES_FABRICATION or not taches.objet_retire(conn, t):
         return False
-    annuler(conn, t["id"])
+    annuler(conn, t["id"], echecs.RETIRE)
     return True
 
 
