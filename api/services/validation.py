@@ -21,7 +21,6 @@ from __future__ import annotations
 
 import json
 import sqlite3
-from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -534,16 +533,6 @@ def _collection(conn: sqlite3.Connection, lot: dict) -> int:
     return int(existante["id"]) if existante else db.inserer(conn, "collections", {"nom": nom})
 
 
-def _a_l_heure(iso: str) -> str:
-    """« à 10 h 12 » : l'heure de la machine, sans zéro devant, les minutes sur deux chiffres ; une décision d'un autre
-    jour dit le jour : « le 9 déc. à 10 h 12 »."""
-    t = datetime.fromisoformat(iso).astimezone()
-    heure = f"à {t.hour} h {t.minute:02d}"
-    if t.date() == datetime.fromisoformat(db.maintenant()).astimezone().date():
-        return heure
-    return f"le {lots_svc._date_courte(iso)} {heure}"
-
-
 def deja_decide(o: dict) -> str | None:
     """Ce qu'un second onglet entend d'un objet déjà décidé : « Déjà gardé à 10 h 12 », « Déjà jeté à 10 h 12 ·
     Proportions » (l'heure de la décision, gardée avec l'objet : `decide_le`) ; None pour un objet qui n'est ni gardé
@@ -552,7 +541,7 @@ def deja_decide(o: dict) -> str | None:
         return None
     texte = "Déjà gardé" if o["etape"] == "garde" else "Déjà jeté"
     if o.get("decide_le"):
-        texte += f" {_a_l_heure(o['decide_le'])}"
+        texte += f" {lots_svc.a_l_heure(o['decide_le'])}"
     if o["etape"] == "rejete" and o.get("motif_jet") in MOTIFS_JET:
         texte += f" · {MOTIFS_JET[o['motif_jet']]}"
     return texte

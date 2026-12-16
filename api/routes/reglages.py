@@ -11,7 +11,7 @@ Le chemin d'un outil ne se change et ne se teste que sur l'ordinateur où tourne
 
 from __future__ import annotations
 
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Body, HTTPException
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
@@ -31,6 +31,7 @@ from api.services import (
     reprises,
 )
 from api.services import credits as credits_svc
+from api.services import reglages as reglages_svc
 
 router = APIRouter(prefix="/reglages", tags=["reglages"])
 
@@ -143,11 +144,15 @@ class NotificationsIn(_Modele):
 
 
 class ReglagesIn(_Modele):
-    services: ServicesIn
-    outils: OutilsIn
-    bibliotheque: BibliothequeIn
-    files: FilesIn
-    notifications: NotificationsIn
+    """« Enregistrer » : les réglages changés sur la page, ou la page entière, et ce qu'elle avait lu (`lu`, chaque
+    réglage par son chemin pointé, comme GET /reglages le donne)."""
+
+    services: ServicesIn | None = None
+    outils: OutilsIn | None = None
+    bibliotheque: BibliothequeIn | None = None
+    files: FilesIn | None = None
+    notifications: NotificationsIn | None = None
+    lu: dict[str, Any] | None = None
 
 
 class UtiliserIn(_Modele):
@@ -222,14 +227,23 @@ def _etat(conn, cfg: dict, appareil: dict | None) -> dict:
 
 
 def _reponse(conn, cfg: dict, appareil: dict | None) -> dict:
-    return {**cfgmod.vers_reglages(cfg), "etat": _etat(conn, cfg, appareil)}
+    """La page de Réglages : les réglages, ce qu'elle lit (`lu`, renvoyé avec « Enregistrer »), et l'état."""
+    return {
+        **cfgmod.vers_reglages(cfg),
+        "lu": cfgmod.lu(cfg),
+        "etat": _etat(conn, cfg, appareil),
+    }
 
 
-def _enregistrer(conn, nouveau: dict, appareil: dict | None) -> dict:
-    """Écrit les réglages, teste aussitôt Blender et le vérificateur de fichiers tels qu'ils sont enregistrés, et
-    répond l'écran : un chemin faux passe sa pastille au rouge sans clic."""
+def _ecrire(conn, avant: dict, nouveau: dict, appareil: dict | None) -> None:
+    """Écrit les réglages et note au journal ceux qui ont changé, et l'appareil qui l'a fait."""
     cfgmod.enregistrer(nouveau)
-    evenements.ecrire(conn, "reglages_enregistres", "Réglages enregistrés", niveau="debug")
+    reglages_svc.noter(conn, avant, cfgmod.charger(), appareil)
+
+
+def _relire(conn, appareil: dict | None) -> dict:
+    """Teste aussitôt Blender et le vérificateur de fichiers tels qu'ils sont enregistrés, et répond l'écran : un
+    chemin faux passe sa pastille au rouge sans clic."""
     cfg = cfgmod.charger()
     derniers_tests.rafraichir(conn, cfg, force=True)
     return _reponse(conn, cfg, appareil)
@@ -242,17 +256,23 @@ def lire_reglages(conn: Db, cfg: Config, appareil: Appareil) -> dict:
 
 
 @router.put("")
-def ecrire_reglages(reglages: ReglagesIn, conn: Db, cfg: Config, appareil: Appareil) -> dict:
-    """« Enregistrer » : la page entière, telle que l'écran l'a lue et changée. Une valeur refusée se dit sous son champ
-    (`refus.Refus`), et rien de la page n'est enregistré. Depuis un appareil du réseau, les chemins des outils
+def ecrire_reglages(reglages: ReglagesIn, conn: Db, appareil: Appareil) -> dict:
+    """« Enregistrer » : les réglages changés sur la page, avec ce qu'elle avait lu, ou la page entière. Seuls les
+    réglages changés sur la page sont écrits : ce qu'un autre appareil a enregistré entre-temps reste ; un réglage
+    changé des deux côtés est refusé sous son champ (409, `reglages_svc.a_ecrire`). Une valeur refusée se dit sous son
+    champ (`refus.Refus`), et rien de la page n'est enregistré. Depuis un appareil du réseau, les chemins des outils
     enregistrés restent : seul l'ordinateur les change."""
-    page = reglages.model_dump(exclude_unset=False)
+    envoye = reglages.model_dump(exclude_unset=True, exclude={"lu"})
     if appareil is not None:
-        page.pop("outils", None)
-    nouveau = plafond.regler(cfg, cfgmod.appliquer_reglages(cfg, page))
-    # Passer Meshy ou Claude en « Réel » demande un test réussi de cette clé en réel.
-    derniers_tests.verifier_passage_en_reel(conn, cfg, nouveau)
-    return _enregistrer(conn, nouveau, appareil)
+        envoye.pop("outils", None)
+    with reglages_svc.VERROU:
+        cfg = cfgmod.charger()
+        page = reglages_svc.a_ecrire(conn, cfg, envoye, reglages.lu)
+        nouveau = plafond.regler(cfg, cfgmod.appliquer_reglages(cfg, page))
+        # Passer Meshy ou Claude en « Réel » demande un test réussi de cette clé en réel.
+        derniers_tests.verifier_passage_en_reel(conn, cfg, nouveau)
+        _ecrire(conn, cfg, nouveau, appareil)
+    return _relire(conn, appareil)
 
 
 def _chemin_sur_l_ordinateur(appareil: dict | None) -> None:
@@ -268,11 +288,11 @@ def utiliser(
     """« Utiliser » : le chemin où l'app a trouvé l'outil est enregistré, les autres réglages tels quels, et testé
     aussitôt. Répond l'écran. Refusé depuis un appareil du réseau."""
     _chemin_sur_l_ordinateur(appareil)
-    return _enregistrer(
-        conn,
-        cfgmod.appliquer_reglages(cfg, {"outils": {outil: {"chemin": corps.chemin}}}),
-        appareil,
-    )
+    with reglages_svc.VERROU:
+        avant = cfgmod.charger()
+        nouveau = cfgmod.appliquer_reglages(avant, {"outils": {outil: {"chemin": corps.chemin}}})
+        _ecrire(conn, avant, nouveau, appareil)
+    return _relire(conn, appareil)
 
 
 @router.post("/relancer/{outil}")

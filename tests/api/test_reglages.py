@@ -20,10 +20,13 @@ def _cles_en_clair(obj) -> list:
 
 
 def _base(client):
+    """La page entière, sans ce qu'elle a lu (`lu`) : tout ce qui est envoyé s'écrit, comme une page envoyée entière
+    avant que l'écran n'envoie que ce qui a changé (tests/api/test_reglages_changes.py)."""
     r = client.get("/api/reglages")
     assert r.status_code == 200
     j = r.json()
     j.pop("etat")
+    j.pop("lu")
     return j
 
 
@@ -179,7 +182,6 @@ def test_put_validation_422(client):
             "bibliotheque.purge_rejets_jours",
             lambda c: c["bibliotheque"].update(purge_rejets_jours=-1),
         ),
-        ("files", lambda c: c.pop("files")),
     ]
     for champ, modif in cas:
         c = copy.deepcopy(corps)

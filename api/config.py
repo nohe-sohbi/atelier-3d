@@ -1,12 +1,13 @@
 """Lecture et écriture de config.local.yaml.
 
 Valeurs par défaut = config.local.example.yaml. Les clés API ne sortent jamais d'ici en clair :
-`vers_reglages()` les remplace par un aperçu (`••••ab12`).
+`vers_reglages()` les remplace par un aperçu (`••••ab12`), et `lu()` par leur empreinte.
 """
 
 from __future__ import annotations
 
 import copy
+import hashlib
 import threading
 from typing import Any
 
@@ -165,6 +166,32 @@ def vers_reglages(cfg: dict) -> dict[str, Any]:
             "bureau": bool(cfg.get("notifications", {}).get("bureau", False)),
         },
     }
+
+
+def empreinte_cle(cle: str | None) -> str:
+    """Ce que la page de Réglages lit d'une clé d'API : son empreinte (la clé n'y est jamais lisible), vide sans clé."""
+    cle = (cle or "").strip()
+    return hashlib.sha256(cle.encode("utf-8")).hexdigest()[:16] if cle else ""
+
+
+def lu(cfg: dict) -> dict[str, Any]:
+    """Chaque réglage de la page, par son chemin pointé (`services.meshy.alerte_pct`), tel que l'écran le lit : ce que
+    la page envoie avec « Enregistrer » pour dire ce qu'elle avait lu (api/services/reglages.py). Une clé d'API par
+    son empreinte, `services.<service>.cle_api`."""
+    plat: dict[str, Any] = {}
+
+    def poser(chemin: str, valeur: Any) -> None:
+        if isinstance(valeur, dict):
+            for k, v in valeur.items():
+                poser(f"{chemin}.{k}" if chemin else k, v)
+        elif chemin.endswith(".cle_api_definie"):
+            nom = chemin.split(".")[1]
+            plat[f"services.{nom}.cle_api"] = empreinte_cle(service(cfg, nom).get("cle_api"))
+        elif not chemin.endswith(".cle_api_apercu"):
+            plat[chemin] = valeur
+
+    poser("", vers_reglages(cfg))
+    return plat
 
 
 _ABSENT = object()

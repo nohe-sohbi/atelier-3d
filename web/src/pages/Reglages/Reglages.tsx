@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
+  ErreurApi,
   api,
   champsRefuses,
   messageErreur,
@@ -42,7 +43,8 @@ const NOMS_PAYANTS: Record<ServicePayant, string> = {
   meshy: "Meshy",
   claude: "l'API Claude",
 };
-type Brouillon = Omit<ReglagesApi, "etat">;
+type Brouillon = Omit<ReglagesApi, "etat" | "lu">;
+const SERVICES_AVEC_CLE: ServiceAvecCle[] = ["meshy", "claude", "itchio"];
 /** Les cartes qui ont une pastille et un bouton « Tester ». */
 type Carte = ServiceEnLigne | "blender" | "gltf_validator" | "git_lfs";
 /** Les outils dont la carte porte des boutons donnés par l'API (« Utiliser », « Relancer les N travaux en échec »). */
@@ -103,7 +105,35 @@ function sansEtat(r: ReglagesApi): Brouillon {
   // Copie profonde : le brouillon ne doit jamais modifier l'objet chargé.
   const copie = JSON.parse(JSON.stringify(r)) as Partial<ReglagesApi>;
   delete copie.etat;
+  delete copie.lu;
   return copie as Brouillon;
+}
+
+/** Les réglages d'une page, par leur chemin pointé (« services.meshy.alerte_pct »), comme l'API dit ce que la page a
+ *  lu (`lu`) ; l'aperçu d'une clé n'en est pas. */
+function aplatir(page: object): Record<string, unknown> {
+  const plat: Record<string, unknown> = {};
+  const lire = (chemin: string, valeur: unknown) => {
+    if (valeur && typeof valeur === "object" && !Array.isArray(valeur)) {
+      for (const [cle, v] of Object.entries(valeur))
+        lire(chemin ? `${chemin}.${cle}` : cle, v);
+    } else if (!/\.cle_api_(definie|apercu)$/.test(chemin)) {
+      plat[chemin] = valeur;
+    }
+  };
+  lire("", page);
+  return plat;
+}
+
+/** Pose une valeur à son chemin pointé, dans un objet de réglages. */
+function poser(cible: object, chemin: string, valeur: unknown) {
+  const cles = chemin.split(".");
+  let objet = cible as Record<string, unknown>;
+  for (const cle of cles.slice(0, -1)) {
+    if (!objet[cle] || typeof objet[cle] !== "object") objet[cle] = {};
+    objet = objet[cle] as Record<string, unknown>;
+  }
+  objet[cles[cles.length - 1]!] = valeur;
 }
 
 function pluriel(n: number, singulier: string, plurielMot: string): string {
@@ -142,7 +172,15 @@ const NOMS_DES_REGLAGES: Record<string, string> = {
   "services.meshy.credits_mensuels": "Crédits mensuels de Meshy",
   "services.meshy.renouvellement_jour": "Renouvellement de Meshy",
   "services.meshy.plafond_mensuel_credits": "Plafond Meshy",
+  "services.meshy.alerte_pct": "Alerte de Meshy",
+  "services.meshy.cle_api": "Clé de Meshy",
   "services.claude.plafond_mensuel_usd": "Plafond mensuel de l'API Claude",
+  "services.claude.modele": "Modèle de l'API Claude",
+  "services.claude.cle_api": "Clé de l'API Claude",
+  "outils.blender.chemin": "Chemin de Blender",
+  "outils.gltf_validator.chemin": "Chemin du vérificateur de fichiers",
+  "files.meshy": "Objets chez Meshy en même temps",
+  "files.blender": "Objets dans Blender en même temps",
   "files.relances_max": "Relances automatiques",
   "services.meshy.mode": "Mode Meshy",
   "services.claude.mode": "Mode de l'API Claude",
@@ -175,6 +213,12 @@ function optionsTaches(valeurs: number[], courante: number) {
 export function Reglages() {
   const [charge, setCharge] = useState<ReglagesApi | null>(null);
   const [brouillon, setBrouillon] = useState<Brouillon | null>(null);
+  // Ce que la page a lu, chaque réglage par son chemin : « Enregistrer » l'envoie avec les réglages changés. Il ne
+  // change qu'à la lecture de la page entière, à l'enregistrement, et quand un conflit est tranché.
+  const [lu, setLu] = useState<Record<string, unknown>>({});
+  // Les réglages qu'« Enregistrer » a trouvés changés sur un autre appareil depuis la lecture de la page : leur refus
+  // se dit sous leur champ, avec le choix de garder l'une ou l'autre valeur.
+  const [conflits, setConflits] = useState<string[]>([]);
   const [erreurChargement, setErreurChargement] = useState<string | null>(null);
   const [erreurEnregistrement, setErreurEnregistrement] = useState<
     string | null
@@ -223,6 +267,8 @@ export function Reglages() {
       const r = await api<ReglagesApi>("/reglages");
       setCharge(r);
       setBrouillon(sansEtat(r));
+      setLu(r.lu);
+      setConflits([]);
       setCles({ meshy: "", claude: "", itchio: "" });
       setEffacees({ meshy: false, claude: false, itchio: false });
       setEssais({});
@@ -255,14 +301,63 @@ export function Reglages() {
     return v ? { cle_api: v } : {};
   };
 
-  /** Un champ retapé n'est plus refusé. */
-  const retape = (chemin: string) =>
+  /** Un conflit tranché : la page tient pour lu ce que l'autre appareil a enregistré, et le refus s'efface. */
+  const trancher = (chemin: string) => {
+    setConflits((c) => c.filter((x) => x !== chemin));
+    if (charge && chemin in charge.lu)
+      setLu((l) => ({ ...l, [chemin]: charge.lu[chemin] }));
+  };
+
+  /** Un champ retapé n'est plus refusé ; changé sur un autre appareil, c'est la valeur tapée ici qui compte. */
+  const retape = (chemin: string) => {
+    if (conflits.includes(chemin)) trancher(chemin);
     setChamps((c) => {
       if (!(chemin in c)) return c;
       const reste = { ...c };
       delete reste[chemin];
       return reste;
     });
+  };
+
+  /** Un choix de la page (une liste, un chemin) : changé, il n'est plus refusé. */
+  const changer = (chemin: string, fn: (b: Brouillon) => void) => {
+    retape(chemin);
+    modifier(fn);
+  };
+
+  /** « Garder celle de l'autre appareil » : la page prend la valeur enregistrée ailleurs. */
+  const garderLaSienne = (chemin: string) => {
+    if (!charge) return;
+    const service = chemin.match(/^services\.(\w+)\.cle_api$/)?.[1];
+    if (service) {
+      setCles((c) => ({ ...c, [service]: "" }));
+      setEffacees((e) => ({ ...e, [service]: false }));
+    } else {
+      const valeur = aplatir(sansEtat(charge))[chemin];
+      modifier((b) => poser(b, chemin, valeur));
+      setVides((v) => ({ ...v, [chemin]: false }));
+    }
+    retape(chemin);
+  };
+
+  /** Ce qu'« Enregistrer » envoie : les seuls réglages changés sur la page, et ce qu'elle avait lu pour chacun. */
+  const changements = (b: Brouillon): ReglagesEnvoyes => {
+    const corps: ReglagesEnvoyes = {};
+    const luEnvoye: Record<string, unknown> = {};
+    for (const [chemin, valeur] of Object.entries(aplatir(b)))
+      if (chemin in lu && valeur !== lu[chemin]) {
+        poser(corps, chemin, valeur);
+        luEnvoye[chemin] = lu[chemin];
+      }
+    for (const service of SERVICES_AVEC_CLE) {
+      const cle = cleEnvoyee(service);
+      if (!("cle_api" in cle)) continue;
+      const chemin = `services.${service}.cle_api`;
+      poser(corps, chemin, cle.cle_api);
+      luEnvoye[chemin] = lu[chemin];
+    }
+    return { ...corps, lu: luEnvoye };
+  };
 
   /** Un champ de nombre : vidé ou mal tapé, il le reste à l'écran et l'enregistrement le refuse. */
   const changerNombre = (
@@ -297,18 +392,7 @@ export function Reglages() {
       setRefusVu((n) => n + 1);
       return;
     }
-    const corps: ReglagesEnvoyes = {
-      services: {
-        meshy: { ...brouillon.services.meshy, ...cleEnvoyee("meshy") },
-        claude: { ...brouillon.services.claude, ...cleEnvoyee("claude") },
-        comfyui: { ...brouillon.services.comfyui },
-        itchio: { ...brouillon.services.itchio, ...cleEnvoyee("itchio") },
-      },
-      outils: brouillon.outils,
-      bibliotheque: brouillon.bibliotheque,
-      files: brouillon.files,
-      notifications: brouillon.notifications,
-    };
+    const corps = changements(brouillon);
     setEnregistrement(true);
     setErreurEnregistrement(null);
     try {
@@ -318,6 +402,8 @@ export function Reglages() {
       });
       setCharge(r);
       setBrouillon(sansEtat(r));
+      setLu(r.lu);
+      setConflits([]);
       setCles({ meshy: "", claude: "", itchio: "" });
       setEffacees({ meshy: false, claude: false, itchio: false });
       setEssais({});
@@ -332,6 +418,16 @@ export function Reglages() {
       // Chaque valeur refusée se dit sous son champ ; le refus, en une phrase, près d'« Enregistrer » : quel réglage,
       // et que rien n'est enregistré.
       const refuses = champsRefuses(e);
+      if (e instanceof ErreurApi && e.statut === 409) {
+        // Changés sur un autre appareil : la page relit ce qui est enregistré, pour proposer de garder l'une ou
+        // l'autre valeur ; ce qui est tapé reste.
+        try {
+          setCharge(await api<ReglagesApi>("/reglages"));
+          setConflits(Object.keys(refuses));
+        } catch {
+          setConflits([]);
+        }
+      }
       setChamps(refuses);
       setErreurEnregistrement(
         Object.keys(refuses).length > 0
@@ -428,6 +524,15 @@ export function Reglages() {
             copie.outils[o].chemin = r.outils[o].chemin;
         return copie;
       });
+      // Un chemin que le geste a enregistré est ce que la page a lu : il n'est pas un changement à enregistrer.
+      if (avant)
+        setLu((l) => {
+          const suite = { ...l };
+          for (const o of ["blender", "gltf_validator", "butler"] as const)
+            if (avant.outils[o].chemin !== r.outils[o].chemin)
+              suite[`outils.${o}.chemin`] = r.lu[`outils.${o}.chemin`];
+          return suite;
+        });
       setRefus((x) => ({ ...x, [outil]: undefined }));
     } catch (e) {
       setRefus((x) => ({ ...x, [outil]: messageErreur(e) }));
@@ -517,6 +622,42 @@ export function Reglages() {
       message: test.message,
       rate: test.ok === false,
     };
+  };
+
+  /** Un réglage changé sur un autre appareil depuis la lecture de la page : ce que l'API en dit (« Changé sur un autre
+   *  appareil à 10 h 12 : 90 % »), sauf quand le champ le dit déjà lui-même (`texte` faux), et le choix de garder
+   *  l'une ou l'autre valeur. */
+  const conflit = (chemin: string, texte = true) => {
+    if (!conflits.includes(chemin)) return null;
+    const nom = NOMS_DES_REGLAGES[chemin] ?? chemin;
+    return (
+      <div className="reglages__conflit">
+        {texte && champs[chemin] ? (
+          <span
+            role="alert"
+            className="reglages__message-test reglages__message-test--erreur"
+          >
+            {champs[chemin]}
+          </span>
+        ) : null}
+        <button
+          type="button"
+          className="bouton bouton--petit"
+          aria-label={`Garder celle de l'autre appareil : ${nom}`}
+          onClick={() => garderLaSienne(chemin)}
+        >
+          Garder celle de l'autre appareil
+        </button>
+        <button
+          type="button"
+          className="bouton bouton--petit"
+          aria-label={`Garder la mienne : ${nom}`}
+          onClick={() => retape(chemin)}
+        >
+          Garder la mienne
+        </button>
+      </div>
+    );
   };
 
   /** Le refus d'« Enregistrer » sous l'interrupteur d'un service passé en réel sans test réussi de sa clé
@@ -645,6 +786,7 @@ export function Reglages() {
               onChange={(m) => changerMode("meshy", m)}
             />
             {refusDuMode("meshy")}
+            {conflit("services.meshy.mode", false)}
             <button
               type="button"
               className="bouton bouton--petit"
@@ -664,9 +806,16 @@ export function Reglages() {
                 valeur={cles.meshy}
                 effacee={effacees.meshy}
                 note="Jamais écrite dans la bibliothèque"
-                onChange={(v) => setCles((c) => ({ ...c, meshy: v }))}
-                onEffacer={(v) => setEffacees((e) => ({ ...e, meshy: v }))}
+                onChange={(v) => {
+                  retape("services.meshy.cle_api");
+                  setCles((c) => ({ ...c, meshy: v }));
+                }}
+                onEffacer={(v) => {
+                  retape("services.meshy.cle_api");
+                  setEffacees((e) => ({ ...e, meshy: v }));
+                }}
               />
+              {conflit("services.meshy.cle_api")}
             </Ligne>
             <Ligne libelle="Solde">
               {solde ? (
@@ -698,6 +847,7 @@ export function Reglages() {
                   )
                 }
               />
+              {conflit("services.meshy.credits_mensuels", false)}
               <span className="note">
                 Total de ton offre : base de la jauge du menu et de l'alerte.
               </span>
@@ -718,6 +868,7 @@ export function Reglages() {
                   )
                 }
               />
+              {conflit("services.meshy.plafond_mensuel_credits", false)}
               <span className="note">
                 Ce que l'app peut dépenser chez Meshy par mois, relances
                 comprises : d'office tes crédits mensuels, jamais plus.
@@ -739,6 +890,7 @@ export function Reglages() {
                   )
                 }
               />
+              {conflit("services.meshy.renouvellement_jour", false)}
               <span className="note">
                 Le jour du mois où tes crédits reviennent, du 1er au 28 : Meshy
                 donne le solde, pas cette date.
@@ -750,7 +902,8 @@ export function Reglages() {
                 className="champ"
                 value={services.meshy.alerte_pct}
                 onChange={(e) =>
-                  modifier(
+                  changer(
+                    "services.meshy.alerte_pct",
                     (b) =>
                       (b.services.meshy.alerte_pct = Number(
                         e.target.value,
@@ -762,6 +915,7 @@ export function Reglages() {
                 <option value={90}>Prévenir à 90 %</option>
                 <option value={0}>Ne pas prévenir</option>
               </select>
+              {conflit("services.meshy.alerte_pct")}
             </Ligne>
           </dl>
         </div>
@@ -781,6 +935,7 @@ export function Reglages() {
               onChange={(m) => changerMode("claude", m)}
             />
             {refusDuMode("claude")}
+            {conflit("services.claude.mode", false)}
             <button
               type="button"
               className="bouton bouton--petit"
@@ -800,9 +955,16 @@ export function Reglages() {
                 valeur={cles.claude}
                 effacee={effacees.claude}
                 note="Créée dans la Console Anthropic"
-                onChange={(v) => setCles((c) => ({ ...c, claude: v }))}
-                onEffacer={(v) => setEffacees((e) => ({ ...e, claude: v }))}
+                onChange={(v) => {
+                  retape("services.claude.cle_api");
+                  setCles((c) => ({ ...c, claude: v }));
+                }}
+                onEffacer={(v) => {
+                  retape("services.claude.cle_api");
+                  setEffacees((e) => ({ ...e, claude: v }));
+                }}
               />
+              {conflit("services.claude.cle_api")}
             </Ligne>
             <Ligne libelle="Modèle" htmlFor="claude-model">
               <select
@@ -810,7 +972,8 @@ export function Reglages() {
                 className="champ"
                 value={services.claude.modele}
                 onChange={(e) =>
-                  modifier(
+                  changer(
+                    "services.claude.modele",
                     (b) =>
                       (b.services.claude.modele = e.target
                         .value as ModeleClaude),
@@ -820,6 +983,7 @@ export function Reglages() {
                 <option value="claude-sonnet-5-5">Sonnet 5.5</option>
                 <option value="claude-haiku-5-5">Haiku 5.5</option>
               </select>
+              {conflit("services.claude.modele")}
             </Ligne>
             <Ligne libelle="Plafond mensuel" htmlFor="claude-cap">
               <ChampNombre
@@ -838,6 +1002,7 @@ export function Reglages() {
                   )
                 }
               />
+              {conflit("services.claude.plafond_mensuel_usd", false)}
               <span>$</span>
               <span className="note">
                 Règle le même plafond dans la Console Anthropic : c'est elle qui
@@ -877,9 +1042,13 @@ export function Reglages() {
                 etat.outils.blender.verrou ? "blender-verrou" : undefined
               }
               onChange={(e) =>
-                modifier((b) => (b.outils.blender.chemin = e.target.value))
+                changer(
+                  "outils.blender.chemin",
+                  (b) => (b.outils.blender.chemin = e.target.value),
+                )
               }
             />
+            {conflit("outils.blender.chemin")}
             {verrou("blender")}
             {etat.outils.blender.suggestion && !etat.outils.blender.verrou ? (
               <p className="reglages__trouve">
@@ -917,11 +1086,13 @@ export function Reglages() {
                   : undefined
               }
               onChange={(e) =>
-                modifier(
+                changer(
+                  "outils.gltf_validator.chemin",
                   (b) => (b.outils.gltf_validator.chemin = e.target.value),
                 )
               }
             />
+            {conflit("outils.gltf_validator.chemin")}
             {verrou("gltf_validator")}
             {boutonsOutil("gltf_validator", "glTF-Validator")}
             <p className="note">
@@ -980,11 +1151,15 @@ export function Reglages() {
               className="champ"
               value={files.meshy}
               onChange={(e) =>
-                modifier((b) => (b.files.meshy = Number(e.target.value)))
+                changer(
+                  "files.meshy",
+                  (b) => (b.files.meshy = Number(e.target.value)),
+                )
               }
             >
               {optionsTaches([1, 3, 5], files.meshy)}
             </select>
+            {conflit("files.meshy")}
             <span className="note">
               Les calculs se font chez Meshy ; reste sous la limite de ton
               offre.
@@ -999,11 +1174,15 @@ export function Reglages() {
               className="champ"
               value={files.blender}
               onChange={(e) =>
-                modifier((b) => (b.files.blender = Number(e.target.value)))
+                changer(
+                  "files.blender",
+                  (b) => (b.files.blender = Number(e.target.value)),
+                )
               }
             >
               {optionsTaches([1, 2], files.blender)}
             </select>
+            {conflit("files.blender")}
             <span className="note">
               Construction par script, finition, contrôles et vues, sur ton
               ordinateur.
@@ -1022,6 +1201,7 @@ export function Reglages() {
                 )
               }
             />
+            {conflit("files.relances_max", false)}
             <span className="note">
               De 0 à 3 par objet, seulement quand la finition ne peut pas
               corriger. {etat.notes["files.relances_max"]}

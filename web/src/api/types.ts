@@ -235,23 +235,30 @@ export interface Reglages {
   bibliotheque: ReglagesBibliotheque;
   files: ReglagesFiles;
   notifications: ReglagesNotifications;
+  /** Ce que la page a lu : chaque réglage par son chemin pointé (« services.meshy.alerte_pct »), une clé d'API par son
+   *  empreinte (« services.meshy.cle_api »). « Enregistrer » le renvoie pour les réglages changés. */
+  lu: Record<string, unknown>;
   etat: ReglagesEtat;
 }
 
 /** Clé API envoyée au PUT : string non vide = remplace ; absent = inchangée ; null = effacée. */
 export type CleApiEnvoyee = { cle_api?: string | null };
 
+/** « Enregistrer » : les seuls réglages changés sur la page, et ce qu'elle avait lu pour chacun (`lu`, par chemin
+ *  pointé). L'app écrit ceux qui n'ont pas bougé depuis ; un réglage changé des deux côtés est refusé (409) sous son
+ *  champ, avec l'heure et la valeur de l'autre changement. */
 export interface ReglagesEnvoyes {
-  services: {
-    meshy: ServiceMeshy & CleApiEnvoyee;
-    claude: ServiceClaude & CleApiEnvoyee;
-    comfyui: ServiceComfyui;
-    itchio: ServiceItchio & CleApiEnvoyee;
+  services?: {
+    meshy?: Partial<ServiceMeshy> & CleApiEnvoyee;
+    claude?: Partial<ServiceClaude> & CleApiEnvoyee;
+    comfyui?: Partial<ServiceComfyui>;
+    itchio?: Partial<ServiceItchio> & CleApiEnvoyee;
   };
-  outils: ReglagesOutils;
-  bibliotheque: ReglagesBibliotheque;
-  files: ReglagesFiles;
-  notifications: ReglagesNotifications;
+  outils?: Partial<ReglagesOutils>;
+  bibliotheque?: Partial<ReglagesBibliotheque>;
+  files?: Partial<ReglagesFiles>;
+  notifications?: Partial<ReglagesNotifications>;
+  lu?: Record<string, unknown>;
 }
 
 export type ServiceTestable =

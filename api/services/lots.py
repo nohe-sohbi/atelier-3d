@@ -579,6 +579,16 @@ def _date_courte(iso: str) -> str:
     return f"{d.day}{'er' if d.day == 1 else ''} {MOIS[d.month - 1]}"
 
 
+def a_l_heure(iso: str) -> str:
+    """« à 10 h 12 » : l'heure de la machine, sans zéro devant, les minutes sur deux chiffres ; un autre jour, le jour
+    aussi : « le 9 déc. à 10 h 12 »."""
+    t = datetime.fromisoformat(iso).astimezone()
+    heure = f"à {t.hour} h {t.minute:02d}"
+    if t.date() == datetime.fromisoformat(db.maintenant()).astimezone().date():
+        return heure
+    return f"le {_date_courte(iso)} {heure}"
+
+
 def _style(conn: sqlite3.Connection, style_id: int | None) -> dict | None:
     if style_id is None:
         return None

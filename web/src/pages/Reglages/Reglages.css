@@ -292,3 +292,14 @@
   background: var(--fond);
   color: var(--texte-secondaire);
 }
+
+/* Un réglage changé sur un autre appareil depuis la lecture de la page : le refus, puis le choix de garder l'une ou
+   l'autre valeur. */
+.reglages__conflit {
+  flex: 1 1 100%;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  margin-top: 4px;
+}

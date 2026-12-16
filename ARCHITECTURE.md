@@ -50,7 +50,9 @@ La base se décrit par ses migrations (`api/migrations`) ; ce qui y sert aux rè
 - `objets.decide_le` (073) : l'heure de la décision prise sur un objet, gardé ou jeté (« Déjà gardé à 10 h 12 » pour un
   second onglet) ; « Revenir dessus » l'efface.
 - `evenements.detail` (033) : ce qu'un contrôle relit d'un événement, en JSON, sans jamais lire son texte ; l'alerte
-  « Crédits Meshy à 80 % » y garde son mode et sa période : elle vient une fois par période et par mode.
+  « Crédits Meshy à 80 % » y garde son mode et sa période : elle vient une fois par période et par mode. Chaque
+  « Enregistrer » de Réglages y note les réglages qu'il a changés, par leur chemin, jamais une clé, et l'appareil qui
+  l'a fait (`reglages.noter`) : un conflit dit l'heure de l'autre changement (`reglages.change_le`).
 - `taches.attend_plafond` (034) : un travail dont la commande à Meshy passerait le plafond attend en file, sans
   tentative ni échec comptés ; la file ne le prend pas (`taches.attendre_le_plafond`), et la colonne garde le plafond
   qu'il attend de voir relevé. À chaque tour, le travail de fond relit ceux qui attendent (`plafond.liberer`) : il
@@ -95,7 +97,8 @@ api/            API FastAPI. Point d'entrée : api/main.py (app = create_app()).
                 la santé et `/api/appareils/moi`, que lit sa page d'attente (`web/src/components/Acces.tsx`). Une
                 route lit d'où vient son appel par la dépendance `Appareil` (`api/dependances.py`) : None pour
                 l'ordinateur.
-  config.py     Lecture/écriture de config.local.yaml (jamais de secret renvoyé en clair).
+  config.py     Lecture/écriture de config.local.yaml (jamais de secret renvoyé en clair). `config.lu` : chaque réglage
+                de la page par son chemin pointé, une clé par son empreinte, ce que la page de Réglages dit avoir lu.
   periode.py    La période de Meshy : du jour de renouvellement réglé (du 1er au 28) au suivant, à l'heure de la
                 machine, jamais en UTC. Une seule règle, `periode.debut` (le début de la période) et `periode.prochain`
                 (le prochain renouvellement, le jour même compris), pour le menu, l'alerte des crédits, le compteur simulé
@@ -137,6 +140,10 @@ api/            API FastAPI. Point d'entrée : api/main.py (app = create_app()).
                 ce que coûte le service, d'après les tarifs de son adaptateur réel, `derniers_tests.questions_du_reel`), reprises.py (« Relancer les N travaux en échec » d'un outil réparé : refait
                 chaque objet comme « Refaire », jamais en commandant), bandeaux.py (les bandeaux de l'accueil), a_valider.py (la notification d'un projet dont des objets
                 attendent à la Validation : une par projet, qui suit chaque objet prêt et chaque décision),
+                reglages.py (« Enregistrer » n'écrit que les réglages changés sur la page, d'après ce qu'elle dit avoir
+                lu, `reglages.a_ecrire` ; un réglage changé des deux côtés est refusé (409) sous son champ, « Changé sur
+                un autre appareil à 10 h 12 : 90 % », et rien n'est écrit ; une page envoyée entière, sans ce qu'elle
+                a lu, s'écrit comme avant ; vérifier et écrire se font sous un même verrou, `reglages.VERROU`),
                 generation.py (écran Fabrication d'un projet, travaux récents de Réglages, le prix de
                 « Relancer » un travail qui commande à Meshy ou à Claude), references.py (écran
                 Look : propositions, consigne, image donnée, lancement avec son prix et, dessous, ce que l'app peut commander

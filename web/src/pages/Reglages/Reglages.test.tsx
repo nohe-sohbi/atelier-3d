@@ -25,17 +25,45 @@ import { rendreApp } from "../../test/rendre";
 
 afterEach(() => vi.unstubAllGlobals());
 
+/** Réglages tels que l'API les répond après « Enregistrer » : les réglages envoyés (les seuls changés) posés sur ceux
+ *  d'avant, et ce que la page lit de nouveau. */
+function enregistres(avant: ReglagesApi, corps: ReglagesEnvoyes): ReglagesApi {
+  const apres = JSON.parse(JSON.stringify(avant)) as ReglagesApi;
+  const poser = (cible: Record<string, unknown>, valeurs: object) => {
+    for (const [cle, v] of Object.entries(valeurs)) {
+      if (cle === "cle_api") continue;
+      if (v && typeof v === "object")
+        poser(cible[cle] as Record<string, unknown>, v);
+      else cible[cle] = v;
+    }
+  };
+  const changes: Record<string, unknown> = { ...corps };
+  delete changes.lu;
+  poser(apres as unknown as Record<string, unknown>, changes);
+  for (const section of [
+    "services",
+    "outils",
+    "bibliotheque",
+    "files",
+    "notifications",
+  ] as const)
+    for (const [cle, v] of Object.entries(apres[section]))
+      if (v && typeof v === "object")
+        for (const [champ, valeur] of Object.entries(v))
+          if (!champ.startsWith("cle_api"))
+            apres.lu[`${section}.${cle}.${champ}`] = valeur;
+          else apres.lu[`${section}.${cle}`] = v;
+  return apres;
+}
+
 function monter(extra: Record<string, unknown> = {}) {
   return mockApi({
     "GET /api/menu": MENU_VIDE,
     "GET /api/notifications": NOTIFICATIONS_VIDES,
     "GET /api/reglages": REGLAGES,
     "GET /api/worker/taches": TACHES_RECENTES,
-    "PUT /api/reglages": (init: RequestInit | undefined) => {
-      const corps = JSON.parse(String(init?.body)) as ReglagesEnvoyes;
-      const r: ReglagesApi = { ...REGLAGES, ...corps, etat: REGLAGES.etat };
-      return r;
-    },
+    "PUT /api/reglages": (init: RequestInit | undefined) =>
+      enregistres(REGLAGES, JSON.parse(String(init?.body)) as ReglagesEnvoyes),
     ...extra,
   });
 }
@@ -50,6 +78,108 @@ function carte(nom: string) {
 }
 
 describe("Réglages", () => {
+  /** Réglages tels qu'un autre appareil les a laissés : « Prévenir à 90 % » enregistré après l'ouverture de la page. */
+  const AILLEURS: ReglagesApi = {
+    ...REGLAGES,
+    services: {
+      ...REGLAGES.services,
+      meshy: { ...REGLAGES.services.meshy, alerte_pct: 90 },
+    },
+    lu: { ...REGLAGES.lu, "services.meshy.alerte_pct": 90 },
+  };
+  const CHANGE = "Changé sur un autre appareil à 10 h 12 : 90 %";
+
+  /** La page ouverte avant que l'autre appareil n'enregistre ; le premier « Enregistrer » de l'alerte est refusé. */
+  function monterLeConflit() {
+    let refuse = false;
+    return monter({
+      "GET /api/reglages": () => (refuse ? AILLEURS : REGLAGES),
+      "PUT /api/reglages": (init: RequestInit | undefined) => {
+        const corps = JSON.parse(String(init?.body)) as ReglagesEnvoyes;
+        if (
+          !refuse &&
+          corps.services?.meshy?.alerte_pct !== undefined &&
+          corps.lu?.["services.meshy.alerte_pct"] === 80
+        ) {
+          refuse = true;
+          return reponseRefus(409, { "services.meshy.alerte_pct": CHANGE });
+        }
+        return enregistres(AILLEURS, corps);
+      },
+    });
+  }
+
+  it("un réglage changé sur un autre appareil : refusé sous son champ ; « Garder la mienne » l'enregistre de nouveau, d'après ce qui est enregistré", async () => {
+    const { appels } = monterLeConflit();
+    const utilisateur = userEvent.setup();
+    rendreApp("/reglages");
+    const alerte = await screen.findByLabelText("Alerte");
+    await utilisateur.selectOptions(alerte, "0");
+    await utilisateur.click(
+      screen.getByRole("button", { name: "Enregistrer" }),
+    );
+    const ligne = alerte.closest(".ligne") as HTMLElement;
+    expect(await within(ligne).findByRole("alert")).toHaveTextContent(CHANGE);
+    expect(
+      screen
+        .getByRole("button", { name: "Enregistrer" })
+        .closest(".reglages__barre"),
+    ).toHaveTextContent(
+      `Alerte de Meshy : changé sur un autre appareil à 10 h 12 : 90 %. Rien n'est enregistré.`,
+    );
+    // Ce qui est tapé reste ; la page relit ce qui est enregistré.
+    expect(alerte).toHaveValue("0");
+
+    await utilisateur.click(
+      within(ligne).getByRole("button", {
+        name: "Garder la mienne : Alerte de Meshy",
+      }),
+    );
+    expect(within(ligne).queryByRole("alert")).not.toBeInTheDocument();
+    await utilisateur.click(
+      screen.getByRole("button", { name: "Enregistrer" }),
+    );
+    expect(await screen.findByText("Réglages enregistrés")).toBeInTheDocument();
+    const puts = appels.filter((a) => a.methode === "PUT");
+    expect(puts).toHaveLength(2);
+    expect(puts[1]!.corps).toEqual({
+      services: { meshy: { alerte_pct: 0 } },
+      lu: { "services.meshy.alerte_pct": 90 },
+    });
+  });
+
+  it("un réglage changé sur un autre appareil : « Garder celle de l'autre appareil » reprend sa valeur, qui ne repart pas", async () => {
+    const { appels } = monterLeConflit();
+    const utilisateur = userEvent.setup();
+    rendreApp("/reglages");
+    const alerte = await screen.findByLabelText("Alerte");
+    await utilisateur.selectOptions(alerte, "0");
+    const relances = screen.getByLabelText("Relances automatiques");
+    await utilisateur.clear(relances);
+    await utilisateur.type(relances, "1");
+    await utilisateur.click(
+      screen.getByRole("button", { name: "Enregistrer" }),
+    );
+    const ligne = alerte.closest(".ligne") as HTMLElement;
+    await within(ligne).findByRole("alert");
+    await utilisateur.click(
+      within(ligne).getByRole("button", {
+        name: "Garder celle de l'autre appareil : Alerte de Meshy",
+      }),
+    );
+    expect(alerte).toHaveValue("90");
+    expect(within(ligne).queryByRole("alert")).not.toBeInTheDocument();
+    await utilisateur.click(
+      screen.getByRole("button", { name: "Enregistrer" }),
+    );
+    expect(await screen.findByText("Réglages enregistrés")).toBeInTheDocument();
+    // L'alerte n'est plus un changement de la page : seul ce qui reste changé part.
+    expect(appels.filter((a) => a.methode === "PUT")[1]!.corps).toEqual({
+      files: { relances_max: 1 },
+      lu: { "files.relances_max": 3 },
+    });
+  });
+
   it("« Ouverte aux appareils de ton réseau » : chaque appareil accepté avec « Retirer », qui relit la carte sans rien perdre de ce qui est tapé", async () => {
     let lu = REGLAGES_APPAREIL_ACCEPTE;
     const { appels } = monter({
@@ -203,7 +333,7 @@ describe("Réglages", () => {
     expect(plafond).toHaveAttribute("aria-invalid", "true");
     const put = appels.find((a) => a.methode === "PUT")!;
     expect(
-      (put.corps as ReglagesEnvoyes).services.meshy.plafond_mensuel_credits,
+      (put.corps as ReglagesEnvoyes).services?.meshy?.plafond_mensuel_credits,
     ).toBe(1200);
     expect(
       screen
@@ -252,7 +382,7 @@ describe("Réglages", () => {
     expect(await carteMeshy.findByRole("alert")).toHaveTextContent(refus);
     expect(
       (appels.find((a) => a.methode === "PUT")!.corps as ReglagesEnvoyes)
-        .services.meshy.mode,
+        .services?.meshy?.mode,
     ).toBe("reel");
 
     // Le retour en simulé ne demande rien.
@@ -344,7 +474,7 @@ describe("Réglages", () => {
     expect(await screen.findByText("Solde non lu")).toBeInTheDocument();
   });
 
-  it("modifie une valeur, Enregistrer envoie PUT avec la bonne forme (clé absente si vide), puis confirme", async () => {
+  it("modifie des valeurs : « Enregistrer » n'envoie que les réglages changés, avec ce que la page avait lu (clé absente si vide), puis confirme", async () => {
     const { appels } = monter();
     const utilisateur = userEvent.setup();
     rendreApp("/reglages");
@@ -389,32 +519,23 @@ describe("Réglages", () => {
     );
     const put = appels.find((a) => a.methode === "PUT")!;
     const corps = put.corps as ReglagesEnvoyes & { etat?: unknown };
-    expect(corps.etat).toBeUndefined();
-    expect(corps.services.meshy.mode).toBe("reel");
-    expect(corps.services.meshy.renouvellement_jour).toBe(15);
-    expect(corps.services.meshy.alerte_pct).toBe(0);
-    expect(corps.services.meshy.credits_mensuels).toBe(1000);
-    expect(corps.services.claude.modele).toBe("claude-haiku-5-5");
-    expect(corps.services.claude.plafond_mensuel_usd).toBe(5);
-    expect(corps.files).toEqual({
-      gpu: 1,
-      meshy: 5,
-      blender: 2,
-      relances_max: 2,
+    // Seuls les réglages changés partent, chacun avec ce que la page avait lu : ce qu'un autre appareil a changé
+    // entre-temps sur les autres reste.
+    expect(corps).toEqual({
+      services: {
+        meshy: { mode: "reel", renouvellement_jour: 15, alerte_pct: 0 },
+        claude: { modele: "claude-haiku-5-5" },
+      },
+      files: { meshy: 5, relances_max: 2 },
+      lu: {
+        "services.meshy.mode": "simule",
+        "services.meshy.renouvellement_jour": 1,
+        "services.meshy.alerte_pct": 80,
+        "services.claude.modele": "claude-sonnet-5-5",
+        "files.meshy": 3,
+        "files.relances_max": 3,
+      },
     });
-    // Les réglages qui ne s'affichent pas repartent tels quels : leurs valeurs restent dans la configuration.
-    expect(corps.notifications).toEqual(REGLAGES.notifications);
-    expect(corps.services.itchio.compte).toBe("mon-compte");
-    expect(corps.services.comfyui.url).toBe("http://127.0.0.1:8188");
-    expect(corps.outils.blender.chemin).toBe("/chemin/sans/blender/blender");
-    expect(corps.bibliotheque).toEqual({
-      dossier: "assets",
-      purge_rejets_jours: 30,
-    });
-    // Champs de clé vides : aucune cle_api envoyée
-    expect("cle_api" in corps.services.meshy).toBe(false);
-    expect("cle_api" in corps.services.claude).toBe(false);
-    expect("cle_api" in corps.services.itchio).toBe(false);
 
     expect(await screen.findByText("Réglages enregistrés")).toBeInTheDocument();
     // Rechargé depuis la réponse du PUT
@@ -453,9 +574,17 @@ describe("Réglages", () => {
     );
     const corps = appels.find((a) => a.methode === "PUT")!
       .corps as ReglagesEnvoyes;
-    expect(corps.services.claude.cle_api).toBe("sk-nouvelle");
-    expect(corps.services.meshy.cle_api).toBeNull();
-    expect("cle_api" in corps.services.itchio).toBe(false);
+    // Une clé tapée ou effacée part avec l'empreinte de celle que la page avait lue ; rien d'autre n'a changé.
+    expect(corps).toEqual({
+      services: {
+        meshy: { cle_api: null },
+        claude: { cle_api: "sk-nouvelle" },
+      },
+      lu: {
+        "services.meshy.cle_api": REGLAGES.lu["services.meshy.cle_api"],
+        "services.claude.cle_api": REGLAGES.lu["services.claude.cle_api"],
+      },
+    });
 
     // Après enregistrement, les champs de clé sont vidés
     await screen.findByText("Réglages enregistrés");

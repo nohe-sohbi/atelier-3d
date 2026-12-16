@@ -18,8 +18,14 @@ def test_un_reglage_d_avant_a_4_ou_5_se_lit_comme_3(client, atelier):
         corps = client.get("/api/reglages").json()
         assert corps["files"]["relances_max"] == 3
         assert cfgmod.relances_max(cfgmod.charger()) == 3
-        # La page, réenregistrée telle que l'écran l'a lue, passe sans migration.
+        # La page, réenregistrée telle que l'écran l'a lue, passe sans migration : elle n'y a rien changé, le réglage
+        # d'avant reste tel quel dans le fichier, et se lit toujours comme 3.
         corps.pop("etat")
+        assert client.put("/api/reglages", json=corps).status_code == 200
+        assert cfgmod.relances_max(cfgmod.charger()) == 3
+        assert cfgmod.charger()["files"]["relances_max"] == avant
+        # La page entière, sans ce qu'elle a lu : elle écrit ce qu'elle montre.
+        corps.pop("lu")
         assert client.put("/api/reglages", json=corps).status_code == 200
         assert cfgmod.charger()["files"]["relances_max"] == 3
 

@@ -384,6 +384,7 @@ def test_utiliser_enregistre_le_chemin_trouve_et_le_teste(client, outils_factice
     assert (carte["test"]["etat"], carte["present"]) == ("Trouvé", True)
     assert carte["suggestion"] is None and carte["actions"] == []
     avant["outils"]["blender"]["chemin"] = outils_factices.blender
+    avant["lu"]["outils.blender.chemin"] = outils_factices.blender
     assert {k: v for k, v in ecran.items() if k != "etat"} == avant
     assert client.get("/api/reglages").json()["outils"] == ecran["outils"]
     assert client.post("/api/reglages/utiliser/blender", json={"chemin": ""}).status_code == 422
