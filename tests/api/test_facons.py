@@ -431,6 +431,201 @@ def test_par_script_revenu_a_une_taille_deja_demandee_ses_versions_reviennent(
     assert [p["id"] for p in _look_de(client, lid, oid)["propositions"]] == versions
 
 
+# --- la règle entière d'une série qui revient : chaque état × chaque chemin de retour -----------------------------
+
+ETATS_DE_SERIE = (
+    "entiere",  # reçue en entier : 4 images, 12 crédits
+    "arretee_avec_images",  # arrêtée sur sa 4e image, ratée par Meshy : 3 images reçues et payées, 9 crédits
+    "arretee_sans_rien",  # arrêtée sans rien reçu : ses 4 images ratées, rien de payé
+    "en_vol",  # demandée, pas encore dessinée
+    "d_avant",  # reçue en entier avant la mise à jour : sa taille n'était pas notée
+    "retiree_puis_remise",  # en file quand l'objet est décoché au Look, puis recoché : annulée, rien de payé
+)
+CHEMINS_DE_RETOUR = ("facon", "taille", "reessayer")
+REPRISE_3 = "Sa série reprend où elle s'était arrêtée : « Réessayer · 3 crédits » commandera l'image qui manque."
+REPRISE_12 = (
+    "Sa série reprend où elle s'était arrêtée : « Réessayer · 12 crédits » commandera ses 4 images."
+)
+
+
+def _rater(monkeypatch) -> dict:
+    """Meshy simulé rate des images de la prochaine série : sa 4e (`quatrieme`), ou les 4 (`toutes`)."""
+    etat = {"quatrieme": False, "toutes": False, "n": 0, "ratees": set()}
+    commander, lire = MeshySimule.image_vers_image, MeshySimule.etat_tache
+
+    def image_vers_image(self, *args, **kwargs):
+        tid = commander(self, *args, **kwargs)
+        if etat["quatrieme"] or etat["toutes"]:
+            etat["n"] += 1
+            if etat["toutes"] or etat["n"] == 4:
+                etat["ratees"].add(tid)
+            if etat["n"] == 4:
+                etat.update(quatrieme=False, toutes=False, n=0)
+        return tid
+
+    def etat_tache(self, tid):
+        if tid in etat["ratees"]:
+            return {"id": tid, "status": "FAILED", "task_error": {"message": "contenu refusé"}}
+        return lire(self, tid)
+
+    monkeypatch.setattr(MeshySimule, "image_vers_image", image_vers_image)
+    monkeypatch.setattr(MeshySimule, "etat_tache", etat_tache)
+    return etat
+
+
+def _serie_dans_l_etat(client, conn, cfg, monkeypatch, etat: str) -> tuple[int, int, dict]:
+    """Le scutum seul retenu, passé par IA, la liste validée : sa première série dans l'état demandé. Renvoie le
+    projet, l'objet et sa taille."""
+    lid, objets = _liste(client, cfg)
+    scutum = next(o for o in objets if o["type_objet"] == "scutum")
+    for o in objets:
+        if o["id"] != scutum["id"] and not o["retire"]:
+            client.patch(f"/api/lots/{lid}/objets/{o['id']}", json={"retenu": False})
+    ligne = f"/api/lots/{lid}/objets/{scutum['id']}"
+    assert client.patch(ligne, json={"voie": "ia"}).status_code == 200
+    rater = _rater(monkeypatch)
+    rater["quatrieme"] = etat == "arretee_avec_images"
+    rater["toutes"] = etat == "arretee_sans_rien"
+    assert client.post(f"/api/lots/{lid}/valider-brief").status_code == 200
+    if etat == "retiree_puis_remise":
+        assert client.patch(ligne, json={"retenu": False}).status_code == 200
+        assert client.patch(ligne, json={"retenu": True}).status_code == 200
+    if etat != "en_vol":
+        _worker_tourne(cfg)
+    if etat == "d_avant":
+        conn.execute(
+            "UPDATE taches SET params_json = json_remove(params_json, '$.taille') "
+            "WHERE objet_id = ? AND type = 'references_images'",
+            (scutum["id"],),
+        )
+        conn.commit()
+    depart = {
+        k: v for k, v in _ligne_de(client, lid, scutum["id"])["dimensions"].items() if k in COTES
+    }
+    return lid, scutum["id"], depart
+
+
+def _images_commandees(cfg) -> int:
+    """Les images commandées à Meshy simulé, ratées comprises."""
+    taches_ = get_meshy(cfg).etat.charger().get("taches") or {}
+    return sum(1 for t in taches_.values() if t["genre"] == "image")
+
+
+def _ce_que_montre_le_look(client, lid: int, oid: int) -> tuple[list[int], tuple | None, bool]:
+    v = _look_de(client, lid, oid)
+    e = v["erreur"]
+    return (
+        [p["id"] for p in v["propositions"]],
+        (e["relancer"], e["prix"]) if e else None,
+        v["preparation"] is not None,
+    )
+
+
+@pytest.mark.parametrize("chemin", CHEMINS_DE_RETOUR)
+@pytest.mark.parametrize("etat", ETATS_DE_SERIE)
+def test_une_serie_revient_selon_son_etat_par_chaque_chemin(
+    client, conn, cfg, avec_scutum, monkeypatch, etat, chemin
+):
+    """Pour une façon et une taille, la série qui revient est la plus récente reçue en entier, ou arrêtée avec ce
+    qu'elle a déjà reçu et payé ; une série en vol ne revient jamais (tout changement est refusé pendant son vol) ; une
+    série d'avant la mise à jour suit sa règle (elle ne compte plus une fois la taille changée à la main). Revenir ne
+    paie rien, et le Look montre alors ce qu'il montrait : ses images, ou son « Réessayer » au prix de ce qui manque,
+    qui ne commande que cela. Ce que le Look montre, ce que dit le bouton avant le clic et ce qui est payé
+    concordent ; rien n'est payé deux fois."""
+    lid, oid, depart = _serie_dans_l_etat(client, conn, cfg, monkeypatch, etat)
+    ligne = f"/api/lots/{lid}/objets/{oid}"
+    look = _ce_que_montre_le_look(client, lid, oid)
+    paye, commandees = _depense(conn, lid), _images_commandees(cfg)
+    attendu_avant = {
+        "entiere": (4, None, False, 12),
+        "arretee_avec_images": (0, ("Réessayer · 3 crédits", 3), False, 9),
+        "arretee_sans_rien": (0, ("Réessayer · 12 crédits", 12), False, 0),
+        "en_vol": (0, None, True, 0),
+        "d_avant": (4, None, False, 12),
+        "retiree_puis_remise": (0, ("Réessayer · 12 crédits", 12), False, 0),
+    }[etat]
+    assert (len(look[0]), look[1], look[2], paye) == attendu_avant, (look, paye)
+
+    if chemin == "reessayer":
+        if look[1] is None:
+            return  # rien à réessayer : la série est entière, ou en vol
+        tache = _look_de(client, lid, oid)["erreur"]["tache_id"]
+        prix = look[1][1]
+        assert client.post(f"/api/taches/{tache}/relancer", json={"prix": prix}).status_code == 200
+        _worker_tourne(cfg)
+        apres = _ce_que_montre_le_look(client, lid, oid)
+        assert len(apres[0]) == 4 and apres[1] is None
+        assert _depense(conn, lid) == paye + prix == 12
+        assert _images_commandees(cfg) == commandees + prix // 3
+        return
+
+    # L'aller : par script (gratuit), ou à une autre taille (4 images nouvelles, 12 crédits).
+    if chemin == "facon":
+        r = client.patch(ligne, json={"voie": "code", "prix": 0})
+        detour = 0
+    else:
+        r = client.patch(ligne, json={"dimensions": {**depart, "hauteur": 1.25}, "prix": 12})
+        detour = 12
+    if etat == "en_vol":
+        # Une série en vol ne revient jamais, et rien ne change pendant son vol.
+        assert r.status_code == 409 and "se préparent" in r.json()["erreur"], r.text
+        assert _ce_que_montre_le_look(client, lid, oid) == look and _depense(conn, lid) == paye
+        return
+    assert r.status_code == 200, r.text
+    if chemin == "facon":
+        _versions_dessinees(conn, oid)
+    else:
+        _worker_tourne(cfg)
+    assert _depense(conn, lid) == paye + detour
+
+    # Le retour : le bouton dit son prix avant le clic, et le clic le porte.
+    if chemin == "facon":
+        bouton = next(f for f in _ligne_de(client, lid, oid)["facons"] if f["voie"] == "ia")
+        corps = bouton["corps"]
+    else:
+        taille = _ligne_de(client, lid, oid)["changer_taille"]
+        bouton = next((x for x in taille["tailles_retrouvees"] if x["taille"] == depart), taille)
+        corps = {"dimensions": depart, **bouton["corps"]}
+    if etat == "d_avant" and chemin == "taille":
+        # Sa taille changée à la main, la série d'avant ne compte plus à aucune taille : une série nouvelle, au prix dit.
+        assert (bouton["texte"], bouton["prix"]) == ("Changer la taille · 12 crédits", 12)
+    else:
+        aide = {
+            "entiere": "Ses 4 images, déjà payées, reviennent",
+            "d_avant": "Ses 4 images, déjà payées, reviennent",
+            "arretee_avec_images": REPRISE_3,
+            "arretee_sans_rien": REPRISE_12,
+            "retiree_puis_remise": REPRISE_12,
+        }[etat]
+        if chemin == "taille":
+            aide = aide.replace("Ses 4 images,", "Ses 4 images à cette taille,").replace(
+                "Sa série reprend", "Sa série à cette taille reprend"
+            )
+        assert bouton["prix"] == 0 and bouton["texte"].endswith("· gratuit"), bouton
+        assert bouton["aide"].startswith(aide), bouton["aide"]
+    commandees_avant_retour = _images_commandees(cfg)
+    assert client.patch(ligne, json=corps).status_code == 200
+    _worker_tourne(cfg)
+    if etat == "d_avant" and chemin == "taille":
+        assert _depense(conn, lid) == paye + detour + 12
+        return
+    # Revenu sans rien payer, le Look montre ce qu'il montrait.
+    assert _depense(conn, lid) == paye + detour
+    assert _images_commandees(cfg) == commandees_avant_retour
+    assert _ce_que_montre_le_look(client, lid, oid) == look
+
+    # Son « Réessayer », revenu avec elle, ne commande que ce qui manque.
+    if look[1] is not None:
+        tache = _look_de(client, lid, oid)["erreur"]["tache_id"]
+        prix = look[1][1]
+        assert client.post(f"/api/taches/{tache}/relancer", json={"prix": prix}).status_code == 200
+        _worker_tourne(cfg)
+        apres = _ce_que_montre_le_look(client, lid, oid)
+        assert len(apres[0]) == 4 and apres[1] is None
+        assert _depense(conn, lid) == paye + detour + prix
+        assert _images_commandees(cfg) == commandees_avant_retour + prix // 3
+
+
 def test_un_objet_mixte_d_avant_n_est_pas_converti_en_silence(client, conn, cfg, avec_scutum):
     lid, objets = _liste(client, cfg)
     ia = next(o for o in objets if o["voie"] == "ia")

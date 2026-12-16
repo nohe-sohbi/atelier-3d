@@ -565,14 +565,14 @@ def test_la_serie_encore_en_file_d_un_objet_decoche_ne_reserve_rien(client, conn
     _worker_tourne(cfgmod.charger())  # 24 crédits
     _regler_plafond(client, 36)
 
-    # « 4 autres » sur A, puis A décoché avant que sa série parte : son départ la refusera sans rien commander.
+    # « 4 autres » sur A, puis A décoché avant que sa série parte : elle est annulée, sans rien commander.
     tid = client.post(f"/api/lots/{lid}/objets/{a}/propositions", json={}).json()["tache_id"]
     assert client.patch(f"/api/lots/{lid}/objets/{a}", json={"retenu": False}).status_code == 200
     assert plafond.reserve(conn, cfgmod.charger()) == 0
     assert client.post(f"/api/lots/{lid}/objets/{b}/propositions", json={}).status_code == 202
     images = _images_commandees(cfgmod.charger())
     _worker_tourne(cfgmod.charger())
-    assert taches.lire_tache(conn, tid)["etat"] == "echouee"
+    assert taches.lire_tache(conn, tid)["etat"] == "annulee"
     assert _images_commandees(cfgmod.charger()) == images + 4
     assert plafond.depense(conn, cfgmod.charger()) == 36
 

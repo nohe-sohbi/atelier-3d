@@ -20,9 +20,9 @@ Tant qu'un objet n'est pas parti à la Fabrication, sa ligne propose l'autre fa�
 se paie : le total prévu suit. Au Look (la liste validée, rien de lancé), ses looks suivent dans le même clic : une
 série nouvelle de sa façon, au prix que dit le bouton (4 images par IA, 12 crédits ; 4 versions gratuites par script),
 vérifié et sous le plafond Meshy ; le Look ne lui propose plus que les looks de cette façon. Revenu à une façon ou à
-une taille dont une série existe déjà, il la retrouve sans rien payer (« Passer par IA · gratuit », « Changer la
-taille · gratuit », `references.serie_a_sa_taille`, la règle de ce que le Look montre) ; sinon, une série nouvelle, au
-prix dit. Parti à la
+une taille dont une série existe déjà (reçue en entier, ou arrêtée avec ce qu'elle a reçu), il la retrouve sans rien
+payer (« Passer par IA · gratuit », « Changer la taille · gratuit », `references.serie_a_sa_taille`, la règle de ce
+que le Look montre) ; sinon, une série nouvelle, au prix dit. Parti à la
 Fabrication, sa façon se change depuis sa carte (api/services/facons.py), sa taille ne se change plus.
 """
 
@@ -327,12 +327,12 @@ def ligne(conn: sqlite3.Connection, cfg: dict, o: dict, generateurs: dict | None
         cout = 0 if retrouvee else prix_au_look(cfg, v)
         depasse = plafond.depassement(conn, cfg, cout)
         if retrouvee:
-            aide = (
-                f"Ses {retrouvee['n']} images, déjà payées, reviennent ; puis l'objet "
-                f"({lots_svc.prix_texte(objet_3d)}) quand tu lances sa fabrication."
-                if v == facons.IA
-                else f"Ses {retrouvee['n']} versions reviennent."
-            )
+            aide = references.aide_du_retour(conn, retrouvee, references.genre_de({**o, "voie": v}))
+            if v == facons.IA and not retrouvee["arretee"]:
+                aide = (
+                    f"{aide[:-1]} ; puis l'objet ({lots_svc.prix_texte(objet_3d)}) quand tu lances sa "
+                    "fabrication."
+                )
         else:
             aide = (
                 f"{references.PAR_SERIE} images maintenant ({lots_svc.prix_texte(images)}), puis l'objet "
@@ -394,11 +394,7 @@ def _tailles_retrouvees(conn: sqlite3.Connection, o: dict) -> list[dict]:
                 "texte": "Changer la taille · gratuit",
                 "prix": 0,
                 "corps": {"prix": 0},
-                "aide": (
-                    f"Ses {s['n']} images à cette taille, déjà payées, reviennent."
-                    if genre == "images"
-                    else f"Ses {s['n']} versions à cette taille reviennent."
-                ),
+                "aide": references.aide_du_retour(conn, s, genre, ou="à cette taille"),
                 "desactive": False,
             }
         )

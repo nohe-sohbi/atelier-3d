@@ -502,7 +502,8 @@ def annuler(conn: sqlite3.Connection, tache_id: int, cause: str = echecs.ARRETEE
 
 def annuler_pour(conn: sqlite3.Connection, objet_id: int) -> list[int]:
     """Plus aucun travail ne part pour la fabrication de cet objet (il vient d'être retiré du projet) : ses tâches de
-    fabrication en attente sont annulées, rien n'est commandé, et celle qui tourne est arrêtée, comme par
+    fabrication en attente sont annulées, rien n'est commandé, sa série de looks en attente aussi, et celle qui tourne
+    est arrêtée, comme par
     « Annuler » (`annuler`), avec la cause du retrait (« Retiré du projet pendant sa fabrication »). Renvoie les tâches
     arrêtées. Hors de toute transaction : chaque arrêt ouvre la sienne.
     """
@@ -518,6 +519,20 @@ def annuler_pour(conn: sqlite3.Connection, objet_id: int) -> list[int]:
             annuler(conn, t["id"], echecs.RETIRE)
         except taches.TransitionInterdite:
             continue  # finie entre-temps : plus rien à arrêter
+        arretees.append(t["id"])
+    # Au Look, sa série de looks qui attend dans la file ne part pas non plus : annulée, elle n'a rien reçu ni rien
+    # payé ; l'objet remis, elle revient avec son « Réessayer », qui dit ce qu'il commandera. Une série qui se dessine
+    # déjà va au bout : ses images sont commandées.
+    for t in db.toutes(
+        conn,
+        "SELECT id FROM taches WHERE objet_id = ? AND etat = 'en_attente' AND type IN (?, ?) "
+        "ORDER BY id",
+        (objet_id, *taches.TYPES_DU_LOOK),
+    ):
+        try:
+            taches.annuler_tache(conn, t["id"])
+        except taches.TransitionInterdite:
+            continue  # partie entre-temps : elle va au bout
         arretees.append(t["id"])
     return arretees
 
