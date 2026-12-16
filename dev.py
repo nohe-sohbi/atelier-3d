@@ -117,10 +117,16 @@ def installer() -> int:
     return 0
 
 
+def _absent(module: str) -> bool:
+    """Le module n'est pas installé (« ruamel.yaml » ne l'est pas non plus quand « ruamel » manque)."""
+    try:
+        return importlib.util.find_spec(module) is None
+    except ModuleNotFoundError:
+        return True
+
+
 def _verifier_installation() -> bool:
-    manquants = [
-        m for m in ("fastapi", "uvicorn", "yaml", "httpx") if importlib.util.find_spec(m) is None
-    ]
+    manquants = [m for m in ("fastapi", "uvicorn", "yaml", "ruamel.yaml", "httpx") if _absent(m)]
     if manquants:
         dire(
             f"dépendances absentes dans cet environnement ({', '.join(manquants)}). Installe-les avec :"

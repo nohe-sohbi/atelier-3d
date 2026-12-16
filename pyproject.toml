@@ -11,6 +11,9 @@ dependencies = [
   "fastapi>=0.115",
   "uvicorn[standard]>=0.30",
   "pyyaml>=6.0",
+  # Réécrire config.local.yaml en gardant ses explications écrites à la main (api/config.py) ; la lecture reste sûre,
+  # par pyyaml.
+  "ruamel.yaml>=0.18",
   "httpx>=0.27",
   "pydantic>=2.7",
   "python-multipart>=0.0.33",

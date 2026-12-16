@@ -2,6 +2,10 @@
 
 Valeurs par défaut = config.local.example.yaml. Les clés API ne sortent jamais d'ici en clair :
 `vers_reglages()` les remplace par un aperçu (`••••ab12`), et `lu()` par leur empreinte.
+
+La lecture reste sûre (`yaml.safe_load`). L'écriture (`enregistrer`) garde les explications écrites à la main dans le
+fichier et sa mise en forme : elle le relit « aller-retour » (ruamel.yaml), n'y change que les valeurs touchées, et le
+réécrit tel quel autour d'elles. Un fichier qui n'existe pas encore part de l'exemple, avec ses explications.
 """
 
 from __future__ import annotations
@@ -12,6 +16,9 @@ import threading
 from typing import Any
 
 import yaml
+from ruamel.yaml import YAML
+from ruamel.yaml.comments import CommentedMap
+from ruamel.yaml.scalarstring import ScalarString
 
 from api import chemins, periode
 
@@ -23,11 +30,8 @@ LIMITE_FILE_API = 4
 # « Relances automatiques » ne dépasse pas 3 (décision du 7 déc. 2026).
 RELANCES_MAX = 3
 _verrou = threading.Lock()
-
-EN_TETE = (
-    "# Réglages locaux d'Atelier 3D : clés d'API et chemins de ta machine.\n"
-    "# Fichier ignoré par Git ; modifié par l'écran Réglages.\n"
-)
+# Une valeur retirée de la config (`_changements`).
+_RETIREE = object()
 
 
 def _fusionner(defaut: dict, surcharge: dict) -> dict:
@@ -57,14 +61,88 @@ def charger() -> dict:
     return _fusionner(defauts(), local)
 
 
+def _aller_retour() -> YAML:
+    """Le lecteur et l'écrivain « aller-retour » du fichier : commentaires, guillemets, retraits et ordre gardés."""
+    y = YAML()
+    y.preserve_quotes = True
+    y.indent(mapping=2, sequence=4, offset=2)
+    y.width = 4096  # une longue valeur (un chemin) reste sur sa ligne
+    return y
+
+
+def _meme(avant: Any, apres: Any) -> bool:
+    return avant == apres and isinstance(avant, bool) == isinstance(apres, bool)
+
+
+def _changements(avant: Any, apres: Any, chemin: tuple = ()) -> list[tuple[tuple, Any]]:
+    """Les valeurs touchées entre deux configs : (chemin, nouvelle valeur), `_RETIREE` pour une valeur retirée."""
+    if not (isinstance(avant, dict) and isinstance(apres, dict)):
+        return [] if _meme(avant, apres) else [(chemin, apres)]
+    touchees = []
+    for cle, valeur in apres.items():
+        touchees += _changements(avant.get(cle, _RETIREE), valeur, (*chemin, cle))
+    touchees += [((*chemin, cle), _RETIREE) for cle in avant if cle not in apres]
+    return touchees
+
+
+def _ajouter(carte: CommentedMap, cle: str, valeur: Any) -> None:
+    """Une clé de plus au bout d'une section : les lignes vides qui suivaient la dernière (avant la section suivante)
+    restent après la nouvelle."""
+    derniere = next(reversed(carte), None) if len(carte) else None
+    carte[cle] = valeur
+    jetons = carte.ca.items.get(derniere) if derniere is not None else None
+    jeton = jetons[2] if jetons and len(jetons) > 2 else None
+    texte = getattr(jeton, "value", None)
+    if not isinstance(texte, str):
+        return
+    ligne, saut, vides = texte.partition("\n")
+    if saut and vides and not vides.strip():
+        suite = copy.copy(jeton)
+        jeton.value = ligne + saut
+        suite.value = saut + vides
+        carte.ca.items[cle] = [None, None, suite, None]
+
+
+def _poser(doc: CommentedMap, chemin: tuple, valeur: Any) -> None:
+    """Change une valeur du fichier lu « aller-retour », à sa place, son commentaire et ses guillemets gardés."""
+    carte = doc
+    for cle in chemin[:-1]:
+        suite = carte.get(cle)
+        if not isinstance(suite, dict):
+            suite = CommentedMap()
+            if cle in carte:
+                carte[cle] = suite
+            else:
+                _ajouter(carte, cle, suite)
+        carte = suite
+    cle = chemin[-1]
+    if valeur is _RETIREE:
+        carte.pop(cle, None)
+        return
+    ancienne = carte.get(cle)
+    if isinstance(valeur, str) and isinstance(ancienne, ScalarString):
+        valeur = type(ancienne)(valeur)  # entre les mêmes guillemets qu'avant
+    if cle in carte:
+        carte[cle] = valeur
+    else:
+        _ajouter(carte, cle, valeur)
+
+
 def enregistrer(cfg: dict) -> None:
+    """Écrit la config `cfg` (complète : défauts et fichier local, ses changements faits) dans config.local.yaml, en
+    n'y changeant que les valeurs touchées : les explications écrites à la main, leur place et la mise en forme du
+    fichier restent."""
     chemin = chemins.chemin_config()
     chemin.parent.mkdir(parents=True, exist_ok=True)
     with _verrou:
+        source = chemin if chemin.exists() else chemins.chemin_config_exemple()
+        y = _aller_retour()
+        doc = y.load(source.read_text(encoding="utf-8")) or CommentedMap()
+        for cle_chemin, valeur in _changements(charger(), cfg):
+            _poser(doc, cle_chemin, valeur)
         tmp = chemin.with_suffix(".yaml.tmp")
         with open(tmp, "w", encoding="utf-8") as f:
-            f.write(EN_TETE)
-            yaml.safe_dump(cfg, f, allow_unicode=True, sort_keys=False)
+            y.dump(doc, f)
         tmp.replace(chemin)
 
 
