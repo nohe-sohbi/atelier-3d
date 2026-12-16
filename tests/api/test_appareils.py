@@ -305,3 +305,16 @@ def test_le_chemin_d_un_outil_ne_se_change_et_ne_se_teste_que_sur_l_ordinateur(c
     assert (
         r.status_code == 200 and r.json()["outils"]["blender"]["chemin"] == "/opt/blender/blender"
     )
+
+
+def test_l_api_servie_seule_n_ecoute_que_l_ordinateur_et_lit_elle_meme_d_ou_vient_l_appel(
+    monkeypatch,
+):
+    """`python -m api` écoute 127.0.0.1, et uvicorn ne remplace pas le client direct par l'adresse de
+    X-Forwarded-For : seul api/acces.py la lit, et seulement d'un client direct en boucle locale."""
+    import api.__main__ as principal
+
+    lance = {}
+    monkeypatch.setattr(principal.uvicorn, "run", lambda *a, **k: lance.update(k))
+    assert principal.main([]) == 0
+    assert lance["host"] == "127.0.0.1" and lance["proxy_headers"] is False

@@ -96,7 +96,8 @@ api/            API FastAPI. Point d'entrée : api/main.py (app = create_app()).
                 accepté, toute route sous /api lui répond 403 (« En attente de ton accord sur l'ordinateur »), sauf
                 la santé et `/api/appareils/moi`, que lit sa page d'attente (`web/src/components/Acces.tsx`). Une
                 route lit d'où vient son appel par la dépendance `Appareil` (`api/dependances.py`) : None pour
-                l'ordinateur.
+                l'ordinateur. uvicorn ne remplace pas l'adresse du client direct par celle de X-Forwarded-For
+                (`proxy_headers=False`, `api/__main__.py`) : seul cet intergiciel la lit.
   config.py     Lecture/écriture de config.local.yaml (jamais de secret renvoyé en clair). `config.lu` : chaque réglage
                 de la page par son chemin pointé, une clé par son empreinte, ce que la page de Réglages dit avoir lu.
                 La lecture reste sûre (pyyaml, `yaml.safe_load`) ; l'écriture (`config.enregistrer`) relit le fichier

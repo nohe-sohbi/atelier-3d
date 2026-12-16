@@ -2,6 +2,9 @@
 
 Lancée seule (sans dev.py), l'API relance elle-même le worker quand « Relancer » est demandé depuis l'app : elle le
 dit ici, par `ATELIER_RELANCE`, que dev.py fixe à « lanceur » pour la lancer lui-même.
+
+D'où vient un appel, l'API le lit elle-même (api/acces.py) : uvicorn ne remplace pas l'adresse du client direct par
+celle de X-Forwarded-For (`proxy_headers=False`).
 """
 
 from __future__ import annotations
@@ -32,6 +35,9 @@ def main(argv: list[str] | None = None) -> int:
         reload=args.reload,
         reload_dirs=[str(Path(__file__).resolve().parent)] if args.reload else None,
         log_level="info",
+        # L'adresse du client direct reste la sienne : api/acces.py ne croit X-Forwarded-For que d'un client direct en
+        # boucle locale (le mandataire de l'interface), et n'en lit que la dernière adresse.
+        proxy_headers=False,
     )
     return 0
 
