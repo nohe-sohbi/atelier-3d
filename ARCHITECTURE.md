@@ -7,10 +7,10 @@ la référence fonctionnelle et ne se modifie pas ici. `make memoire` vérifie q
 
 | Service | Ce qu'il fait | Où il tourne |
 |---|---|---|
-| L'API | FastAPI, point d'entrée `api/main.py` (`create_app`) ; sert aussi l'interface construite (web/dist) | uvicorn, lancé par `dev.py`, port 8000 |
+| L'API | FastAPI, point d'entrée `api/main.py` (`create_app`) ; sert aussi l'interface construite (web/dist). Elle range chaque appel, l'ordinateur ou un appareil du réseau, et ne sert un appareil qu'une fois accepté sur l'ordinateur (`api/acces.py`) | uvicorn, lancé par `dev.py`, port 8000, sur 127.0.0.1 seulement |
 | Le worker | Boucle sur la table `taches` (files gpu, meshy, blender, api) ; un gestionnaire par type dans `worker/handlers` ; teste Blender et le vérificateur de fichiers à son démarrage | `worker/main.py`, lancé par `dev.py`, qui le relance quand il s'arrête : 3 fois au plus en 5 minutes, puis sur demande de l'app (« Relancer ») ; l'API lancée seule (`python -m api`) le lance elle-même |
 | La base | SQLite (`atelier.db`, WAL), migrations versionnées dans `api/migrations` | fichier local, chemin dans `api/chemins.py` |
-| L'interface | Vite + React + TypeScript (`web/src`), ne lit que l'API | Vite en développement (port 5173), sinon web/dist servi par l'API |
+| L'interface | Vite + React + TypeScript (`web/src`), ne lit que l'API | Vite en développement (port 5173), sinon web/dist servi par l'API ; ouverte au réseau (`python dev.py --reseau`), Vite écoute sur toutes les adresses et son mandataire passe chaque appel à l'API en ajoutant l'adresse de l'appareil à X-Forwarded-For (`xfwd`, `web/vite.config.ts`) |
 | Blender 5.2 LTS | Génère, finit, rend et dessine les versions, et exporte les .fbx du pack pour Unity et Unreal, sans fenêtre (`pipeline/blender.py`, `pipeline/bpy_principal.py`) | lancé par le worker, un à la fois |
 | glTF-Validator | Contrôle le .glb fini (`pipeline/validate.py`) | lancé par le worker |
 
@@ -63,6 +63,10 @@ La base se décrit par ses migrations (`api/migrations`) ; ce qui y sert aux rè
   sur la ligne d'un objet qu'elle ne repropose pas (`brief.choix_perdus`) ; elle attend « Reproposer »
   (`brief.appliquer_en_attente`) ou « Annuler » (`brief.oublier_en_attente`), et rien ne change avant. Valider la liste
   l'efface.
+- `appareils` (035) : les appareils du réseau, un téléphone ou un autre ordinateur, chacun reconnu à son jeton (un cookie
+  `HttpOnly`, `SameSite=Strict`, remis à sa première requête) que la table ne garde que haché (`appareils.hacher`) ; son
+  état (en attente de l'ordinateur, accepté, refusé), son adresse et son navigateur, qui le font reconnaître. Retiré, il
+  n'est plus là, et redemande l'accès s'il revient. Une demande en attente par adresse, `appareils.ATTENTES_MAX` au plus.
 - `gestes` (025) : la clé tirée au clic par l'écran pour un geste qui ne laisse pas d'état à relire (« Dupliquer le
   projet », « + Ajouter un objet », en-tête Idempotency-Key) et ce qu'il a rendu, gardés 10 minutes
   (`gestes.GARDEE_MIN`) : le même clic envoyé deux fois rend la même chose. Une clé de plus de 200 caractères
@@ -81,6 +85,16 @@ Un palliatif posé dans le code parce qu'il manque quelque chose en amont. Chacu
 
 ```
 api/            API FastAPI. Point d'entrée : api/main.py (app = create_app()).
+  acces.py      L'intergiciel « d'où vient l'appel » (`AccesDesAppareils`) : chaque appel est l'ordinateur où tourne
+                l'app, ou un appareil du réseau (`appareils.origine`). L'API ne croit X-Forwarded-For que d'un client
+                direct en boucle locale (le mandataire de l'interface) et n'en lit que la dernière adresse ; sans elle,
+                ou avec une dernière adresse en boucle locale, c'est l'ordinateur ; un client direct dont l'adresse est
+                une IP hors de la boucle locale est toujours un appareil. L'ordinateur passe sans lecture de la base ;
+                un appareil est reconnu à son jeton (`appareils.reconnaitre`), et tant que l'ordinateur ne l'a pas
+                accepté, toute route sous /api lui répond 403 (« En attente de ton accord sur l'ordinateur »), sauf
+                la santé et `/api/appareils/moi`, que lit sa page d'attente (`web/src/components/Acces.tsx`). Une
+                route lit d'où vient son appel par la dépendance `Appareil` (`api/dependances.py`) : None pour
+                l'ordinateur.
   config.py     Lecture/écriture de config.local.yaml (jamais de secret renvoyé en clair).
   periode.py    La période de Meshy : du jour de renouvellement réglé (du 1er au 28) au suivant, à l'heure de la
                 machine, jamais en UTC. Une seule règle, `periode.debut` (le début de la période) et `periode.prochain`
@@ -162,7 +176,9 @@ api/            API FastAPI. Point d'entrée : api/main.py (app = create_app()).
                 script ne sait pas faire est refusée avant de rien dépenser, `fabrication.taille_hors_script`),
                 noms_de_fichiers.py (le nom de dossier et de .zip qu'un nom de projet donne, `nom_de_dossier`,
                 sans dépendance : la migration 22 s'en sert, et une base s'ouvre sans `pipeline`),
-                adresses.py (les adresses des pages que le serveur écrit, /projets/{id}/{mot de l'étape} : une
+                appareils.py (les appareils du réseau : d'où vient un appel, leur jeton haché, la demande d'accès que
+                l'accueil de l'ordinateur montre, `appareils.bandeaux`, et la carte de Réglages, `appareils.carte` ;
+                seul l'ordinateur accepte, refuse ou retire), adresses.py (les adresses des pages que le serveur écrit, /projets/{id}/{mot de l'étape} : une
                 seule table des mots des étapes), refus.py (le format des refus et la traduction des règles des
                 modèles en phrases), accords.py (accorder un message avec le genre du nom d'un objet, que Claude
                 donne avec la liste ; sans genre connu, une tournure sans accord). Les travaux ont un nom d'écran

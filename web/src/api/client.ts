@@ -26,6 +26,16 @@ export class ErreurApi extends Error {
 }
 
 const PREFIXE = "/api";
+/** Un appareil du réseau que l'API ne sert pas (pas encore accepté sur l'ordinateur, ou refusé) : elle répond 403
+ *  avec `detail.acces`. L'écran passe alors à la page d'attente (components/Acces.tsx). */
+export const EVENEMENT_ACCES = "atelier:acces";
+
+/** Le refus d'un appareil que l'API ne sert pas : son état (« en_attente », « refuse »), ou null. */
+export function accesRefuse(statut: number, detail: unknown): string | null {
+  if (statut !== 403 || !detail || typeof detail !== "object") return null;
+  const acces = (detail as { acces?: unknown }).acces;
+  return typeof acces === "string" ? acces : null;
+}
 
 export async function api<T>(chemin: string, init?: RequestInit): Promise<T> {
   const entetes = new Headers(init?.headers);
@@ -70,6 +80,8 @@ export async function api<T>(chemin: string, init?: RequestInit): Promise<T> {
       typeof c.erreur === "string"
         ? c.erreur
         : `L'app a répondu par une erreur (code ${reponse.status})`;
+    if (accesRefuse(reponse.status, c.detail))
+      window.dispatchEvent(new Event(EVENEMENT_ACCES));
     throw new ErreurApi(reponse.status, erreur, c.detail, lireChamps(c.champs));
   }
   return corps as T;

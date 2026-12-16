@@ -23,6 +23,7 @@ import type {
   Styles,
 } from "../../api/types";
 import { Bandeau, NeFabriquePlus } from "../../components/Bandeau";
+import { estDemandeDAcces } from "../../components/demandesDAcces";
 import { BROUILLONS, useBrouillon } from "../../components/brouillon";
 import { ZoneDeTexte } from "../../components/Champ";
 import { Erreur } from "../../components/Etats";
@@ -95,7 +96,10 @@ export function Creer() {
   // garde ce qu'il montrait : le formulaire ne dépend pas d'eux.
   const lireBandeaux = useCallback(() => {
     api<Menu>("/menu")
-      .then((m) => setBandeaux(m.bandeaux ?? []))
+      // Une demande d'accès d'un appareil se montre sous l'en-tête, sur chaque page : l'accueil ne la répète pas.
+      .then((m) =>
+        setBandeaux((m.bandeaux ?? []).filter((b) => !estDemandeDAcces(b))),
+      )
       .catch(() => undefined);
   }, []);
 

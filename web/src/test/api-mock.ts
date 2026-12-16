@@ -1,5 +1,7 @@
 import { vi } from "vitest";
 import type {
+  AccesAppareil,
+  AppareilAccepte,
   DemandeClaudeCode,
   EnTeteLot,
   EssaiVue,
@@ -162,6 +164,36 @@ export const REGLAGES_BLENDER_UTILISE = depuis<Reglages>(
 );
 export const REGLAGES_RELANCES = depuis<Reglages & { taches: number[] }>(
   "POST /api/reglages/relancer/blender",
+);
+
+/* Ouverte au réseau : un téléphone (192.168.1.42) attend l'accord de l'ordinateur, qui voit sa demande à l'accueil et
+   l'accepte ; Réglages le montre, lu de l'ordinateur (« Retirer ») comme du téléphone. Un autre appareil, refusé. */
+export const ACCES_ORDINATEUR = depuis<AccesAppareil>("GET /api/appareils/moi");
+export const ACCES_EN_ATTENTE = depuis<AccesAppareil>(
+  "GET /api/appareils/moi#en_attente",
+);
+export const ACCES_ACCEPTE = depuis<AccesAppareil>(
+  "GET /api/appareils/moi#accepte",
+);
+export const ACCES_REFUSE = depuis<AccesAppareil>(
+  "GET /api/appareils/moi#refuse",
+);
+/** Ce que toute route répond à un appareil en attente (403). */
+export const REFUS_EN_ATTENTE = depuis<{ erreur: string; detail: unknown }>(
+  "GET /api/menu#en_attente",
+);
+export const MENU_DEMANDE_ACCES = depuis<Menu>("GET /api/menu#demande_acces");
+export const APPAREIL_ACCEPTE = depuis<
+  Omit<AppareilAccepte, "accepte_le" | "actions">
+>("POST /api/appareils/{id}/accepter");
+export const APPAREIL_RETIRE = depuis<{ id: number; retire: boolean }>(
+  "POST /api/appareils/{id}/retirer",
+);
+export const REGLAGES_APPAREIL_ACCEPTE = depuis<Reglages>(
+  "GET /api/reglages#appareil_accepte",
+);
+export const REGLAGES_TELEPHONE = depuis<Reglages>(
+  "GET /api/reglages#telephone",
 );
 
 /* Un lot de bout en bout (vraie API, Claude simulé, vrai passage du worker) : créé vide, brief rempli, liste proposée,

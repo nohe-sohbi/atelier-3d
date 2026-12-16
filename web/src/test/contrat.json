@@ -203,6 +203,11 @@
       "reel": {
         "meshy": "Passer Meshy en réel : chaque commande se paie avec les crédits de ton compte Meshy, 3 crédits l'image, 30 l'objet.",
         "claude": "Passer l'API Claude en réel : chaque appel se paie, en dollars. Une liste d'objets coûte 0,17 $ au plus ; un avis de l'IA, 0,05 $ au plus ; ton plafond du mois est de 5,00 $."
+      },
+      "appareils": {
+        "texte": "Seul cet ordinateur se sert de l'app",
+        "note": "Ouverte au réseau, l'app ne sert un téléphone qu'une fois accepté ici : sa demande s'affiche en haut de chaque page de cet ordinateur.",
+        "appareils": []
       }
     }
   },
@@ -908,6 +913,11 @@
       "reel": {
         "meshy": "Passer Meshy en réel : chaque commande se paie avec les crédits de ton compte Meshy, 3 crédits l'image, 30 l'objet.",
         "claude": "Passer l'API Claude en réel : chaque appel se paie, en dollars. Une liste d'objets coûte 0,17 $ au plus ; un avis de l'IA, 0,05 $ au plus ; ton plafond du mois est de 5,00 $."
+      },
+      "appareils": {
+        "texte": "Seul cet ordinateur se sert de l'app",
+        "note": "Ouverte au réseau, l'app ne sert un téléphone qu'une fois accepté ici : sa demande s'affiche en haut de chaque page de cet ordinateur.",
+        "appareils": []
       }
     }
   },
@@ -12588,6 +12598,11 @@
       "reel": {
         "meshy": "Passer Meshy en réel : chaque commande se paie avec les crédits de ton compte Meshy, 3 crédits l'image, 30 l'objet.",
         "claude": "Passer l'API Claude en réel : chaque appel se paie, en dollars. Une liste d'objets coûte 0,17 $ au plus ; un avis de l'IA, 0,05 $ au plus ; ton plafond du mois est de 5,00 $."
+      },
+      "appareils": {
+        "texte": "Seul cet ordinateur se sert de l'app",
+        "note": "Ouverte au réseau, l'app ne sert un téléphone qu'une fois accepté ici : sa demande s'affiche en haut de chaque page de cet ordinateur.",
+        "appareils": []
       }
     }
   },
@@ -12779,6 +12794,11 @@
       "reel": {
         "meshy": "Passer Meshy en réel : chaque commande se paie avec les crédits de ton compte Meshy, 3 crédits l'image, 30 l'objet.",
         "claude": "Passer l'API Claude en réel : chaque appel se paie, en dollars. Une liste d'objets coûte 0,17 $ au plus ; un avis de l'IA, 0,05 $ au plus ; ton plafond du mois est de 5,00 $."
+      },
+      "appareils": {
+        "texte": "Seul cet ordinateur se sert de l'app",
+        "note": "Ouverte au réseau, l'app ne sert un téléphone qu'une fois accepté ici : sa demande s'affiche en haut de chaque page de cet ordinateur.",
+        "appareils": []
       }
     }
   },
@@ -12944,6 +12964,11 @@
       "reel": {
         "meshy": "Passer Meshy en réel : chaque commande se paie avec les crédits de ton compte Meshy, 3 crédits l'image, 30 l'objet.",
         "claude": "Passer l'API Claude en réel : chaque appel se paie, en dollars. Une liste d'objets coûte 0,17 $ au plus ; un avis de l'IA, 0,05 $ au plus ; ton plafond du mois est de 5,00 $."
+      },
+      "appareils": {
+        "texte": "Seul cet ordinateur se sert de l'app",
+        "note": "Ouverte au réseau, l'app ne sert un téléphone qu'une fois accepté ici : sa demande s'affiche en haut de chaque page de cet ordinateur.",
+        "appareils": []
       }
     },
     "taches": [
@@ -14121,5 +14146,470 @@
       "objet_id": 23,
       "tache_id": 21
     }
+  },
+  "GET /api/appareils/moi": {
+    "acces": "ordinateur",
+    "texte": null,
+    "aide": null,
+    "adresse": null
+  },
+  "GET /api/menu#en_attente": {
+    "erreur": "En attente de ton accord sur l'ordinateur",
+    "detail": {
+      "acces": "en_attente"
+    }
+  },
+  "GET /api/appareils/moi#en_attente": {
+    "acces": "en_attente",
+    "texte": "En attente de ton accord sur l'ordinateur",
+    "aide": "Sur l'ordinateur où tourne l'app, accepte cet appareil : sa demande y est affichée, avec son adresse.",
+    "adresse": "192.168.1.42"
+  },
+  "GET /api/menu#demande_acces": {
+    "badges": {
+      "lots": 4,
+      "bibliotheque": 2,
+      "generateurs": 1
+    },
+    "collections": [
+      {
+        "id": 1,
+        "nom": "Collection test",
+        "couleur": "#B5582E",
+        "nombre": 2
+      }
+    ],
+    "credits": {
+      "restants": 826,
+      "total": 1000,
+      "utilises": 174,
+      "mode": "simule",
+      "texte": "826 crédits (simulé)",
+      "renouvellement": "Renouvelés le 1er novembre"
+    },
+    "bandeaux": [
+      {
+        "id": "demande_acces_1",
+        "texte": "Un appareil demande l'accès : 192.168.1.42 · Safari sur iPhone",
+        "actions": [
+          {
+            "texte": "Accepter",
+            "post": "/api/appareils/1/accepter"
+          },
+          {
+            "texte": "Refuser",
+            "post": "/api/appareils/1/refuser"
+          }
+        ]
+      },
+      {
+        "id": "blender_introuvable",
+        "texte": "Blender est introuvable : rien ne peut être fabriqué",
+        "actions": [
+          {
+            "texte": "Régler",
+            "vers": "/reglages"
+          }
+        ]
+      },
+      {
+        "id": "ne_fabrique_plus",
+        "texte": "L'app ne fabrique plus",
+        "actions": [
+          {
+            "texte": "Relancer",
+            "post": "/api/worker/relancer"
+          }
+        ]
+      }
+    ],
+    "travail_en_cours": false
+  },
+  "POST /api/appareils/{id}/accepter": {
+    "id": 1,
+    "etat": "accepte",
+    "texte": "192.168.1.42 · Safari sur iPhone"
+  },
+  "GET /api/appareils/moi#accepte": {
+    "acces": "accepte",
+    "texte": null,
+    "aide": null,
+    "adresse": "192.168.1.42"
+  },
+  "GET /api/reglages#appareil_accepte": {
+    "services": {
+      "meshy": {
+        "mode": "simule",
+        "cle_api_definie": true,
+        "cle_api_apercu": "••••ab12",
+        "credits_mensuels": 1000,
+        "plafond_mensuel_credits": 1000,
+        "renouvellement_jour": 1,
+        "alerte_pct": 80
+      },
+      "claude": {
+        "mode": "simule",
+        "cle_api_definie": false,
+        "cle_api_apercu": "",
+        "modele": "claude-sonnet-5-5",
+        "plafond_mensuel_usd": 5.0
+      },
+      "comfyui": {
+        "mode": "simule",
+        "url": "http://127.0.0.1:8188"
+      },
+      "itchio": {
+        "mode": "simule",
+        "cle_api_definie": true,
+        "cle_api_apercu": "••••zz99",
+        "compte": "mon-compte",
+        "canal": "assets"
+      }
+    },
+    "outils": {
+      "blender": {
+        "chemin": "/opt/blender-5.2/blender"
+      },
+      "gltf_validator": {
+        "chemin": "gltf_validator"
+      },
+      "butler": {
+        "chemin": "butler"
+      }
+    },
+    "bibliotheque": {
+      "dossier": "assets",
+      "purge_rejets_jours": 30
+    },
+    "files": {
+      "gpu": 1,
+      "meshy": 1,
+      "blender": 2,
+      "relances_max": 3
+    },
+    "notifications": {
+      "app": true,
+      "bureau": false
+    },
+    "etat": {
+      "meshy_solde": {
+        "restants": 826,
+        "total": 1000,
+        "utilises": 174,
+        "mode": "simule",
+        "texte": "826 crédits (simulé)"
+      },
+      "claude_depense_mois": {
+        "usd": 0.0,
+        "appels": 0,
+        "briefs": 0,
+        "avis": 0,
+        "appels_simules": 0,
+        "sans_tarif": 0
+      },
+      "outils": {
+        "blender": {
+          "present": false,
+          "suggestion": null,
+          "test": {
+            "etat": "Introuvable",
+            "texte": "Introuvable · testé à 8 h 00",
+            "ok": false,
+            "message": "Blender introuvable à « /opt/blender-5.2/blender »",
+            "teste_le": "2026-10-18T08:00:00Z"
+          },
+          "actions": []
+        },
+        "gltf_validator": {
+          "present": false,
+          "test": {
+            "etat": "Introuvable",
+            "texte": "Introuvable · testé à 8 h 00",
+            "ok": false,
+            "message": "glTF-Validator introuvable (gltf_validator) : installe-le depuis github.com/KhronosGroup/glTF-Validator et renseigne son chemin",
+            "teste_le": "2026-10-18T08:00:00Z"
+          },
+          "actions": []
+        },
+        "butler": {
+          "present": false,
+          "test": {
+            "etat": "Non testé",
+            "texte": "Non testé",
+            "ok": null,
+            "message": "",
+            "teste_le": null
+          },
+          "actions": []
+        },
+        "git_lfs": {
+          "present": true,
+          "test": {
+            "etat": "Non testé",
+            "texte": "Non testé",
+            "ok": null,
+            "message": "",
+            "teste_le": null
+          },
+          "actions": []
+        }
+      },
+      "services": {
+        "meshy": {
+          "test": {
+            "etat": "Non testé",
+            "texte": "Non testé",
+            "ok": null,
+            "message": "",
+            "teste_le": null
+          }
+        },
+        "claude": {
+          "test": {
+            "etat": "Simulé · rien n'est relié",
+            "texte": "Simulé · rien n'est relié · testé à 8 h 00",
+            "ok": null,
+            "message": "API Claude simulée, modèle claude-sonnet-5-5",
+            "teste_le": "2026-10-18T08:00:00Z"
+          }
+        },
+        "comfyui": {
+          "test": {
+            "etat": "Simulé · rien n'est relié",
+            "texte": "Simulé · rien n'est relié · testé à 8 h 00",
+            "ok": null,
+            "message": "ComfyUI simulé (GPU simulée, 12 Go)",
+            "teste_le": "2026-10-18T08:00:00Z"
+          }
+        },
+        "itchio": {
+          "test": {
+            "etat": "Non testé",
+            "texte": "Non testé",
+            "ok": null,
+            "message": "",
+            "teste_le": null
+          }
+        }
+      },
+      "notes": {
+        "files.relances_max": "Un objet fait par IA qui rate ses contrôles est recommandé à Meshy : 30 crédits chaque fois."
+      },
+      "reel": {
+        "meshy": "Passer Meshy en réel : chaque commande se paie avec les crédits de ton compte Meshy, 3 crédits l'image, 30 l'objet.",
+        "claude": "Passer l'API Claude en réel : chaque appel se paie, en dollars. Une liste d'objets coûte 0,17 $ au plus ; un avis de l'IA, 0,05 $ au plus ; ton plafond du mois est de 5,00 $."
+      },
+      "appareils": {
+        "texte": "Ouverte aux appareils de ton réseau",
+        "note": "Ouverte au réseau, l'app ne sert un téléphone qu'une fois accepté ici : sa demande s'affiche en haut de chaque page de cet ordinateur.",
+        "appareils": [
+          {
+            "id": 1,
+            "etat": "accepte",
+            "texte": "192.168.1.42 · Safari sur iPhone",
+            "accepte_le": "2026-10-18T08:00:00Z",
+            "actions": [
+              {
+                "texte": "Retirer",
+                "post": "/api/appareils/1/retirer"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  "GET /api/reglages#telephone": {
+    "services": {
+      "meshy": {
+        "mode": "simule",
+        "cle_api_definie": true,
+        "cle_api_apercu": "••••ab12",
+        "credits_mensuels": 1000,
+        "plafond_mensuel_credits": 1000,
+        "renouvellement_jour": 1,
+        "alerte_pct": 80
+      },
+      "claude": {
+        "mode": "simule",
+        "cle_api_definie": false,
+        "cle_api_apercu": "",
+        "modele": "claude-sonnet-5-5",
+        "plafond_mensuel_usd": 5.0
+      },
+      "comfyui": {
+        "mode": "simule",
+        "url": "http://127.0.0.1:8188"
+      },
+      "itchio": {
+        "mode": "simule",
+        "cle_api_definie": true,
+        "cle_api_apercu": "••••zz99",
+        "compte": "mon-compte",
+        "canal": "assets"
+      }
+    },
+    "outils": {
+      "blender": {
+        "chemin": "/opt/blender-5.2/blender"
+      },
+      "gltf_validator": {
+        "chemin": "gltf_validator"
+      },
+      "butler": {
+        "chemin": "butler"
+      }
+    },
+    "bibliotheque": {
+      "dossier": "assets",
+      "purge_rejets_jours": 30
+    },
+    "files": {
+      "gpu": 1,
+      "meshy": 1,
+      "blender": 2,
+      "relances_max": 3
+    },
+    "notifications": {
+      "app": true,
+      "bureau": false
+    },
+    "etat": {
+      "meshy_solde": {
+        "restants": 826,
+        "total": 1000,
+        "utilises": 174,
+        "mode": "simule",
+        "texte": "826 crédits (simulé)"
+      },
+      "claude_depense_mois": {
+        "usd": 0.0,
+        "appels": 0,
+        "briefs": 0,
+        "avis": 0,
+        "appels_simules": 0,
+        "sans_tarif": 0
+      },
+      "outils": {
+        "blender": {
+          "present": false,
+          "suggestion": null,
+          "test": {
+            "etat": "Introuvable",
+            "texte": "Introuvable · testé à 8 h 00",
+            "ok": false,
+            "message": "Blender introuvable à « /opt/blender-5.2/blender »",
+            "teste_le": "2026-10-18T08:00:00Z"
+          },
+          "actions": []
+        },
+        "gltf_validator": {
+          "present": false,
+          "test": {
+            "etat": "Introuvable",
+            "texte": "Introuvable · testé à 8 h 00",
+            "ok": false,
+            "message": "glTF-Validator introuvable (gltf_validator) : installe-le depuis github.com/KhronosGroup/glTF-Validator et renseigne son chemin",
+            "teste_le": "2026-10-18T08:00:00Z"
+          },
+          "actions": []
+        },
+        "butler": {
+          "present": false,
+          "test": {
+            "etat": "Non testé",
+            "texte": "Non testé",
+            "ok": null,
+            "message": "",
+            "teste_le": null
+          },
+          "actions": []
+        },
+        "git_lfs": {
+          "present": true,
+          "test": {
+            "etat": "Non testé",
+            "texte": "Non testé",
+            "ok": null,
+            "message": "",
+            "teste_le": null
+          },
+          "actions": []
+        }
+      },
+      "services": {
+        "meshy": {
+          "test": {
+            "etat": "Non testé",
+            "texte": "Non testé",
+            "ok": null,
+            "message": "",
+            "teste_le": null
+          }
+        },
+        "claude": {
+          "test": {
+            "etat": "Simulé · rien n'est relié",
+            "texte": "Simulé · rien n'est relié · testé à 8 h 00",
+            "ok": null,
+            "message": "API Claude simulée, modèle claude-sonnet-5-5",
+            "teste_le": "2026-10-18T08:00:00Z"
+          }
+        },
+        "comfyui": {
+          "test": {
+            "etat": "Simulé · rien n'est relié",
+            "texte": "Simulé · rien n'est relié · testé à 8 h 00",
+            "ok": null,
+            "message": "ComfyUI simulé (GPU simulée, 12 Go)",
+            "teste_le": "2026-10-18T08:00:00Z"
+          }
+        },
+        "itchio": {
+          "test": {
+            "etat": "Non testé",
+            "texte": "Non testé",
+            "ok": null,
+            "message": "",
+            "teste_le": null
+          }
+        }
+      },
+      "notes": {
+        "files.relances_max": "Un objet fait par IA qui rate ses contrôles est recommandé à Meshy : 30 crédits chaque fois."
+      },
+      "reel": {
+        "meshy": "Passer Meshy en réel : chaque commande se paie avec les crédits de ton compte Meshy, 3 crédits l'image, 30 l'objet.",
+        "claude": "Passer l'API Claude en réel : chaque appel se paie, en dollars. Une liste d'objets coûte 0,17 $ au plus ; un avis de l'IA, 0,05 $ au plus ; ton plafond du mois est de 5,00 $."
+      },
+      "appareils": {
+        "texte": "Ouverte aux appareils de ton réseau",
+        "note": "Seul l'ordinateur où tourne l'app accepte, refuse ou retire un appareil",
+        "appareils": [
+          {
+            "id": 1,
+            "etat": "accepte",
+            "texte": "192.168.1.42 · Safari sur iPhone",
+            "accepte_le": "2026-10-18T08:00:00Z",
+            "actions": []
+          }
+        ]
+      }
+    }
+  },
+  "POST /api/appareils/{id}/refuser": {
+    "id": 2,
+    "etat": "refuse",
+    "texte": "192.168.1.77 · Safari sur iPhone"
+  },
+  "GET /api/appareils/moi#refuse": {
+    "acces": "refuse",
+    "texte": "L'ordinateur a refusé l'accès à cet appareil",
+    "aide": null,
+    "adresse": "192.168.1.77"
+  },
+  "POST /api/appareils/{id}/retirer": {
+    "id": 1,
+    "retire": true
   }
 }

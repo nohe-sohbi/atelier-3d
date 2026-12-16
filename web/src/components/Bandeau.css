@@ -34,3 +34,18 @@
   font-size: 13.5px;
   line-height: 1.5;
 }
+/* Les demandes d'accès des appareils du réseau, sous l'en-tête de chaque page de l'ordinateur. */
+.demandes-d-acces {
+  width: 100%;
+  max-width: 1360px;
+  margin: 16px auto 0;
+  padding: 0 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+@media (max-width: 1000px) {
+  .demandes-d-acces {
+    padding: 0 16px;
+  }
+}

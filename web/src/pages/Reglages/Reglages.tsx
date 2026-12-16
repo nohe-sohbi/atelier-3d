@@ -194,6 +194,8 @@ export function Reglages() {
   const [refus, setRefus] = useState<Partial<Record<OutilReparable, string>>>(
     {},
   );
+  // « Retirer » un appareil du réseau, refusé : dit dans sa carte.
+  const [refusAppareils, setRefusAppareils] = useState<string | null>(null);
   const [enregistrement, setEnregistrement] = useState(false);
   const [confirmation, setConfirmation] = useState<string | null>(null);
   // L'interrupteur d'un service payant vient de passer à « Réel » : l'écran pose d'abord la question, avec son prix.
@@ -429,6 +431,20 @@ export function Reglages() {
       setRefus((x) => ({ ...x, [outil]: undefined }));
     } catch (e) {
       setRefus((x) => ({ ...x, [outil]: messageErreur(e) }));
+    }
+  };
+
+  /** Après « Retirer » un appareil du réseau : la carte des appareils se relit ; le reste de la page, et ce qui y est
+   *  tapé, ne bouge pas. */
+  const relireAppareils = async () => {
+    try {
+      const r = await api<ReglagesApi>("/reglages");
+      setCharge((c) =>
+        c ? { ...c, etat: { ...c.etat, appareils: r.etat.appareils } } : c,
+      );
+      setRefusAppareils(null);
+    } catch (e) {
+      setRefusAppareils(messageErreur(e));
     }
   };
 
@@ -892,6 +908,42 @@ export function Reglages() {
             </p>
           </div>
         </div>
+      </section>
+
+      {/* ---------- Appareils du réseau ---------- */}
+      <section aria-labelledby="appareils-h" className="reglages__carte">
+        <h2 id="appareils-h" className="reglages__h2">
+          Appareils de ton réseau
+        </h2>
+        <p className="reglages__ouverture">{etat.appareils.texte}</p>
+        {etat.appareils.appareils.length > 0 ? (
+          <ul role="list" className="reglages__appareils">
+            {etat.appareils.appareils.map((a) => (
+              <li key={a.id} className="reglages__appareil">
+                <span className="mono">{a.texte}</span>
+                {a.actions.map((action) => (
+                  <BoutonAction
+                    key={action.texte}
+                    action={action}
+                    className="bouton bouton--petit"
+                    ariaLabel={`${action.texte} : ${a.texte}`}
+                    onFait={relireAppareils}
+                    onErreur={setRefusAppareils}
+                  />
+                ))}
+              </li>
+            ))}
+          </ul>
+        ) : null}
+        <p className="note reglages__note-appareils">{etat.appareils.note}</p>
+        {refusAppareils ? (
+          <span
+            role="alert"
+            className="reglages__message-test reglages__message-test--erreur"
+          >
+            {refusAppareils}
+          </span>
+        ) : null}
       </section>
 
       {/* ---------- File de tâches ---------- */}

@@ -1,5 +1,5 @@
-"""Ce que l'app dit d'elle-même en tête de l'accueil : Blender introuvable ou qui ne répond pas, l'app qui ne
-fabrique plus.
+"""Ce que l'app dit d'elle-même en tête de l'accueil : un appareil du réseau qui demande l'accès (sur l'ordinateur
+seulement), Blender introuvable ou qui ne répond pas, l'app qui ne fabrique plus.
 
 Chaque bandeau : {id, texte, actions}. Celui de Blender suit le dernier test gardé de son chemin enregistré
 (`derniers_tests`) : lire le menu ne lance jamais Blender. Celui du worker est son état même (`workers.etat`).
@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import sqlite3
 
-from api.services import derniers_tests, outils, workers
+from api.services import appareils, derniers_tests, outils, workers
 
 SANS_BLENDER = "Blender est introuvable : rien ne peut être fabriqué"
 BLENDER_MUET = "Blender ne répond pas : rien ne peut être fabriqué"
@@ -33,8 +33,11 @@ def blender_muet(conn: sqlite3.Connection, cfg: dict) -> bool:
     return test is not None and test["etat"] == ERREUR
 
 
-def lister(conn: sqlite3.Connection, cfg: dict) -> list[dict]:
-    bandeaux = []
+def lister(conn: sqlite3.Connection, cfg: dict, sur_l_ordinateur: bool = True) -> list[dict]:
+    """Les bandeaux de l'accueil. `sur_l_ordinateur` : l'appel vient de l'ordinateur où tourne l'app, le seul qui voit
+    les demandes d'accès des appareils du réseau (« Un appareil demande l'accès », avec « Accepter » et « Refuser »).
+    """
+    bandeaux = appareils.bandeaux(conn) if sur_l_ordinateur else []
     if blender_introuvable(conn, cfg):
         bandeaux.append(
             {

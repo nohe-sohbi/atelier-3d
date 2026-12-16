@@ -252,3 +252,31 @@
   margin-top: 14px;
   border-top: 1px solid var(--separateur);
 }
+
+/* Les appareils du réseau : « Ouverte aux appareils de ton réseau », chacun avec « Retirer ». */
+.reglages__ouverture {
+  margin-top: 8px;
+  font-size: 14px;
+  font-weight: 500;
+}
+.reglages__appareils {
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.reglages__appareil {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  font-size: 13.5px;
+  overflow-wrap: anywhere;
+}
+.reglages__note-appareils {
+  display: block;
+  margin: 10px 0;
+}

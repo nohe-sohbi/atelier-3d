@@ -1,5 +1,5 @@
 """Menu de gauche : badges et collections épinglées (base), jauge de crédits Meshy (adaptateur), et les bandeaux
-de l'accueil (Blender introuvable, l'app qui ne fabrique plus).
+de l'accueil (un appareil qui demande l'accès, Blender introuvable, l'app qui ne fabrique plus).
 
 `credits` vaut None quand le solde n'a pas pu être lu : l'interface le dit, sans chiffre inventé.
 """
@@ -11,7 +11,7 @@ from datetime import datetime
 from fastapi import APIRouter
 
 from api import db, periode
-from api.dependances import Config, Db
+from api.dependances import Appareil, Config, Db
 from api.services import bandeaux, workers
 from api.services import credits as credits_svc
 from api.services import lots as lots_svc
@@ -44,7 +44,7 @@ def texte_renouvellement(jour: int, maintenant: datetime | None = None) -> str:
 
 
 @router.get("/menu")
-def menu(conn: Db, cfg: Config) -> dict:
+def menu(conn: Db, cfg: Config, appareil: Appareil) -> dict:
     def n(sql: str) -> int:
         return int(db.une(conn, sql)["n"])
 
@@ -82,7 +82,7 @@ def menu(conn: Db, cfg: Config) -> dict:
         "badges": badges,
         "collections": collections,
         "credits": credits,
-        "bandeaux": bandeaux.lister(conn, cfg),
+        "bandeaux": bandeaux.lister(conn, cfg, appareil is None),
         # L'app travaille : un travail tourne ou attend son tour, et quelqu'un le prend. L'en-tête relit alors le
         # menu plus souvent, et le compteur de crédits suit chaque dépense sans recharger la page.
         "travail_en_cours": worker["actif"] and worker["en_cours"] + worker["en_attente"] > 0,

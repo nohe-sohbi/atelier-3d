@@ -4,6 +4,7 @@
 - Si web/dist/index.html existe, l'interface construite est servie à / avec repli SPA.
 - Erreurs en JSON : {"erreur": "...", "detail": ...} ; un refus qui vient de champs porte aussi `champs`, la phrase à
   afficher sous chacun (api/services/refus.py).
+- Ouverte au réseau, l'API ne sert un appareil qu'une fois accepté sur l'ordinateur (api/acces.py).
 """
 
 from __future__ import annotations
@@ -22,6 +23,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from api import VERSION, chemins, db
 from api import routes as paquet_routes
+from api.acces import AccesDesAppareils
 from api.services import refus
 
 ORIGINES = ["http://127.0.0.1:5173", "http://localhost:5173"]
@@ -76,6 +78,8 @@ def create_app() -> FastAPI:
         allow_methods=["*"],
         allow_headers=["*"],
     )
+    # D'où vient chaque appel : un appareil du réseau n'est servi qu'une fois accepté sur l'ordinateur.
+    app.add_middleware(AccesDesAppareils)
     for routeur in decouvrir_routeurs():
         app.include_router(routeur, prefix="/api")
     # Le plan demande « une route /sante qui répond ok » : la même route, aussi hors de /api.

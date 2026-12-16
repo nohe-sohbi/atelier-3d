@@ -43,6 +43,11 @@ FIN = "\033[0m"
 RELANCES_MAX = 3
 FENETRE_RELANCES_S = 300.0
 RIEN, RELANCER, ABANDONNER = "rien", "relancer", "abandonner"
+# Ouverte au réseau (--reseau), l'app ne sert un appareil qu'une fois accepté sur cet ordinateur.
+ACCEPTER_UN_APPAREIL = (
+    "Chaque appareil attend ton accord : sur cet ordinateur, l'app affiche « Un appareil demande l'accès » avec "
+    "son adresse ; « Accepter » lui ouvre l'app, « Retirer », dans Réglages, la lui referme."
+)
 
 
 def dire(texte: str) -> None:
@@ -559,8 +564,8 @@ def main(argv: list[str] | None = None) -> int:
                 ip = adresse_reseau()
                 dire(
                     f"Depuis un autre appareil du réseau : http://{ip or '<adresse de cette machine>'}:{port_web}"
-                    " (sans mot de passe : réseau de confiance seulement)"
                 )
+                dire(ACCEPTER_UN_APPAREIL)
             if not args.sans_navigateur:
                 webbrowser.open(adresse)
         elif all(p.poll() is None for p in sans_worker.values()):

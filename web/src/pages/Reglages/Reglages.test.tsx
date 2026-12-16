@@ -3,9 +3,12 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Reglages as ReglagesApi, ReglagesEnvoyes } from "../../api/types";
 import {
+  APPAREIL_RETIRE,
   MENU_VIDE,
   NOTIFICATIONS_VIDES,
   REGLAGES,
+  REGLAGES_APPAREIL_ACCEPTE,
+  REGLAGES_TELEPHONE,
   REGLAGES_BLENDER_AILLEURS,
   REGLAGES_BLENDER_UTILISE,
   REGLAGES_RELANCES,
@@ -47,6 +50,78 @@ function carte(nom: string) {
 }
 
 describe("Réglages", () => {
+  it("« Ouverte aux appareils de ton réseau » : chaque appareil accepté avec « Retirer », qui relit la carte sans rien perdre de ce qui est tapé", async () => {
+    let lu = REGLAGES_APPAREIL_ACCEPTE;
+    const { appels } = monter({
+      "GET /api/reglages": () => lu,
+      "POST /api/appareils/1/retirer": () => {
+        lu = {
+          ...REGLAGES_APPAREIL_ACCEPTE,
+          etat: {
+            ...REGLAGES_APPAREIL_ACCEPTE.etat,
+            appareils: REGLAGES.etat.appareils,
+          },
+        };
+        return APPAREIL_RETIRE;
+      },
+    });
+    const utilisateur = userEvent.setup();
+    rendreApp("/reglages");
+    const carteAppareils = within(
+      await screen.findByRole("region", { name: "Appareils de ton réseau" }),
+    );
+    expect(
+      carteAppareils.getByText("Ouverte aux appareils de ton réseau"),
+    ).toBeInTheDocument();
+    expect(
+      carteAppareils.getByText("192.168.1.42 · Safari sur iPhone"),
+    ).toBeInTheDocument();
+    const credits = screen.getByLabelText("Crédits mensuels");
+    await utilisateur.clear(credits);
+    await utilisateur.type(credits, "2000");
+
+    await utilisateur.click(
+      carteAppareils.getByRole("button", {
+        name: "Retirer : 192.168.1.42 · Safari sur iPhone",
+      }),
+    );
+    expect(
+      appels.some(
+        (a) => a.methode === "POST" && a.chemin === "/api/appareils/1/retirer",
+      ),
+    ).toBe(true);
+    expect(
+      await carteAppareils.findByText("Seul cet ordinateur se sert de l'app"),
+    ).toBeInTheDocument();
+    expect(
+      carteAppareils.queryByText("192.168.1.42 · Safari sur iPhone"),
+    ).not.toBeInTheDocument();
+    expect(
+      carteAppareils.getByText(REGLAGES.etat.appareils.note),
+    ).toBeVisible();
+    // Ce qui était tapé ailleurs dans la page reste.
+    expect(credits).toHaveValue("2000");
+  });
+
+  it("lue d'un appareil du réseau, la carte des appareils ne propose pas de retirer : seul l'ordinateur le fait", async () => {
+    monter({ "GET /api/reglages": REGLAGES_TELEPHONE });
+    rendreApp("/reglages");
+    const carteAppareils = within(
+      await screen.findByRole("region", { name: "Appareils de ton réseau" }),
+    );
+    expect(
+      carteAppareils.getByText("192.168.1.42 · Safari sur iPhone"),
+    ).toBeInTheDocument();
+    expect(
+      carteAppareils.queryByRole("button", { name: /Retirer/ }),
+    ).not.toBeInTheDocument();
+    expect(
+      carteAppareils.getByText(
+        "Seul l'ordinateur où tourne l'app accepte, refuse ou retire un appareil",
+      ),
+    ).toBeInTheDocument();
+  });
+
   it("« Relances automatiques » dit son prix, au tarif que donne l'API", async () => {
     monter();
     rendreApp("/reglages");

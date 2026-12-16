@@ -32,6 +32,12 @@ RENOUVELLEMENT_FIGE = "Renouvelés le 1er novembre"
 BLENDER_AILLEURS = "/opt/blender-5.2/blender"
 POIDS_ZIP_FIGE = 54_000
 SERVICES_TESTES = ("meshy", "claude", "comfyui", "itchio", "blender", "gltf_validator")
+# Un téléphone du réseau, par le mandataire de l'interface ouverte au réseau (api/acces.py).
+TELEPHONE = "192.168.1.42"
+NAVIGATEUR_TELEPHONE = (
+    "Mozilla/5.0 (iPhone; CPU iPhone OS 18_2 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) "
+    "Version/18.2 Mobile/15E148 Safari/604.1"
+)
 
 
 def _remplir(conn, client) -> None:
@@ -391,6 +397,7 @@ def generer() -> dict:
                 _echecs(client, contrat)
                 _outils(client, contrat)
                 _etape_objets(client, contrat)
+                _appareils(client, contrat)
     return normaliser(contrat)
 
 
@@ -675,6 +682,45 @@ def _outils(client, contrat: dict) -> None:
             contrat["POST /api/reglages/relancer/blender"] = client.post(
                 "/api/reglages/relancer/blender"
             ).json()
+
+
+def _appareils(client, contrat: dict) -> None:
+    """Ouverte au réseau : un téléphone attend l'accord de l'ordinateur (sa page d'attente), l'ordinateur voit sa
+    demande à l'accueil et l'accepte ; Réglages le montre, lu de l'ordinateur (« Retirer ») comme du téléphone. Un
+    autre appareil, refusé, reste dehors."""
+    from fastapi.testclient import TestClient
+
+    def appareil(adresse: str) -> TestClient:
+        return TestClient(
+            client.app,
+            client=("127.0.0.1", 51234),
+            headers={"X-Forwarded-For": adresse, "User-Agent": NAVIGATEUR_TELEPHONE},
+        )
+
+    telephone = appareil(TELEPHONE)
+    contrat["GET /api/appareils/moi"] = client.get("/api/appareils/moi").json()
+    contrat["GET /api/menu#en_attente"] = telephone.get("/api/menu").json()
+    contrat["GET /api/appareils/moi#en_attente"] = telephone.get("/api/appareils/moi").json()
+    menu = client.get("/api/menu").json()
+    contrat["GET /api/menu#demande_acces"] = menu
+    demande = next(b for b in menu["bandeaux"] if b["id"].startswith("demande_acces_"))
+    accepter = next(a for a in demande["actions"] if a["texte"] == "Accepter")
+    contrat["POST /api/appareils/{id}/accepter"] = client.post(accepter["post"]).json()
+    contrat["GET /api/appareils/moi#accepte"] = telephone.get("/api/appareils/moi").json()
+    contrat["GET /api/reglages#appareil_accepte"] = client.get("/api/reglages").json()
+    contrat["GET /api/reglages#telephone"] = telephone.get("/api/reglages").json()
+    autre = appareil("192.168.1.77")
+    autre.get("/api/menu")
+    demande = next(
+        b
+        for b in client.get("/api/menu").json()["bandeaux"]
+        if b["id"].startswith("demande_acces_")
+    )
+    refuser = next(a for a in demande["actions"] if a["texte"] == "Refuser")
+    contrat["POST /api/appareils/{id}/refuser"] = client.post(refuser["post"]).json()
+    contrat["GET /api/appareils/moi#refuse"] = autre.get("/api/appareils/moi").json()
+    retirer = contrat["GET /api/reglages#appareil_accepte"]["etat"]["appareils"]["appareils"][0]
+    contrat["POST /api/appareils/{id}/retirer"] = client.post(retirer["actions"][0]["post"]).json()
 
 
 def _etape_objets(client, contrat: dict) -> None:

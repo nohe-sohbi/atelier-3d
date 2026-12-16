@@ -42,6 +42,7 @@ TABLES = {
     "demandes_generateurs",
     "workers",
     "gestes",
+    "appareils",
 }
 
 
@@ -61,6 +62,7 @@ def test_migrations_appliquees_et_idempotentes(atelier, conn):
         32,
         33,
         34,
+        35,
         40,
         41,
         50,

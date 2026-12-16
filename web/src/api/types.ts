@@ -30,7 +30,8 @@ export interface MenuCredits {
 }
 
 /** Ce que l'app dit d'elle-même en tête de l'accueil : « Blender est introuvable : rien ne peut être fabriqué »
- *  (avec « Régler »), « L'app ne fabrique plus » (avec « Relancer »). */
+ *  (avec « Régler »), « L'app ne fabrique plus » (avec « Relancer ») ; sur l'ordinateur, « Un appareil demande
+ *  l'accès : 192.168.1.42 · Safari sur iPhone » (avec « Accepter » et « Refuser »), d'id `demande_acces_<n>`. */
 export interface Bandeau {
   id: string;
   texte: string;
@@ -193,6 +194,36 @@ export interface ReglagesEtat {
   notes: Record<string, string>;
   /** Ce que l'écran demande avant de passer un service en « Réel », d'après les tarifs de son adaptateur réel. */
   reel: Record<"meshy" | "claude", string>;
+  /** Les appareils du réseau que l'ordinateur a acceptés. */
+  appareils: CarteAppareils;
+}
+
+/** Un appareil du réseau accepté : ce qui le reconnaît (« 192.168.1.42 · Safari sur iPhone ») et, sur l'ordinateur
+ *  seulement, « Retirer ». */
+export interface AppareilAccepte {
+  id: number;
+  etat: "accepte";
+  texte: string;
+  accepte_le: string | null;
+  actions: ActionApi[];
+}
+
+/** La carte « Appareils de ton réseau » de Réglages : « Ouverte aux appareils de ton réseau » et les appareils
+ *  acceptés, ou « Seul cet ordinateur se sert de l'app » ; `note` dit comment en accepter un (sur l'ordinateur), ou
+ *  que seul l'ordinateur le fait (lue d'un appareil). */
+export interface CarteAppareils {
+  texte: string;
+  note: string;
+  appareils: AppareilAccepte[];
+}
+
+/** D'où l'écran est ouvert (GET /api/appareils/moi) : l'ordinateur où tourne l'app, un appareil accepté, ou un
+ *  appareil qui attend l'accord de l'ordinateur, ou qu'il a refusé. */
+export interface AccesAppareil {
+  acces: "ordinateur" | "accepte" | "en_attente" | "refuse";
+  texte: string | null;
+  aide: string | null;
+  adresse: string | null;
 }
 
 export interface Reglages {

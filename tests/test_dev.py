@@ -100,6 +100,17 @@ def test_reseau_port_pris_sur_toutes_les_interfaces_et_adresse():
     assert ip is None or (ip.count(".") == 3 and not ip.startswith("127."))
 
 
+def test_ouverte_au_reseau_le_terminal_dit_comment_accepter_un_appareil():
+    """`python dev.py --reseau` ne dit plus « réseau de confiance seulement » : chaque appareil attend l'accord de
+    l'ordinateur, avec les mots que l'app lui montre."""
+    from api.services import appareils
+
+    dev = importlib.import_module("dev")
+    assert appareils.DEMANDE in dev.ACCEPTER_UN_APPAREIL
+    assert "« Accepter »" in dev.ACCEPTER_UN_APPAREIL and "« Retirer »" in dev.ACCEPTER_UN_APPAREIL
+    assert "confiance" not in dev.ACCEPTER_UN_APPAREIL
+
+
 def test_port_web_pris_par_un_autre_projet_le_suivant_libre(monkeypatch):
     dev = importlib.import_module("dev")
     with _occuper_un_port() as occupe:

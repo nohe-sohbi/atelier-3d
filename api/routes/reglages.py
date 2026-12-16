@@ -14,8 +14,9 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from api import config as cfgmod
 from api import periode
-from api.dependances import Config, Db
+from api.dependances import Appareil, Config, Db
 from api.services import (
+    appareils,
     couts,
     derniers_tests,
     evenements,
@@ -195,7 +196,7 @@ def _cartes_outils(conn, cfg: dict) -> dict:
     return cartes
 
 
-def _etat(conn, cfg: dict) -> dict:
+def _etat(conn, cfg: dict, appareil: dict | None) -> dict:
     solde = credits_svc.solde_meshy(conn, cfg)
     return {
         "meshy_solde": solde,
@@ -209,31 +210,33 @@ def _etat(conn, cfg: dict) -> dict:
         "notes": {"files.relances_max": facons.note_des_relances(cfg)},
         # Ce que l'écran demande avant de passer un service en « Réel », d'après les tarifs de son adaptateur réel.
         "reel": derniers_tests.questions_du_reel(conn, cfg),
+        # Les appareils du réseau que l'ordinateur a acceptés ; « Retirer » sur l'ordinateur seulement.
+        "appareils": appareils.carte(conn, appareil is None),
     }
 
 
-def _reponse(conn, cfg: dict) -> dict:
-    return {**cfgmod.vers_reglages(cfg), "etat": _etat(conn, cfg)}
+def _reponse(conn, cfg: dict, appareil: dict | None) -> dict:
+    return {**cfgmod.vers_reglages(cfg), "etat": _etat(conn, cfg, appareil)}
 
 
-def _enregistrer(conn, nouveau: dict) -> dict:
+def _enregistrer(conn, nouveau: dict, appareil: dict | None) -> dict:
     """Écrit les réglages, teste aussitôt Blender et le vérificateur de fichiers tels qu'ils sont enregistrés, et
     répond l'écran : un chemin faux passe sa pastille au rouge sans clic."""
     cfgmod.enregistrer(nouveau)
     evenements.ecrire(conn, "reglages_enregistres", "Réglages enregistrés", niveau="debug")
     cfg = cfgmod.charger()
     derniers_tests.rafraichir(conn, cfg, force=True)
-    return _reponse(conn, cfg)
+    return _reponse(conn, cfg, appareil)
 
 
 @router.get("")
-def lire_reglages(conn: Db, cfg: Config) -> dict:
+def lire_reglages(conn: Db, cfg: Config, appareil: Appareil) -> dict:
     derniers_tests.rafraichir(conn, cfg)
-    return _reponse(conn, cfg)
+    return _reponse(conn, cfg, appareil)
 
 
 @router.put("")
-def ecrire_reglages(reglages: ReglagesIn, conn: Db, cfg: Config) -> dict:
+def ecrire_reglages(reglages: ReglagesIn, conn: Db, cfg: Config, appareil: Appareil) -> dict:
     """« Enregistrer » : la page entière, telle que l'écran l'a lue et changée. Une valeur refusée se dit sous son champ
     (`refus.Refus`), et rien de la page n'est enregistré."""
     nouveau = plafond.regler(
@@ -241,21 +244,24 @@ def ecrire_reglages(reglages: ReglagesIn, conn: Db, cfg: Config) -> dict:
     )
     # Passer Meshy ou Claude en « Réel » demande un test réussi de cette clé en réel.
     derniers_tests.verifier_passage_en_reel(conn, cfg, nouveau)
-    return _enregistrer(conn, nouveau)
+    return _enregistrer(conn, nouveau, appareil)
 
 
 @router.post("/utiliser/{outil}")
-def utiliser(outil: Literal["blender"], corps: UtiliserIn, conn: Db, cfg: Config) -> dict:
+def utiliser(
+    outil: Literal["blender"], corps: UtiliserIn, conn: Db, cfg: Config, appareil: Appareil
+) -> dict:
     """« Utiliser » : le chemin où l'app a trouvé l'outil est enregistré, les autres réglages tels quels, et testé
     aussitôt. Répond l'écran."""
     return _enregistrer(
         conn,
         cfgmod.appliquer_reglages(cfg, {"outils": {outil: {"chemin": corps.chemin}}}),
+        appareil,
     )
 
 
 @router.post("/relancer/{outil}")
-def relancer(outil: OutilReparable, conn: Db, cfg: Config) -> dict:
+def relancer(outil: OutilReparable, conn: Db, cfg: Config, appareil: Appareil) -> dict:
     """« Relancer les N travaux en échec » : refait, comme « Refaire », chaque objet en échec faute de cet outil,
     sans rien commander à Meshy. Répond l'écran, et les tâches créées."""
     derniers_tests.rafraichir(conn, cfg)
@@ -265,7 +271,7 @@ def relancer(outil: OutilReparable, conn: Db, cfg: Config) -> dict:
             f"{NOMS_OUTILS[outil]} est introuvable : règle d'abord son chemin",
         )
     taches = reprises.relancer(conn, cfg, outil)
-    return {**_reponse(conn, cfg), "taches": taches}
+    return {**_reponse(conn, cfg, appareil), "taches": taches}
 
 
 # --- tests de connexion ----------------------------------------------------
