@@ -266,6 +266,21 @@ test.describe("Au doigt · des cibles de 44 px sur téléphone", () => {
     // Les six étapes d'un projet.
     await ouvrir(page, `/projets/${objets.id}/objets`, "Liste proposée");
     await relever(page, "Objets", fautives);
+    // Une fenêtre au titre long : « Demande pour Claude Code · <objet> ». Son « Fermer » garde ses 44 × 44 px.
+    await page
+      .getByRole("button", { name: /Préparer la demande pour Claude Code/ })
+      .first()
+      .click();
+    await expect(
+      page.getByRole("dialog", { name: /^Demande pour Claude Code · / }),
+    ).toBeVisible();
+    await relever(
+      page,
+      "Objets, « Demande pour Claude Code » ouverte",
+      fautives,
+    );
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
     await ouvrir(page, `/projets/${look.id}/look`, "Choisis un look par objet");
     await expect(
       page.getByRole("button", { name: /^Image \d sur 4 pour/ }).first(),

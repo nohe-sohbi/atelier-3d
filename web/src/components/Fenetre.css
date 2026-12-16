@@ -29,12 +29,16 @@
   align-items: center;
   gap: 12px;
 }
+/* Un titre long passe à la ligne ; « Fermer » garde ses 44 × 44 px, il ne se laisse jamais écraser. */
 .fenetre__titre {
   flex: 1 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
   font-size: 18px;
   font-weight: 600;
 }
 .fenetre__fermer {
+  flex: none;
   width: var(--cible);
   height: var(--cible);
   padding: 0;
