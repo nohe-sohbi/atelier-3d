@@ -214,6 +214,20 @@ export function NouveauStyle({
   // Ce qui est tapé et choisi à l'étape 1 se garde à chaque changement, jusqu'à ce que le style soit créé.
   useEffect(() => {
     if (!ouverte || styleExistant || etape !== 1 || creeSansImages) return;
+    const images = fichiers.length
+      ? fichiers.map((x) => x.name)
+      : imagesARechoisir;
+    // Une fenêtre neuve, où rien n'est tapé ni choisi, ne garde rien.
+    const neuve =
+      !nom.trim() &&
+      !description.trim() &&
+      !codeModifie &&
+      !paletteTouchee &&
+      Object.keys(budgets).length === 0 &&
+      texel === null &&
+      !dimensions.trim() &&
+      images.length === 0 &&
+      refId === (styles[0]?.id ?? null);
     const brouillon: BrouillonStyle = {
       nom,
       code,
@@ -225,9 +239,9 @@ export function NouveauStyle({
       budgets,
       texel,
       dimensions,
-      images: fichiers.length ? fichiers.map((x) => x.name) : imagesARechoisir,
+      images,
     };
-    ecrireBrouillon(BROUILLONS.nouveauStyle, brouillon);
+    ecrireBrouillon(BROUILLONS.nouveauStyle, neuve ? null : brouillon);
   }, [
     ouverte,
     styleExistant,
@@ -245,6 +259,7 @@ export function NouveauStyle({
     dimensions,
     fichiers,
     imagesARechoisir,
+    styles,
   ]);
 
   // Changer de style de référence recharge la palette tant qu'elle n'a pas été retouchée.
