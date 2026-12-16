@@ -23,6 +23,7 @@ import type {
   Styles,
 } from "../../api/types";
 import { Bandeau, NeFabriquePlus } from "../../components/Bandeau";
+import { BROUILLONS, useBrouillon } from "../../components/brouillon";
 import { ZoneDeTexte } from "../../components/Champ";
 import { Erreur } from "../../components/Etats";
 import { nomDuLot } from "../Lots/commun";
@@ -41,7 +42,11 @@ const DEMANDE_MAX = 4000;
  */
 export function Creer() {
   const naviguer = useNavigate();
-  const [besoin, setBesoin] = useState("");
+  // La demande tapée se garde à chaque frappe : un rechargement, une autre page puis celle-ci la rendent telle quelle.
+  const [besoin, setBesoin, effacerBrouillon] = useBrouillon(
+    BROUILLONS.creer,
+    "",
+  );
   const [styles, setStyles] = useState<StyleResume[] | null>(null);
   const [styleId, setStyleId] = useState<number | null>(null);
   const [attente, setAttente] = useState<LotResume[]>([]);
@@ -139,6 +144,8 @@ export function Creer() {
         projetCree.current = cree;
       }
       await api(`/lots/${cree.id}/proposition`, { method: "POST" });
+      // La demande a servi : son brouillon s'efface.
+      effacerBrouillon();
       signalerChangement();
       naviguer(adresseProjet(cree.id, "brief"));
     } catch (err) {

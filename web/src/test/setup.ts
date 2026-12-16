@@ -4,4 +4,6 @@ import { cleanup } from "@testing-library/react";
 
 afterEach(() => {
   cleanup();
+  // Les brouillons gardés dans le navigateur ne passent pas d'un test à l'autre.
+  window.localStorage.clear();
 });

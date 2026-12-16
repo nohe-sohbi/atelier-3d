@@ -22,6 +22,12 @@ import type {
   Tache,
   TacheLancee,
 } from "../../api/types";
+import {
+  BROUILLONS,
+  ecrireBrouillon,
+  effacerBrouillon,
+  lireBrouillon,
+} from "../../components/brouillon";
 import { ChampNombre, ChampTexte, ZoneDeTexte } from "../../components/Champ";
 import {
   INDIQUE_UN_NOMBRE,
@@ -65,6 +71,23 @@ interface Ligne {
   hex: string;
 }
 
+/** Ce que « Nouveau style » garde en brouillon, à chaque changement de l'étape 1, jusqu'à ce que le style soit créé :
+ *  ce qui est tapé et choisi ; des images d'inspiration choisies, leurs noms seulement (le navigateur ne garde pas les
+ *  fichiers : l'écran redemande de les choisir). */
+interface BrouillonStyle {
+  nom: string;
+  code: string;
+  codeModifie: boolean;
+  description: string;
+  refId: number | null;
+  palette: Ligne[];
+  paletteTouchee: boolean;
+  budgets: Record<string, number | null>;
+  texel: number | null;
+  dimensions: string;
+  images: string[];
+}
+
 export function NouveauStyle({
   ouverte,
   onFermer,
@@ -87,6 +110,9 @@ export function NouveauStyle({
   const [fichiers, setFichiers] = useState<File[]>([]);
   /** La palette vient de tes images : combien, ou null (reprise d'un style). */
   const [paletteDesImages, setPaletteDesImages] = useState<number | null>(null);
+  /** Un brouillon repris à l'ouverture : la fenêtre le dit, et ses images sont à choisir de nouveau (leurs noms). */
+  const [repris, setRepris] = useState(false);
+  const [imagesARechoisir, setImagesARechoisir] = useState<string[]>([]);
   const [lecture, setLecture] = useState(false);
   const [cree, setCree] = useState<StyleDetail | null>(null);
   /** Le style que cette fenêtre a créé, ses images refusées ensuite : il n'est pas recréé (jamais « Ce nom est déjà
@@ -150,22 +176,76 @@ export function NouveauStyle({
         void suivre(styleExistant.id, styleExistant.planche_en_cours.tache_id);
       return;
     }
+    // Ce qui était tapé revient tel quel (fenêtre fermée, page rechargée) ; sinon, une fenêtre neuve.
+    reprendre(lireBrouillon<BrouillonStyle>(BROUILLONS.nouveauStyle));
+    // `reprendre` ne lit que `styles` : la relire à chaque rendu ne changerait rien.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ouverte, styleExistant, styles]);
+
+  /** Remplit l'étape 1 depuis un brouillon, ou à neuf (le premier style pour budgets et palette). */
+  const reprendre = (brouillon: BrouillonStyle | null) => {
     const premier = styles[0] ?? null;
     setCree(null);
     setEtape(1);
-    setNom("");
-    setCode("");
-    setCodeModifie(false);
-    setDescription("");
-    setRefId(premier ? premier.id : null);
-    setPalette(premier ? premier.palette.map(copie) : []);
-    setPaletteTouchee(false);
-    setBudgets({});
-    setTexel(null);
-    setDimensions("");
+    setNom(brouillon?.nom ?? "");
+    setCode(brouillon?.code ?? "");
+    setCodeModifie(brouillon?.codeModifie ?? false);
+    setDescription(brouillon?.description ?? "");
+    setRefId(brouillon ? brouillon.refId : premier ? premier.id : null);
+    setPalette(
+      brouillon?.palette ?? (premier ? premier.palette.map(copie) : []),
+    );
+    setPaletteTouchee(brouillon?.paletteTouchee ?? false);
+    setBudgets(brouillon?.budgets ?? {});
+    setTexel(brouillon?.texel ?? null);
+    setDimensions(brouillon?.dimensions ?? "");
     setFichiers([]);
     setPaletteDesImages(null);
-  }, [ouverte, styleExistant, styles]);
+    setImagesARechoisir(brouillon?.images ?? []);
+    setRepris(brouillon !== null);
+  };
+
+  /** « Repartir de zéro » : le brouillon repris s'efface, la fenêtre redevient neuve. */
+  const repartirDeZero = () => {
+    effacerBrouillon(BROUILLONS.nouveauStyle);
+    reprendre(null);
+  };
+
+  // Ce qui est tapé et choisi à l'étape 1 se garde à chaque changement, jusqu'à ce que le style soit créé.
+  useEffect(() => {
+    if (!ouverte || styleExistant || etape !== 1 || creeSansImages) return;
+    const brouillon: BrouillonStyle = {
+      nom,
+      code,
+      codeModifie,
+      description,
+      refId,
+      palette,
+      paletteTouchee,
+      budgets,
+      texel,
+      dimensions,
+      images: fichiers.length ? fichiers.map((x) => x.name) : imagesARechoisir,
+    };
+    ecrireBrouillon(BROUILLONS.nouveauStyle, brouillon);
+  }, [
+    ouverte,
+    styleExistant,
+    etape,
+    creeSansImages,
+    nom,
+    code,
+    codeModifie,
+    description,
+    refId,
+    palette,
+    paletteTouchee,
+    budgets,
+    texel,
+    dimensions,
+    fichiers,
+    imagesARechoisir,
+  ]);
 
   // Changer de style de référence recharge la palette tant qu'elle n'a pas été retouchée.
   useEffect(() => {
@@ -199,6 +279,7 @@ export function NouveauStyle({
   /** Tes images d'inspiration proposent la palette : leurs couleurs dominantes, nommées, à retoucher. */
   const choisirImages = async (choisies: File[]) => {
     setFichiers(choisies);
+    setImagesARechoisir([]);
     retape("fichiers");
     // Le style est déjà créé : sa palette est gardée, et ces images sont vérifiées à leur dépôt.
     if (choisies.length === 0 || creeSansImages) return;
@@ -266,6 +347,8 @@ export function NouveauStyle({
           method: "POST",
           body: JSON.stringify(corps),
         }));
+      // Le style est créé : son brouillon a servi.
+      effacerBrouillon(BROUILLONS.nouveauStyle);
       if (fichiers.length > 0) {
         const fd = new FormData();
         fichiers.forEach((f) => fd.append("fichiers", f));
@@ -433,6 +516,18 @@ export function NouveauStyle({
       {etape === 1 ? (
         <>
           <div className="fenetre-style__corps" ref={refCorps}>
+            {repris && !fige ? (
+              <p role="status" className="fenetre-style__aide">
+                Ton style en cours est repris tel que tu l'avais laissé.{" "}
+                <button
+                  type="button"
+                  className="bouton bouton--petit"
+                  onClick={repartirDeZero}
+                >
+                  Repartir de zéro
+                </button>
+              </p>
+            ) : null}
             <div className="fenetre-style__grille2">
               <div className="fenetre-style__champ">
                 <label htmlFor="ns-nom">Nom</label>
@@ -520,6 +615,12 @@ export function NouveauStyle({
               </button>
               {champs.fichiers ? (
                 <p className="champ-bloc__erreur">{champs.fichiers}</p>
+              ) : null}
+              {imagesARechoisir.length > 0 && fichiers.length === 0 ? (
+                <p role="status" className="fenetre-style__aide">
+                  Tes images ({imagesARechoisir.join(", ")}) ne se gardent pas
+                  d'une visite à l'autre : choisis-les de nouveau.
+                </p>
               ) : null}
               {creeSansImages ? (
                 <p role="status" className="fenetre-style__aide">
