@@ -33,19 +33,29 @@ Chargé par le lanceur (acceptance_lanceur.py) comme greffon pytest, à la place
   montre, et le scénario peut la faire passer à un autre jour (« le 10 décembre »). Un scénario qui ne le dit pas
   garde l'heure réelle. Rien ne change dans l'app : time-machine (une dépendance de développement) remplace l'heure
   que Python donne, dans tout le processus.
-- L'ordinateur et le téléphone : le client de test du banc est l'ordinateur où tourne l'app. Un scénario peut aussi
-  jouer un autre appareil du réseau (telephone), qui ouvre l'app par l'interface ouverte au réseau (`python dev.py
-  --reseau`) : ses gestes arrivent à l'API de l'adresse locale du mandataire de l'interface, avec l'adresse du
-  téléphone dans l'en-tête que le mandataire ajoute (X-Forwarded-For) ; il garde ses cookies, comme son navigateur.
+- L'ordinateur et le téléphone : le client de test du banc est l'ordinateur où tourne l'app, qui l'ouvre à son
+  adresse sur la machine (ADRESSE_DE_L_APP, celle de l'API) : ses gestes partent de la boucle locale, sous ce nom
+  (l'en-tête Host), sans rien de plus ; un scénario peut y ajouter un en-tête (appeler(..., headers=...)), comme un
+  navigateur l'ajoute. Un scénario peut aussi jouer un autre appareil du réseau (telephone), qui ouvre l'app par
+  l'interface ouverte au réseau (`python dev.py --reseau`), à l'adresse de l'ordinateur sur le réseau
+  (ADRESSE_SUR_LE_RESEAU) : ses gestes arrivent à l'API de l'adresse locale du mandataire de l'interface, sous ce nom,
+  avec l'adresse du téléphone dans l'en-tête que le mandataire ajoute (X-Forwarded-For) ; il garde ses cookies, comme
+  son navigateur.
+- Le lanceur de l'app (dev.py) : un scénario peut lancer l'app pour la première fois (premier_lancement : le fichier
+  des réglages n'existe pas encore, le lanceur le prépare, puis l'app démarre), et lire ce que le lanceur lit à chaque
+  tour de sa boucle (relance_demandee : « Relancer » demandé depuis l'app, il relance le travail de fond). Le lanceur
+  réel, chargé depuis son fichier : ni l'API, ni le worker, ni l'interface ne sont lancés à part.
 
 Réglages de l'app changés par le banc : les chemins (ATELIER_DB, ATELIER_CONFIG, ATELIER_LOTS, ATELIER_STYLES,
-ATELIER_GENERATEURS), le chemin de Blender (« blender », la doublure), l'attente avant une relance du worker
-(0 s au lieu de 5 s, le nombre de tentatives est gardé), et, pour un scénario qui le demande (nous_sommes_le), le
-jour et l'heure de l'app entière.
+ATELIER_GENERATEURS), le chemin de Blender (« blender », la doublure ; au premier lancement, celui que le lanceur trouve
+sur la machine : la doublure, par son chemin complet), l'attente avant une relance du worker (0 s au lieu de 5 s, le
+nombre de tentatives est gardé), et, pour un scénario qui le demande (nous_sommes_le), le jour et l'heure de l'app
+entière.
 """
 
 from __future__ import annotations
 
+import importlib.util
 import json
 import os
 import re
@@ -74,6 +84,14 @@ DISQUE_LENT_S = 0.005
 # Le mandataire de l'interface ouverte au réseau (Vite, `python dev.py --reseau`) tourne sur l'ordinateur : ce qu'un
 # autre appareil envoie arrive à l'API de cette adresse locale, l'adresse de l'appareil dans X-Forwarded-For.
 MANDATAIRE = ("127.0.0.1", 51234)
+# L'ordinateur où tourne l'app l'ouvre à l'adresse de l'API sur la machine (`python -m api`, qui sert aussi l'interface
+# construite) : ses gestes partent de la boucle locale (ORDINATEUR, l'adresse de son navigateur), et arrivent sous ce
+# nom, celui que son navigateur écrit dans l'en-tête Host.
+ADRESSE_DE_L_APP = "http://127.0.0.1:8000"
+ORDINATEUR = ("127.0.0.1", 50000)
+# Un autre appareil ouvre l'interface ouverte au réseau à l'adresse de l'ordinateur sur le réseau (Vite, port 5173) :
+# le mandataire garde ce nom (changeOrigin: false, web/vite.config.ts), sous lequel ses gestes arrivent à l'API.
+ADRESSE_SUR_LE_RESEAU = "http://192.168.1.10:5173"
 # Un script écrit pendant un scénario (Atelier.ecrire_script) : celui d'un script du dépôt, chargé depuis son fichier,
 # sous un autre nom et pour un autre type d'objet.
 SCRIPT_DU_BANC = '''"""Script écrit par le banc d'essai pendant un scénario, comme Claude Code en écrit un pour un objet « à créer » :
@@ -305,17 +323,23 @@ class _Horloge:
 
 class Appareil:
     """Un autre appareil du réseau (Atelier.telephone), qui ouvre l'app par l'interface ouverte au réseau (`python dev.py
-    --reseau`). Ses gestes passent par le mandataire de l'interface, qui tourne sur l'ordinateur : ils arrivent donc à
-    l'API de l'adresse locale du mandataire (MANDATAIRE), avec l'adresse de l'appareil dans l'en-tête que le
-    mandataire ajoute, X-Forwarded-For (la dernière adresse ajoutée fait foi). Il garde ses cookies d'un geste à
-    l'autre, comme le navigateur du téléphone. Le client de test du banc (Atelier.appeler) n'a pas cet en-tête : il
-    est l'ordinateur où tourne l'app."""
+    --reseau`), à l'adresse de l'ordinateur sur le réseau (ADRESSE_SUR_LE_RESEAU). Ses gestes passent par le
+    mandataire de l'interface, qui tourne sur l'ordinateur : ils arrivent donc à l'API de l'adresse locale du
+    mandataire (MANDATAIRE), sous ce nom (l'en-tête Host, que le mandataire garde), avec l'adresse de l'appareil dans
+    l'en-tête que le mandataire ajoute, X-Forwarded-For (la dernière adresse ajoutée fait foi). Il garde ses cookies
+    d'un geste à l'autre, comme le navigateur du téléphone. Le client de test du banc (Atelier.appeler) n'a pas cet
+    en-tête : il est l'ordinateur où tourne l'app."""
 
     def __init__(self, app, adresse: str) -> None:
         from fastapi.testclient import TestClient
 
         self.adresse, self.app = adresse, app
-        self.client = TestClient(app, client=MANDATAIRE, headers={"X-Forwarded-For": adresse})
+        self.client = TestClient(
+            app,
+            base_url=ADRESSE_SUR_LE_RESEAU,
+            client=MANDATAIRE,
+            headers={"X-Forwarded-For": adresse},
+        )
 
     def appeler(
         self, methode: str, chemin: str, attendu_code: int | None = None, **kwargs
@@ -333,6 +357,27 @@ class Appareil:
 
     def fermer(self) -> None:
         self.client.close()
+
+
+def _ordinateur(app):
+    """Le client de test de l'ordinateur où tourne l'app : il l'ouvre à l'adresse de l'API sur la machine
+    (ADRESSE_DE_L_APP), depuis la boucle locale (ORDINATEUR), sans rien de plus, comme l'app elle-même."""
+    from fastapi.testclient import TestClient
+
+    return TestClient(app, base_url=ADRESSE_DE_L_APP, client=ORDINATEUR)
+
+
+def _lanceur():
+    """Le lanceur de l'app (dev.py, à la racine du dépôt), chargé depuis son fichier : il n'est dans aucun paquet. Le
+    charger ne lance rien ; ce qu'il fait au premier lancement et à chaque tour de sa boucle, il le fait avec l'app du
+    scénario (ses chemins, sa base)."""
+    spec = importlib.util.spec_from_file_location("atelier_lanceur", RACINE / "dev.py")
+    if spec is None or spec.loader is None:
+        ko(f"banc d'essai : le lanceur de l'app ({RACINE / 'dev.py'}) ne se charge pas")
+        raise AssertionError  # pour les vérificateurs de types
+    lanceur = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(lanceur)
+    return lanceur
 
 
 class Atelier:
@@ -481,13 +526,11 @@ class Atelier:
         projets), comme quand on la relance après une mise à jour : à sa réouverture, elle applique les migrations
         qui manquent à sa base, après en avoir gardé une copie. Le travail de fond s'arrête avec elle ; le tour
         suivant (un_tour, travailler) le fait repartir."""
-        from fastapi.testclient import TestClient
-
         from api.main import create_app
 
         self.arreter()
         self.client.__exit__(None, None, None)
-        client = TestClient(create_app())
+        client = _ordinateur(create_app())
         try:
             client.__enter__()
         except Exception as e:  # noqa: BLE001 - une migration qui casse se dit en clair, au lieu d'une pile
@@ -508,6 +551,23 @@ class Atelier:
         for appareil in self._appareils.values():
             appareil.fermer()
         self._appareils = {}
+
+    # --- le lanceur de l'app (dev.py) ----------------------------------------------------------------
+    def premier_lancement(self) -> None:
+        """L'app lancée pour la première fois par son lanceur (`python dev.py`), comme chez Nohé : le fichier des
+        réglages n'existe pas encore ; le lanceur le prépare (preparer_config : la copie de config.local.example.yaml,
+        avec le chemin de Blender qu'il trouve sur la machine, ici la doublure, par son chemin complet), puis l'app
+        démarre sur les mêmes données (rouvrir). Le fichier que le banc avait écrit pour le scénario n'est plus là :
+        à dire avant le premier geste."""
+        (self.dossier / "config.local.yaml").unlink(missing_ok=True)
+        _lanceur().preparer_config()
+        self.rouvrir()
+
+    def relance_demandee(self) -> bool:
+        """Ce que le lanceur de l'app (dev.py) lit à chaque tour de sa boucle : vrai si « Relancer » a été demandé
+        depuis l'app depuis sa dernière lecture ; il relance alors le travail de fond. Une demande lue ne se relit
+        pas. Sa propre lecture (relance_demandee), dans la base du scénario."""
+        return bool(_lanceur().relance_demandee())
 
     # --- le jour et l'heure --------------------------------------------------------------------------
     def nous_sommes_le(self, quand: str) -> None:
@@ -922,12 +982,10 @@ def atelier(tmp_path, monkeypatch):
     _espionner_claude(monkeypatch)
     _ralentir_la_base(monkeypatch, disque_lent)
 
-    from fastapi.testclient import TestClient
-
     from api.main import create_app
 
     try:
-        with TestClient(create_app()) as client:
+        with _ordinateur(create_app()) as client:
             app = Atelier(tmp_path, client, retenue, disque_lent, horloge, refus)
             try:
                 yield app
