@@ -446,4 +446,35 @@ describe("Créer", () => {
     expect(screen.getByLabelText("Ta demande")).toHaveValue("Des amphores");
     expect(appels.some((a) => a.methode === "POST")).toBe(false);
   });
+  it("la demande tapée se garde : l'écran quitté puis rouvert (une page rechargée) la rend telle quelle ; le projet créé, elle s'efface", async () => {
+    mockApi({
+      ...BASE,
+      "POST /api/lots": LOT_CREE,
+      [`POST /api/lots/${LOT_CREE.id}/proposition`]: { tache_id: 7 },
+      [`GET /api/lots/${LOT_CREE.id}`]: LOT_CREE,
+      [`GET /api/lots/${LOT_CREE.id}/objets`]: OBJETS_VIDES,
+    });
+    const utilisateur = userEvent.setup();
+    const { unmount } = rendreApp("/");
+    await screen.findByRole("radiogroup", { name: "Style" });
+    await utilisateur.type(
+      screen.getByLabelText("Ta demande"),
+      "Des lanternes pour un phare",
+    );
+    unmount();
+    rendreApp("/");
+    expect(await screen.findByLabelText("Ta demande")).toHaveValue(
+      "Des lanternes pour un phare",
+    );
+    await screen.findByRole("radiogroup", { name: "Style" });
+    await utilisateur.click(
+      screen.getByRole("button", { name: /Proposer les objets/ }),
+    );
+    await screen.findByRole("heading", {
+      level: 2,
+      name: "Ta demande et ton style",
+    });
+    // Le projet créé et sa liste demandée : la demande a servi, son brouillon s'efface.
+    expect(window.localStorage.getItem("atelier.brouillon.creer")).toBeNull();
+  });
 });

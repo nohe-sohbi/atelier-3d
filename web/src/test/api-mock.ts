@@ -3,6 +3,7 @@ import type {
   DemandeClaudeCode,
   EnTeteLot,
   EssaiVue,
+  EstimationAjout,
   EstimationAppliquerStyle,
   EstimationPlanche,
   EstimationProposition,
@@ -15,6 +16,7 @@ import type {
   Lots,
   Menu,
   Notifications,
+  ObjetAjoute,
   ObjetLot,
   ObjetsLot,
   ObjetReferences,
@@ -203,6 +205,26 @@ export const OBJETS_UN_DECOCHE = depuis<ObjetsLot>(
 export const OBJETS_PASSE_EN_IA = depuis<ObjetsLot>(
   "PATCH /api/lots/{id}/objets/{oid}#ia",
 );
+/** L'étape Objets d'un projet lancé (ses objets en échec à la Fabrication) : « Ajouter · 12 crédits », et la question
+ *  de la case d'un objet lancé, qui dit ce qui est perdu. */
+export const OBJETS_LANCE = depuis<ObjetsLot>(
+  "GET /api/lots/{id}/objets#lance",
+);
+/** Une liste reproposée qui ferait perdre un choix attend : « 1 choix sera perdu : … », « Reproposer », « Annuler ». */
+export const OBJETS_REPROPOSITION = depuis<ObjetsLot>(
+  "GET /api/lots/{id}/objets#reproposition",
+);
+/** La fenêtre d'ajout, le nom tapé : la façon qu'il prendra. */
+export const ESTIMATION_AJOUT = depuis<EstimationAjout>(
+  "POST /api/lots/{id}/estimation-ajout",
+);
+/** « Lanterne » ajoutée au projet lancé : l'étape Objets relue, et l'objet (sa série de looks demandée). */
+export const OBJET_AJOUTE = depuis<ObjetAjoute>("POST /api/lots/{id}/objets");
+/** Un objet sans nom : refusé sous son champ. */
+export const REFUS_AJOUT = depuis<{
+  erreur: string;
+  champs: Record<string, string>;
+}>("POST /api/lots/{id}/objets#422");
 export const PROPOSITION_LANCEE = depuis<{ tache_id: number }>(
   "POST /api/lots/{id}/proposition",
 );

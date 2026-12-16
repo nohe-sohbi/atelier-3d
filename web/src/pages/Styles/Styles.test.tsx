@@ -1099,3 +1099,100 @@ describe("outils du formulaire", () => {
     ).toEqual({ caisse: [0.6, 0.4, 0.4], lampe: [0.12, 0.08, 0.06] });
   });
 });
+
+describe("Nouveau style · rien de tapé ne se perd", () => {
+  it("fermée puis rouverte, l'écran quitté puis rouvert, la fenêtre rend ce qui était tapé ; ses images, non : elle redemande de les choisir", async () => {
+    mockApi({ ...BASE, "POST /api/styles/palette": PALETTE_DES_IMAGES });
+    const utilisateur = userEvent.setup();
+    const { unmount } = rendreApp("/styles");
+    await screen.findByRole("button", { name: /Rome antique stylisée/ });
+    await utilisateur.click(
+      screen.getByRole("button", { name: "Nouveau style" }),
+    );
+    let fenetre = within(screen.getByRole("dialog", { name: "Nouveau style" }));
+    await utilisateur.type(fenetre.getByLabelText("Nom"), "Forêt");
+    await utilisateur.upload(
+      fenetre.getByLabelText("Choisir des images d'inspiration"),
+      new File(["png"], "inspiration.png", { type: "image/png" }),
+    );
+    await fenetre.findByText(/Tirée de ton image/);
+    await utilisateur.clear(fenetre.getByLabelText("Nom de la couleur 1"));
+    await utilisateur.type(
+      fenetre.getByLabelText("Nom de la couleur 1"),
+      "fer forgé",
+    );
+    // Fermée (« Annuler »), puis rouverte : tout revient, sauf les images, que le navigateur ne garde pas.
+    await utilisateur.click(fenetre.getByRole("button", { name: "Annuler" }));
+    await utilisateur.click(
+      screen.getByRole("button", { name: "Nouveau style" }),
+    );
+    fenetre = within(screen.getByRole("dialog", { name: "Nouveau style" }));
+    expect(fenetre.getByLabelText("Nom")).toHaveValue("Forêt");
+    expect(fenetre.getByLabelText("Nom de la couleur 1")).toHaveValue(
+      "fer forgé",
+    );
+    expect(
+      fenetre.getByText(
+        /Ton style en cours est repris tel que tu l'avais laissé/,
+      ),
+    ).toBeInTheDocument();
+    expect(
+      fenetre.getByText(
+        "Tes images (inspiration.png) ne se gardent pas d'une visite à l'autre : choisis-les de nouveau.",
+      ),
+    ).toBeInTheDocument();
+    // L'écran quitté puis rouvert (une page rechargée) : de même.
+    unmount();
+    rendreApp("/styles");
+    await screen.findByRole("button", { name: /Rome antique stylisée/ });
+    await utilisateur.click(
+      screen.getByRole("button", { name: "Nouveau style" }),
+    );
+    fenetre = within(screen.getByRole("dialog", { name: "Nouveau style" }));
+    expect(fenetre.getByLabelText("Nom")).toHaveValue("Forêt");
+    // « Repartir de zéro » : la fenêtre redevient neuve, et rien n'est plus gardé.
+    await utilisateur.click(
+      fenetre.getByRole("button", { name: "Repartir de zéro" }),
+    );
+    expect(fenetre.getByLabelText("Nom")).toHaveValue("");
+    expect(
+      fenetre.queryByText(/ne se gardent pas d'une visite à l'autre/),
+    ).not.toBeInTheDocument();
+    await waitFor(() =>
+      expect(
+        window.localStorage.getItem("atelier.brouillon.nouveau-style"),
+      ).toBeNull(),
+    );
+  });
+
+  it("le style créé, son brouillon a servi : il s'efface", async () => {
+    mockApi({
+      ...BASE,
+      "POST /api/styles": STYLE_CREE,
+      [`POST /api/styles/${STYLE_CREE.id}/planche`]: PLANCHE_LANCEE,
+      [`GET /api/taches/${PLANCHE_LANCEE.tache_id}`]: TACHE_TERMINEE,
+      [`GET /api/styles/${STYLE_CREE.id}`]: STYLE_PLANCHE,
+    });
+    const utilisateur = userEvent.setup();
+    rendreApp("/styles");
+    await screen.findByRole("button", { name: /Rome antique stylisée/ });
+    await utilisateur.click(
+      screen.getByRole("button", { name: "Nouveau style" }),
+    );
+    const fenetre = within(
+      screen.getByRole("dialog", { name: "Nouveau style" }),
+    );
+    await utilisateur.type(fenetre.getByLabelText("Nom"), "Forêt");
+    expect(
+      window.localStorage.getItem("atelier.brouillon.nouveau-style"),
+    ).not.toBeNull();
+    await utilisateur.click(
+      fenetre.getByRole("button", { name: /Dessiner la première planche/ }),
+    );
+    await waitFor(() =>
+      expect(
+        window.localStorage.getItem("atelier.brouillon.nouveau-style"),
+      ).toBeNull(),
+    );
+  });
+});
