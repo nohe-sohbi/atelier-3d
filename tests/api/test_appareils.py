@@ -313,8 +313,11 @@ def test_l_api_servie_seule_n_ecoute_que_l_ordinateur_et_lit_elle_meme_d_ou_vien
     """`python -m api` écoute 127.0.0.1, et uvicorn ne remplace pas le client direct par l'adresse de
     X-Forwarded-For : seul api/acces.py la lit, et seulement d'un client direct en boucle locale."""
     import api.__main__ as principal
+    from api.services import workers
 
     lance = {}
     monkeypatch.setattr(principal.uvicorn, "run", lambda *a, **k: lance.update(k))
+    # `main` dit qui relance le worker (os.environ) : la variable revient comme avant, pour les tests suivants.
+    monkeypatch.setenv(workers.QUI_RELANCE, "lanceur")
     assert principal.main([]) == 0
     assert lance["host"] == "127.0.0.1" and lance["proxy_headers"] is False
