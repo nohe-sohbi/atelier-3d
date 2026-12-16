@@ -6,14 +6,23 @@ Valeurs par défaut = config.local.example.yaml. Les clés API ne sortent jamais
 La lecture reste sûre (`yaml.safe_load`). L'écriture (`enregistrer`) garde les explications écrites à la main dans le
 fichier et sa mise en forme : elle le relit « aller-retour » (ruamel.yaml), n'y change que les valeurs touchées, et le
 réécrit tel quel autour d'elles. Un fichier qui n'existe pas encore part de l'exemple, avec ses explications.
+
+Le fichier garde les clés de Meshy, de Claude et d'itch.io : sous Linux et macOS, il ne se lit que par le compte de
+l'utilisateur (droits 600). Il s'écrit par un fichier temporaire créé directement avec ces droits, puis renommé, et un
+fichier plus ouvert se resserre au démarrage (`resserrer`, appelé par l'API et par dev.py). Sous Windows, les droits
+d'un fichier ne s'écrivent pas ainsi : rien n'est fait, la preuve se fait sur la machine de Nohé.
 """
 
 from __future__ import annotations
 
 import copy
 import hashlib
+import os
+import stat
 import threading
-from typing import Any
+from collections.abc import Callable
+from pathlib import Path
+from typing import IO, Any
 
 import yaml
 from ruamel.yaml import YAML
@@ -30,6 +39,8 @@ LIMITE_FILE_API = 4
 # « Relances automatiques » ne dépasse pas 3 (décision du 7 déc. 2026).
 RELANCES_MAX = 3
 _verrou = threading.Lock()
+# Le fichier des réglages ne se lit que par le compte de l'utilisateur (Linux et macOS).
+DROITS = 0o600
 # Une valeur retirée de la config (`_changements`).
 _RETIREE = object()
 
@@ -140,10 +151,44 @@ def enregistrer(cfg: dict) -> None:
         doc = y.load(source.read_text(encoding="utf-8")) or CommentedMap()
         for cle_chemin, valeur in _changements(charger(), cfg):
             _poser(doc, cle_chemin, valeur)
-        tmp = chemin.with_suffix(".yaml.tmp")
-        with open(tmp, "w", encoding="utf-8") as f:
-            y.dump(doc, f)
-        tmp.replace(chemin)
+        _ecrire_a_l_abri(chemin, lambda f: y.dump(doc, f))
+
+
+def _ecrire_a_l_abri(chemin: Path, ecrire: Callable[[IO[str]], None]) -> None:
+    """Écrit le fichier des réglages par un fichier temporaire créé directement avec les droits 600, puis renommé : il
+    n'est jamais lisible par un autre compte, ni à moitié écrit."""
+    tmp = chemin.with_suffix(".yaml.tmp")
+    tmp.unlink(missing_ok=True)
+    descripteur = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, DROITS)
+    with os.fdopen(descripteur, "w", encoding="utf-8") as f:
+        ecrire(f)
+    os.replace(tmp, chemin)
+
+
+def creer(texte: str) -> Path:
+    """Crée le fichier des réglages avec ce texte (au premier lancement, la copie de l'exemple), lisible par le seul
+    compte de l'utilisateur."""
+    chemin = chemins.chemin_config()
+    chemin.parent.mkdir(parents=True, exist_ok=True)
+    with _verrou:
+        _ecrire_a_l_abri(chemin, lambda f: f.write(texte))
+    return chemin
+
+
+def resserrer(chemin: Path | None = None) -> bool:
+    """Un fichier des réglages lisible par d'autres comptes (ses droits d'avant, 644) se resserre à 600. Vrai s'il l'a
+    été. Sous Windows, rien : ses droits ne s'y écrivent pas ainsi."""
+    if os.name == "nt":
+        return False
+    chemin = chemin or chemins.chemin_config()
+    try:
+        droits = stat.S_IMODE(chemin.stat().st_mode)
+    except FileNotFoundError:
+        return False
+    if not droits & 0o077:
+        return False
+    chemin.chmod(DROITS)
+    return True
 
 
 def apercu_cle(cle: str | None) -> str:

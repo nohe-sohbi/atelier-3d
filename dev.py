@@ -142,21 +142,27 @@ def _verifier_installation() -> bool:
 
 
 def preparer_config() -> Path:
-    """Crée config.local.yaml au premier lancement, avec le chemin de Blender s'il est trouvé."""
+    """Crée config.local.yaml au premier lancement, avec le chemin de Blender s'il est trouvé, lisible par le seul
+    compte de l'utilisateur (il garde les clés) ; un fichier d'avant lisible par d'autres comptes se resserre.
+    """
     from api import chemins
+    from api import config as cfgmod
     from api.services import outils
 
     chemin = chemins.chemin_config()
     if chemin.exists():
+        if cfgmod.resserrer(chemin):
+            dire(
+                f"{chemin.name} ne se lit plus que par ton compte : il garde les clés des services"
+            )
         return chemin
-    chemin.parent.mkdir(parents=True, exist_ok=True)
     texte = chemins.chemin_config_exemple().read_text(encoding="utf-8")
     blender = outils.detecter_blender()
     if blender:
         # La première clé `chemin: ""` du fichier d'exemple est celle de Blender. Valeur écrite en chaîne JSON :
         # c'est une chaîne YAML valide même avec les antislashs d'un chemin Windows.
         texte = texte.replace('  chemin: ""', f"  chemin: {json.dumps(blender)}", 1)
-    chemin.write_text(texte, encoding="utf-8")
+    cfgmod.creer(texte)
     dire(f"{chemin.name} créé depuis l'exemple (tout en mode simulé)")
     if blender:
         dire(f"Blender détecté : {blender}")

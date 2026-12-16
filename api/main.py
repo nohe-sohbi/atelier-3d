@@ -22,6 +22,7 @@ from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from api import VERSION, chemins, db
+from api import config as cfgmod
 from api import routes as paquet_routes
 from api.acces import AccesDesAppareils
 from api.services import refus
@@ -50,6 +51,8 @@ def decouvrir_routeurs() -> list:
 
 @asynccontextmanager
 async def _cycle_de_vie(app: FastAPI):
+    # Le fichier des réglages garde les clés : plus ouvert (un fichier d'avant), il ne se lit plus que par le compte.
+    cfgmod.resserrer()
     db.initialiser()
     chemins.dossier_lots().mkdir(parents=True, exist_ok=True)
     conn = db.connexion()

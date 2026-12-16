@@ -103,7 +103,10 @@ api/            API FastAPI. Point d'entrée : api/main.py (app = create_app()).
                 « aller-retour » (ruamel.yaml, une dépendance de `pyproject.toml`) et n'y change que les valeurs
                 touchées : les explications écrites à la main, leur place, les guillemets et la mise en forme
                 restent ; une valeur nouvelle se range au bout de sa section ; sans fichier, l'écriture part de
-                l'exemple et de ses explications.
+                l'exemple et de ses explications. Le fichier garde les clés : sous Linux et macOS, il ne se lit que
+                par le compte de l'utilisateur (`config.DROITS`, 600), écrit par un fichier temporaire créé
+                directement avec ces droits puis renommé, et un fichier plus ouvert se resserre au démarrage de l'API
+                et de `dev.py` (`config.resserrer`) ; sous Windows, rien n'est fait.
   periode.py    La période de Meshy : du jour de renouvellement réglé (du 1er au 28) au suivant, à l'heure de la
                 machine, jamais en UTC. Une seule règle, `periode.debut` (le début de la période) et `periode.prochain`
                 (le prochain renouvellement, le jour même compris), pour le menu, l'alerte des crédits, le compteur simulé

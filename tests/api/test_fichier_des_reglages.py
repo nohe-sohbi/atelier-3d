@@ -4,7 +4,11 @@ en forme, et n'y change que les valeurs touchées."""
 from __future__ import annotations
 
 import difflib
+import os
+import stat
+from pathlib import Path
 
+import pytest
 import yaml
 
 from api import chemins
@@ -123,3 +127,69 @@ def test_un_fichier_ecrit_sans_explications_reste_lisible(atelier):
         "blender": {"chemin": "blender"},
         "services": {"meshy": {"mode": "simule", "cle_api": "clé-é", "alerte_pct": 90}},
     }
+
+
+# --- les clés à l'abri : un fichier que seul le compte de l'utilisateur lit (Linux et macOS) -----------------------
+
+pytestmark_posix = pytest.mark.skipif(
+    os.name == "nt", reason="sous Windows, les droits d'un fichier ne s'écrivent pas ainsi"
+)
+
+
+def _droits(chemin) -> int:
+    return stat.S_IMODE(chemin.stat().st_mode)
+
+
+@pytestmark_posix
+def test_enregistrer_ecrit_un_fichier_que_seul_le_compte_lit(client, atelier):
+    atelier.config.chmod(0o644)
+    _enregistrer(client, services__meshy__cle_api="msy-secret-ab12")
+    assert _droits(atelier.config) == 0o600
+    assert "msy-secret-ab12" in atelier.config.read_text(encoding="utf-8")
+    # Aucun fichier temporaire ne reste à côté.
+    assert sorted(p.name for p in atelier.config.parent.glob("config.local.yaml*")) == [
+        "config.local.yaml"
+    ]
+
+
+@pytestmark_posix
+def test_le_fichier_temporaire_nait_avec_les_droits_600(atelier, monkeypatch):
+    """Le fichier temporaire est créé directement avec ses droits, même quand le masque du processus en laisserait
+    plus : il n'est jamais lisible par un autre compte, pas même un instant."""
+    vus = []
+    remplacer = os.replace
+
+    def remplacer_vu(source, cible):
+        vus.append(_droits(Path(source)))
+        remplacer(source, cible)
+
+    monkeypatch.setattr(os, "replace", remplacer_vu)
+    ancien = os.umask(0o000)
+    try:
+        cfg = cfgmod.charger()
+        cfg["services"]["meshy"]["alerte_pct"] = 90
+        cfgmod.enregistrer(cfg)
+    finally:
+        os.umask(ancien)
+    assert vus == [0o600] and _droits(atelier.config) == 0o600
+
+
+@pytestmark_posix
+def test_un_fichier_plus_ouvert_se_resserre_au_demarrage(atelier):
+    from fastapi.testclient import TestClient
+
+    from api.main import create_app
+
+    atelier.config.chmod(0o644)
+    with TestClient(create_app()) as client:
+        assert client.get("/api/sante").status_code == 200
+    assert _droits(atelier.config) == 0o600
+    # Déjà à l'abri, il ne change pas.
+    assert cfgmod.resserrer() is False
+
+
+def test_sous_windows_rien_n_est_invente(atelier, monkeypatch):
+    atelier.config.chmod(0o644)
+    monkeypatch.setattr(os, "name", "nt")
+    assert cfgmod.resserrer() is False
+    assert _droits(atelier.config) == 0o644
