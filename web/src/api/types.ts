@@ -166,11 +166,14 @@ export interface DernierTest {
 }
 
 /** La carte d'un outil : sa présence (sans le lancer), le dernier test de son chemin enregistré, et ses boutons
- *  (« Utiliser », « Relancer les 2 travaux en échec »). */
+ *  (« Utiliser », « Relancer les 2 travaux en échec »). `verrou` : lue d'un appareil du réseau, la carte ne se change
+ *  ni ne se teste, et dit pourquoi (« Le chemin d'un outil se change sur l'ordinateur où tourne l'app ») ; null sur
+ *  l'ordinateur. */
 export interface CarteOutil {
   present: boolean;
   test: DernierTest;
   actions: ActionApi[];
+  verrou: string | null;
 }
 
 /** Blender introuvable à son chemin enregistré, mais trouvé ailleurs sur la machine : `suggestion`. */

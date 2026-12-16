@@ -3,6 +3,10 @@
 Chaque carte dit le dernier test de sa valeur enregistrée, daté (`derniers_tests`). Blender et le vérificateur de
 fichiers sont testés par l'app d'elle-même : à l'ouverture si leur test a plus de 10 minutes, et à chaque
 enregistrement. « Tester » essaie ce qui est tapé, sans l'enregistrer.
+
+Le chemin d'un outil ne se change et ne se teste que sur l'ordinateur où tourne l'app : depuis un appareil du réseau,
+« Tester » un outil et « Utiliser » sont refusés (`appareils.CHEMIN_SUR_L_ORDINATEUR`) sans rien lancer,
+« Enregistrer » garde les chemins enregistrés et enregistre le reste, et la carte de l'outil le dit (`verrou`).
 """
 
 from __future__ import annotations
@@ -162,19 +166,21 @@ OutilReparable = Literal["blender", "gltf_validator"]
 NOMS_OUTILS = {"blender": "Blender", "gltf_validator": "Le vérificateur de fichiers"}
 
 
-def _cartes_outils(conn, cfg: dict) -> dict:
+def _cartes_outils(conn, cfg: dict, appareil: dict | None) -> dict:
     """La carte de chaque outil : sa présence (sans rien lancer), le dernier test de son chemin enregistré (`test`)
     et ses boutons (`actions`). « Utiliser » : le chemin de Blender ne mène nulle part et l'app a trouvé Blender
     ailleurs sur la machine. « Relancer les N travaux en échec » : l'outil est trouvé et des objets avaient échoué
     faute de lui ; le bouton ne coûte rien, et dit dessous ce que l'app peut commander seule ensuite (`ensuite`).
+    Lue d'un appareil du réseau, la carte ne se change pas, et le dit (`verrou`) : ni « Utiliser » ni « Tester ».
     """
     cartes = outils.presence_outils(cfg)
     tests = derniers_tests.pastilles(conn, cfg, derniers_tests.OUTILS)
     for nom, carte in cartes.items():
         carte["test"] = tests[nom]
         carte["actions"] = []
+        carte["verrou"] = None if appareil is None else appareils.CHEMIN_SUR_L_ORDINATEUR
     suggestion = cartes["blender"].get("suggestion")
-    if suggestion:
+    if suggestion and appareil is None:
         cartes["blender"]["actions"].append(
             {
                 "texte": "Utiliser",
@@ -201,7 +207,7 @@ def _etat(conn, cfg: dict, appareil: dict | None) -> dict:
     return {
         "meshy_solde": solde,
         "claude_depense_mois": couts.depense_claude_mois(conn),
-        "outils": _cartes_outils(conn, cfg),
+        "outils": _cartes_outils(conn, cfg, appareil),
         "services": {
             nom: {"test": test}
             for nom, test in derniers_tests.pastilles(conn, cfg, derniers_tests.SERVICES).items()
@@ -238,13 +244,21 @@ def lire_reglages(conn: Db, cfg: Config, appareil: Appareil) -> dict:
 @router.put("")
 def ecrire_reglages(reglages: ReglagesIn, conn: Db, cfg: Config, appareil: Appareil) -> dict:
     """« Enregistrer » : la page entière, telle que l'écran l'a lue et changée. Une valeur refusée se dit sous son champ
-    (`refus.Refus`), et rien de la page n'est enregistré."""
-    nouveau = plafond.regler(
-        cfg, cfgmod.appliquer_reglages(cfg, reglages.model_dump(exclude_unset=False))
-    )
+    (`refus.Refus`), et rien de la page n'est enregistré. Depuis un appareil du réseau, les chemins des outils
+    enregistrés restent : seul l'ordinateur les change."""
+    page = reglages.model_dump(exclude_unset=False)
+    if appareil is not None:
+        page.pop("outils", None)
+    nouveau = plafond.regler(cfg, cfgmod.appliquer_reglages(cfg, page))
     # Passer Meshy ou Claude en « Réel » demande un test réussi de cette clé en réel.
     derniers_tests.verifier_passage_en_reel(conn, cfg, nouveau)
     return _enregistrer(conn, nouveau, appareil)
+
+
+def _chemin_sur_l_ordinateur(appareil: dict | None) -> None:
+    """Changer ou tester le chemin d'un outil : sur l'ordinateur où tourne l'app seulement."""
+    if appareil is not None:
+        raise HTTPException(403, appareils.CHEMIN_SUR_L_ORDINATEUR)
 
 
 @router.post("/utiliser/{outil}")
@@ -252,7 +266,8 @@ def utiliser(
     outil: Literal["blender"], corps: UtiliserIn, conn: Db, cfg: Config, appareil: Appareil
 ) -> dict:
     """« Utiliser » : le chemin où l'app a trouvé l'outil est enregistré, les autres réglages tels quels, et testé
-    aussitôt. Répond l'écran."""
+    aussitôt. Répond l'écran. Refusé depuis un appareil du réseau."""
+    _chemin_sur_l_ordinateur(appareil)
     return _enregistrer(
         conn,
         cfgmod.appliquer_reglages(cfg, {"outils": {outil: {"chemin": corps.chemin}}}),
@@ -315,14 +330,23 @@ def tester(
     service: Service,
     conn: Db,
     cfg: Config,
+    appareil: Appareil,
     corps: Annotated[dict | None, Body()] = None,
 ) -> dict:
     """« Tester » : essaie ce qui est tapé dans la carte (`corps` : son chemin, ou ses réglages de service), sans
     l'enregistrer ; sans corps, la valeur enregistrée. Le test de la valeur enregistrée est gardé, daté, et son
     échec écrit au journal. Ce qui est tapé et pas enregistré (un chemin, une clé) n'est gardé nulle part : son test
-    raté n'écrit aucun événement.
+    raté n'écrit aucun événement. Depuis un appareil du réseau, tester un outil, ou un chemin de butler tapé avec
+    la carte d'itch.io, est refusé, sans rien lancer.
     """
-    res = derniers_tests.essayer(conn, cfg, service, _tape(service, corps))
+    tape = _tape(service, corps)
+    if service in derniers_tests.OUTILS or (
+        service == "itchio"
+        and tape.get("butler") is not None
+        and tape["butler"] != str((cfg.get("butler") or {}).get("chemin", "") or "")
+    ):
+        _chemin_sur_l_ordinateur(appareil)
+    res = derniers_tests.essayer(conn, cfg, service, tape)
     if res.get("ok") is False and res.get("enregistre"):
         evenements.ecrire(
             conn,

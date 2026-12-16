@@ -242,3 +242,66 @@ def test_le_jeton_d_un_appareil_retire_ne_sert_plus(client, conn):
     assert (
         db.une(conn, "SELECT 1 FROM appareils WHERE jeton = ?", (appareils.hacher(ancien),)) is None
     )
+
+
+def test_le_chemin_d_un_outil_ne_se_change_et_ne_se_teste_que_sur_l_ordinateur(client, monkeypatch):
+    from api.services import derniers_tests, outils
+
+    lances = []
+    tester = derniers_tests.tester
+
+    def tester_note(cfg, nom):
+        lances.append(nom)
+        return tester(cfg, nom)
+
+    monkeypatch.setattr(derniers_tests, "tester", tester_note)
+    monkeypatch.setattr(outils, "detecter_blender", lambda *a, **k: "/opt/blender/blender")
+    telephone = _telephone(client)
+    _accepte(client, telephone)
+    page = telephone.get("/api/reglages").json()
+    enregistres = {o: page["outils"][o]["chemin"] for o in ("blender", "gltf_validator", "butler")}
+
+    # La carte de chaque outil, lue du téléphone, le dit et ne propose pas « Utiliser » ; sur l'ordinateur, si.
+    for nom, carte in page["etat"]["outils"].items():
+        assert carte["verrou"] == appareils.CHEMIN_SUR_L_ORDINATEUR, nom
+        assert not [a for a in carte["actions"] if a["texte"] == "Utiliser"], nom
+    sur_l_ordinateur = client.get("/api/reglages").json()["etat"]["outils"]
+    assert {carte["verrou"] for carte in sur_l_ordinateur.values()} == {None}
+    assert [a["texte"] for a in sur_l_ordinateur["blender"]["actions"]] == ["Utiliser"]
+
+    # « Tester », « Utiliser », un chemin de butler tapé avec la carte d'itch.io : refusés, rien n'est lancé.
+    lances.clear()
+    gestes = [
+        ("/api/reglages/tester/blender", {"chemin": "/ailleurs/blender"}),
+        ("/api/reglages/tester/blender", None),
+        ("/api/reglages/tester/gltf_validator", {"chemin": "/ailleurs/gltf_validator"}),
+        ("/api/reglages/tester/butler", {"chemin": "/ailleurs/butler"}),
+        ("/api/reglages/tester/git_lfs", None),
+        ("/api/reglages/tester/itchio", {"butler": "/ailleurs/butler"}),
+        ("/api/reglages/utiliser/blender", {"chemin": "/opt/blender/blender"}),
+    ]
+    for chemin, corps in gestes:
+        r = telephone.post(chemin, json=corps)
+        assert r.status_code == 403, (chemin, r.text)
+        assert r.json()["erreur"] == appareils.CHEMIN_SUR_L_ORDINATEUR, chemin
+    assert lances == []
+    # Tester la connexion d'itch.io avec le chemin de butler enregistré, lui, se fait.
+    r = telephone.post("/api/reglages/tester/itchio", json={"butler": enregistres["butler"]})
+    assert r.status_code == 200 and lances == ["itchio"]
+
+    # « Enregistrer » depuis le téléphone : les chemins enregistrés restent, le reste s'enregistre.
+    page["outils"] = {o: {"chemin": f"/ailleurs/{o}"} for o in enregistres}
+    page["services"]["meshy"]["alerte_pct"] = 90
+    r = telephone.put("/api/reglages", json=page)
+    assert r.status_code == 200, r.text
+    relu = client.get("/api/reglages").json()
+    assert {o: relu["outils"][o]["chemin"] for o in enregistres} == enregistres
+    assert relu["services"]["meshy"]["alerte_pct"] == 90
+
+    # Sur l'ordinateur, tout cela se fait.
+    r = client.post("/api/reglages/tester/blender", json={"chemin": "/ailleurs/blender"})
+    assert r.status_code == 200
+    r = client.post("/api/reglages/utiliser/blender", json={"chemin": "/opt/blender/blender"})
+    assert (
+        r.status_code == 200 and r.json()["outils"]["blender"]["chemin"] == "/opt/blender/blender"
+    )

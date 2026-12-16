@@ -178,7 +178,9 @@ api/            API FastAPI. Point d'entrée : api/main.py (app = create_app()).
                 sans dépendance : la migration 22 s'en sert, et une base s'ouvre sans `pipeline`),
                 appareils.py (les appareils du réseau : d'où vient un appel, leur jeton haché, la demande d'accès que
                 l'accueil de l'ordinateur montre, `appareils.bandeaux`, et la carte de Réglages, `appareils.carte` ;
-                seul l'ordinateur accepte, refuse ou retire), adresses.py (les adresses des pages que le serveur écrit, /projets/{id}/{mot de l'étape} : une
+                seul l'ordinateur accepte, refuse ou retire ; le chemin d'un outil ne se change ni ne se teste depuis
+                un appareil, `appareils.CHEMIN_SUR_L_ORDINATEUR` : Réglages refuse « Tester » et « Utiliser », garde
+                les chemins qu'il enverrait, et sa carte le dit, `verrou`), adresses.py (les adresses des pages que le serveur écrit, /projets/{id}/{mot de l'étape} : une
                 seule table des mots des étapes), refus.py (le format des refus et la traduction des règles des
                 modèles en phrases), accords.py (accorder un message avec le genre du nom d'un objet, que Claude
                 donne avec la liste ; sans genre connu, une tournure sans accord). Les travaux ont un nom d'écran

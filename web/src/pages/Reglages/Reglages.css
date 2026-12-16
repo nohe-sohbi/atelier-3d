@@ -280,3 +280,15 @@
   display: block;
   margin: 10px 0;
 }
+
+/* Lue d'un appareil du réseau, la carte d'un outil dit pourquoi son chemin ne se change pas ici. */
+.reglages__verrou {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--texte-secondaire);
+}
+.champ[readonly] {
+  background: var(--fond);
+  color: var(--texte-secondaire);
+}

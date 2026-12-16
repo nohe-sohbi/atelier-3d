@@ -103,6 +103,53 @@ describe("Réglages", () => {
     expect(credits).toHaveValue("2000");
   });
 
+  it("lue d'un appareil du réseau, la carte d'un outil se montre sans pouvoir se changer, et dit pourquoi", async () => {
+    const phrase =
+      "Le chemin d'un outil se change sur l'ordinateur où tourne l'app";
+    expect(REGLAGES_TELEPHONE.etat.outils.blender.verrou).toBe(phrase);
+    const { appels } = monter({ "GET /api/reglages": REGLAGES_TELEPHONE });
+    const utilisateur = userEvent.setup();
+    rendreApp("/reglages");
+    const champ = await screen.findByLabelText(
+      "Où est Blender sur ton ordinateur",
+    );
+    const carteBlender = carte("Blender");
+    expect(champ).toHaveAttribute("readonly");
+    expect(champ).toHaveAccessibleDescription(phrase);
+    expect(
+      carteBlender.queryByRole("button", { name: "Tester" }),
+    ).not.toBeInTheDocument();
+    expect(
+      carteBlender.queryByRole("button", { name: /Utiliser/ }),
+    ).not.toBeInTheDocument();
+    expect(
+      carte("Vérificateur de fichiers").getByText(phrase),
+    ).toBeInTheDocument();
+    // Le chemin ne se tape pas : rien ne change, et rien ne part vers « Tester ».
+    await utilisateur.type(champ, "/ailleurs");
+    expect(champ).toHaveValue(REGLAGES_TELEPHONE.outils.blender.chemin);
+    expect(
+      appels.some((a) => a.chemin.startsWith("/api/reglages/tester")),
+    ).toBe(false);
+  });
+
+  it("sur l'ordinateur, la carte d'un outil se change et se teste", async () => {
+    monter();
+    rendreApp("/reglages");
+    const champ = await screen.findByLabelText(
+      "Où est Blender sur ton ordinateur",
+    );
+    expect(champ).not.toHaveAttribute("readonly");
+    expect(
+      carte("Blender").getByRole("button", { name: "Tester" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText(
+        "Le chemin d'un outil se change sur l'ordinateur où tourne l'app",
+      ),
+    ).not.toBeInTheDocument();
+  });
+
   it("lue d'un appareil du réseau, la carte des appareils ne propose pas de retirer : seul l'ordinateur le fait", async () => {
     monter({ "GET /api/reglages": REGLAGES_TELEPHONE });
     rendreApp("/reglages");

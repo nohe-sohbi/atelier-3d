@@ -35,6 +35,9 @@ DEMANDE = "Un appareil demande l'accès"
 OUVERTE = "Ouverte aux appareils de ton réseau"
 FERMEE = "Seul cet ordinateur se sert de l'app"
 SEUL_L_ORDINATEUR = "Seul l'ordinateur où tourne l'app accepte, refuse ou retire un appareil"
+# Le chemin d'un outil (Blender, le vérificateur de fichiers, butler) : un appareil ne le change ni ne le teste, et sa
+# carte le dit.
+CHEMIN_SUR_L_ORDINATEUR = "Le chemin d'un outil se change sur l'ordinateur où tourne l'app"
 POUR_OUVRIR = (
     "Ouverte au réseau, l'app ne sert un téléphone qu'une fois accepté ici : sa demande s'affiche en haut de chaque "
     "page de cet ordinateur."

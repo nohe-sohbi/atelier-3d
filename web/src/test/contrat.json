@@ -123,7 +123,8 @@
             "message": "Aucun Blender renseigné : installe Blender 5.2 LTS (blender.org) ou indique où il est sur ton ordinateur",
             "teste_le": "2026-10-18T08:00:00Z"
           },
-          "actions": []
+          "actions": [],
+          "verrou": null
         },
         "gltf_validator": {
           "present": false,
@@ -134,7 +135,8 @@
             "message": "glTF-Validator introuvable (gltf_validator) : installe-le depuis github.com/KhronosGroup/glTF-Validator et renseigne son chemin",
             "teste_le": "2026-10-18T08:00:00Z"
           },
-          "actions": []
+          "actions": [],
+          "verrou": null
         },
         "butler": {
           "present": false,
@@ -145,7 +147,8 @@
             "message": "",
             "teste_le": null
           },
-          "actions": []
+          "actions": [],
+          "verrou": null
         },
         "git_lfs": {
           "present": true,
@@ -156,7 +159,8 @@
             "message": "",
             "teste_le": null
           },
-          "actions": []
+          "actions": [],
+          "verrou": null
         }
       },
       "services": {
@@ -833,7 +837,8 @@
             "message": "Blender introuvable à « /chemin/sans/blender/blender »",
             "teste_le": "2026-10-18T08:00:00Z"
           },
-          "actions": []
+          "actions": [],
+          "verrou": null
         },
         "gltf_validator": {
           "present": false,
@@ -844,7 +849,8 @@
             "message": "glTF-Validator introuvable (gltf_validator) : installe-le depuis github.com/KhronosGroup/glTF-Validator et renseigne son chemin",
             "teste_le": "2026-10-18T08:00:00Z"
           },
-          "actions": []
+          "actions": [],
+          "verrou": null
         },
         "butler": {
           "present": false,
@@ -855,7 +861,8 @@
             "message": "",
             "teste_le": null
           },
-          "actions": []
+          "actions": [],
+          "verrou": null
         },
         "git_lfs": {
           "present": true,
@@ -866,7 +873,8 @@
             "message": "",
             "teste_le": null
           },
-          "actions": []
+          "actions": [],
+          "verrou": null
         }
       },
       "services": {
@@ -12518,7 +12526,8 @@
                 "chemin": "/opt/blender-5.2/blender"
               }
             }
-          ]
+          ],
+          "verrou": null
         },
         "gltf_validator": {
           "present": false,
@@ -12529,7 +12538,8 @@
             "message": "glTF-Validator introuvable (gltf_validator) : installe-le depuis github.com/KhronosGroup/glTF-Validator et renseigne son chemin",
             "teste_le": "2026-10-18T08:00:00Z"
           },
-          "actions": []
+          "actions": [],
+          "verrou": null
         },
         "butler": {
           "present": false,
@@ -12540,7 +12550,8 @@
             "message": "",
             "teste_le": null
           },
-          "actions": []
+          "actions": [],
+          "verrou": null
         },
         "git_lfs": {
           "present": true,
@@ -12551,7 +12562,8 @@
             "message": "",
             "teste_le": null
           },
-          "actions": []
+          "actions": [],
+          "verrou": null
         }
       },
       "services": {
@@ -12714,7 +12726,8 @@
               "post": "/api/reglages/relancer/blender",
               "ensuite": "Ensuite, si les contrôles ratent, l'app commande seule un nouvel objet : 30 crédits, 3 fois au plus."
             }
-          ]
+          ],
+          "verrou": null
         },
         "gltf_validator": {
           "present": false,
@@ -12725,7 +12738,8 @@
             "message": "glTF-Validator introuvable (gltf_validator) : installe-le depuis github.com/KhronosGroup/glTF-Validator et renseigne son chemin",
             "teste_le": "2026-10-18T08:00:00Z"
           },
-          "actions": []
+          "actions": [],
+          "verrou": null
         },
         "butler": {
           "present": false,
@@ -12736,7 +12750,8 @@
             "message": "",
             "teste_le": null
           },
-          "actions": []
+          "actions": [],
+          "verrou": null
         },
         "git_lfs": {
           "present": true,
@@ -12747,7 +12762,8 @@
             "message": "",
             "teste_le": null
           },
-          "actions": []
+          "actions": [],
+          "verrou": null
         }
       },
       "services": {
@@ -12884,7 +12900,8 @@
             "message": "Blender 5.2.2 LTS",
             "teste_le": "2026-10-18T08:00:00Z"
           },
-          "actions": []
+          "actions": [],
+          "verrou": null
         },
         "gltf_validator": {
           "present": false,
@@ -12895,7 +12912,8 @@
             "message": "glTF-Validator introuvable (gltf_validator) : installe-le depuis github.com/KhronosGroup/glTF-Validator et renseigne son chemin",
             "teste_le": "2026-10-18T08:00:00Z"
           },
-          "actions": []
+          "actions": [],
+          "verrou": null
         },
         "butler": {
           "present": false,
@@ -12906,7 +12924,8 @@
             "message": "",
             "teste_le": null
           },
-          "actions": []
+          "actions": [],
+          "verrou": null
         },
         "git_lfs": {
           "present": true,
@@ -12917,7 +12936,8 @@
             "message": "",
             "teste_le": null
           },
-          "actions": []
+          "actions": [],
+          "verrou": null
         }
       },
       "services": {
@@ -14318,7 +14338,8 @@
             "message": "Blender introuvable à « /opt/blender-5.2/blender »",
             "teste_le": "2026-10-18T08:00:00Z"
           },
-          "actions": []
+          "actions": [],
+          "verrou": null
         },
         "gltf_validator": {
           "present": false,
@@ -14329,7 +14350,8 @@
             "message": "glTF-Validator introuvable (gltf_validator) : installe-le depuis github.com/KhronosGroup/glTF-Validator et renseigne son chemin",
             "teste_le": "2026-10-18T08:00:00Z"
           },
-          "actions": []
+          "actions": [],
+          "verrou": null
         },
         "butler": {
           "present": false,
@@ -14340,7 +14362,8 @@
             "message": "",
             "teste_le": null
           },
-          "actions": []
+          "actions": [],
+          "verrou": null
         },
         "git_lfs": {
           "present": true,
@@ -14351,7 +14374,8 @@
             "message": "",
             "teste_le": null
           },
-          "actions": []
+          "actions": [],
+          "verrou": null
         }
       },
       "services": {
@@ -14501,7 +14525,8 @@
             "message": "Blender introuvable à « /opt/blender-5.2/blender »",
             "teste_le": "2026-10-18T08:00:00Z"
           },
-          "actions": []
+          "actions": [],
+          "verrou": "Le chemin d'un outil se change sur l'ordinateur où tourne l'app"
         },
         "gltf_validator": {
           "present": false,
@@ -14512,7 +14537,8 @@
             "message": "glTF-Validator introuvable (gltf_validator) : installe-le depuis github.com/KhronosGroup/glTF-Validator et renseigne son chemin",
             "teste_le": "2026-10-18T08:00:00Z"
           },
-          "actions": []
+          "actions": [],
+          "verrou": "Le chemin d'un outil se change sur l'ordinateur où tourne l'app"
         },
         "butler": {
           "present": false,
@@ -14523,7 +14549,8 @@
             "message": "",
             "teste_le": null
           },
-          "actions": []
+          "actions": [],
+          "verrou": "Le chemin d'un outil se change sur l'ordinateur où tourne l'app"
         },
         "git_lfs": {
           "present": true,
@@ -14534,7 +14561,8 @@
             "message": "",
             "teste_le": null
           },
-          "actions": []
+          "actions": [],
+          "verrou": "Le chemin d'un outil se change sur l'ordinateur où tourne l'app"
         }
       },
       "services": {

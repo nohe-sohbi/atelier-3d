@@ -550,6 +550,30 @@ export function Reglages() {
     );
   };
 
+  /** « Tester » le chemin d'un outil : sur l'ordinateur seulement ; lue d'un appareil du réseau, la carte ne se
+   *  teste pas (l'API le refuserait). */
+  const boutonTester = (outil: OutilReparable) =>
+    etat.outils[outil].verrou ? null : (
+      <button
+        type="button"
+        className="bouton bouton--petit"
+        onClick={() => tester(outil)}
+        disabled={enTest[outil] === true}
+      >
+        Tester
+      </button>
+    );
+
+  /** Lue d'un appareil du réseau, la carte d'un outil dit pourquoi son chemin ne se change pas ici. */
+  const verrou = (outil: OutilReparable) => {
+    const texte = etat.outils[outil].verrou;
+    return texte ? (
+      <p id={`${outil}-verrou`} className="reglages__verrou">
+        {texte}
+      </p>
+    ) : null;
+  };
+
   /** Les boutons que l'API propose sur la carte d'un outil : « Utiliser » (Blender trouvé ailleurs sur la machine),
    *  « Relancer les N travaux en échec » (l'outil réparé), avec dessous ce que l'app peut commander seule ensuite.
    *  Un geste refusé se dit dans la carte. */
@@ -837,14 +861,7 @@ export function Reglages() {
             <div className="reglages__entete reglages__entete--outil">
               <h3>Blender</h3>
               {pastille("blender")}
-              <button
-                type="button"
-                className="bouton bouton--petit"
-                onClick={() => tester("blender")}
-                disabled={enTest.blender === true}
-              >
-                Tester
-              </button>
+              {boutonTester("blender")}
               {messageTest("blender")}
             </div>
             <label htmlFor="blender-path" className="reglages__etiquette">
@@ -855,11 +872,16 @@ export function Reglages() {
               type="text"
               className="champ champ--mono"
               value={outils.blender.chemin}
+              readOnly={Boolean(etat.outils.blender.verrou)}
+              aria-describedby={
+                etat.outils.blender.verrou ? "blender-verrou" : undefined
+              }
               onChange={(e) =>
                 modifier((b) => (b.outils.blender.chemin = e.target.value))
               }
             />
-            {etat.outils.blender.suggestion ? (
+            {verrou("blender")}
+            {etat.outils.blender.suggestion && !etat.outils.blender.verrou ? (
               <p className="reglages__trouve">
                 Blender trouvé sur cette machine :{" "}
                 <span className="mono">{etat.outils.blender.suggestion}</span>
@@ -877,14 +899,7 @@ export function Reglages() {
             <div className="reglages__entete reglages__entete--outil">
               <h3>Vérificateur de fichiers</h3>
               {pastille("gltf_validator")}
-              <button
-                type="button"
-                className="bouton bouton--petit"
-                onClick={() => tester("gltf_validator")}
-                disabled={enTest.gltf_validator === true}
-              >
-                Tester
-              </button>
+              {boutonTester("gltf_validator")}
               {messageTest("gltf_validator")}
             </div>
             <label htmlFor="validator-path" className="reglages__etiquette">
@@ -895,12 +910,19 @@ export function Reglages() {
               type="text"
               className="champ champ--mono"
               value={outils.gltf_validator.chemin}
+              readOnly={Boolean(etat.outils.gltf_validator.verrou)}
+              aria-describedby={
+                etat.outils.gltf_validator.verrou
+                  ? "gltf_validator-verrou"
+                  : undefined
+              }
               onChange={(e) =>
                 modifier(
                   (b) => (b.outils.gltf_validator.chemin = e.target.value),
                 )
               }
             />
+            {verrou("gltf_validator")}
             {boutonsOutil("gltf_validator", "glTF-Validator")}
             <p className="note">
               Vérifie que chaque objet fini respecte la norme des fichiers 3D
