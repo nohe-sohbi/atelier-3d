@@ -288,7 +288,7 @@
   line-height: 1.45;
   color: var(--texte-secondaire);
 }
-.champ[readonly] {
+.reglages .champ[readonly] {
   background: var(--fond);
   color: var(--texte-secondaire);
 }

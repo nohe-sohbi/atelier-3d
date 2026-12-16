@@ -81,7 +81,8 @@ def test_le_meme_changement_des_deux_cotes_n_est_pas_un_conflit(client):
 
 def test_une_page_qui_n_envoie_qu_un_reglage_ne_touche_pas_au_reste(client, atelier):
     avant = cfgmod.charger()
-    r = client.put("/api/reglages", json={"services": {"meshy": {"alerte_pct": 90}}})
+    # Une section vide (`null`) ne change rien.
+    r = client.put("/api/reglages", json={"services": {"meshy": {"alerte_pct": 90}}, "files": None})
     assert r.status_code == 200, r.text
     apres = cfgmod.charger()
     assert apres["services"]["meshy"]["alerte_pct"] == 90

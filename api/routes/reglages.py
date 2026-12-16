@@ -262,7 +262,12 @@ def ecrire_reglages(reglages: ReglagesIn, conn: Db, appareil: Appareil) -> dict:
     changé des deux côtés est refusé sous son champ (409, `reglages_svc.a_ecrire`). Une valeur refusée se dit sous son
     champ (`refus.Refus`), et rien de la page n'est enregistré. Depuis un appareil du réseau, les chemins des outils
     enregistrés restent : seul l'ordinateur les change."""
-    envoye = reglages.model_dump(exclude_unset=True, exclude={"lu"})
+    # Les sections envoyées (une section vide, `null`, ne change rien).
+    envoye = {
+        section: valeurs
+        for section, valeurs in reglages.model_dump(exclude_unset=True, exclude={"lu"}).items()
+        if valeurs is not None
+    }
     if appareil is not None:
         envoye.pop("outils", None)
     with reglages_svc.VERROU:
@@ -282,9 +287,7 @@ def _chemin_sur_l_ordinateur(appareil: dict | None) -> None:
 
 
 @router.post("/utiliser/{outil}")
-def utiliser(
-    outil: Literal["blender"], corps: UtiliserIn, conn: Db, cfg: Config, appareil: Appareil
-) -> dict:
+def utiliser(outil: Literal["blender"], corps: UtiliserIn, conn: Db, appareil: Appareil) -> dict:
     """« Utiliser » : le chemin où l'app a trouvé l'outil est enregistré, les autres réglages tels quels, et testé
     aussitôt. Répond l'écran. Refusé depuis un appareil du réseau."""
     _chemin_sur_l_ordinateur(appareil)
