@@ -626,6 +626,54 @@ def test_une_serie_revient_selon_son_etat_par_chaque_chemin(
         assert _images_commandees(cfg) == commandees_avant_retour + prix // 3
 
 
+def test_une_serie_arretee_a_qui_rien_ne_manque_le_dit_et_ne_reessaie_rien(
+    client, conn, cfg, avec_scutum
+):
+    """Une série annulée pendant son dessin, ses 4 images déjà commandées et payées : il ne lui manque rien. Le Look ne
+    dit pas « Réessayer » : « Récupérer ses 4 images · gratuit », qui les range sans rien commander ; revenue par la
+    façon, son bouton le dit avant le clic. Rien n'est payé deux fois."""
+    from api.services import references
+    from tests.api.test_fabrication_ia import _prendre
+
+    lid, oid = _scutum_seul_au_look(client, conn, cfg, "ia")
+    tache = client.post(f"/api/lots/{lid}/objets/{oid}/propositions", json={}).json()["tache_id"]
+    _prendre(conn, tache)
+    # Ses 4 images commandées (et payées) chez Meshy, puis le travail s'arrête pendant le dessin et il est annulé.
+    with pytest.raises(InterruptedError):
+        references.executer_images(
+            conn,
+            get_meshy(cfg),
+            taches.lire_tache(conn, tache)["params"],
+            tache_id=tache,
+            arret=lambda: True,
+            attente_s=0,
+        )
+    assert client.post(f"/api/taches/{tache}/annuler").status_code == 200
+    paye, commandees = _depense(conn, lid), _images_commandees(cfg)
+    assert paye == 24 and commandees == 8
+    recuperer = ("Récupérer ses 4 images · gratuit", 0)
+    assert _ce_que_montre_le_look(client, lid, oid)[1] == recuperer
+
+    ligne = f"/api/lots/{lid}/objets/{oid}"
+    assert client.patch(ligne, json={"voie": "code", "prix": 0}).status_code == 200
+    _versions_dessinees(conn, oid)
+    bouton = next(f for f in _ligne_de(client, lid, oid)["facons"] if f["voie"] == "ia")
+    assert bouton["texte"] == "Passer par IA · gratuit"
+    assert bouton["aide"] == (
+        "Ses 4 images, déjà payées, reviennent sans rien commander : « Récupérer ses 4 images · gratuit » les "
+        "range."
+    )
+    assert client.patch(ligne, json=bouton["corps"]).status_code == 200
+    assert _ce_que_montre_le_look(client, lid, oid)[1] == recuperer
+    erreur = _look_de(client, lid, oid)["erreur"]
+    r = client.post(f"/api/taches/{erreur['tache_id']}/relancer", json={"prix": 0})
+    assert r.status_code == 200, r.text
+    _worker_tourne(cfg)
+    images, arretee, _ = _ce_que_montre_le_look(client, lid, oid)
+    assert len(images) == 4 and arretee is None
+    assert _depense(conn, lid) == paye and _images_commandees(cfg) == commandees
+
+
 def test_un_objet_mixte_d_avant_n_est_pas_converti_en_silence(client, conn, cfg, avec_scutum):
     lid, objets = _liste(client, cfg)
     ia = next(o for o in objets if o["voie"] == "ia")

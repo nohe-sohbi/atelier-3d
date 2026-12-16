@@ -224,6 +224,12 @@ def aide_du_retour(conn: sqlite3.Connection, retour: dict, genre: str, ou: str =
     relancer = _erreur_de(conn, retour["tache"])["relancer"]
     if genre == "images":
         manquent = images_meshy.a_recommander(conn, retour["tache"], PAR_SERIE)
+        if manquent == 0:
+            # Rien ne manque : ses images, déjà payées, se récupèrent sans rien commander.
+            return (
+                f"Ses {retour['recues']} images{lieu}, déjà payées, reviennent sans rien commander : "
+                f"« {relancer} » les range."
+            )
         commande = (
             f"ses {PAR_SERIE} images"
             if manquent == PAR_SERIE
@@ -1347,13 +1353,18 @@ def _erreur_de(conn: sqlite3.Connection, t: dict) -> dict:
     prix = relance["prix"] if relance else 0
     # Au-delà du plafond Meshy, « Réessayer » le dit et ne se clique pas.
     depasse = plafond.depassement(conn, cfg, plafond.cout(conn, t, get_meshy(cfg))) if prix else 0
+    # Le bouton dit ce que son clic fait : « Réessayer · 3 crédits » commande ce qui manque ; une série d'images à qui
+    # rien ne manque (toutes commandées et payées, arrêtée pendant leur dessin) ne réessaie rien, elle les récupère.
+    rien_ne_manque = (
+        t["type"] == TYPE_IMAGES and images_meshy.a_recommander(conn, t, PAR_SERIE) == 0
+    )
+    geste = f"Récupérer ses {PAR_SERIE} images" if rien_ne_manque else "Réessayer"
     return {
         "tache_id": t["id"],
         "message": taches.en_clair(t["erreur"])
         or ("annulée" if t["etat"] == "annulee" else "échec"),
         "peut_relancer": True,
-        # Le bouton dit ce que son clic commande : « Réessayer · 3 crédits », « Réessayer · gratuit ».
-        "relancer": f"Réessayer · {lots_svc.prix_texte(prix)}{plafond.suffixe(depasse)}",
+        "relancer": f"{geste} · {lots_svc.prix_texte(prix)}{plafond.suffixe(depasse)}",
         "prix": prix,
         "desactive": bool(depasse),
     }
