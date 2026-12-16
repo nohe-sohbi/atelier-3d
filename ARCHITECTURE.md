@@ -185,10 +185,12 @@ lots/           Travail des lots (ignoré par Git) ; lots/<id>/pack/<logiciel>/ 
 web/            Vite + React + TypeScript. web/src/adresses.ts (la même table des adresses /projets/…, et
                 les renvois des anciennes adresses /lots/…). web/src/pages/<Ecran>/ par écran, web/src/components/
                 (dont Champ.tsx, le champ commun : limite de saisie, compte des caractères, nombre vidé qui reste
-                vide, refus sous le champ ; PagesInconnues.tsx ; titreOnglet.ts)
+                vide, refus sous le champ ; brouillon.ts, le brouillon gardé dans le navigateur (localStorage), un
+                par écran et par projet, à chaque frappe, effacé quand il a servi : Créer, l'étape Objets, « Nouveau
+                style » ; PagesInconnues.tsx ; titreOnglet.ts)
                 pour le menu, la barre du haut, les fenêtres et les états ; web/src/api/ client typé ;
                 web/e2e/ tests Playwright contre l'application réelle (cibles.spec.ts mesure, à 390 px, chaque cible
-                de chaque écran : 44 × 44 px au moins). Le jeton CSS --cible-doigt (0 sur ordinateur, 44 px jusqu'à
+                de chaque écran : 44 × 44 px au moins ; brouillons.spec.ts tape, recharge et retrouve). Le jeton CSS --cible-doigt (0 sur ordinateur, 44 px jusqu'à
                 1 000 px de large) porte la taille des cibles ; web/src/components/afficheur3d/clavier.ts tourne
                 les vues 3D au clavier.
 tests/          pytest : tests/api, tests/pipeline. Les tests qui exigent Blender sont marqués `@pytest.mark.blender`
