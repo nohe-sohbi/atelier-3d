@@ -66,6 +66,10 @@ _FICHIER = re.compile(r"^[A-Za-z0-9._-]+$")
 # looks de l'autre (rien n'est effacé), mais ils ne lui servent plus : le Look ne les propose pas, et ils ne se
 # choisissent pas (`AUTRE_FACON`).
 LOOKS_DE = {"images": ("image", "perso"), "variantes": ("variante",)}
+# Les propositions d'une série, par genre de look : les images de Meshy, les versions de Blender (une image donnée par
+# l'utilisateur, « perso », n'est d'aucune série).
+SORTE_DE_SERIE = {"images": "image", "variantes": "variante"}
+COTES = ("largeur", "profondeur", "hauteur")
 AUTRE_FACON = {
     "images": (
         "cette version date de quand il était fait par script : il est fait par IA maintenant, choisis l'une de "
@@ -95,6 +99,75 @@ def genre_de(o: dict) -> str | None:
     if o["retire"] or o["voie"] in VOIES_SANS_FABRICATION:
         return None
     return {"ia": "images", "mixte": "images", "code": "variantes"}.get(o["voie"])
+
+
+def taille_de(o: dict) -> dict | None:
+    """La taille de l'objet, ses trois côtés en mètres ; None sans taille."""
+    d = o.get("dimensions")
+    if not isinstance(d, dict) or any(d.get(k) is None for k in COTES):
+        return None
+    return {k: float(d[k]) for k in COTES}
+
+
+def meme_taille(a: dict | None, b: dict | None) -> bool:
+    return (
+        isinstance(a, dict)
+        and isinstance(b, dict)
+        and all(abs(float(a.get(k) or 0) - float(b.get(k) or 0)) < 1e-9 for k in COTES)
+    )
+
+
+def _series(conn: sqlite3.Connection, objet_id: int, genre: str) -> list[dict]:
+    """Les séries de ce genre de look (« images », « variantes ») que l'objet a reçues, de la plus récente à la plus
+    ancienne : {serie, n (ses propositions), taille (celle de l'objet à sa demande ; None pour une série d'avant, qui
+    ne la notait pas), complete (son travail est fini)}."""
+    series = []
+    for r in db.toutes(
+        conn,
+        "SELECT serie, COUNT(*) AS n, MAX(tache_id) AS tache_id FROM propositions "
+        "WHERE objet_id = ? AND genre = ? AND serie > 0 GROUP BY serie ORDER BY serie DESC",
+        (objet_id, SORTE_DE_SERIE[genre]),
+    ):
+        t = (
+            db.une(conn, "SELECT etat, params_json FROM taches WHERE id = ?", (r["tache_id"],))
+            if r["tache_id"]
+            else None
+        )
+        params = json.loads(t["params_json"] or "{}") if t else {}
+        series.append(
+            {
+                "serie": r["serie"],
+                "n": r["n"],
+                "taille": params.get("taille"),
+                "complete": t is not None and t["etat"] == "terminee",
+            }
+        )
+    return series
+
+
+def serie_retrouvee(conn: sqlite3.Connection, o: dict, genre: str) -> dict | None:
+    """Revenu à une façon dont une série existe déjà à sa taille d'aujourd'hui, l'objet la retrouve sans rien payer :
+    la plus récente des séries de ce genre (« images » par IA, « variantes » par script) reçue en entier et faite à
+    cette taille ({serie, n}). None sinon (aucune, incomplète, d'avant, ou sa taille a changé depuis) : une série
+    nouvelle se demande, au prix dit."""
+    taille = taille_de(o)
+    for s in _series(conn, o["id"], genre):
+        if s["complete"] and taille is not None and meme_taille(s["taille"], taille):
+            return s
+    return None
+
+
+def _serie_montree(conn: sqlite3.Connection, o: dict, genre: str | None, toutes: list[dict]) -> int:
+    """La série que le Look montre à l'objet : la plus récente de sa façon faite à sa taille d'aujourd'hui (une série
+    d'avant, dont la taille n'était pas notée, compte comme faite à cette taille) ; 0 quand il n'en a pas encore (sa
+    série se prépare). Sans look à choisir, la plus récente."""
+    if genre is None:
+        return max((p["serie"] for p in toutes), default=0)
+    taille = taille_de(o)
+    for s in _series(conn, o["id"], genre):
+        if s["taille"] is None or taille is None or meme_taille(s["taille"], taille):
+            return int(s["serie"])
+    return 0
 
 
 def _objet(conn: sqlite3.Connection, lot_id: int, objet_id: int) -> dict:
@@ -372,6 +445,9 @@ def preparer_dans(
             return int(active["id"])
         raise ReferenceImpossible(DEJA_EN_PREPARATION)
     params = {"objet_id": objet_id, "serie": _serie_suivante(conn, objet_id), **demande}
+    # La taille de l'objet à la demande : revenu plus tard à cette façon, à cette taille, il retrouve la série.
+    if taille_de(o) is not None:
+        params["taille"] = taille_de(o)
     if genre == "variantes":
         return taches.inserer_tache(
             conn, TYPE_VARIANTES, "blender", params, lot_id=lot_id, objet_id=objet_id, cfg=cfg
@@ -1232,7 +1308,7 @@ def objet_vue(conn: sqlite3.Connection, lot_id: int, objet_id: int, style=None) 
         "SELECT * FROM propositions WHERE objet_id = ? ORDER BY serie, rang, id",
         (objet_id,),
     )
-    derniere = max((p["serie"] for p in toutes), default=0)
+    derniere = _serie_montree(conn, o, genre, toutes)
     visibles = [p for p in toutes if p["serie"] == derniere and derniere > 0]
     visibles += [p for p in toutes if p["genre"] == "perso"]
     choisie = next((p for p in toutes if p["id"] == o["reference_id"]), None)

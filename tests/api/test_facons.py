@@ -177,6 +177,155 @@ def test_la_facon_se_change_sur_la_ligne_tant_que_l_objet_n_est_pas_parti(
     assert db.une(conn, "SELECT voie FROM objets WHERE id = ?", (scutum["id"],))["voie"] == "ia"
 
 
+def _scutum_seul_au_look(client, conn, cfg, voie: str) -> tuple[int, int]:
+    """Le scutum seul retenu, passé `voie` à l'étape Objets, la liste validée : sa première série demandée (par IA, ses
+    4 images arrivent ; par script, ses 4 versions sont posées comme Blender les rendrait). Renvoie le projet et lui.
+    """
+    lid, objets = _liste(client, cfg)
+    scutum = next(o for o in objets if o["type_objet"] == "scutum")
+    for o in objets:
+        if o["id"] != scutum["id"] and not o["retire"]:
+            client.patch(f"/api/lots/{lid}/objets/{o['id']}", json={"retenu": False})
+    if voie != "code":
+        r = client.patch(f"/api/lots/{lid}/objets/{scutum['id']}", json={"voie": voie})
+        assert r.status_code == 200, r.text
+    r = client.post(f"/api/lots/{lid}/valider-brief")
+    assert r.status_code == 200, r.text
+    if voie == "ia":
+        _worker_tourne(cfg)
+    else:
+        _versions_dessinees(conn, scutum["id"])
+    return lid, scutum["id"]
+
+
+def _versions_dessinees(conn, oid: int) -> None:
+    """La série de versions qui se prépare pour l'objet arrive : ses 4 versions, comme Blender les rendrait (pas de
+    Blender dans ces tests)."""
+    t = db.une(
+        conn,
+        "SELECT id, params_json FROM taches WHERE objet_id = ? AND type = 'references_variantes' "
+        "AND etat IN ('en_attente', 'en_cours') ORDER BY id DESC LIMIT 1",
+        (oid,),
+    )
+    serie = json.loads(t["params_json"])["serie"]
+    for rang in range(4):
+        db.inserer(
+            conn,
+            "propositions",
+            {
+                "objet_id": oid,
+                "serie": serie,
+                "rang": rang,
+                "genre": "variante",
+                "fichier": f"s{serie}-{rang + 1}.png",
+                "legende": f"Version {rang + 1}",
+                "params_json": json.dumps({"variante": "A"}),
+                "credits": 0,
+                "simule": 0,
+                "tache_id": t["id"],
+                "cree_le": db.maintenant(),
+            },
+        )
+    conn.execute("UPDATE taches SET etat = 'terminee' WHERE id = ?", (t["id"],))
+    conn.commit()
+
+
+def _ligne_de(client, lid: int, oid: int) -> dict:
+    return next(o for o in client.get(f"/api/lots/{lid}/objets").json()["objets"] if o["id"] == oid)
+
+
+def _look_de(client, lid: int, oid: int) -> dict:
+    return next(
+        o for o in client.get(f"/api/lots/{lid}/references").json()["objets"] if o["id"] == oid
+    )
+
+
+def _depense(conn, lid: int) -> int:
+    """Les crédits Meshy comptés pour le projet : ses images et ses objets."""
+    return db.une(
+        conn,
+        "SELECT COALESCE(SUM(credits), 0) AS n FROM couts WHERE service = 'meshy' AND lot_id = ?",
+        (lid,),
+    )["n"]
+
+
+def _series(conn, oid: int, type_: str) -> int:
+    return db.une(
+        conn, "SELECT COUNT(*) AS n FROM taches WHERE objet_id = ? AND type = ?", (oid, type_)
+    )["n"]
+
+
+def test_revenu_par_ia_a_la_meme_taille_il_retrouve_ses_images_sans_rien_payer(
+    client, conn, cfg, avec_scutum
+):
+    """Au Look, IA → script → IA à la même taille : ses 4 images déjà payées reviennent, « Passer par IA · gratuit »,
+    et le Look les lui repropose ; rien n'est commandé. Sa taille changée depuis, une série nouvelle se commande, au
+    prix dit."""
+    lid, oid = _scutum_seul_au_look(client, conn, cfg, "ia")
+    payees = [p["id"] for p in _look_de(client, lid, oid)["propositions"]]
+    assert len(payees) == 4 and _depense(conn, lid) == 12
+
+    ligne = f"/api/lots/{lid}/objets/{oid}"
+    assert client.patch(ligne, json={"voie": "code", "prix": 0}).status_code == 200
+    _versions_dessinees(conn, oid)
+    assert _ligne_de(client, lid, oid)["facons"] == [
+        {
+            "texte": "Passer par IA · gratuit",
+            "voie": "ia",
+            "prix": 0,
+            "corps": {"voie": "ia", "prix": 0},
+            "aide": "Ses 4 images, déjà payées, reviennent ; puis l'objet (30 crédits) quand tu lances sa "
+            "fabrication.",
+            "desactive": False,
+        }
+    ]
+    images = _series(conn, oid, "references_images")
+    assert client.patch(ligne, json={"voie": "ia", "prix": 0}).status_code == 200
+    _worker_tourne(cfg)
+    assert _series(conn, oid, "references_images") == images and _depense(conn, lid) == 12
+    look = _look_de(client, lid, oid)
+    assert [p["id"] for p in look["propositions"]] == payees and look["choix_id"] is None
+
+    # Par script, ses versions reviennent aussi ; puis sa taille change ; revenu par IA, ses images d'avant ne sont
+    # plus à sa taille : 4 nouvelles, 12 crédits.
+    versions = _series(conn, oid, "references_variantes")
+    assert client.patch(ligne, json={"voie": "code", "prix": 0}).status_code == 200
+    assert _series(conn, oid, "references_variantes") == versions
+    taille = {"largeur": 0.7, "profondeur": 0.2, "hauteur": 1.2}
+    assert client.patch(ligne, json={"dimensions": taille, "prix": 0}).status_code == 200
+    _versions_dessinees(conn, oid)
+    assert _ligne_de(client, lid, oid)["facons"][0]["texte"] == "Passer par IA · 12 crédits"
+    assert client.patch(ligne, json={"voie": "ia", "prix": 12}).status_code == 200
+    _worker_tourne(cfg)
+    assert _series(conn, oid, "references_images") == images + 1
+    assert _depense(conn, lid) == 24
+    nouvelles = [p["id"] for p in _look_de(client, lid, oid)["propositions"]]
+    assert len(nouvelles) == 4 and not set(nouvelles) & set(payees)
+
+
+def test_revenu_par_script_a_la_meme_taille_il_retrouve_ses_versions(
+    client, conn, cfg, avec_scutum
+):
+    """Au Look, script → IA → script à la même taille : ses 4 versions reviennent, sans que Blender les redessine, et
+    le Look les lui repropose."""
+    lid, oid = _scutum_seul_au_look(client, conn, cfg, "code")
+    versions = [p["id"] for p in _look_de(client, lid, oid)["propositions"]]
+    assert len(versions) == 4
+
+    ligne = f"/api/lots/{lid}/objets/{oid}"
+    assert client.patch(ligne, json={"voie": "ia", "prix": 12}).status_code == 200
+    _worker_tourne(cfg)
+    bouton = _ligne_de(client, lid, oid)["facons"][0]
+    assert (bouton["texte"], bouton["aide"]) == (
+        "Passer par script · gratuit",
+        "Ses 4 versions reviennent.",
+    )
+    dessinees = _series(conn, oid, "references_variantes")
+    assert client.patch(ligne, json={"voie": "code", "prix": 0}).status_code == 200
+    assert _series(conn, oid, "references_variantes") == dessinees
+    assert [p["id"] for p in _look_de(client, lid, oid)["propositions"]] == versions
+
+
 def test_un_objet_mixte_d_avant_n_est_pas_converti_en_silence(client, conn, cfg, avec_scutum):
     lid, objets = _liste(client, cfg)
     ia = next(o for o in objets if o["voie"] == "ia")

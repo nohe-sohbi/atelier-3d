@@ -19,8 +19,10 @@ Tant qu'un objet n'est pas parti à la Fabrication, sa ligne propose l'autre fa�
 (largeur, profondeur, hauteur, en mètres), gardée « à la main » (`lots.TAILLE_A_LA_MAIN`). À l'étape Objets, rien ne
 se paie : le total prévu suit. Au Look (la liste validée, rien de lancé), ses looks suivent dans le même clic : une
 série nouvelle de sa façon, au prix que dit le bouton (4 images par IA, 12 crédits ; 4 versions gratuites par script),
-vérifié et sous le plafond Meshy ; le Look ne lui propose plus que les looks de cette façon. Parti à la Fabrication,
-sa façon se change depuis sa carte (api/services/facons.py), sa taille ne se change plus.
+vérifié et sous le plafond Meshy ; le Look ne lui propose plus que les looks de cette façon. Revenu à une façon dont
+une série existe déjà à sa taille, il la retrouve sans rien payer (« Passer par IA · gratuit »,
+`references.serie_retrouvee`) ; une taille changée depuis demande une série nouvelle, au prix dit. Parti à la
+Fabrication, sa façon se change depuis sa carte (api/services/facons.py), sa taille ne se change plus.
 """
 
 from __future__ import annotations
@@ -285,14 +287,24 @@ def ligne(conn: sqlite3.Connection, cfg: dict, o: dict, generateurs: dict | None
     images, objet_3d = facons.prix_ia(cfg)
     facons_ = []
     for v in _autres_facons(o, generateurs):
-        cout = prix_au_look(cfg, v)
+        # Une série de cette façon existe déjà à sa taille : elle revient, sans rien payer.
+        retrouvee = _serie_retrouvee(conn, o, v)
+        cout = 0 if retrouvee else prix_au_look(cfg, v)
         depasse = plafond.depassement(conn, cfg, cout)
-        aide = (
-            f"{references.PAR_SERIE} images maintenant ({lots_svc.prix_texte(images)}), puis l'objet "
-            f"({lots_svc.prix_texte(objet_3d)}) quand tu lances sa fabrication."
-            if v == facons.IA
-            else f"Blender dessine {references.PAR_SERIE} versions, sans crédit."
-        )
+        if retrouvee:
+            aide = (
+                f"Ses {retrouvee['n']} images, déjà payées, reviennent ; puis l'objet "
+                f"({lots_svc.prix_texte(objet_3d)}) quand tu lances sa fabrication."
+                if v == facons.IA
+                else f"Ses {retrouvee['n']} versions reviennent."
+            )
+        else:
+            aide = (
+                f"{references.PAR_SERIE} images maintenant ({lots_svc.prix_texte(images)}), puis l'objet "
+                f"({lots_svc.prix_texte(objet_3d)}) quand tu lances sa fabrication."
+                if v == facons.IA
+                else f"Blender dessine {references.PAR_SERIE} versions, sans crédit."
+            )
         facons_.append(
             {
                 "texte": f"Passer {facons.NOMS[v]} · {lots_svc.prix_texte(cout)}{plafond.suffixe(depasse)}",
@@ -319,10 +331,11 @@ def ligne(conn: sqlite3.Connection, cfg: dict, o: dict, generateurs: dict | None
     return {"facons": facons_, "changer_taille": taille}
 
 
-def _meme_taille(a: dict | None, b: dict) -> bool:
-    return isinstance(a, dict) and all(
-        abs(float(a.get(k) or 0) - float(b[k])) < 1e-9 for k in ("largeur", "profondeur", "hauteur")
-    )
+def _serie_retrouvee(conn: sqlite3.Connection, o: dict, voie: str) -> dict | None:
+    """La série de looks que l'objet retrouverait en passant par cette façon, au Look, à sa taille d'aujourd'hui
+    (`references.serie_retrouvee`), ou None."""
+    genre = references.genre_de({**o, "voie": voie})
+    return references.serie_retrouvee(conn, o, genre) if genre else None
 
 
 def changer(
@@ -375,7 +388,9 @@ def changer(
                 raison_voie=routage.RAISONS_A_LA_MAIN[voie],
                 generateur=generateur,
             )
-        if dimensions is not None and not (au_look and _meme_taille(o["dimensions"], dimensions)):
+        if dimensions is not None and not (
+            au_look and references.meme_taille(o["dimensions"], dimensions)
+        ):
             champs["dimensions_json"] = json.dumps(
                 {
                     "largeur": float(dimensions["largeur"]),
@@ -387,10 +402,17 @@ def changer(
         if not champs:
             return None
         relooke = au_look and style is not None
+        # Revenu à une façon dont une série existe à sa taille, l'objet la retrouve sans rien payer ; une taille
+        # changée demande toujours une série nouvelle.
+        retrouvee = (
+            _serie_retrouvee(conn, o, champs["voie"])
+            if relooke and "voie" in champs and "dimensions_json" not in champs
+            else None
+        )
         if relooke:
             if references._tache_active(conn, objet_id) is not None:
                 raise facons.ChangementImpossible(EN_PREPARATION)
-            cout = prix_au_look(cfg, champs.get("voie", o["voie"]))
+            cout = 0 if retrouvee else prix_au_look(cfg, champs.get("voie", o["voie"]))
             facons.verifier_prix(
                 prix_affiche, cout, relire="Relis l'étape Objets avant de recommencer."
             )
@@ -403,11 +425,12 @@ def changer(
         tache_id = None
         if relooke:
             o = next(x for x in lots_svc.objets_du_lot(conn, lot_id) if x["id"] == objet_id)
-            tache_id = references.preparer_dans(conn, cfg, lot_id, o, style)
+            if not retrouvee:
+                tache_id = references.preparer_dans(conn, cfg, lot_id, o, style)
             evenements.ecrire(
                 conn,
                 "ligne_changee",
-                f"{o['nom']} : ses looks se redessinent",
+                f"{o['nom']} : ses looks {'reviennent' if retrouvee else 'se redessinent'}",
                 (
                     f"Il passe {facons.NOMS[voie]}."
                     if "voie" in champs
