@@ -305,6 +305,84 @@ describe("La ligne d'un objet", () => {
     );
   });
 
+  it("au Look, revenir à une taille déjà demandée ne paie rien : la fenêtre le dit pour la taille tapée, et le clic porte ce prix", async () => {
+    const objet = OBJETS.objets[2]!;
+    const d = objet.dimensions!;
+    // Dérivé du contrat (même forme) : l'objet, fait par IA, est au Look ; une série l'attend déjà à 1,20 m de haut.
+    const auLook: ObjetsLot = {
+      ...OBJETS,
+      objets: OBJETS.objets.map((o) =>
+        o.id === objet.id
+          ? {
+              ...o,
+              etape: "references",
+              changer_taille: {
+                texte: "Changer la taille · 12 crédits",
+                prix: 12,
+                corps: { prix: 12 },
+                aide: "Ses 4 images se redessinent à cette taille.",
+                desactive: false,
+                tailles_retrouvees: [
+                  {
+                    taille: {
+                      largeur: d.largeur,
+                      profondeur: d.profondeur,
+                      hauteur: 1.2,
+                    },
+                    texte: "Changer la taille · gratuit",
+                    prix: 0,
+                    corps: { prix: 0 },
+                    aide: "Ses 4 images à cette taille, déjà payées, reviennent.",
+                    desactive: false,
+                  },
+                ],
+              },
+            }
+          : o,
+      ),
+    };
+    const { appels } = mockApi({
+      ...AVANT,
+      [`GET /api/lots/${LID}/objets`]: auLook,
+      [`PATCH /api/lots/${LID}/objets/${objet.id}`]: auLook,
+    });
+    const utilisateur = userEvent.setup();
+    rendreApp(`/projets/${LID}/objets`);
+    await utilisateur.click(
+      await screen.findByRole("button", {
+        name: `Changer la taille de ${objet.nom}`,
+      }),
+    );
+    const fenetre = within(screen.getByRole("dialog"));
+    // Une taille jamais demandée : 4 images nouvelles, 12 crédits.
+    await utilisateur.clear(fenetre.getByLabelText("Hauteur"));
+    await utilisateur.type(fenetre.getByLabelText("Hauteur"), "1,3");
+    expect(
+      fenetre.getByRole("button", { name: "Changer la taille · 12 crédits" }),
+    ).toBeInTheDocument();
+    // La taille où sa série l'attend : elle revient, gratuite, et la fenêtre le dit avant le clic.
+    await utilisateur.clear(fenetre.getByLabelText("Hauteur"));
+    await utilisateur.type(fenetre.getByLabelText("Hauteur"), "1,2");
+    expect(
+      fenetre.getByText(
+        "Ses 4 images à cette taille, déjà payées, reviennent.",
+      ),
+    ).toBeInTheDocument();
+    await utilisateur.click(
+      fenetre.getByRole("button", { name: "Changer la taille · gratuit" }),
+    );
+    await waitFor(() =>
+      expect(appels.find((a) => a.methode === "PATCH")?.corps).toEqual({
+        dimensions: {
+          largeur: d.largeur,
+          profondeur: d.profondeur,
+          hauteur: 1.2,
+        },
+        prix: 0,
+      }),
+    );
+  });
+
   it("propose l'autre façon : à l'étape Objets la façon et son prix, au Look le clic porte le prix de sa série", async () => {
     const aCreer = OBJETS.objets.find((o) => o.facons.length > 0)!;
     const parIa = OBJETS.objets.find((o) => o.voie === "ia")!;

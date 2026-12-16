@@ -24,6 +24,7 @@ from tests.conftest import ecrire_config
 from tests.fabrique_generateur import ecrire_generateur
 
 PAR_IA = "Par IA · 42 crédits"
+COTES = ("largeur", "profondeur", "hauteur")
 PAR_SCRIPT = "Par script · gratuit"
 REFAIRE_PAR_IA = "Refaire par IA · 42 crédits"
 REFAIRE_PAR_SCRIPT = "Refaire par script · gratuit"
@@ -366,6 +367,68 @@ def test_une_serie_d_avant_sans_taille_notee_revient_tant_que_sa_taille_n_a_pas_
     assert _depense(conn, lid) == 24
     nouvelles = [p["id"] for p in _look_de(client, lid, oid)["propositions"]]
     assert len(nouvelles) == 4 and not set(nouvelles) & set(d_avant)
+
+
+def test_revenu_a_une_taille_deja_demandee_sa_serie_revient_sans_rien_payer(
+    client, conn, cfg, avec_scutum
+):
+    """Au Look, une série reçue pour une façon et une taille revient sans rien payer, en changeant de taille comme de
+    façon : de 1,10 m à 1,20 m (12 crédits), puis de retour à 1,10 m, ses 4 images reviennent (« Changer la taille ·
+    gratuit »), et le Look les repropose. La fenêtre de la taille reçoit ce prix avant le clic ; le clic le porte, et
+    un prix qui n'est plus le sien est refusé."""
+    lid, oid = _scutum_seul_au_look(client, conn, cfg, "ia")
+    depart = {k: v for k, v in _ligne_de(client, lid, oid)["dimensions"].items() if k in COTES}
+    a_110 = [p["id"] for p in _look_de(client, lid, oid)["propositions"]]
+    ligne = f"/api/lots/{lid}/objets/{oid}"
+
+    haute = {**depart, "hauteur": 1.2}
+    assert client.patch(ligne, json={"dimensions": haute, "prix": 12}).status_code == 200
+    _worker_tourne(cfg)
+    assert _depense(conn, lid) == 24
+    bouton = _ligne_de(client, lid, oid)["changer_taille"]
+    assert (bouton["texte"], bouton["prix"]) == ("Changer la taille · 12 crédits", 12)
+    assert bouton["tailles_retrouvees"] == [
+        {
+            "taille": depart,
+            "texte": "Changer la taille · gratuit",
+            "prix": 0,
+            "corps": {"prix": 0},
+            "aide": "Ses 4 images à cette taille, déjà payées, reviennent.",
+            "desactive": False,
+        }
+    ]
+    # Le prix d'une taille jamais demandée n'est pas celui d'un retour : refusé, rien ne change.
+    r = client.patch(ligne, json={"dimensions": depart, "prix": 12})
+    assert r.status_code == 409 and r.json()["erreur"].startswith("Le prix a changé"), r.text
+    images = _series(conn, oid, "references_images")
+    assert client.patch(ligne, json={"dimensions": depart, "prix": 0}).status_code == 200
+    _worker_tourne(cfg)
+    assert _series(conn, oid, "references_images") == images and _depense(conn, lid) == 24
+    look = _look_de(client, lid, oid)
+    assert [p["id"] for p in look["propositions"]] == a_110 and look["choix_id"] is None
+    # À 1,20 m de nouveau : ses 4 images à cette taille reviennent aussi.
+    assert client.patch(ligne, json={"dimensions": haute, "prix": 0}).status_code == 200
+    assert _series(conn, oid, "references_images") == images and _depense(conn, lid) == 24
+
+
+def test_par_script_revenu_a_une_taille_deja_demandee_ses_versions_reviennent(
+    client, conn, cfg, avec_scutum
+):
+    lid, oid = _scutum_seul_au_look(client, conn, cfg, "code")
+    depart = {k: v for k, v in _ligne_de(client, lid, oid)["dimensions"].items() if k in COTES}
+    versions = [p["id"] for p in _look_de(client, lid, oid)["propositions"]]
+    ligne = f"/api/lots/{lid}/objets/{oid}"
+    r = client.patch(ligne, json={"dimensions": {**depart, "hauteur": 1.2}, "prix": 0})
+    assert r.status_code == 200, r.text
+    _versions_dessinees(conn, oid)
+    retrouvees = _ligne_de(client, lid, oid)["changer_taille"]["tailles_retrouvees"]
+    assert [(r["taille"], r["texte"], r["aide"]) for r in retrouvees] == [
+        (depart, "Changer la taille · gratuit", "Ses 4 versions à cette taille reviennent.")
+    ]
+    dessinees = _series(conn, oid, "references_variantes")
+    assert client.patch(ligne, json={"dimensions": depart, "prix": 0}).status_code == 200
+    assert _series(conn, oid, "references_variantes") == dessinees
+    assert [p["id"] for p in _look_de(client, lid, oid)["propositions"]] == versions
 
 
 def test_un_objet_mixte_d_avant_n_est_pas_converti_en_silence(client, conn, cfg, avec_scutum):

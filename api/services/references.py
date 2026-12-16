@@ -155,6 +155,17 @@ def _a_sa_taille(taille_notee: dict | None, o: dict) -> bool:
     return meme_taille(taille_notee, taille_de(o))
 
 
+def tailles_des_series(conn: sqlite3.Connection, objet_id: int, genre: str) -> list[dict]:
+    """Les tailles notées des séries de ce genre que l'objet a reçues, chacune une fois, de la plus récente à la plus
+    ancienne (une série d'avant, sans taille notée, n'en donne pas)."""
+    tailles: list[dict] = []
+    for s in _series(conn, objet_id, genre):
+        t = s["taille"]
+        if isinstance(t, dict) and not any(meme_taille(t, autre) for autre in tailles):
+            tailles.append({k: float(t[k]) for k in COTES})
+    return tailles
+
+
 def serie_a_sa_taille(conn: sqlite3.Connection, o: dict, genre: str) -> dict | None:
     """La seule règle de ce qu'un objet a comme looks à une façon (`genre` : « images » par IA, « variantes » par
     script) et à sa taille d'aujourd'hui : la série la plus récente de ce genre faite à cette taille (`_a_sa_taille`),

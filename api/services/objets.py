@@ -19,9 +19,10 @@ Tant qu'un objet n'est pas parti à la Fabrication, sa ligne propose l'autre fa�
 (largeur, profondeur, hauteur, en mètres), gardée « à la main » (`lots.TAILLE_A_LA_MAIN`). À l'étape Objets, rien ne
 se paie : le total prévu suit. Au Look (la liste validée, rien de lancé), ses looks suivent dans le même clic : une
 série nouvelle de sa façon, au prix que dit le bouton (4 images par IA, 12 crédits ; 4 versions gratuites par script),
-vérifié et sous le plafond Meshy ; le Look ne lui propose plus que les looks de cette façon. Revenu à une façon dont
-une série existe déjà à sa taille, il la retrouve sans rien payer (« Passer par IA · gratuit »,
-`references.serie_a_sa_taille`) ; une taille changée depuis demande une série nouvelle, au prix dit. Parti à la
+vérifié et sous le plafond Meshy ; le Look ne lui propose plus que les looks de cette façon. Revenu à une façon ou à
+une taille dont une série existe déjà, il la retrouve sans rien payer (« Passer par IA · gratuit », « Changer la
+taille · gratuit », `references.serie_a_sa_taille`, la règle de ce que le Look montre) ; sinon, une série nouvelle, au
+prix dit. Parti à la
 Fabrication, sa façon se change depuis sa carte (api/services/facons.py), sa taille ne se change plus.
 """
 
@@ -307,7 +308,8 @@ def ligne(conn: sqlite3.Connection, cfg: dict, o: dict, generateurs: dict | None
     qu'il peut prendre ; à l'étape Objets, la façon et son prix (« Par IA · 42 crédits »), rien ne se paie au clic ; au
     Look, le clic commande sa série nouvelle (« Passer par IA · 12 crédits », « Passer par script · gratuit »), qu'il
     porte (`corps.prix`). `changer_taille` : le bouton qui enregistre sa taille (« Changer la taille », au Look
-    « Changer la taille · 12 crédits » pour un objet fait par IA), None quand elle ne se change plus. Un bouton qui
+    « Changer la taille · 12 crédits » pour un objet fait par IA), avec, au Look, les tailles où une série de sa façon
+    l'attend déjà et leur bouton gratuit (`tailles_retrouvees`) ; None quand elle ne se change plus. Un bouton qui
     ferait passer le plafond Meshy le dit et ne se clique pas (`desactive`). Rien pour un objet parti à la
     Fabrication, ni pour un objet décoché au Look."""
     if o["etape"] == "brief":
@@ -360,8 +362,47 @@ def ligne(conn: sqlite3.Connection, cfg: dict, o: dict, generateurs: dict | None
             else f"Ses {references.PAR_SERIE} versions se redessinent à cette taille, sans crédit."
         ),
         "desactive": bool(depasse),
+        # Les tailles où une série de sa façon l'attend déjà : la fenêtre prend ce bouton quand la taille tapée est
+        # l'une d'elles, et le clic porte ce prix.
+        "tailles_retrouvees": _tailles_retrouvees(conn, o),
     }
     return {"facons": facons_, "changer_taille": taille}
+
+
+def _a_cette_taille(o: dict, taille: dict) -> dict:
+    """L'objet tel qu'il serait, sa taille changée à la main pour `taille`."""
+    return {**o, "dimensions": {**taille, "source": lots_svc.TAILLE_A_LA_MAIN}}
+
+
+def _tailles_retrouvees(conn: sqlite3.Connection, o: dict) -> list[dict]:
+    """Les autres tailles où l'objet retrouverait sans rien payer une série de sa façon (`references.serie_a_sa_taille`,
+    la règle de ce que le Look montre), chacune avec le bouton de la fenêtre : « Changer la taille · gratuit ».
+    """
+    genre = references.genre_de(o)
+    if genre is None:
+        return []
+    retrouvees = []
+    for t in references.tailles_des_series(conn, o["id"], genre):
+        if references.meme_taille(t, references.taille_de(o)):
+            continue
+        s = references.serie_a_sa_taille(conn, _a_cette_taille(o, t), genre)
+        if s is None:
+            continue
+        retrouvees.append(
+            {
+                "taille": t,
+                "texte": "Changer la taille · gratuit",
+                "prix": 0,
+                "corps": {"prix": 0},
+                "aide": (
+                    f"Ses {s['n']} images à cette taille, déjà payées, reviennent."
+                    if genre == "images"
+                    else f"Ses {s['n']} versions à cette taille reviennent."
+                ),
+                "desactive": False,
+            }
+        )
+    return retrouvees
 
 
 def _serie_retrouvee(conn: sqlite3.Connection, o: dict, voie: str) -> dict | None:
@@ -453,11 +494,15 @@ def changer(
                     manifeste, dict(zip(("largeur", "profondeur", "hauteur"), a_la_main))
                 )
         relooke = au_look and style is not None
-        # Revenu à une façon dont une série existe à sa taille, l'objet la retrouve sans rien payer ; une taille
-        # changée demande toujours une série nouvelle.
+        # Revenu à une façon et à une taille dont une série existe déjà, l'objet la retrouve sans rien payer (la règle
+        # de ce que le Look montre) ; sinon, une série nouvelle, au prix dit.
+        apres = {**o, "voie": champs.get("voie", o["voie"])}
+        if dimensions is not None and "dimensions_json" in champs:
+            apres = _a_cette_taille(apres, {k: float(dimensions[k]) for k in references.COTES})
+        genre_apres = references.genre_de(apres)
         retrouvee = (
-            _serie_retrouvee(conn, o, champs["voie"])
-            if relooke and "voie" in champs and "dimensions_json" not in champs
+            references.serie_a_sa_taille(conn, apres, genre_apres)
+            if relooke and genre_apres
             else None
         )
         if relooke:

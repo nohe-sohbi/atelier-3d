@@ -154,7 +154,8 @@ api/            API FastAPI. Point d'entrée : api/main.py (app = create_app()).
                 entre au Look avec sa première série, au prix du bouton, `objets.bouton` ; la façon dite avant le
                 clic, `POST /lots/{id}/estimation-ajout` ; la ligne d'un objet pas encore parti à la Fabrication, sa
                 façon et sa taille, `objets.ligne` et `objets.changer` : au Look, le même clic commande la série
-                nouvelle de ses looks, au prix dit ; la taille donnée à la main, `lots.taille_a_la_main`, passe avant
+                nouvelle de ses looks, au prix dit, ou retrouve sans rien payer celle qui l'attend à cette façon et à
+                cette taille ; la taille donnée à la main, `lots.taille_a_la_main`, passe avant
                 celle du style pour la consigne de ses images, les réglages de son script,
                 `fabrication.params_de_taille`, sa finition et ses contrôles ; fait par script, une taille que son
                 script ne sait pas faire est refusée avant de rien dépenser, `fabrication.taille_hors_script`),

@@ -74,7 +74,17 @@ export function TailleObjet({ lotId, objet, onFermer, onChangee }: Props) {
       allerA(refRefus.current);
   }, [refusVu]);
 
-  const bouton = objet?.changer_taille ?? null;
+  // Le bouton de la taille tapée : une taille où une série de sa façon l'attend déjà revient sans rien payer
+  // (« Changer la taille · gratuit »), sinon celui de la ligne ; l'API donne l'un et l'autre, avec leur prix.
+  const ligne = objet?.changer_taille ?? null;
+  const bouton =
+    ligne?.tailles_retrouvees?.find((r) =>
+      COTES.every(
+        ([cote]) =>
+          taille[cote] !== null &&
+          Math.abs((taille[cote] as number) - r.taille[cote]) < 1e-9,
+      ),
+    ) ?? ligne;
 
   const enregistrer = async () => {
     if (!objet || !bouton) return;

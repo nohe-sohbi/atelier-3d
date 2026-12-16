@@ -589,6 +589,10 @@ export interface ObjetLot {
     corps: { prix?: number };
     aide?: string;
     desactive?: boolean;
+    /** Au Look, les tailles où une série de sa façon l'attend déjà : revenir à l'une d'elles ne paie rien. La fenêtre
+     *  prend le bouton de la taille tapée (« Changer la taille · gratuit », « Ses 4 images à cette taille, déjà
+     *  payées, reviennent. »), et le clic porte son prix. */
+    tailles_retrouvees?: TailleRetrouvee[];
   } | null;
   /** Un objet retiré d'un projet dont l'essai est accepté : la question à poser avant de le recocher (« L'essai
    *  accepté sera à refaire. ») ; null quand il se recoche sans question. */
@@ -632,6 +636,16 @@ export interface ResumeBrief {
 
 /** Une façon que la ligne d'un objet propose : à l'étape Objets, la façon et son prix ; au Look, ce que le clic
  *  commande (sa série nouvelle de looks), avec son prix (`corps.prix`) et ce qui suit (`aide`). */
+/** Une taille où une série de la façon de l'objet l'attend déjà, et le bouton de la fenêtre pour y revenir. */
+export interface TailleRetrouvee {
+  taille: { largeur: number; profondeur: number; hauteur: number };
+  texte: string;
+  prix: number;
+  corps: { prix: number };
+  aide: string;
+  desactive: boolean;
+}
+
 export interface FaconDeLaLigne {
   texte: string;
   voie: "ia" | "code";

@@ -14063,7 +14063,8 @@
             "prix": 12
           },
           "aide": "Ses 4 images se redessinent à cette taille.",
-          "desactive": false
+          "desactive": false,
+          "tailles_retrouvees": []
         },
         "marque": "Ajouté à la main",
         "confirmation_remise": null,
