@@ -21,6 +21,7 @@ import {
   TACHE_TERMINEE,
   mockApi,
   reponseErreur,
+  reponseRefus,
 } from "../../test/api-mock";
 import { rendreApp } from "../../test/rendre";
 import { lireDimensions, slug } from "./commun";
@@ -59,21 +60,31 @@ describe("Styles", () => {
     // Le premier style s'ouvre juste après le chargement de la liste.
     await waitFor(() => expect(carte).toHaveAttribute("aria-pressed", "true"));
     expect(within(carte).getByText("Actif")).toBeInTheDocument();
-    expect(within(carte).getByText("rome-stylise-v0")).toBeInTheDocument();
-    expect(within(carte).getByText("Aucun asset")).toBeInTheDocument();
+    // Le style se nomme par son nom et sa version, comptée à partir de 1 ; son code ne s'affiche pas.
+    expect(
+      within(carte).getByText("Rome antique stylisée · v1"),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/rome-stylise-v0/)).not.toBeInTheDocument();
+    expect(within(carte).getByText("Aucun objet")).toBeInTheDocument();
 
     expect(
-      await screen.findByRole("heading", { level: 2, name: STYLE_DETAIL.nom }),
+      await screen.findByRole("heading", {
+        level: 2,
+        name: "Rome antique stylisée · v1",
+      }),
     ).toBeInTheDocument();
     expect(screen.getByText("Petit objet")).toBeInTheDocument();
-    expect(screen.getByText(/2[\s\u202f\u00a0]000 tris/)).toBeInTheDocument();
+    expect(
+      screen.getByText(/2[\s\u202f\u00a0]000 triangles/),
+    ).toBeInTheDocument();
     expect(screen.getByText(/512 px\/m/)).toBeInTheDocument();
     expect(
       screen.getByText("Aucune image validée pour ce style"),
     ).toBeInTheDocument();
-    expect(screen.getByText("v0")).toBeInTheDocument();
+    expect(screen.getByText("v1")).toBeInTheDocument();
+    expect(screen.queryByText("v0")).not.toBeInTheDocument();
     expect(
-      screen.getByRole("button", { name: "Dupliquer en v1" }),
+      screen.getByRole("button", { name: "Dupliquer en v2" }),
     ).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Modifier" })).toBeEnabled();
     // Palette : une nuance par couleur du style, jamais inventée
@@ -182,7 +193,7 @@ describe("Styles", () => {
     );
     await utilisateur.click(
       within(fenetre).getByRole("button", {
-        name: /Générer la première planche/,
+        name: /Dessiner la première planche/,
       }),
     );
     await waitFor(() => expect(envoye).not.toBeNull());
@@ -264,7 +275,7 @@ describe("Styles", () => {
     // Le tarif vient de l'adaptateur (estimation), le nombre d'images du style de référence.
     await utilisateur.click(
       within(fenetre).getByRole("button", {
-        name: "Générer la première planche · 6 images, 18 crédits · simulé",
+        name: "Dessiner la première planche · 6 images, 18 crédits · simulé",
       }),
     );
     await waitFor(() => expect(appels).toHaveLength(1));
@@ -340,18 +351,18 @@ describe("Styles", () => {
     rendreApp(`/styles?style=${STYLE_PLANCHE.code}`);
     await utilisateur.click(
       await screen.findByRole("button", {
-        name: /^Générer la planche · 6 images, 18 crédits/,
+        name: /^Dessiner la planche · 6 images, 18 crédits/,
       }),
     );
     const fenetre = screen.getByRole("dialog");
     await utilisateur.click(
-      within(fenetre).getByRole("button", { name: /^Générer la planche/ }),
+      within(fenetre).getByRole("button", { name: /^Dessiner la planche/ }),
     );
     expect(await within(fenetre).findByRole("alert")).toHaveTextContent(
       TACHE_ECHOUEE.erreur!,
     );
     expect(
-      within(fenetre).getByRole("button", { name: /^Générer la planche/ }),
+      within(fenetre).getByRole("button", { name: /^Dessiner la planche/ }),
     ).toBeEnabled();
   });
 
@@ -400,11 +411,11 @@ describe("Styles", () => {
     const utilisateur = userEvent.setup();
     rendreApp(`/styles?style=${STYLE_PLANCHE.code}`);
     await utilisateur.click(
-      await screen.findByRole("button", { name: /^Générer la planche/ }),
+      await screen.findByRole("button", { name: /^Dessiner la planche/ }),
     );
     const fenetre = screen.getByRole("dialog");
     await utilisateur.click(
-      within(fenetre).getByRole("button", { name: /^Générer la planche/ }),
+      within(fenetre).getByRole("button", { name: /^Dessiner la planche/ }),
     );
     expect(
       await within(fenetre).findByText(
@@ -453,7 +464,7 @@ describe("Styles", () => {
     const nomCouleur = within(fenetre).getByLabelText("Nom de la couleur 1");
     await utilisateur.clear(nomCouleur);
     await utilisateur.type(nomCouleur, "Terre rouge");
-    const budget = within(fenetre).getByLabelText("Petit objet (tris)");
+    const budget = within(fenetre).getByLabelText("Petit objet (triangles)");
     await utilisateur.clear(budget);
     await utilisateur.type(budget, "2500");
     await utilisateur.click(
@@ -471,14 +482,64 @@ describe("Styles", () => {
     expect(await screen.findByText("terre rouge")).toBeInTheDocument();
   });
 
+  it("les noms lus ne portent aucun nom interne : « Couleur terre cuite », « Retirer terre cuite », l'image « lampe huile »", async () => {
+    const sansNomInterne = (racine: HTMLElement) =>
+      Array.from(racine.querySelectorAll("[aria-label], img[alt]"))
+        .map((e) => e.getAttribute("aria-label") ?? e.getAttribute("alt")!)
+        .filter((nom) => nom.includes("_"));
+    expect(STYLE_DETAIL.palette[0]!.nom).toBe("terre_cuite");
+    mockApi({
+      ...AVEC_PLANCHE,
+      [`GET /api/styles/${SID}`]: {
+        ...STYLE_PLANCHE,
+        planche: [{ ...IMAGES[0]!, objet: "lampe_huile" }],
+      },
+    });
+    const u = userEvent.setup();
+    const { unmount } = rendreApp("/styles");
+    // Nouveau style : la palette reprise du style de référence.
+    await screen.findByRole("button", { name: /Rome antique stylisée/ });
+    await u.click(screen.getByRole("button", { name: "Nouveau style" }));
+    const nouveau = screen.getByRole("dialog", { name: "Nouveau style" });
+    expect(
+      within(nouveau).getByLabelText("Couleur terre cuite"),
+    ).toBeInTheDocument();
+    expect(
+      within(nouveau).getByRole("button", { name: "Retirer terre cuite" }),
+    ).toBeInTheDocument();
+    expect(sansNomInterne(nouveau)).toEqual([]);
+    await u.keyboard("{Escape}");
+    // Modifier le style : la même palette.
+    await u.click(screen.getByRole("button", { name: "Modifier" }));
+    const modifier = screen.getByRole("dialog", {
+      name: `Modifier · ${STYLE_DETAIL.nom}`,
+    });
+    expect(
+      within(modifier).getByLabelText("Couleur terre cuite"),
+    ).toBeInTheDocument();
+    expect(sansNomInterne(modifier)).toEqual([]);
+    unmount();
+    // La planche d'un style : chaque image se lit par le nom de son objet.
+    rendreApp(`/styles?style=${STYLE_PLANCHE.code}`);
+    expect(
+      await screen.findByRole("img", { name: "lampe huile" }),
+    ).toBeInTheDocument();
+    expect(sansNomInterne(document.body)).toEqual([]);
+  });
+
   it("un ?style= inconnu le dit, puis ouvre le premier style", async () => {
     mockApi(BASE);
     rendreApp("/styles?style=inconnu-v0");
     expect(
-      await screen.findByText(/Aucun style ne porte le code « inconnu-v0 »/),
+      await screen.findByText(/Ce style n'existe pas \(ou plus\)/),
     ).toBeInTheDocument();
+    // L'adresse tapée ne s'affiche pas : un code de style n'est jamais montré.
+    expect(screen.queryByText(/inconnu-v0/)).not.toBeInTheDocument();
     expect(
-      await screen.findByRole("heading", { level: 2, name: STYLE_DETAIL.nom }),
+      await screen.findByRole("heading", {
+        level: 2,
+        name: STYLE_DETAIL.libelle,
+      }),
     ).toBeInTheDocument();
   });
 
@@ -488,9 +549,10 @@ describe("Styles", () => {
       ...BASE,
       "POST /api/styles": (init: RequestInit | undefined) => {
         corps.push(JSON.parse(String(init?.body)) as StyleEnvoye);
-        return reponseErreur(
+        return reponseRefus(
           409,
-          "un style nommé « Sci-fi » existe déjà en v0 (sci-fi-v0) : choisis un autre nom",
+          { nom: "Ce nom est déjà pris" },
+          "Ce nom est déjà pris : choisis-en un autre",
         );
       },
     });
@@ -507,20 +569,20 @@ describe("Styles", () => {
       "vide",
     );
     expect(
-      within(fenetre).getByLabelText("Densité de texels (px/m)"),
-    ).toHaveValue(null); // rien d'inventé
+      within(fenetre).getByLabelText("Finesse des textures (px/m)"),
+    ).toHaveValue(""); // rien d'inventé
     for (const [libelle, valeur] of [
-      ["Petit objet (tris)", "4000"],
-      ["Objet moyen (tris)", "12000"],
-      ["Grand objet (tris)", "30000"],
-      ["Module d'architecture (tris)", "16000"],
-      ["Densité de texels (px/m)", "1024"],
+      ["Petit objet (triangles)", "4000"],
+      ["Objet moyen (triangles)", "12000"],
+      ["Grand objet (triangles)", "30000"],
+      ["Module d'architecture (triangles)", "16000"],
+      ["Finesse des textures (px/m)", "1024"],
     ] as const) {
       await utilisateur.type(within(fenetre).getByLabelText(libelle), valeur);
     }
     expect(
       within(fenetre).getByRole("button", {
-        name: /^Générer la première planche/,
+        name: /^Dessiner la première planche/,
       }),
     ).toBeDisabled(); // aucun type : aucune image
     await utilisateur.type(
@@ -529,7 +591,7 @@ describe("Styles", () => {
     );
     await utilisateur.click(
       within(fenetre).getByRole("button", {
-        name: "Générer la première planche · 2 images, 6 crédits · simulé",
+        name: "Dessiner la première planche · 2 images, 6 crédits · simulé",
       }),
     );
     await waitFor(() => expect(corps).toHaveLength(1));
@@ -545,9 +607,55 @@ describe("Styles", () => {
       texel_density: 1024,
       dimensions_m: { caisse: [0.6, 0.4, 0.4], lampe: [0.1, 0.1, 0.3] },
     });
-    expect(await within(fenetre).findByRole("alert")).toHaveTextContent(
-      "existe déjà en v0",
+    // Le nom pris se dit sous le champ du nom, qui reçoit le focus.
+    const nom = within(fenetre).getByLabelText("Nom");
+    expect(
+      await within(fenetre).findByText("Ce nom est déjà pris"),
+    ).toBeInTheDocument();
+    expect(nom).toHaveAttribute("aria-invalid", "true");
+    await waitFor(() => expect(nom).toHaveFocus());
+  });
+
+  it("Nouveau style : une palette trop courte se dit sous la palette, avec la règle ; jamais « Valeurs invalides »", async () => {
+    mockApi({
+      ...BASE,
+      "POST /api/styles": () =>
+        reponseRefus(422, {
+          palette: "La palette compte 8 couleurs au moins (5 aujourd'hui)",
+        }),
+    });
+    const utilisateur = userEvent.setup();
+    rendreApp("/styles");
+    await screen.findByRole("button", { name: /Rome antique stylisée/ });
+    await utilisateur.click(
+      screen.getByRole("button", { name: "Nouveau style" }),
     );
+    const fenetre = screen.getByRole("dialog", { name: "Nouveau style" });
+    await utilisateur.type(within(fenetre).getByLabelText("Nom"), "Médiéval");
+    await utilisateur.click(
+      within(fenetre).getByRole("button", {
+        name: /^Dessiner la première planche/,
+      }),
+    );
+    const refus = await within(fenetre).findByText(
+      "La palette compte 8 couleurs au moins (5 aujourd'hui)",
+    );
+    // La palette refusée : la liste des couleurs nomme le refus, qui est juste sous elle.
+    expect(
+      within(fenetre)
+        .getAllByRole("list")
+        .some((l) => l.getAttribute("aria-describedby") === refus.id),
+    ).toBe(true);
+    expect(within(fenetre).queryByText(/Valeurs invalides/)).toBeNull();
+    // Retoucher la palette efface le refus.
+    await utilisateur.click(
+      within(fenetre).getByRole("button", { name: "Ajouter une couleur" }),
+    );
+    expect(
+      within(fenetre).queryByText(
+        "La palette compte 8 couleurs au moins (5 aujourd'hui)",
+      ),
+    ).toBeNull();
   });
 
   it("Échap ferme la fenêtre et rend le focus au bouton Nouveau style", async () => {
@@ -565,13 +673,14 @@ describe("Styles", () => {
     expect(bouton).toHaveFocus();
   });
 
-  it("Dupliquer en v1 appelle /versions puis ouvre la nouvelle version", async () => {
+  it("Dupliquer en v2 appelle /versions puis ouvre la nouvelle version", async () => {
     const v1: StyleDetail = {
       ...STYLE_DETAIL,
       id: 9,
       code: "rome-stylise-v1",
       version: 1,
-      note_version: "Version 1",
+      libelle: "Rome antique stylisée · v2",
+      note_version: "Version 2",
     };
     const { appels } = mockApi({
       ...BASE,
@@ -579,16 +688,25 @@ describe("Styles", () => {
       "GET /api/styles": {
         styles: [
           ...STYLES.styles,
-          { ...STYLES.styles[0]!, id: 9, code: "rome-stylise-v1", version: 1 },
+          {
+            ...STYLES.styles[0]!,
+            id: 9,
+            code: "rome-stylise-v1",
+            version: 1,
+            libelle: "Rome antique stylisée · v2",
+          },
         ],
       },
       "GET /api/styles/9": v1,
     });
     const utilisateur = userEvent.setup();
     rendreApp("/styles");
-    await screen.findByRole("heading", { level: 2, name: STYLE_DETAIL.nom });
+    await screen.findByRole("heading", {
+      level: 2,
+      name: STYLE_DETAIL.libelle,
+    });
     await utilisateur.click(
-      screen.getByRole("button", { name: "Dupliquer en v1" }),
+      screen.getByRole("button", { name: "Dupliquer en v2" }),
     );
     await waitFor(() =>
       expect(
@@ -598,11 +716,11 @@ describe("Styles", () => {
       ).toBe(true),
     );
     expect(
-      await screen.findByText(/Version rome-stylise-v1 créée/),
+      await screen.findByText(/Rome antique stylisée · v2 créée/),
     ).toBeInTheDocument();
     await waitFor(() =>
       expect(
-        screen.getByRole("button", { name: /rome-stylise-v1/ }),
+        screen.getByRole("button", { name: /Rome antique stylisée · v2/ }),
       ).toHaveAttribute("aria-pressed", "true"),
     );
   });

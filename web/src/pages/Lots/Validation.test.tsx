@@ -15,6 +15,7 @@ import {
   AVIS_DEMANDE,
   LOT_ARCHIVE,
   LOT_ENTETE_ECHEC,
+  LOT_ENTETE_OBJETS_A_LA_VALIDATION,
   LOT_ENTETE_VALIDATION,
   MENU_VIDE,
   NOTIFICATIONS_VIDES,
@@ -26,9 +27,11 @@ import {
   VALIDATION_AVIS_EN_COURS,
   VALIDATION_ECHEC,
   VALIDATION_JEU,
+  VALIDATION_RIEN_DE_FABRIQUE,
   VALIDATION_TERMINEE,
   mockApi,
   reponseErreur,
+  reponseRefus,
 } from "../../test/api-mock";
 import { rendreApp } from "../../test/rendre";
 
@@ -54,6 +57,7 @@ vi.mock("../../components/afficheur3d/afficheur", () => ({
       reperes: vi.fn(),
       personnage: vi.fn(),
       tourner: vi.fn(),
+      tournerDe: vi.fn(),
       recentrer: vi.fn(),
       pointage: vi.fn(),
       effacerPastilles: vi.fn(),
@@ -145,7 +149,7 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 async function ouvrir() {
-  rendreApp(`/lots/${LID}/revue`);
+  rendreApp(`/projets/${LID}/validation`);
   return screen.findByRole("heading", { level: 2, name: NET.nom });
 }
 
@@ -164,8 +168,9 @@ describe("Validation", () => {
     expect(verdict.getByText("10 réussies sur 10")).toBeInTheDocument();
     expect(verdict.queryAllByRole("listitem")).toHaveLength(0);
     expect(screen.getByText(NET.source!)).toBeInTheDocument();
-    // Un passage par la fabrication se compte « fabrication n° », jamais « essai » (fiches/essai.md, R9).
-    expect(NET.source).toMatch(/ · fabrication n° 1$/);
+    // Un passage par la fabrication se compte « Fabrication n° », jamais « essai » (fiches/essai.md, R9), et la
+    // ligne ne s'accorde pas avec le nom de l'objet : « Fabrication n° 1 · par Meshy, d'après ton look ».
+    expect(NET.source).toMatch(/^Fabrication n° 1 · par /);
     expect(
       screen.getByText(/^\d+ crédits? · 1 fabrication$/),
     ).toBeInTheDocument();
@@ -218,15 +223,75 @@ describe("Validation", () => {
     await u.click(reponse("Ressemble-t-il à ton image ?", "Oui"));
     await u.click(reponse("La taille te paraît juste ?", "Oui"));
     expect(guide.getByText(/Suis la suggestion en orange/)).toBeInTheDocument();
-    expect(
-      screen.getByRole("button", { name: /^✓ Garder dans/ }),
-    ).not.toHaveClass("est-conseille");
+    // « ✓ Garder », sans le nom du projet : les mêmes mots que la barre du téléphone.
+    const garder = within(panneau(NET.nom)).getByRole("button", {
+      name: "✓ Garder",
+    });
+    expect(garder).not.toHaveClass("est-conseille");
 
     await u.click(reponse("Tourne-le : tout est bien de chaque côté ?", "Oui"));
     expect(guide.getByText(/Tout te paraît bon/)).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /^✓ Garder dans/ })).toHaveClass(
-      "est-conseille",
-    );
+    expect(garder).toHaveClass("est-conseille");
+  });
+
+  it("les décisions ne s'affichent qu'une fois : là où la barre « Décider » existe (téléphone, tablette), la fiche ne les répète pas, et leurs panneaux s'ouvrent depuis la barre", async () => {
+    servir();
+    const u = userEvent.setup();
+    await ouvrir();
+    const barre = within(screen.getByRole("group", { name: "Décider" }));
+    expect(barre.getAllByRole("button").map((b) => b.textContent)).toEqual([
+      "Jeter",
+      "Refaire",
+      "Corriger",
+      "✓ Garder",
+    ]);
+    // Chaque décision de la fiche que la barre porte se retire là où la barre s'affiche (Validation.css, jusqu'à
+    // 1 000 px de large) ; « Garder », « Corriger » et « Refaire » s'y disent avec les mêmes mots.
+    const fiche = within(panneau(NET.nom));
+    for (const [nom, declencheur] of [
+      ["✓ Garder", (b: HTMLElement) => b],
+      ["Corriger", (b: HTMLElement) => b.parentElement!],
+      ["Refaire", (b: HTMLElement) => b.parentElement!],
+      ["Jeter cet objet", (b: HTMLElement) => b],
+    ] as const)
+      expect(declencheur(fiche.getByRole("button", { name: nom }))).toHaveClass(
+        "validation__declencheur",
+      );
+    // « Jeter » de la barre ouvre le panneau de la fiche, qui reste là, avec ses motifs.
+    await u.click(barre.getByRole("button", { name: "Jeter" }));
+    const jeter = within(fiche.getByRole("group", { name: "Jeter" }));
+    expect(
+      jeter.getByRole("button", { name: "Jeter l'objet" }),
+    ).not.toHaveClass("validation__declencheur");
+  });
+
+  it("ouvert depuis la barre « Décider », un panneau vient lui-même à l'écran par son bas, où est ce qui confirme, et le focus y entre", async () => {
+    servir();
+    const u = userEvent.setup();
+    await ouvrir();
+    const defiler = vi.mocked(Element.prototype.scrollIntoView);
+    const barre = within(screen.getByRole("group", { name: "Décider" }));
+    for (const [decision, confirmation] of [
+      ["Jeter", "Jeter l'objet"],
+      ["Refaire", "Revenir au Look"],
+      ["Corriger", "Redessiner les looks"],
+    ] as const) {
+      defiler.mockClear();
+      await u.click(barre.getByRole("button", { name: decision }));
+      const sous = within(panneau(NET.nom)).getByRole("group", {
+        name: decision,
+      });
+      expect(
+        within(sous).getByRole("button", { name: confirmation }),
+      ).toBeInTheDocument();
+      await waitFor(() => expect(sous).toHaveFocus());
+      // Le panneau, pas toute la fiche (plus haute que l'écran d'un téléphone) : aligné par son bas, sa marge de
+      // défilement le garde au-dessus de la barre et des onglets.
+      expect(defiler.mock.contexts).toEqual([sous]);
+      expect(defiler).toHaveBeenCalledWith(
+        expect.objectContaining({ block: "end" }),
+      );
+    }
   });
 
   it("les liens d'aide pilotent la 3D : tourner tout seul, personnage à côté de l'objet", async () => {
@@ -257,14 +322,22 @@ describe("Validation", () => {
         init: RequestInit | undefined,
       ) => {
         const d = JSON.parse(String(init?.body)).decision as string;
-        return appliquer(NET.id, d === "annuler" ? "a_valider" : "garde");
+        // Le serveur dit la décision, accordée avec l'objet.
+        return d === "annuler"
+          ? { ...appliquer(NET.id, "a_valider"), annonce: null }
+          : {
+              ...appliquer(NET.id, "garde"),
+              annonce: `${NET.nom} gardée dans « ${VALIDATION.collection} »`,
+            };
       },
     });
     const u = userEvent.setup();
     await ouvrir();
-    await u.click(screen.getByRole("button", { name: /^✓ Garder dans/ }));
+    await u.click(
+      within(panneau(NET.nom)).getByRole("button", { name: "✓ Garder" }),
+    );
     expect(await screen.findByRole("status")).toHaveTextContent(
-      `${NET.nom} est dans ta collection « ${VALIDATION.collection} »`,
+      `${NET.nom} gardée dans « ${VALIDATION.collection} »`,
     );
     expect(appels.find((a) => a.methode === "POST")?.corps).toEqual({
       decision: "garder",
@@ -291,6 +364,118 @@ describe("Validation", () => {
     ).toEqual(["garder", "annuler"]);
   });
 
+  it("un objet choisi dans la file pendant qu'une décision part reste à l'écran : la fin de la décision ne le reprend pas", async () => {
+    const { fetchMock } = servir({
+      [`POST /api/lots/${LID}/objets/${A_REGARDER.id}/decision`]: (
+        init: RequestInit | undefined,
+      ) =>
+        JSON.parse(String(init?.body)).decision === "annuler"
+          ? appliquer(A_REGARDER.id, "a_valider")
+          : appliquer(A_REGARDER.id, "jete", "Jeté · Proportions"),
+    });
+    // « Annuler » attend le serveur tant que le test ne le libère pas.
+    const repondre = fetchMock.getMockImplementation()!;
+    let liberer = () => {};
+    const retenue = new Promise<void>((r) => (liberer = r));
+    fetchMock.mockImplementation(async (entree, init) => {
+      if (String(init?.body).includes('"annuler"')) await retenue;
+      return repondre(entree, init);
+    });
+    const u = userEvent.setup();
+    await ouvrir();
+    await u.click(screen.getByRole("button", { name: A_REGARDER.nom }));
+    const fiche = within(panneau(A_REGARDER.nom));
+    await u.click(fiche.getByRole("button", { name: "Jeter cet objet" }));
+    await u.click(fiche.getByRole("button", { name: "Proportions" }));
+    await u.click(fiche.getByRole("button", { name: "Jeter l'objet" }));
+    // Jeté : l'écran passe à l'objet suivant, et l'annonce propose « Annuler ».
+    await screen.findByRole("heading", { level: 2, name: NET.nom });
+    await u.click(
+      within(screen.getByRole("status")).getByRole("button", {
+        name: "Annuler",
+      }),
+    );
+    // Pendant que l'annulation part, « ✓ Garder » attend ; l'utilisateur choisit un objet dans la file.
+    expect(
+      within(panneau(NET.nom)).getByRole("button", { name: "✓ Garder" }),
+    ).toBeDisabled();
+    await u.click(screen.getByRole("button", { name: NET.nom }));
+    liberer();
+    // L'annulation finie, son objet est de nouveau à valider, et l'écran reste sur celui que l'utilisateur a choisi.
+    expect(
+      await screen.findByRole("button", { name: A_REGARDER.nom }),
+    ).toBeInTheDocument();
+    await waitFor(() =>
+      expect(
+        within(panneau(NET.nom)).getByRole("button", { name: "✓ Garder" }),
+      ).toBeEnabled(),
+    );
+    expect(
+      screen.getByRole("heading", { level: 2, name: NET.nom }),
+    ).toBeInTheDocument();
+  });
+
+  it("un objet choisi dans la file pendant que « ✓ Garder » part reste à l'écran ; l'annonce nomme l'objet gardé, et son « Annuler » vise celui-là", async () => {
+    const annonce = `${NET.nom} gardée dans « ${VALIDATION.collection} »`;
+    const { appels, fetchMock } = servir({
+      [`POST /api/lots/${LID}/objets/${NET.id}/decision`]: (
+        init: RequestInit | undefined,
+      ) =>
+        JSON.parse(String(init?.body)).decision === "annuler"
+          ? { ...appliquer(NET.id, "a_valider"), annonce: null }
+          : { ...appliquer(NET.id, "garde"), annonce },
+    });
+    // Un troisième objet à valider : celui que l'utilisateur choisit n'est pas l'objet suivant (A_REGARDER), où la
+    // décision finie mènerait l'écran sans son choix.
+    const tonneau = {
+      ...structuredClone(NET),
+      id: NET.id + 100,
+      nom: "Tonneau",
+    };
+    etat.objets.push(tonneau);
+    appliquer(tonneau.id, "a_valider");
+    // « ✓ Garder » attend le serveur tant que le test ne le libère pas.
+    const repondre = fetchMock.getMockImplementation()!;
+    let liberer = () => {};
+    const retenue = new Promise<void>((r) => (liberer = r));
+    fetchMock.mockImplementation(async (entree, init) => {
+      if (String(init?.body).includes('"garder"')) await retenue;
+      return repondre(entree, init);
+    });
+    const u = userEvent.setup();
+    await ouvrir();
+    await u.click(
+      within(panneau(NET.nom)).getByRole("button", { name: "✓ Garder" }),
+    );
+    // Pendant que la décision part, l'utilisateur choisit un autre objet dans la file.
+    await u.click(screen.getByRole("button", { name: tonneau.nom }));
+    await screen.findByRole("heading", { level: 2, name: tonneau.nom });
+    liberer();
+    // Gardé : l'annonce nomme l'objet gardé, et l'écran reste sur celui que l'utilisateur a choisi.
+    expect(await screen.findByRole("status")).toHaveTextContent(annonce);
+    await waitFor(() =>
+      expect(
+        within(panneau(tonneau.nom)).getByRole("button", { name: "✓ Garder" }),
+      ).toBeEnabled(),
+    );
+    expect(
+      screen.getByRole("heading", { level: 2, name: tonneau.nom }),
+    ).toBeInTheDocument();
+    // « Annuler » de l'annonce revient sur l'objet gardé, pas sur celui qui est à l'écran.
+    await u.click(
+      within(screen.getByRole("status")).getByRole("button", {
+        name: "Annuler",
+      }),
+    );
+    expect(
+      await screen.findByRole("heading", { level: 2, name: NET.nom }),
+    ).toBeInTheDocument();
+    expect(posts(appels).map((a) => [a.chemin, a.corps])).toEqual([
+      [`/api/lots/${LID}/objets/${NET.id}/decision`, { decision: "garder" }],
+      [`/api/lots/${LID}/objets/${NET.id}/decision`, { decision: "annuler" }],
+    ]);
+  });
+
   it("jeter envoie le motif choisi ; quand tout est décidé, l'écran de fin propose l'Essai", async () => {
     const u = userEvent.setup();
     const { appels } = servir({
@@ -300,7 +485,9 @@ describe("Validation", () => {
         appliquer(A_REGARDER.id, "jete"),
     });
     await ouvrir();
-    await u.click(screen.getByRole("button", { name: /^✓ Garder dans/ }));
+    await u.click(
+      within(panneau(NET.nom)).getByRole("button", { name: "✓ Garder" }),
+    );
     await screen.findByRole("heading", { level: 2, name: A_REGARDER.nom });
     await u.click(screen.getByRole("button", { name: "Jeter cet objet" }));
     const jeter = within(screen.getByRole("group", { name: "Jeter" }));
@@ -316,7 +503,7 @@ describe("Validation", () => {
     expect(screen.getByText(/1 objet gardé, 1 jeté/)).toBeInTheDocument();
     expect(
       screen.getByRole("link", { name: /Essayer les objets ensemble/ }),
-    ).toHaveAttribute("href", `/lots/${LID}/essai`);
+    ).toHaveAttribute("href", `/projets/${LID}/essai`);
     expect(
       screen.getByRole("button", {
         name: `Revenir sur la décision : ${NET.nom}`,
@@ -332,7 +519,7 @@ describe("Validation", () => {
     });
     appliquer(NET.id, "garde");
     appliquer(A_REGARDER.id, "jete");
-    rendreApp(`/lots/${LID}/revue?objet=${A_REGARDER.id}`);
+    rendreApp(`/projets/${LID}/validation?objet=${A_REGARDER.id}`);
 
     expect(
       await screen.findByRole("heading", { level: 2, name: A_REGARDER.nom }),
@@ -346,7 +533,9 @@ describe("Validation", () => {
       await screen.findByRole("heading", { level: 2, name: A_REGARDER.nom }),
     ).toBeInTheDocument();
     expect(
-      await screen.findByRole("button", { name: /^✓ Garder dans/ }),
+      await within(panneau(A_REGARDER.nom)).findByRole("button", {
+        name: "✓ Garder",
+      }),
     ).toBeInTheDocument();
   });
 
@@ -362,7 +551,7 @@ describe("Validation", () => {
     appliquer(NET.id, "garde");
     appliquer(A_REGARDER.id, "garde");
     appliquer(jete.id, "jete");
-    rendreApp(`/lots/${LID}/revue?gardes=1`);
+    rendreApp(`/projets/${LID}/validation?gardes=1`);
 
     const file = within(
       await screen.findByRole("list", { name: "Objets gardés" }),
@@ -395,7 +584,9 @@ describe("Validation", () => {
     // L'objet repart à valider : l'écran reste sur lui, avec ses décisions (dont refaire son look), et la file reprend
     // tous les objets.
     expect(
-      await screen.findByRole("button", { name: /^✓ Garder dans/ }),
+      await within(panneau(A_REGARDER.nom)).findByRole("button", {
+        name: "✓ Garder",
+      }),
     ).toBeInTheDocument();
     expect(
       screen.getByRole("heading", { level: 2, name: A_REGARDER.nom }),
@@ -412,7 +603,7 @@ describe("Validation", () => {
     servir();
     appliquer(NET.id, "jete");
     appliquer(A_REGARDER.id, "jete");
-    rendreApp(`/lots/${LID}/revue?gardes=1`);
+    rendreApp(`/projets/${LID}/validation?gardes=1`);
     expect(
       await screen.findByRole("heading", {
         name: VALIDATION_AUCUN_GARDE.fin!.titre,
@@ -459,7 +650,35 @@ describe("Validation", () => {
       within(screen.getByRole("status")).getByRole("link", {
         name: "Ouvrir le Look",
       }),
-    ).toHaveAttribute("href", `/lots/${LID}/references`);
+    ).toHaveAttribute("href", `/projets/${LID}/look`);
+  });
+
+  it("corriger : des remarques refusées se disent sous leur champ, avec la règle ; le champ s'arrête à 600 et compte", async () => {
+    servir({
+      [`POST /api/lots/${LID}/objets/${NET.id}/decision`]: () =>
+        reponseRefus(422, {
+          texte: "412 caractères au plus (450 aujourd'hui)",
+        }),
+    });
+    const u = userEvent.setup();
+    await ouvrir();
+    await waitFor(() => expect(derniereInstance().charger).toHaveBeenCalled());
+    await u.click(
+      within(panneau(NET.nom)).getByRole("button", { name: "Corriger" }),
+    );
+    const remarques = screen.getByLabelText("Tes remarques");
+    expect(remarques).toHaveAttribute("maxlength", "600");
+    await u.type(remarques, "terre cuite plus claire");
+    expect(screen.getByText("23/600")).toBeInTheDocument();
+    await u.click(screen.getByRole("button", { name: "Redessiner les looks" }));
+    const refus = await screen.findByText(
+      "412 caractères au plus (450 aujourd'hui)",
+    );
+    expect(remarques).toHaveAttribute("aria-invalid", "true");
+    expect(remarques.getAttribute("aria-describedby")).toContain(refus.id);
+    await waitFor(() => expect(remarques).toHaveFocus());
+    // Le refus vient d'un champ : il ne se répète pas sous les décisions.
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
   it("refaire ramène au Look sans rien dépenser ; un refus du serveur s'affiche tel quel", async () => {
@@ -488,6 +707,87 @@ describe("Validation", () => {
     expect(appels.filter((a) => a.methode === "POST")).toHaveLength(2);
   });
 
+  it.each([
+    {
+      cas: "des remarques refusées, sous leur champ",
+      refus: "593 caractères au plus (594 aujourd'hui)",
+      reponse: () =>
+        reponseRefus(422, {
+          texte: "593 caractères au plus (594 aujourd'hui)",
+        }),
+      decider: async (
+        u: ReturnType<typeof userEvent.setup>,
+        fiche: ReturnType<typeof within>,
+      ) => {
+        await u.click(fiche.getByRole("button", { name: "Corriger" }));
+        await u.type(
+          fiche.getByLabelText("Tes remarques"),
+          "anses plus épaisses",
+        );
+        await u.click(
+          fiche.getByRole("button", { name: "Redessiner les looks" }),
+        );
+      },
+    },
+    {
+      cas: "un refus sous les décisions",
+      refus: "Refaire : cet objet n'est pas à valider",
+      reponse: () =>
+        reponseErreur(409, "Refaire : cet objet n'est pas à valider"),
+      decider: async (
+        u: ReturnType<typeof userEvent.setup>,
+        fiche: ReturnType<typeof within>,
+      ) => {
+        await u.click(fiche.getByRole("button", { name: "Refaire" }));
+        await u.click(fiche.getByRole("button", { name: "Revenir au Look" }));
+      },
+    },
+  ])(
+    "le refus d'une décision ne se dit que sur la fiche de son objet ($cas) : ni sur celle d'un objet choisi pendant qu'elle partait, ni sur la sienne rouverte",
+    async ({ refus, reponse, decider }) => {
+      const { fetchMock } = servir({
+        [`POST /api/lots/${LID}/objets/${NET.id}/decision`]: reponse,
+      });
+      // La décision attend le serveur tant que le test ne la libère pas.
+      const repondre = fetchMock.getMockImplementation()!;
+      let liberer = () => {};
+      const retenue = new Promise<void>((r) => (liberer = r));
+      fetchMock.mockImplementation(async (entree, init) => {
+        if (init?.method === "POST") await retenue;
+        return repondre(entree, init);
+      });
+      const u = userEvent.setup();
+      await ouvrir();
+      await decider(u, within(panneau(NET.nom)));
+      // Pendant qu'elle part, l'utilisateur choisit un autre objet dans la file, et ouvre ses remarques.
+      await u.click(screen.getByRole("button", { name: A_REGARDER.nom }));
+      await screen.findByRole("heading", { level: 2, name: A_REGARDER.nom });
+      const autre = within(panneau(A_REGARDER.nom));
+      await u.click(autre.getByRole("button", { name: "Corriger" }));
+      liberer();
+      // La décision refusée, rien ne s'en dit sur la fiche de l'objet choisi entre-temps.
+      await waitFor(() =>
+        expect(autre.getByRole("button", { name: "✓ Garder" })).toBeEnabled(),
+      );
+      expect(screen.queryByText(refus)).not.toBeInTheDocument();
+      expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+      expect(autre.getByLabelText("Tes remarques")).not.toHaveAttribute(
+        "aria-invalid",
+      );
+      // Rouverte, la fiche de l'objet décidé repart de zéro : ses remarques sont vides, sans refus.
+      await u.click(screen.getByRole("button", { name: NET.nom }));
+      await screen.findByRole("heading", { level: 2, name: NET.nom });
+      const sienne = within(panneau(NET.nom));
+      await u.click(sienne.getByRole("button", { name: "Corriger" }));
+      expect(sienne.getByLabelText("Tes remarques")).toHaveValue("");
+      expect(sienne.getByLabelText("Tes remarques")).not.toHaveAttribute(
+        "aria-invalid",
+      );
+      expect(screen.queryByText(refus)).not.toBeInTheDocument();
+      expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    },
+  );
+
   it("un objet fait par script ne se corrige pas : l'écran renvoie vers « Refaire »", async () => {
     servir();
     etat.objets[0] = {
@@ -501,7 +801,7 @@ describe("Validation", () => {
     await u.click(
       within(panneau(NET.nom)).getByRole("button", { name: "Corriger" }),
     );
-    expect(screen.getByText(/se règle par ses variantes/)).toBeInTheDocument();
+    expect(screen.getByText(/se règle par ses versions/)).toBeInTheDocument();
     expect(
       screen.queryByRole("button", { name: "Redessiner les looks" }),
     ).not.toBeInTheDocument();
@@ -543,14 +843,51 @@ describe("Validation", () => {
         fin: null,
       },
     });
-    rendreApp(`/lots/${LID}/revue`);
+    rendreApp(`/projets/${LID}/validation`);
     expect(
       await screen.findByText("Rien à valider pour l'instant"),
     ).toBeInTheDocument();
     expect(
-      screen.getByRole("link", { name: "Voir la fabrication" }),
-    ).toHaveAttribute("href", `/lots/${LID}/generation`);
+      screen.getByRole("link", { name: "← Voir la fabrication" }),
+    ).toHaveAttribute("href", `/projets/${LID}/fabrication`);
   });
+  it("un projet resté à l'étape Objets, ouvert par un vieux favori : « Rien à valider pour l'instant » sous le bandeau d'étape, sans vignette, sans fiche, sans vue 3D", async () => {
+    const id = LOT_ENTETE_OBJETS_A_LA_VALIDATION.id;
+    // L'API ne rend que les objets qui ont une fabrication : ici, aucun.
+    expect(VALIDATION_RIEN_DE_FABRIQUE.objets).toEqual([]);
+    mockApi({
+      "GET /api/menu": MENU_VIDE,
+      "GET /api/notifications": NOTIFICATIONS_VIDES,
+      [`GET /api/lots/${id}`]: LOT_ENTETE_OBJETS_A_LA_VALIDATION,
+      [`GET /api/lots/${id}/validation`]: VALIDATION_RIEN_DE_FABRIQUE,
+    });
+    rendreApp(`/lots/${id}/revue`);
+    expect(
+      await screen.findByText("Rien à valider pour l'instant"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("Le projet en est à l'étape 1, Objets."),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: "Aller à l'étape en cours" }),
+    ).toHaveAttribute("href", `/projets/${id}/objets`);
+    // Rien d'inventé : ni vignettes « ? », ni « Retourné au Look », ni fiche, ni vue 3D, ni « Précédent ».
+    expect(
+      screen.queryByRole("list", { name: "Objets à valider" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByText(/au Look|Le fichier 3D de cet objet/),
+    ).not.toBeInTheDocument();
+    for (const nom of ["Précédent", "Suivant"])
+      expect(
+        screen.queryByRole("button", { name: nom }),
+      ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("group", { name: "Décider" }),
+    ).not.toBeInTheDocument();
+    expect(mocks.instances).toHaveLength(0);
+  });
+
   it("un objet en échec n'est ni à valider ni en fabrication : sa vignette le dit, le compte aussi", async () => {
     const id = VALIDATION_ECHEC.lot_id;
     mockApi({
@@ -559,7 +896,7 @@ describe("Validation", () => {
       [`GET /api/lots/${id}`]: LOT_ENTETE_ECHEC,
       [`GET /api/lots/${id}/validation`]: VALIDATION_ECHEC,
     });
-    rendreApp(`/lots/${id}/revue`);
+    rendreApp(`/projets/${id}/validation`);
     const o = VALIDATION_ECHEC.objets.find((x) => x.etat === "en_echec")!;
     const vignette = await screen.findByRole("button", {
       name: `${o.nom} : En échec`,
@@ -612,7 +949,7 @@ describe("Validation", () => {
       VALIDATION_JEU,
     );
     const u = userEvent.setup();
-    rendreApp(`/lots/${LID}/revue`);
+    rendreApp(`/projets/${LID}/validation`);
     await screen.findByRole("heading", { name: "Tout est validé" });
     const revenir = () =>
       screen.getByRole("button", {
@@ -641,7 +978,9 @@ describe("Validation", () => {
       { decision: "annuler", confirme: true },
     ]);
     expect(
-      await screen.findByRole("button", { name: /^✓ Garder dans/ }),
+      await within(panneau(garde.nom)).findByRole("button", {
+        name: "✓ Garder",
+      }),
     ).toBeInTheDocument();
   });
 
@@ -649,7 +988,7 @@ describe("Validation", () => {
     const jete = VALIDATION_JEU.objets.find((o) => o.etat === "jete")!;
     expect(jete.decision_texte).toBe("Jeté · Proportions");
     servir({}, VALIDATION_JEU);
-    rendreApp(`/lots/${LID}/revue`);
+    rendreApp(`/projets/${LID}/validation`);
     const bilan = within(
       (await screen.findByText(jete.nom)).closest("li") as HTMLElement,
     );
@@ -680,7 +1019,7 @@ describe("Validation", () => {
                   post: adresse,
                   corps: { voie: "ia" },
                   confirmation: question,
-                  puis: `/lots/${LID}/references`,
+                  puis: `/projets/${LID}/look`,
                 },
               ],
               histoire: [
@@ -703,7 +1042,7 @@ describe("Validation", () => {
       vue,
     );
     const u = userEvent.setup();
-    rendreApp(`/lots/${LID}/revue?objet=${jete.id}`);
+    rendreApp(`/projets/${LID}/validation?objet=${jete.id}`);
     await screen.findByRole("heading", { level: 2, name: jete.nom });
     // Son histoire : chaque fabrication, sa façon, ce qu'elle est devenue.
     const histoire = within(
@@ -753,7 +1092,7 @@ describe("Validation", () => {
                   post: adresse,
                   corps: { voie: "ia", prix: 42 },
                   confirmation: question,
-                  puis: `/lots/${LID}/references`,
+                  puis: `/projets/${LID}/look`,
                 },
               ],
             }
@@ -768,7 +1107,7 @@ describe("Validation", () => {
       vue,
     );
     const u = userEvent.setup();
-    rendreApp(`/lots/${LID}/revue`);
+    rendreApp(`/projets/${LID}/validation`);
     await screen.findByRole("heading", { name: "Tout est validé" });
     // Sur la ligne de l'objet jeté, après « Revenir dessus » : le bouton, avec son prix. L'objet gardé n'en a pas.
     const ligne = (nom: string) =>
@@ -821,7 +1160,7 @@ describe("Validation", () => {
         ),
       };
       servir({}, vue);
-      rendreApp(`/lots/${LID}/revue?objet=${NET.id}`);
+      rendreApp(`/projets/${LID}/validation?objet=${NET.id}`);
       await screen.findByRole("heading", { level: 2, name: NET.nom });
       const cout = screen.getByText("Coût").nextElementSibling;
       expect(cout).toHaveTextContent(attendu);
@@ -849,7 +1188,7 @@ describe("Validation", () => {
                   post: adresse,
                   corps: { voie: "ia" },
                   confirmation: "Question",
-                  puis: `/lots/${LID}/references`,
+                  puis: `/projets/${LID}/look`,
                 },
               ],
             }
@@ -858,7 +1197,7 @@ describe("Validation", () => {
     };
     servir({ [`POST ${adresse}`]: () => reponseErreur(409, refus) }, vue);
     const u = userEvent.setup();
-    rendreApp(`/lots/${LID}/revue?objet=${jete.id}`);
+    rendreApp(`/projets/${LID}/validation?objet=${jete.id}`);
     await screen.findByRole("heading", { level: 2, name: jete.nom });
     await u.click(screen.getByRole("button", { name: texte }));
     await u.click(
@@ -887,7 +1226,7 @@ describe("Validation", () => {
       },
     });
     const u = userEvent.setup();
-    rendreApp(`/lots/${LID}/revue?objet=${garde.id}`);
+    rendreApp(`/projets/${LID}/validation?objet=${garde.id}`);
     await screen.findByRole("heading", { level: 2, name: garde.nom });
     await u.click(screen.getByRole("tab", { name: "Avis de l'IA" }));
     await u.click(
@@ -938,7 +1277,7 @@ describe("Validation", () => {
       VALIDATION_AVIS_ECHEC,
     );
     const u = userEvent.setup();
-    rendreApp(`/lots/${LID}/revue?objet=${enEchec.id}`);
+    rendreApp(`/projets/${LID}/validation?objet=${enEchec.id}`);
     await screen.findByRole("heading", { level: 2, name: enEchec.nom });
     await u.click(screen.getByRole("tab", { name: "Avis de l'IA" }));
     expect(screen.getByRole("alert")).toHaveTextContent(
@@ -960,7 +1299,7 @@ describe("Validation", () => {
       VALIDATION_AUCUN_GARDE,
     );
     const u = userEvent.setup();
-    rendreApp(`/lots/${LID}/revue`);
+    rendreApp(`/projets/${LID}/validation`);
     expect(
       await screen.findByRole("heading", { name: "Aucun objet gardé" }),
     ).toBeInTheDocument();
@@ -986,5 +1325,126 @@ describe("Validation", () => {
     );
     // Le projet archivé, l'écran se relit.
     await waitFor(() => expect(lectures()).toBeGreaterThan(avant));
+  });
+});
+
+describe("Validation au clavier", () => {
+  it("l'objet 3D prend le focus et tourne avec les flèches gauche et droite ; les autres touches gardent leur rôle", async () => {
+    servir();
+    const u = userEvent.setup();
+    await ouvrir();
+    const vue = await screen.findByRole("img", {
+      name: `${NET.nom} en 3D : glisse pour tourner, pince pour zoomer ; flèches gauche et droite pour tourner au clavier`,
+    });
+    // Prête, la vue est dans l'ordre du clavier.
+    await waitFor(() => expect(vue).toHaveAttribute("tabindex", "0"));
+    const a = derniereInstance() as unknown as {
+      tournerDe: ReturnType<typeof vi.fn>;
+    };
+    vue.focus();
+    expect(vue).toHaveFocus();
+    await u.keyboard("{ArrowLeft}");
+    expect(a.tournerDe).toHaveBeenLastCalledWith(15);
+    await u.keyboard("{ArrowRight}{ArrowRight}");
+    expect(a.tournerDe).toHaveBeenLastCalledWith(-15);
+    expect(a.tournerDe).toHaveBeenCalledTimes(3);
+    await u.keyboard("{ArrowUp}{Enter}a");
+    expect(a.tournerDe).toHaveBeenCalledTimes(3);
+  });
+
+  it("sans WebGL, la vue n'entre pas dans l'ordre du clavier", async () => {
+    mocks.echec = true;
+    servir();
+    await ouvrir();
+    expect(
+      await screen.findByText(/La 3D ne peut pas s'afficher ici/),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: /en 3D/ })).not.toHaveAttribute(
+      "tabindex",
+    );
+  });
+
+  it("« Pointer un défaut » sans toucher l'objet : « Décrire le défaut sans pointer » ouvre « Corriger » sur « Tes remarques »", async () => {
+    servir();
+    const u = userEvent.setup();
+    await ouvrir();
+    await waitFor(() => expect(derniereInstance().charger).toHaveBeenCalled());
+    const a = derniereInstance() as unknown as {
+      pointage: ReturnType<typeof vi.fn>;
+    };
+    await u.click(
+      await screen.findByRole("button", { name: "＋ Pointer un défaut" }),
+    );
+    await waitFor(() => expect(a.pointage).toHaveBeenLastCalledWith(true));
+    expect(
+      screen.getByText("Touche l'objet, là où ça ne va pas"),
+    ).toBeVisible();
+    await u.click(
+      screen.getByRole("button", { name: "Décrire le défaut sans pointer" }),
+    );
+    // Plus de pointage : le défaut se dit en mots, sans point sur l'objet, dans le panneau « Corriger ».
+    await waitFor(() => expect(a.pointage).toHaveBeenLastCalledWith(false));
+    expect(
+      screen.queryByRole("button", { name: "Décrire le défaut sans pointer" }),
+    ).not.toBeInTheDocument();
+    expect(screen.getByRole("group", { name: "Corriger" })).toBeVisible();
+    await waitFor(() =>
+      expect(screen.getByLabelText("Tes remarques")).toHaveFocus(),
+    );
+    expect(screen.queryByLabelText("Défaut 1")).not.toBeInTheDocument();
+  });
+});
+
+describe("Validation · l'objet en texte", () => {
+  // Les milliers sont séparés comme à l'écran, par une espace fine insécable.
+  const triangles = (n: number) =>
+    `${new Intl.NumberFormat("fr-FR").format(n)} triangles`;
+  it("sous la 3D, « L'objet en texte » dit sa taille et ce que la vue montre, et suit ce qu'on change", async () => {
+    servir();
+    const u = userEvent.setup();
+    await ouvrir();
+    await waitFor(() => expect(derniereInstance().charger).toHaveBeenCalled());
+    const repli = await screen.findByText("L'objet en texte");
+    await u.click(repli);
+    const texte = () =>
+      Array.from(repli.closest("details")!.querySelectorAll("li")).map(
+        (l) => l.textContent,
+      );
+    expect(NET.faits!.dimensions_m).toEqual([0.35, 0.35, 0.9]);
+    await waitFor(() =>
+      expect(texte()).toEqual([
+        `${NET.nom} · 0,90 m de haut, 0,35 m de large, 0,35 m de profondeur`,
+        "Affichage : Texturé · Tel qu'il sera dans le jeu",
+        `Niveau de détail : 1 sur 3 · ${triangles(NET.faits!.tris.lod0!)}`,
+      ]),
+    );
+    // Le personnage à côté, puis un autre niveau de détail : le texte suit la vue.
+    await u.click(
+      screen.getByRole("button", { name: "Voir à côté d'un personnage" }),
+    );
+    await u.click(screen.getByRole("button", { name: /^Détail 2/ }));
+    expect(texte()).toEqual([
+      `${NET.nom} · 0,90 m de haut, 0,35 m de large, 0,35 m de profondeur`,
+      "Affichage : Texturé · Tel qu'il sera dans le jeu",
+      `Niveau de détail : 2 sur 3 · ${triangles(NET.faits!.tris.lod1!)}`,
+      "À côté d'un personnage de 1,75 m, pour l'échelle",
+    ]);
+    // Un lecteur d'écran l'entend sur la vue 3D elle-même.
+    expect(
+      screen.getByRole("img", { name: new RegExp(`^${NET.nom} en 3D`) }),
+    ).toHaveAccessibleDescription(
+      expect.stringContaining("0,90 m de haut, 0,35 m de large"),
+    );
+  });
+
+  it("sans WebGL, l'objet en texte garde sa taille", async () => {
+    mocks.echec = true;
+    servir();
+    await ouvrir();
+    const repli = await screen.findByText("L'objet en texte");
+    expect(repli.closest("details")).toHaveTextContent(
+      `${NET.nom} · 0,90 m de haut, 0,35 m de large, 0,35 m de profondeur`,
+    );
+    expect(repli.closest("details")).not.toHaveTextContent("Affichage");
   });
 });

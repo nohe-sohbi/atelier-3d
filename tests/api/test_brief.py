@@ -73,6 +73,11 @@ def test_proposition_simulee_classee_et_routee(client, conn, cfg, atelier):
     objets = r["objets"]
     assert r["simule"] is True and r["proposition"]["etat"] == "terminee"
     assert 6 <= len(objets) <= 8 and all(o["nom"].startswith("Objet simulé") for o in objets)
+    # Des noms simples, « Objet simulé 4 » : la nature de chaque objet est une donnée, que ni son nom ni sa
+    # description ne redisent ; « mixte » n'est plus une façon de fabriquer et ne s'écrit nulle part, et l'objet en
+    # deux pièces ne parle pas de ses pièces (passé par IA, il n'en a plus).
+    assert [o["nom"] for o in objets] == [f"Objet simulé {i}" for i in range(1, len(objets) + 1)]
+    assert not any(mot in o["description"] for o in objets for mot in ("mixte", "pièce", "(", ")"))
     natures = {o["nature"] for o in objets}
     assert natures == {"geometrique", "ornemental", "mixte", "personnage"}
     par_nature = {}
@@ -111,8 +116,9 @@ def test_proposition_simulee_classee_et_routee(client, conn, cfg, atelier):
     assert r["resume"]["credits_estimes"] == 42 * len(par_nature["ornemental"])
 
     tete = client.get(f"/api/lots/{lot['id']}").json()
+    # Claude simulé nomme le projet par les premiers mots de sa demande : sa première phrase, sans son point.
     assert (
-        tete["nom"].startswith("Lot simulé")
+        tete["nom"] == BESOIN.split(".")[0]
         and tete["nom_propose"] == tete["nom"]
         and tete["etape_courante"] == 1
     )
@@ -130,7 +136,7 @@ def test_proposition_simulee_classee_et_routee(client, conn, cfg, atelier):
         and cout["tache_id"] == r["proposition"]["id"]
     )
     ev = conn.execute("SELECT * FROM evenements WHERE type = 'liste_proposee'").fetchone()
-    assert "(simulée)" in ev["titre"] and ev["lien"] == f"/lots/{lot['id']}/brief"
+    assert "(simulée)" in ev["titre"] and ev["lien"] == f"/projets/{lot['id']}/objets"
 
 
 def test_reproposer_garde_les_decisions_et_le_nom(client, conn, cfg, atelier):
@@ -339,3 +345,27 @@ def test_reponse_reelle_non_simulee_n_est_pas_marquee(client, conn):
         "hauteur": 0.9,
         "source": "style",
     }
+
+
+def test_claude_simule_nomme_le_projet_par_les_premiers_mots_de_sa_demande():
+    from api.adapters.claude.simule import nom_tire_de
+
+    def nom(besoin):
+        return nom_tire_de(brief.prompt_utilisateur({"theme": "", "besoin": besoin}))
+
+    demande = "Des tonneaux, des caisses et une lanterne pour un petit port de pêche"
+    assert nom(demande) == demande
+    assert (
+        nom("Des contenants pour un port romain. Et du décor !")
+        == "Des contenants pour un port romain"
+    )
+    assert nom("Trois amphores…\nUn banc.") == "Trois amphores"
+    # Jamais le nom d'office d'avant.
+    assert "simulé" not in nom(demande)
+    # Le nom que reçoit l'app : 120 caractères au plus, coupé entre deux mots.
+    longue = "Des caisses " * 20
+    reponse = proposition_brief_simulee(
+        "", brief.prompt_utilisateur({"theme": "", "besoin": longue})
+    )
+    nom_lot = brief.valider_reponse(reponse)["nom_lot"]
+    assert len(nom_lot) <= 120 and longue.startswith(nom_lot) and not nom_lot.endswith(" ")

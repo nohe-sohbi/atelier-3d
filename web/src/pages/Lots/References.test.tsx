@@ -15,6 +15,7 @@ import {
   REFERENCES,
   REFERENCES_EN_PREPARATION,
   mockApi,
+  reponseRefus,
 } from "../../test/api-mock";
 import { rendreApp } from "../../test/rendre";
 
@@ -51,10 +52,16 @@ describe("Références", () => {
       ...BASE,
       [`GET /api/lots/${LID}/references`]: REFERENCES_EN_PREPARATION,
     });
-    rendreApp(`/lots/${LID}/references`);
+    rendreApp(`/projets/${LID}/look`);
     expect(
       await screen.findByRole("heading", { name: "Choisis un look par objet" }),
     ).toBeInTheDocument();
+    // Le style du projet se nomme par son nom et sa version, pas par son code.
+    const style = within(
+      screen.getByRole("complementary", { name: "Style du projet" }),
+    );
+    expect(style.getByText("Rome antique stylisée · v1")).toBeInTheDocument();
+    expect(style.queryByText(/rome-stylise/)).not.toBeInTheDocument();
     for (const o of REFERENCES_EN_PREPARATION.objets) {
       const carte = within(screen.getByRole("region", { name: o.nom }));
       expect(carte.getByText(/En attente/)).toBeInTheDocument();
@@ -73,7 +80,7 @@ describe("Références", () => {
     ).toBeInTheDocument();
     expect(screen.queryByText(/Images simulées/)).not.toBeInTheDocument();
     expect(
-      screen.getByRole("button", { name: "Lancer la fabrication 3D" }),
+      screen.getByRole("button", { name: "Lancer la fabrication 3D →" }),
     ).toBeDisabled();
     expect(
       screen.getByRole("link", { name: "Modifier le style" }),
@@ -93,7 +100,7 @@ describe("Références", () => {
       [`GET /api/lots/${LID}/generation`]: GENERATION,
     });
     const utilisateur = userEvent.setup();
-    rendreApp(`/lots/${LID}/references`);
+    rendreApp(`/projets/${LID}/look`);
     const carte = within(
       await screen.findByRole("region", { name: PREMIER!.nom }),
     );
@@ -105,7 +112,7 @@ describe("Références", () => {
       tuiles.every((t) => t.getAttribute("aria-pressed") === "false"),
     ).toBe(true);
     expect(
-      screen.getByRole("button", { name: "Lancer la fabrication 3D" }),
+      screen.getByRole("button", { name: "Lancer la fabrication 3D →" }),
     ).toBeDisabled();
 
     await utilisateur.click(tuiles[0]!);
@@ -122,11 +129,12 @@ describe("Références", () => {
       await screen.findByText(`1 sur ${REFERENCES.a_choisir} choisies`),
     ).toBeInTheDocument();
     expect(
-      screen.getByText(/sans look : .* seront mis de côté/),
+      // Sans accord avec les noms : « objets sans look seront mis de côté : Amphore, Caisse ».
+      screen.getByText(/objets sans look seront mis de côté : ./),
     ).toBeInTheDocument();
 
     await utilisateur.click(
-      screen.getByRole("button", { name: "Lancer la fabrication 3D" }),
+      screen.getByRole("button", { name: "Lancer la fabrication 3D →" }),
     );
     expect(
       await screen.findByRole("list", { name: "Où en est la fabrication" }),
@@ -150,7 +158,7 @@ describe("Références", () => {
       },
     });
     const utilisateur = userEvent.setup();
-    rendreApp(`/lots/${LID}/references`);
+    rendreApp(`/projets/${LID}/look`);
     const carte = within(
       await screen.findByRole("region", { name: PREMIER!.nom }),
     );
@@ -183,6 +191,47 @@ describe("Références", () => {
     expect(carte.queryByRole("textbox")).not.toBeInTheDocument();
   });
 
+  it("une consigne refusée se dit sous son champ, avec sa règle ; le champ s'arrête à 1 000 caractères et les compte", async () => {
+    const { appels } = mockApi({
+      ...BASE,
+      [`GET /api/lots/${LID}/references`]: REFERENCES,
+      [`PUT /api/lots/${LID}/objets/${PREMIER!.id}/consigne`]: () =>
+        reponseRefus(422, {
+          consigne: "1 000 caractères au plus (1 004 aujourd'hui)",
+        }),
+    });
+    const utilisateur = userEvent.setup();
+    rendreApp(`/projets/${LID}/look`);
+    const carte = within(
+      await screen.findByRole("region", { name: PREMIER!.nom }),
+    );
+    await utilisateur.click(
+      carte.getByRole("button", {
+        name: `Modifier la consigne de ${PREMIER!.nom}`,
+      }),
+    );
+    const champ = carte.getByRole("textbox", {
+      name: "Consigne envoyée à l'IA",
+    });
+    expect(champ).toHaveAttribute("maxlength", "1000");
+    await utilisateur.clear(champ);
+    await utilisateur.type(champ, "Une amphore haute.");
+    expect(carte.getByText(/^18\/1[\s\u202f]000$/)).toBeInTheDocument();
+    await utilisateur.click(
+      carte.getByRole("button", {
+        name: /Refaire 4 images avec cette consigne/,
+      }),
+    );
+    const refus = await carte.findByText(
+      "1 000 caractères au plus (1 004 aujourd'hui)",
+    );
+    expect(champ).toHaveAttribute("aria-invalid", "true");
+    expect(champ.getAttribute("aria-describedby")).toContain(refus.id);
+    await waitFor(() => expect(champ).toHaveFocus());
+    // Refusée, la consigne ne demande pas d'images.
+    expect(appels.some((a) => a.chemin.endsWith("/propositions"))).toBe(false);
+  });
+
   it("ta propre image : envoyée, elle devient le choix ; « 4 images d'après ton image » part avec elle comme modèle", async () => {
     let r = REFERENCES;
     const perso = OBJET_IMAGE_DONNEE.propositions.find(
@@ -204,7 +253,7 @@ describe("Références", () => {
       },
     });
     const utilisateur = userEvent.setup();
-    rendreApp(`/lots/${LID}/references`);
+    rendreApp(`/projets/${LID}/look`);
     const carte = within(
       await screen.findByRole("region", { name: DEUXIEME!.nom }),
     );
@@ -259,7 +308,7 @@ describe("Références", () => {
       "POST /api/taches/77/relancer": {},
     });
     const utilisateur = userEvent.setup();
-    rendreApp(`/lots/${LID}/references`);
+    rendreApp(`/projets/${LID}/look`);
     const alerte = await screen.findByRole("alert");
     expect(alerte).toHaveTextContent(
       "Préparation en échec : crédits Meshy insuffisants",

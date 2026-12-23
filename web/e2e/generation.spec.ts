@@ -26,25 +26,28 @@ test.describe("Étape 4 · File de tâches et Génération", () => {
       )
       .toBe("terminee");
 
-    await page.goto(`/lots/${lot.id}/generation`);
-    await expect(page.getByText(/Worker actif/)).toBeVisible();
+    await page.goto(`/projets/${lot.id}/fabrication`);
+    // L'app est prête : elle dit ce qu'elle fabrique, ou que rien ne se fabrique en ce moment.
     await expect(
-      page.getByRole("heading", { name: "File du projet" }),
+      page.getByText(/L.app fabrique ·|Rien ne se fabrique en ce moment/),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: "Travaux du projet" }),
     ).toBeVisible();
     await expect(
       page.getByText("Proposition de la liste par Claude"),
     ).toBeVisible();
-    await expect(page.getByText("Terminée")).toBeVisible();
+    await expect(page.getByText("Terminé", { exact: true })).toBeVisible();
     await page
       .getByRole("button", {
         name: "Journal : Proposition de la liste par Claude",
       })
       .click();
     const journal = page.getByRole("list", {
-      name: `Journal de la tâche ${tache_id}`,
+      name: `Journal du travail ${tache_id}`,
     });
     await expect(
-      journal.getByText(/Tâche proposer_liste terminée/),
+      journal.getByText(/Proposition de la liste par Claude : terminé/),
     ).toBeVisible();
 
     await page.goto("/reglages");
@@ -52,9 +55,11 @@ test.describe("Étape 4 · File de tâches et Génération", () => {
       page.getByText(/Rien dépensé ce mois · \d+ appels? simulés?, gratuits/),
     ).toBeVisible();
     const file = page.locator(".reglages__file");
-    await expect(file.getByText(/Worker actif/)).toBeVisible();
     await expect(
-      file.getByRole("link", { name: /Lot / }).first(),
+      file.getByText(/L.app fabrique ·|Rien ne se fabrique en ce moment/),
+    ).toBeVisible();
+    await expect(
+      file.getByRole("link", { name: "Quelques contenants" }).first(),
     ).toBeVisible();
   });
 });

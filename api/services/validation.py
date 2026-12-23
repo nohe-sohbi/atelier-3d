@@ -29,12 +29,15 @@ from api import db
 from api.adapters.meshy.base import CREDITS_IMAGE
 from api.services import (
     a_valider,
+    accords,
+    adresses,
     avis,
     couts,
     evenements,
     fabrication,
     facons,
     references,
+    refus,
 )
 from api.services import lots as lots_svc
 from pipeline import validate
@@ -53,6 +56,8 @@ PRECISION_M = (
     0.003  # posé au sol à 3 mm près ; deux objets de l'Essai se chevauchent au-delà de 3 mm
 )
 CONFIRMER_RETOUR = "L'essai accepté sera à refaire. Revenir dessus ?"
+# Ce que la consigne de l'app ajoute avant les remarques de « Corriger ».
+CORRECTIONS = " Corrections demandées : "
 
 # Les mots de l'écran pour chaque contrôle du rapport. « Dimensions » n'a pas de ligne à lui : il juge la ligne de
 # taille. « Critique IA » n'est jamais une vérification : l'avis de l'IA a son onglet.
@@ -252,9 +257,30 @@ def _etat(o: dict) -> str:
     if o.get("en_echec"):
         # Sa dernière fabrication a échoué et rien ne tourne pour lui : il attend un geste à la Fabrication.
         return "en_echec"
+    if o["etape"] == "brief":
+        # Sa liste n'est pas validée : il n'est jamais allé au Look.
+        return "objets"
     return {"revue": "a_valider", "garde": "garde", "rejete": "jete"}.get(
         o["etape"], "en_fabrication" if o["etape"] in fabrication.ETAPES else "look"
     )
+
+
+def _jamais_lances(conn: sqlite3.Connection, objets: list[dict]) -> set[int]:
+    """Les objets qui ne sont jamais passés par la fabrication : à l'étape Objets, ou au Look sans aucune fabrication.
+    La Validation ne les montre pas ; un objet au Look après une fabrication y est « Retourné au Look ».
+    """
+    avant = [o["id"] for o in objets if o["etape"] in ("brief", "references")]
+    if not avant:
+        return set()
+    fabriques = {
+        r["objet_id"]
+        for r in db.toutes(
+            conn,
+            f"SELECT DISTINCT objet_id FROM essais WHERE objet_id IN ({', '.join('?' * len(avant))})",
+            tuple(avant),
+        )
+    }
+    return set(avant) - fabriques
 
 
 def _nombre(n: int, un: str, plusieurs: str) -> str:
@@ -265,7 +291,8 @@ def reste_a_decider(objets: list[dict]) -> str | None:
     """Le compte de ce qui reste à décider, le même à la Validation et à l'Essai : « 2 objets à valider, 1 en échec,
     1 encore en fabrication, 1 encore au Look », ou None quand chaque objet fabriqué est gardé ou jeté. `objets` :
     ceux du projet (`lots.objets_du_lot`) ; les objets repris de la Bibliothèque ne se décident pas ici. Un objet en
-    échec ne compte pas « en fabrication » : rien ne tourne pour lui.
+    échec ne compte pas « en fabrication » : rien ne tourne pour lui ; un objet dont la liste n'est pas validée est
+    « encore à l'étape Objets », jamais au Look.
     """
     etats = [_etat(o) for o in lots_svc._fabriques(objets)]
     parties = []
@@ -277,6 +304,8 @@ def reste_a_decider(objets: list[dict]) -> str | None:
         parties.append(f"{n} encore en fabrication")
     if n := etats.count("look"):
         parties.append(f"{n} encore au Look")
+    if n := etats.count("objets"):
+        parties.append(f"{n} encore à l'étape Objets")
     return ", ".join(parties) or None
 
 
@@ -295,11 +324,13 @@ def _faite_en_simule(o: dict, essai: dict) -> bool:
 
 
 def _source(o: dict, essai: dict) -> str:
-    """D'où vient l'objet, en toutes lettres. Fait par Meshy simulé, il le dit (`_faite_en_simule`)."""
+    """D'où vient l'objet, en toutes lettres et sans accord avec son nom : « Fabrication n° 1 · par Meshy, d'après
+    ton look ». Fait par Meshy simulé, il le dit (`_faite_en_simule`)."""
+    fabrication = f"Fabrication n° {essai['numero']}"
     if o["voie"] == "ia":
         meshy = "Meshy (simulé)" if _faite_en_simule(o, essai) else "Meshy"
-        return f"Faite par {meshy} d'après ton look · fabrication n° {essai['numero']}"
-    return f"Faite par script ({o['generateur'] or 'sans nom'}) · fabrication n° {essai['numero']}"
+        return f"{fabrication} · par {meshy}, d'après ton look"
+    return f"{fabrication} · par script ({o['generateur'] or 'sans nom'})"
 
 
 def _objet_vue(conn: sqlite3.Connection, cfg: dict | None, o: dict) -> dict:
@@ -394,12 +425,15 @@ def vue(conn: sqlite3.Connection, lot_id: int, cfg: dict | None = None) -> dict:
     lot = lots_svc._ligne(conn, lot_id)
     cfg = cfg if cfg is not None else cfgmod.charger()
     tous = lots_svc.objets_du_lot(conn, lot_id)
-    objets = [_objet_vue(conn, cfg, o) for o in lots_svc._fabriques(tous)]
+    # Seuls les objets qui ont au moins une fabrication : un objet jamais lancé n'a rien à valider.
+    jamais_lances = _jamais_lances(conn, tous)
+    objets = [
+        _objet_vue(conn, cfg, o) for o in lots_svc._fabriques(tous) if o["id"] not in jamais_lances
+    ]
     compte = {
         e: sum(1 for o in objets if o["etat"] == e)
         for e in ("a_valider", "garde", "jete", "en_fabrication", "en_echec", "look")
     }
-    decides = compte["garde"] + compte["jete"]
     texte = reste_a_decider(tous)
     gardes = lots_svc.objets_gardes(conn, lot_id, tous)
     fin = None
@@ -410,7 +444,7 @@ def vue(conn: sqlite3.Connection, lot_id: int, cfg: dict | None = None) -> dict:
                 "actions": [
                     {
                         "texte": "Essayer les objets ensemble →",
-                        "vers": f"/lots/{lot_id}/essai",
+                        "vers": adresses.projet(lot_id, "essai"),
                     }
                 ],
             }
@@ -438,7 +472,8 @@ def vue(conn: sqlite3.Connection, lot_id: int, cfg: dict | None = None) -> dict:
             "pas_prets": compte["en_fabrication"] + compte["en_echec"] + compte["look"],
             "texte": texte,
         },
-        "termine": bool(objets) and decides == len(objets),
+        # Tout est décidé, objets jamais lancés compris.
+        "termine": bool(objets) and texte is None,
         "fin": fin,
         "confirmation_retour": CONFIRMER_RETOUR if lot.get("essai_fait") else None,
         "collection": _nom_collection(lot),
@@ -470,7 +505,7 @@ def jetes_avec_motif(
 
 
 def _nom_collection(lot: dict) -> str:
-    return (lot["nom"] or "").strip() or f"Projet {lot['id']}"
+    return lots_svc.nom_ou_numero(lot)
 
 
 def _objet(conn: sqlite3.Connection, lot_id: int, objet_id: int) -> dict:
@@ -495,6 +530,32 @@ def _exiger(o: dict, *etapes: str, action: str) -> None:
         raise DecisionImpossible(f"{action} : cet objet n'est pas à valider")
 
 
+def _remarques_trop_longues(place: int, notes: list[str] | None, texte: str | None) -> refus.Refus:
+    """Le refus de « Corriger » quand la consigne dépasserait sa limite : la règle vraie pour le champ qui la dit. Les
+    défauts pointés passent avant tes remarques (« 1. … 2. … », un espace entre chacun) : sous « Tes remarques », la
+    place qu'ils laissent, et ce que le champ compte (comme son compteur) ; quand ils dépassent seuls, sous les défauts
+    pointés, ce qu'ils peuvent compter."""
+    defauts = [
+        (i, " ".join(n.split())) for i, n in enumerate(notes or [], start=1) if n and n.strip()
+    ]
+    pointes = " ".join(f"{i}. {n}" for i, n in defauts)
+    if len(pointes) > place:
+        ecrits = sum(len(n) for _, n in defauts)
+        maximum = refus.nombre(max(0, place - (len(pointes) - ecrits)))
+        return refus.Refus(
+            {
+                "notes": f"Les défauts pointés comptent {maximum} caractères au plus "
+                f"({refus.nombre(ecrits)} aujourd'hui)"
+            },
+            f"Tes défauts pointés sont trop longs : {maximum} caractères au plus",
+        )
+    maximum = refus.nombre(max(0, place - len(pointes) - (1 if pointes else 0)))
+    return refus.Refus(
+        {"texte": f"{maximum} caractères au plus ({refus.nombre(len(texte or ''))} aujourd'hui)"},
+        f"Tes remarques sont trop longues : {maximum} caractères au plus",
+    )
+
+
 def decider(
     conn: sqlite3.Connection,
     cfg: dict,
@@ -515,6 +576,7 @@ def decider(
     lot = lots_svc._ligne(conn, lot_id)
     o = _objet(conn, lot_id, objet_id)
     maintenant = db.maintenant()
+    annonce = None
 
     if decision == "garder":
         _exiger(o, "revue", action="Garder")
@@ -530,10 +592,14 @@ def decider(
                     "INSERT OR IGNORE INTO collections_assets(collection_id, asset_id) VALUES (?, ?)",
                     (_collection(conn, lot), asset["id"]),
                 )
+            # Le nom du projet se cite entre guillemets : « Amphore gardée dans « Port de pêche » ».
+            annonce = accords.dit(
+                o["nom"], o["genre_nom"], "gardé", "gardée", f" dans « {_nom_collection(lot)} »"
+            )
             evenements.ecrire(
                 conn,
                 "objet_garde",
-                f"{o['nom']} gardé",
+                accords.dit(o["nom"], o["genre_nom"], "gardé", "gardée"),
                 f"dans {_nom_collection(lot)}",
                 niveau="info",
                 lot_id=lot_id,
@@ -561,10 +627,11 @@ def decider(
                 "AND etat = 'pret' ORDER BY numero DESC LIMIT 1)",
                 (json.dumps({"le": maintenant, "motif": motif}), objet_id),
             )
+            annonce = accords.dit(o["nom"], o["genre_nom"], "jeté", "jetée")
             evenements.ecrire(
                 conn,
                 "objet_jete",
-                f"{o['nom']} jeté",
+                annonce,
                 f"motif : {motif}" if motif else "",
                 niveau="info",
                 lot_id=lot_id,
@@ -604,7 +671,7 @@ def decider(
         if decision == "corriger":
             if o["voie"] != "ia":
                 raise DecisionImpossible(
-                    "Corriger : un objet fait par script se règle par ses variantes, utilise « Refaire »"
+                    "Corriger : un objet fait par script se règle par ses versions, utilise « Refaire »"
                 )
             remarques = " ".join(
                 " ".join(
@@ -623,12 +690,12 @@ def decider(
                     "Corriger : dis ce qui ne va pas (pointe un défaut ou écris une phrase)"
                 )
             _, style = references._style_du_lot(conn, lot)
-            consigne = (
-                f"{references.consigne_par_defaut(style, o)} Corrections demandées : {remarques}"
-            )
+            defaut = references.consigne_par_defaut(style, o)
+            consigne = f"{defaut}{CORRECTIONS}{remarques}"
             if len(consigne) > references.MAX_CONSIGNE:
-                raise ValueError(
-                    f"Corriger : tes remarques sont trop longues (reste sous {references.MAX_CONSIGNE - len(references.consigne_par_defaut(style, o)) - 30} caractères)"
+                # La consigne de l'app passe d'abord ; la place qui reste va aux défauts pointés, puis à tes remarques.
+                raise _remarques_trop_longues(
+                    references.MAX_CONSIGNE - len(defaut) - len(CORRECTIONS), notes, texte
                 )
             conn.execute("UPDATE objets SET consigne = ? WHERE id = ?", (consigne, objet_id))
         with db.transaction(conn):
@@ -651,4 +718,5 @@ def decider(
     # notification du projet (« 2 objets à valider · … ») suit le compte.
     a_valider.suivre(conn, lot_id)
     conn.commit()
-    return _objet_vue(conn, cfg, _objet(conn, lot_id, objet_id))
+    # Ce que l'écran dit de la décision, accordé avec l'objet : « Amphore gardée dans « Port de pêche » ».
+    return {**_objet_vue(conn, cfg, _objet(conn, lot_id, objet_id)), "annonce": annonce}

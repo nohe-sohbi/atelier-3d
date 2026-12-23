@@ -588,9 +588,9 @@ def test_unity_se_prepare_puis_se_notifie_et_donne_des_fbx(atelier):
     vue = _pack_pret(atelier, lot_id, "unity")
     nouvelles = [n for n in _notifications(atelier, PACK_PRET) if n["id"] not in deja]
     attendu(
-        any(n["lien"] == f"/lots/{lot_id}/jeu" for n in nouvelles),
+        any(n["lien"] == f"/projets/{lot_id}/jeu" for n in nouvelles),
         f"une fois le pack prêt, la notification « {PACK_PRET} » devrait arriver, avec un lien vers "
-        f"l'écran Jeu (/lots/{lot_id}/jeu) : {nouvelles}",
+        f"l'écran Jeu (/projets/{lot_id}/jeu) : {nouvelles}",
     )
     fichiers = _fichiers(_telecharger(atelier, vue["pack"]["telecharger"]["url"]).content)
     for o in gardes:
@@ -740,10 +740,10 @@ def test_un_objet_qui_flotte_met_la_pose_au_sol_en_orange(atelier):
     lien = urlsplit(str(action.get("lien") or ""))
     attendu(
         action.get("libelle") == "Revoir cet objet"
-        and lien.path == f"/lots/{lot_id}/revue"
+        and lien.path == f"/projets/{lot_id}/validation"
         and parse_qs(lien.query).get("objet") == [str(flottant["id"])],
         f"« {AU_SOL} » devrait proposer « Revoir cet objet », qui mène à la Validation de "
-        f"« {flottant['nom']} » (/lots/{lot_id}/revue?objet={flottant['id']}) : {action!r}",
+        f"« {flottant['nom']} » (/projets/{lot_id}/validation?objet={flottant['id']}) : {action!r}",
     )
     _telecharger(atelier, pack["telecharger"]["url"])
 

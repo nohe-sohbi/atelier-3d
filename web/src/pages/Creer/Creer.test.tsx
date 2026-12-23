@@ -42,6 +42,9 @@ describe("Créer", () => {
     expect(
       styles.getByRole("radio", { name: new RegExp(prets[0]!.nom) }),
     ).toBeChecked();
+    // Le style se choisit par son nom et sa version, comptée à partir de 1 ; jamais par son code.
+    expect(styles.getByText("Rome antique stylisée · v1")).toBeInTheDocument();
+    expect(styles.queryByText(/rome-stylise/)).not.toBeInTheDocument();
     expect(
       screen.getByRole("button", { name: /Proposer les objets/ }),
     ).toBeDisabled();
@@ -67,7 +70,10 @@ describe("Créer", () => {
     );
 
     expect(
-      await screen.findByRole("heading", { level: 2, name: "Ta demande" }),
+      await screen.findByRole("heading", {
+        level: 2,
+        name: "Ta demande et ton style",
+      }),
     ).toBeInTheDocument();
     const creation = appels.find(
       (a) => a.methode === "POST" && a.chemin === "/api/lots",
@@ -156,7 +162,7 @@ describe("Créer", () => {
     expect(echec.statut).toBe("1 objet en échec");
     expect(
       section.getByRole("link", { name: new RegExp(echec.statut) }),
-    ).toHaveAttribute("href", `/lots/${echec.id}/generation`);
+    ).toHaveAttribute("href", `/projets/${echec.id}/fabrication`);
     const titres = screen.getAllByRole("heading").map((h) => h.textContent);
     expect(titres.indexOf("À toi de jouer")).toBeLessThan(
       titres.indexOf("Que veux-tu créer ?"),
@@ -324,7 +330,10 @@ describe("Créer", () => {
     // « Réessayer » : la même demande repart, telle quelle.
     await utilisateur.click(screen.getByRole("button", { name: "Réessayer" }));
     expect(
-      await screen.findByRole("heading", { level: 2, name: "Ta demande" }),
+      await screen.findByRole("heading", {
+        level: 2,
+        name: "Ta demande et ton style",
+      }),
     ).toBeInTheDocument();
     const creations = appels.filter(
       (a) => a.methode === "POST" && a.chemin === "/api/lots",
@@ -359,7 +368,10 @@ describe("Créer", () => {
     await screen.findByText("une proposition est déjà en cours");
     await utilisateur.click(screen.getByRole("button", { name: "Réessayer" }));
     expect(
-      await screen.findByRole("heading", { level: 2, name: "Ta demande" }),
+      await screen.findByRole("heading", {
+        level: 2,
+        name: "Ta demande et ton style",
+      }),
     ).toBeInTheDocument();
     const posts = appels
       .filter((a) => a.methode === "POST")

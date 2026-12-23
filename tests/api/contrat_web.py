@@ -87,7 +87,7 @@ def _remplir(conn, client) -> None:
         evenements.REVUE_PRETE,
         "4 objets à valider · Lot test",
         "Amphore, Caisse, Lanterne et 1 autre",
-        lien="/lots/1/revue",
+        lien="/projets/1/validation",
     )
     n2 = evenements.ecrire(
         conn, evenements.BANC_TERMINE, "Banc d'essai terminé", "", lien="/generateurs"
@@ -206,6 +206,14 @@ def _lots(client, contrat: dict, pilote: int) -> None:
     contrat["GET /api/lots/{id}/objets#propose"] = objets
     contrat["GET /api/lots/{id}#propose"] = client.get(
         f"/api/lots/{lid}", params={"etape": "brief"}
+    ).json()
+    # Ouverte par une adresse (un vieux favori, un lien), la Validation d'un projet resté à l'étape Objets : aucun objet
+    # n'est allé au Look ni n'a été fabriqué, rien à valider.
+    contrat["GET /api/lots/{id}#objets_a_la_validation"] = client.get(
+        f"/api/lots/{lid}", params={"etape": "revue"}
+    ).json()
+    contrat["GET /api/lots/{id}/validation#objets"] = client.get(
+        f"/api/lots/{lid}/validation"
     ).json()
     a_creer = next(o for o in objets["objets"] if o["voie"] == "a_creer")
     autre = next(

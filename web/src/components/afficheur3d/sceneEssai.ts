@@ -28,6 +28,8 @@ export interface SceneEssai {
   charger(objets: ObjetScene[]): Promise<number[]>;
   vue(nom: VueEssai): void;
   lumiere(nom: LumiereEssai): void;
+  /** Tourne la scène autour de son centre, de tant de degrés (positif : vers la gauche), comme le doigt qui glisse. */
+  tournerDe(degres: number): void;
   selectionner(id: number | null): void;
   /** Appelé quand on touche un objet (ou le vide : null). */
   surSelection: ((o: { id: number; nom: string } | null) => void) | null;
@@ -356,6 +358,11 @@ export function creerSceneEssai(racine: HTMLElement): SceneEssai {
     lumiere: (nom) => {
       lumiereActuelle = nom;
       placerLumieres();
+    },
+    tournerDe: (degres) => {
+      anim = null;
+      controles.rotateLeft(THREE.MathUtils.degToRad(degres));
+      demander();
     },
     selectionner: (id) => {
       const p = places.find((x) => x.id === id);

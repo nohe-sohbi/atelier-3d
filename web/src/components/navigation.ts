@@ -1,3 +1,4 @@
+import { PROJETS } from "../adresses";
 import type { Menu } from "../api/types";
 
 export type CleBadge = keyof Menu["badges"];
@@ -10,21 +11,16 @@ export interface EntreeMenu {
   badge?: CleBadge;
 }
 
-/* Les quatre entrées de la maquette (docs/maquette). « Créer » est la page d'accueil. */
+/* Les entrées de la maquette (docs/maquette) qui mènent à une page qui existe : la Bibliothèque reviendra avec elle
+   (jalon 5). « Créer » est la page d'accueil. */
 export const ENTREES: EntreeMenu[] = [
   { libelle: "Créer", chemin: "/", icone: "M12 5v14M5 12h14" },
   {
     libelle: "Projets",
-    chemin: "/lots",
+    chemin: PROJETS,
     icone:
       "M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z",
     badge: "lots",
-  },
-  {
-    libelle: "Bibliothèque",
-    chemin: "/bibliotheque",
-    icone: "M12 3 4 7v10l8 4 8-4V7zM4 7l8 4 8-4M12 11v10",
-    badge: "bibliotheque",
   },
   {
     libelle: "Styles",
@@ -39,13 +35,9 @@ export function valeurBadge(menu: Menu | null, cle?: CleBadge): number {
   return cle && menu ? menu.badges[cle] : 0;
 }
 
-/** « Créer » (la racine) n'est actif que sur la racine ; « Projets » (/lots et ses sous-pages) sur toutes ses pages. */
+/** « Créer » (la racine) n'est actif que sur la racine ; une autre entrée sur sa page et ses sous-pages (« Projets » :
+ *  /projets et les pages de chaque projet). */
 export function estActif(chemin: string, pathname: string): boolean {
   if (chemin === "/") return pathname === "/";
-  if (chemin === "/lots")
-    return (
-      pathname === "/lots" ||
-      (pathname.startsWith("/lots/") && !pathname.startsWith("/lots/nouveau"))
-    );
   return pathname === chemin || pathname.startsWith(`${chemin}/`);
 }

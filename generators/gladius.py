@@ -30,6 +30,7 @@ MANIFESTE = {
             "max": 0.85,
             "style_dim": "z",
             "aide": "Longueur totale, pommeau compris (par défaut : style)",
+            "mots": {"plus": "Plus long", "moins": "Plus court"},
         },
         "largeur_garde_m": {
             "type": "float",
@@ -38,6 +39,7 @@ MANIFESTE = {
             "max": 0.12,
             "style_dim": "x",
             "aide": "Largeur de la garde (par défaut : style)",
+            "mots": {"plus": "Garde large", "moins": "Garde étroite"},
         },
         "epaisseur_m": {
             "type": "float",
@@ -46,6 +48,7 @@ MANIFESTE = {
             "max": 0.06,
             "style_dim": "y",
             "aide": "Diamètre du pommeau = épaisseur hors tout (par défaut : style)",
+            "mots": {"plus": "Pommeau plus gros", "moins": "Pommeau plus fin"},
         },
         "largeur_lame_m": {
             "type": "float",
@@ -53,6 +56,7 @@ MANIFESTE = {
             "min": 0.035,
             "max": 0.065,
             "aide": "Largeur de la lame au talon",
+            "mots": {"plus": "Lame large", "moins": "Lame étroite"},
         },
         "longueur_poignee_m": {
             "type": "float",
@@ -60,12 +64,14 @@ MANIFESTE = {
             "min": 0.07,
             "max": 0.13,
             "aide": "Longueur de la poignée (entre pommeau et garde)",
+            "mots": {"plus": "Poignée longue", "moins": "Poignée courte"},
         },
         "type": {
             "type": "choix",
             "defaut": "pompeii",
             "choix": ["pompeii", "mainz"],
             "aide": "Pompeii : tranchants parallèles ; Mainz : lame cintrée, longue pointe",
+            "mots": {"pompeii": "Lame droite (Pompéi)", "mainz": "Lame cintrée (Mayence)"},
         },
         "segments": {
             "type": "int",
@@ -73,6 +79,7 @@ MANIFESTE = {
             "min": 12,
             "max": 32,
             "aide": "Sommets par section (pair)",
+            "mots": {"plus": "Plus arrondi", "moins": "Plus anguleux"},
         },
     },
     "variantes": {

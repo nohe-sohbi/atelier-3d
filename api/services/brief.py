@@ -15,6 +15,8 @@ from typing import Any
 from api import config as cfgmod
 from api import db
 from api.services import (
+    accords,
+    adresses,
     couts,
     evenements,
     generateurs_registre,
@@ -41,7 +43,7 @@ SCHEMA: dict[str, Any] = {
     "properties": {
         "nom_lot": {
             "type": "string",
-            "description": "Nom court du lot, 2 à 5 mots, dans la langue du besoin.",
+            "description": "Nom court du projet, 2 à 5 mots, 120 caractères au plus, dans la langue du besoin.",
         },
         "objets": {
             "type": "array",
@@ -52,6 +54,7 @@ SCHEMA: dict[str, Any] = {
                 "additionalProperties": False,
                 "required": [
                     "nom",
+                    "genre",
                     "type_objet",
                     "description",
                     "categorie",
@@ -65,6 +68,11 @@ SCHEMA: dict[str, Any] = {
                 ],
                 "properties": {
                     "nom": {"type": "string"},
+                    "genre": {
+                        "type": "string",
+                        "enum": list(accords.GENRES),
+                        "description": "Genre du nom de l'objet en français : f (une amphore), m (un tonneau).",
+                    },
                     "type_objet": {
                         "type": "string",
                         "description": "Type générique en minuscules sans accent : 'bouclier rond', 'amphore'.",
@@ -158,6 +166,7 @@ def prompt_systeme(style, types_connus: list[str], jetes: list[dict] | None = No
         "Natures : geometrique (formes simples, symétriques ou fines, faisables par un script), ornemental (organique, "
         "sculpté, mieux rendu par l'IA), mixte (une partie géométrique et une partie ornementale : liste les pièces), "
         "personnage (être vivant : hors périmètre, à signaler quand même).\n"
+        "Pour chaque objet, donne le genre de son nom en français : f (une amphore) ou m (un tonneau).\n"
         "Unités : mètres. Haut = +Z, face avant = -Y. Réponds uniquement avec le JSON demandé, en français."
         + (
             "\nDans ce style, ces objets ont été jetés à la validation, avec la raison donnée ; ne refais pas ces "
@@ -186,8 +195,11 @@ def texte_attente(etat_tache: str) -> str | None:
 
 
 def proposer(conn: sqlite3.Connection, cfg: dict, lot_id: int) -> int:
-    """Crée la tâche `proposer_liste` (file api) et la rattache au lot ; renvoie son id."""
+    """Crée la tâche `proposer_liste` (file api) et la rattache au lot ; renvoie son id. La liste validée, refusé : elle
+    ne se repropose plus."""
     lot = lots_svc._ligne(conn, lot_id)
+    if lots_svc.liste_validee(lots_svc.objets_du_lot(conn, lot_id)):
+        raise lots_svc.BriefIncomplet(lots_svc.NE_SE_REPROPOSE_PLUS)
     if not (lot["besoin"] or "").strip():
         raise lots_svc.BriefIncomplet(
             "écris ce que tu veux (une phrase suffit) avant de demander une liste"
@@ -197,7 +209,7 @@ def proposer(conn: sqlite3.Connection, cfg: dict, lot_id: int) -> int:
         or db.une(conn, "SELECT 1 FROM styles WHERE id = ?", (lot["style_id"],)) is None
     ):
         raise lots_svc.BriefIncomplet(
-            "choisis un style : il fixe la palette, les matériaux et les budgets du lot"
+            "choisis un style : il fixe la palette, les matériaux et les budgets du projet"
         )
     en_cours = lot["proposition_tache_id"] and db.une(
         conn,
@@ -276,6 +288,8 @@ def valider_reponse(reponse: Any) -> dict:
         objets.append(
             {
                 "nom": str(o["nom"]).strip()[:120],
+                # Le genre de son nom : les messages qui le nomment s'accordent avec lui ; inconnu, ils s'en passent.
+                "genre": accords.genre(o.get("genre")),
                 "type_objet": type_objet,
                 "description": str(o.get("description", "")).strip()[:600],
                 "categorie": categorie,
@@ -300,7 +314,8 @@ def valider_reponse(reponse: Any) -> dict:
         )
     if not objets:
         raise PropositionInvalide("aucun objet exploitable dans la réponse")
-    return {"nom_lot": str(reponse.get("nom_lot", "")).strip()[:120], "objets": objets}
+    # Le nom proposé : 120 caractères au plus, coupé entre deux mots s'il est plus long.
+    return {"nom_lot": lots_svc.couper_nom(str(reponse.get("nom_lot", ""))), "objets": objets}
 
 
 def _dimensions_du_style(style, type_objet: str, proposees: dict) -> dict:
@@ -328,7 +343,9 @@ def router_objet(
             "voie": voie_forcee["voie"],
             "generateur": voie_forcee.get("generateur"),
             "regle_id": None,
-            "raison": voie_forcee.get("raison_voie") or "Voie choisie à la main",
+            "raison": routage.RAISONS_A_LA_MAIN.get(voie_forcee["voie"])
+            or voie_forcee.get("raison_voie")
+            or "",
             "reutilise_asset_id": None,
             "pieces": objet.get("pieces") or [],
             "forcee": True,
@@ -371,6 +388,7 @@ def appliquer(
                 {
                     "lot_id": lot_id,
                     "nom": o["nom"],
+                    "genre_nom": o.get("genre"),
                     "type_objet": o["type_objet"],
                     "description": o["description"],
                     "categorie": o["categorie"],
@@ -429,10 +447,11 @@ def appliquer(
         evenements.ecrire(
             conn,
             "liste_proposee",
-            f"Liste proposée{' (simulée)' if simule else ''} : {lot['nom'] or nom_propose or lot_id}",
-            f"{len(ids)} objets classés et routés.",
+            f"Liste proposée{' (simulée)' if simule else ''} : "
+            f"{lots_svc.nom_ou_numero({**lot, 'nom': lot['nom'] or nom_propose})}",
+            f"{lots_svc._pluriel(len(ids), 'objet proposé', 'objets proposés')}.",
             niveau="succes",
-            lien=f"/lots/{lot_id}/brief",
+            lien=adresses.projet(lot_id, "brief"),
             lot_id=lot_id,
             tache_id=tache_id,
         )
@@ -451,8 +470,11 @@ def executer_proposition(
     cfg = cfg if cfg is not None else cfgmod.charger()
     lot_id = int(params["lot_id"])
     lot = lots_svc._ligne(conn, lot_id)
+    # Demandée avant que la liste soit validée, elle ne la remplace plus après : rien n'est demandé à Claude.
+    if lots_svc.liste_validee(lots_svc.objets_du_lot(conn, lot_id)):
+        raise TacheDefinitive(lots_svc.NE_SE_REPROPOSE_PLUS)
     if lot["style_id"] is None:
-        raise TacheDefinitive("le lot n'a pas de style : choisis-en un dans le Brief")
+        raise TacheDefinitive("le projet n'a pas de style : choisis-en un à l'étape Objets")
     style = styles_svc.charger_style(
         db.une(conn, "SELECT code FROM styles WHERE id = ?", (lot["style_id"],))["code"]
     )

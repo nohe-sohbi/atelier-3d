@@ -12,7 +12,7 @@ import json
 import sqlite3
 
 from api import db
-from api.services import evenements
+from api.services import adresses, evenements
 
 BLENDER_INTROUVABLE = "blender_introuvable"
 BLENDER_TROP_LONG = "blender_trop_long"  # précision : fois (les tentatives de la file)
@@ -100,7 +100,7 @@ def lien(echec: dict | None, lot_id: int, objet_id: int) -> str:
     """Où l'on répare : Réglages pour un outil introuvable, sinon la Fabrication du projet, sur l'objet."""
     if (echec or {}).get("cause") in OUTILS:
         return REGLAGES
-    return f"/lots/{lot_id}/generation?objet={objet_id}"
+    return adresses.projet(lot_id, "generation", objet=objet_id)
 
 
 def annoncer(
@@ -113,13 +113,16 @@ def annoncer(
     où l'on répare. C'est l'objet qui échoue, pas la file : aucun nom de tâche."""
     o = db.une(
         conn,
-        "SELECT o.id, o.nom, o.voie, o.lot_id, l.nom AS projet FROM objets o JOIN lots l ON l.id = o.lot_id "
-        "WHERE o.id = ?",
+        "SELECT o.id, o.nom, o.voie, o.lot_id, l.nom AS projet, l.besoin FROM objets o "
+        "JOIN lots l ON l.id = o.lot_id WHERE o.id = ?",
         (essai["objet_id"],),
     )
     if o is None:
         return
-    projet = (o["projet"] or "").strip() or f"projet {o['lot_id']}"
+    # Import local : les projets lisent les échecs, pas l'inverse.
+    from api.services import lots as lots_svc
+
+    projet = lots_svc.nom_ou_numero({"id": o["lot_id"], "nom": o["projet"], "besoin": o["besoin"]})
     evenements.ecrire(
         conn,
         evenements.OBJET_ECHEC,

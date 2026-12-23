@@ -16,7 +16,7 @@ test.describe("Validation · décisions sur de vrais objets", () => {
           await request.get(`/api/lots/${p.lot_id}/validation`)
         ).json()) as { objets: Array<{ nom: string; etat: string }> }
       ).objets.map((o) => `${o.nom}:${o.etat}`);
-    await page.goto(`/lots/${p.lot_id}/revue`);
+    await page.goto(`/projets/${p.lot_id}/validation`);
 
     // L'en-tête a ses six étapes, la Validation est ouverte alors que la lanterne se fabrique encore.
     const etapes = page.getByRole("list", { name: "Étapes du projet" });
@@ -54,10 +54,10 @@ test.describe("Validation · décisions sur de vrais objets", () => {
     // Garder : le serveur range l'objet, une notification propose d'annuler, l'objet suivant s'ouvre.
     await page
       .getByRole("region", { name: "Amphore" })
-      .getByRole("button", { name: /^✓ Garder dans/ })
+      .getByRole("button", { name: "✓ Garder", exact: true })
       .click();
     await expect(page.getByRole("status")).toContainText(
-      "Amphore est dans ta collection « Validation e2e »",
+      "« Amphore » : objet gardé dans « Validation e2e »",
     );
     await expect(
       page.getByRole("heading", { level: 2, name: "Caisse ferrée" }),
@@ -97,7 +97,7 @@ test.describe("Validation · décisions sur de vrais objets", () => {
     await caisse.getByRole("button", { name: "Jeter l'objet" }).click();
     await expect.poll(etat).toContain("Caisse ferrée:jete");
     await expect(page.getByRole("status")).toContainText(
-      "Objet jeté : Caisse ferrée",
+      "« Caisse ferrée » : objet jeté",
     );
     await page
       .getByRole("status")
@@ -111,7 +111,7 @@ test.describe("Validation · décisions sur de vrais objets", () => {
     ).toBeVisible();
     await page
       .getByRole("region", { name: "Amphore" })
-      .getByRole("button", { name: /^✓ Garder dans/ })
+      .getByRole("button", { name: "✓ Garder", exact: true })
       .click();
     await expect.poll(etat).toContain("Amphore:garde");
     await page.getByRole("button", { name: "Amphore : Gardé" }).click();
@@ -136,7 +136,7 @@ test.describe("Validation · décisions sur de vrais objets", () => {
       .getByRole("status")
       .getByRole("link", { name: "Ouvrir le Look" })
       .click();
-    await expect(page).toHaveURL(new RegExp(`/lots/${p.lot_id}/references$`));
+    await expect(page).toHaveURL(new RegExp(`/projets/${p.lot_id}/look$`));
   });
 
   test("corriger : les remarques partent, de nouveaux looks sont demandés au worker (Meshy simulé)", async ({
@@ -144,7 +144,7 @@ test.describe("Validation · décisions sur de vrais objets", () => {
     request,
   }) => {
     const p = semerValidation("Correction e2e");
-    await page.goto(`/lots/${p.lot_id}/revue`);
+    await page.goto(`/projets/${p.lot_id}/validation`);
     const amphore = page.getByRole("region", { name: "Amphore" });
     await amphore.getByRole("button", { name: "Corriger" }).click();
     await expect(

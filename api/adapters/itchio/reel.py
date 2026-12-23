@@ -57,8 +57,8 @@ class ItchioReel(Itchio):
             )
         try:
             v = self._lancer("version", timeout=20)
-        except (OSError, subprocess.SubprocessError) as e:
-            return _commun.resultat_test(False, "Erreur", f"butler : {type(e).__name__}")
+        except (OSError, subprocess.SubprocessError):
+            return _commun.resultat_test(False, "Erreur", "butler ne se lance pas à cet endroit")
         if v.returncode != 0:
             return _commun.resultat_test(
                 False, "Erreur", f"butler version a échoué ({v.returncode})"

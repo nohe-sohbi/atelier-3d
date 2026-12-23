@@ -119,7 +119,7 @@ class MeshySimule(Meshy):
         if t is None:
             raise CommandeInconnue(f"commande {task_id} inconnue de Meshy simulé")
         if t["status"] != "SUCCEEDED":
-            raise RuntimeError(f"tâche {task_id} pas finie ({t['status']}, {t['progress']} %)")
+            raise RuntimeError(f"commande {task_id} pas finie ({t['status']}, {t['progress']} %)")
         dossier = Path(dossier)
         if t["genre"] == "3d":
             _commun.ecrire_png_simule(dossier / f"{task_id}.png", task_id)

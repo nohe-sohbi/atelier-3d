@@ -16,6 +16,7 @@ import {
   TEST_CONNEXION,
   mockApi,
   reponseErreur,
+  reponseRefus,
 } from "../../test/api-mock";
 import { rendreApp } from "../../test/rendre";
 
@@ -73,23 +74,40 @@ describe("Réglages", () => {
     expect(screen.getByLabelText("Renouvellement")).toHaveValue("1");
     expect(screen.getByLabelText("Alerte")).toHaveValue("80");
     expect(screen.getByLabelText("Modèle")).toHaveValue("claude-sonnet-5-5");
-    expect(screen.getByLabelText("Plafond mensuel")).toHaveValue(5);
-    expect(screen.getByLabelText("Compte itch.io")).toHaveValue("mon-compte");
-    expect(screen.getByLabelText("Canal")).toHaveValue("assets");
+    expect(screen.getByLabelText("Plafond mensuel")).toHaveValue("5");
+    // Chaque réglage dit ce qu'il fait, en mots de tous les jours.
     expect(
-      screen.getByLabelText("Exécutable", { selector: "#blender-path" }),
+      screen.getByLabelText("Où est Blender sur ton ordinateur"),
     ).toHaveValue("/chemin/sans/blender/blender");
-    expect(screen.getByLabelText("Adresse")).toHaveValue(
-      "http://127.0.0.1:8188",
-    );
-    expect(screen.getByLabelText("Dossier")).toHaveValue("assets");
-    expect(screen.getByLabelText("File Meshy")).toHaveValue("3");
-    expect(screen.getByLabelText("File Blender")).toHaveValue("2");
-    expect(screen.getByLabelText("Relances automatiques")).toHaveValue(3);
-    expect(screen.getByLabelText(/Dans l'app/)).toBeChecked();
     expect(
-      screen.getByLabelText(/Aussi en notification de l'ordinateur/),
-    ).not.toBeChecked();
+      screen.getByText(/Propose la liste d'objets et donne son avis/),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByLabelText("Objets chez Meshy en même temps"),
+    ).toHaveValue("3");
+    expect(
+      screen.getByLabelText("Objets dans Blender en même temps"),
+    ).toHaveValue("2");
+    expect(screen.getByLabelText("Relances automatiques")).toHaveValue("3");
+    // Les réglages qui ne font encore rien ne s'affichent pas : notifications, bibliothèque, itch.io, carte
+    // graphique.
+    for (const absent of [
+      /Dans l'app/,
+      /Aussi en notification de l'ordinateur/,
+      "Compte itch.io",
+      "Canal",
+      "Adresse",
+      "Dossier",
+      /carte graphique/,
+    ])
+      expect(screen.queryByLabelText(absent)).not.toBeInTheDocument();
+    for (const carteAbsente of ["itch.io", "ComfyUI", "Bibliothèque"])
+      expect(
+        screen.queryByRole("heading", { level: 3, name: carteAbsente }),
+      ).not.toBeInTheDocument();
+    expect(
+      screen.queryByText(/Exécutable|butler|Git LFS|GLB|Générateurs/),
+    ).not.toBeInTheDocument();
     // Un service n'est testé qu'au clic : rien de gardé, « Non testé ».
     expect(screen.getAllByText("Non testé").length).toBeGreaterThan(0);
     // Mode simulé coché par défaut
@@ -127,13 +145,13 @@ describe("Réglages", () => {
       screen.getByLabelText("Modèle"),
       "claude-haiku-5-5",
     );
-    await utilisateur.selectOptions(screen.getByLabelText("File Meshy"), "5");
+    await utilisateur.selectOptions(
+      screen.getByLabelText("Objets chez Meshy en même temps"),
+      "5",
+    );
     const relances = screen.getByLabelText("Relances automatiques");
     await utilisateur.clear(relances);
     await utilisateur.type(relances, "2");
-    await utilisateur.click(
-      screen.getByLabelText(/Aussi en notification de l'ordinateur/),
-    );
     await utilisateur.click(
       within(screen.getByRole("radiogroup", { name: "Mode Meshy" })).getByRole(
         "radio",
@@ -165,7 +183,10 @@ describe("Réglages", () => {
       blender: 2,
       relances_max: 2,
     });
-    expect(corps.notifications).toEqual({ app: true, bureau: true });
+    // Les réglages qui ne s'affichent pas repartent tels quels : leurs valeurs restent dans la configuration.
+    expect(corps.notifications).toEqual(REGLAGES.notifications);
+    expect(corps.services.itchio.compte).toBe("mon-compte");
+    expect(corps.services.comfyui.url).toBe("http://127.0.0.1:8188");
     expect(corps.outils.blender.chemin).toBe("/chemin/sans/blender/blender");
     expect(corps.bibliotheque).toEqual({
       dossier: "assets",
@@ -228,10 +249,10 @@ describe("Réglages", () => {
     const { appels } = monter();
     const utilisateur = userEvent.setup();
     rendreApp("/reglages");
-    const canal = await screen.findByLabelText("Canal");
-    await utilisateur.clear(canal);
-    await utilisateur.type(canal, "autre");
-    expect(canal).toHaveValue("autre");
+    const plafond = await screen.findByLabelText("Plafond mensuel");
+    await utilisateur.clear(plafond);
+    await utilisateur.type(plafond, "12");
+    expect(plafond).toHaveValue("12");
 
     const avant = appels.filter((a) => a.chemin === "/api/reglages").length;
     await utilisateur.click(screen.getByRole("button", { name: "Annuler" }));
@@ -241,30 +262,77 @@ describe("Réglages", () => {
       ),
     );
     await waitFor(() =>
-      expect(screen.getByLabelText("Canal")).toHaveValue("assets"),
+      expect(screen.getByLabelText("Plafond mensuel")).toHaveValue("5"),
     );
     expect(appels.some((a) => a.methode === "PUT")).toBe(false);
   });
 
-  it("affiche l'erreur 422 renvoyée par le PUT", async () => {
+  it("une valeur que l'API refuse se dit sous son champ, avec sa règle ; le refus, près d'« Enregistrer » ; le focus va au champ", async () => {
+    const regle = "Un nombre entre 0 et 1\u202f000\u202f000";
     monter({
       "PUT /api/reglages": () =>
-        reponseErreur(
-          422,
-          "Réglages invalides",
-          "plafond_mensuel_usd doit être positif",
-        ),
+        reponseRefus(422, { "services.meshy.credits_mensuels": regle }),
     });
     const utilisateur = userEvent.setup();
     rendreApp("/reglages");
-    await screen.findByLabelText("Canal");
+    const credits = await screen.findByLabelText("Crédits mensuels");
+    await utilisateur.clear(credits);
+    await utilisateur.type(credits, "2000000");
     await utilisateur.click(
       screen.getByRole("button", { name: "Enregistrer" }),
     );
-    const refus = await screen.findByText(
-      "Réglages invalides : plafond_mensuel_usd doit être positif",
+    // Le texte d'un nœud se lit avec des espaces ordinaires (les espaces fines du nombre aussi).
+    const lu = regle.replace(/\u202f/g, " ");
+    const sousLeChamp = await screen.findByText(lu, {
+      selector: ".champ-bloc__erreur",
+    });
+    expect(credits).toHaveAttribute("aria-invalid", "true");
+    expect(credits.getAttribute("aria-describedby")).toContain(sousLeChamp.id);
+    await waitFor(() => expect(credits).toHaveFocus());
+    // Le refus en une phrase, dans la barre d'« Enregistrer » : quel réglage, sa règle, et que rien n'est enregistré ;
+    // jamais « Valeurs invalides ».
+    const barre = screen
+      .getByRole("button", { name: "Enregistrer" })
+      .closest(".reglages__barre") as HTMLElement;
+    expect(within(barre).getByRole("alert")).toHaveTextContent(
+      "Crédits mensuels de Meshy : un nombre entre 0 et 1 000 000. Rien n'est enregistré.",
     );
-    expect(refus.closest('[role="alert"]')).not.toBeNull();
+    expect(screen.queryByText(/Valeurs invalides/)).not.toBeInTheDocument();
+    // Retapé, le champ n'est plus refusé.
+    await utilisateur.clear(credits);
+    await utilisateur.type(credits, "500");
+    expect(credits).not.toHaveAttribute("aria-invalid");
+    expect(credits).toHaveValue("500");
+  });
+
+  it("un nombre vidé reste vide et refuse l'enregistrement sous son champ, sans rien envoyer", async () => {
+    const { appels } = monter();
+    const utilisateur = userEvent.setup();
+    rendreApp("/reglages");
+    const relances = await screen.findByLabelText("Relances automatiques");
+    await utilisateur.clear(relances);
+    await utilisateur.click(
+      screen.getByRole("button", { name: "Enregistrer" }),
+    );
+    expect(relances).toHaveValue("");
+    expect(relances).toHaveAttribute("aria-invalid", "true");
+    expect(
+      screen.getByText("Indique un nombre", {
+        selector: ".champ-bloc__erreur",
+      }),
+    ).toBeInTheDocument();
+    await waitFor(() => expect(relances).toHaveFocus());
+    expect(appels.some((a) => a.methode === "PUT")).toBe(false);
+    // Près d'« Enregistrer », le refus dit lequel, et que rien n'est enregistré.
+    const barre = screen
+      .getByRole("button", { name: "Enregistrer" })
+      .closest(".reglages__barre") as HTMLElement;
+    expect(within(barre).getByRole("alert")).toHaveTextContent(
+      /^Relances automatiques : indique un nombre\. Rien n'est enregistré\.$/,
+    );
+    // « Annuler » remet la valeur enregistrée.
+    await utilisateur.click(screen.getByRole("button", { name: "Annuler" }));
+    await waitFor(() => expect(relances).toHaveValue("3"));
   });
 
   it("« Tester » la valeur enregistrée : la pastille dit le résultat et son heure, que le serveur garde", async () => {
@@ -288,7 +356,7 @@ describe("Réglages", () => {
     });
     const utilisateur = userEvent.setup();
     rendreApp("/reglages");
-    await screen.findByLabelText("Canal");
+    await screen.findByLabelText("Plafond mensuel");
     expect(carte("Meshy").getByText("Non testé")).toHaveClass(
       "pastille--neutre",
     );
@@ -315,13 +383,6 @@ describe("Réglages", () => {
     ).toHaveClass("pastille--erreur");
     expect(carte("API Claude").getByText("Clé absente")).toBeInTheDocument();
 
-    await utilisateur.click(
-      carte("ComfyUI").getByRole("button", { name: "Tester" }),
-    );
-    expect(
-      await carte("ComfyUI").findByText(TEST_CONNEXION("comfyui").test!.texte),
-    ).toHaveClass("pastille--neutre");
-
     const tests = appels.filter(
       (a) =>
         a.methode === "POST" && a.chemin.startsWith("/api/reglages/tester/"),
@@ -329,7 +390,6 @@ describe("Réglages", () => {
     expect(tests.map((a) => a.chemin)).toEqual([
       "/api/reglages/tester/meshy",
       "/api/reglages/tester/claude",
-      "/api/reglages/tester/comfyui",
     ]);
     // Ce qui est dans la carte part avec le test : ici, les réglages enregistrés, sans clé tapée.
     const corps = tests[0]!.corps as Record<string, unknown>;
@@ -341,9 +401,9 @@ describe("Réglages", () => {
     monter();
     const utilisateur = userEvent.setup();
     rendreApp("/reglages");
-    const champ = await screen.findByLabelText("Exécutable", {
-      selector: "#blender-path",
-    });
+    const champ = await screen.findByLabelText(
+      "Où est Blender sur ton ordinateur",
+    );
     const blender = REGLAGES.etat.outils.blender.test;
     expect(blender.texte).toBe("Introuvable · testé à 8 h 00");
     expect(carte("Blender").getByText(blender.texte)).toHaveClass(
@@ -351,11 +411,10 @@ describe("Réglages", () => {
     );
     expect(carte("Blender").getByText(blender.message)).toBeInTheDocument();
     expect(
-      carte("glTF-Validator").getByText(
+      carte("Vérificateur de fichiers").getByText(
         REGLAGES.etat.outils.gltf_validator.test.texte,
       ),
     ).toHaveClass("pastille--erreur");
-    expect(carte("Bibliothèque").getByText("Non testé")).toBeInTheDocument();
 
     // Le champ change : ce qui est tapé n'a été ni testé ni enregistré.
     await utilisateur.type(champ, "-5.2");
@@ -368,7 +427,7 @@ describe("Réglages", () => {
     ).not.toBeInTheDocument();
     // Les autres cartes gardent leur pastille.
     expect(
-      carte("glTF-Validator").getByText(
+      carte("Vérificateur de fichiers").getByText(
         REGLAGES.etat.outils.gltf_validator.test.texte,
       ),
     ).toBeInTheDocument();
@@ -392,9 +451,9 @@ describe("Réglages", () => {
     });
     const utilisateur = userEvent.setup();
     rendreApp("/reglages");
-    const champ = await screen.findByLabelText("Exécutable", {
-      selector: "#blender-path",
-    });
+    const champ = await screen.findByLabelText(
+      "Où est Blender sur ton ordinateur",
+    );
     await utilisateur.clear(champ);
     await utilisateur.type(champ, "/ailleurs/blender");
     await utilisateur.click(
@@ -499,9 +558,9 @@ describe("Réglages", () => {
     });
     const utilisateur = userEvent.setup();
     rendreApp("/reglages");
-    const champ = await screen.findByLabelText("Exécutable", {
-      selector: "#blender-path",
-    });
+    const champ = await screen.findByLabelText(
+      "Où est Blender sur ton ordinateur",
+    );
     const ailleurs = REGLAGES_BLENDER_AILLEURS.etat.outils.blender.suggestion!;
     expect(champ).toHaveValue(REGLAGES_BLENDER_AILLEURS.outils.blender.chemin);
     expect(champ).not.toHaveValue(ailleurs);
@@ -512,9 +571,9 @@ describe("Réglages", () => {
       carte("Blender").getByText(/Blender trouvé sur cette machine/),
     ).toHaveTextContent(ailleurs);
     // Un autre réglage, changé et pas encore enregistré : « Utiliser » ne le perd pas.
-    const canal = screen.getByLabelText("Canal");
-    await utilisateur.clear(canal);
-    await utilisateur.type(canal, "beta");
+    const plafond = screen.getByLabelText("Plafond mensuel");
+    await utilisateur.clear(plafond);
+    await utilisateur.type(plafond, "12");
 
     // Un clic : rien à recopier à la main.
     await utilisateur.click(
@@ -524,7 +583,7 @@ describe("Réglages", () => {
       await carte("Blender").findByText("Trouvé · testé à 8 h 00"),
     ).toHaveClass("pastille--succes");
     expect(champ).toHaveValue(ailleurs);
-    expect(canal).toHaveValue("beta");
+    expect(plafond).toHaveValue("12");
     const clic = appels.find(
       (a) => a.chemin === "/api/reglages/utiliser/blender",
     )!;
@@ -590,16 +649,16 @@ describe("Réglages", () => {
     });
     const utilisateur = userEvent.setup();
     rendreApp("/reglages");
-    await screen.findByLabelText("Canal");
+    await screen.findByLabelText("Plafond mensuel");
     // Le bouton est sur la carte du vérificateur, pas sur celle de Blender.
     expect(
       carte("Blender").queryByRole("button", { name: /Relancer/ }),
     ).not.toBeInTheDocument();
-    const bouton = carte("glTF-Validator").getByRole("button", {
+    const bouton = carte("Vérificateur de fichiers").getByRole("button", {
       name: "Relancer les 3 travaux en échec : glTF-Validator",
     });
     // Le clic ne coûte rien ; ce qui peut suivre se dit sous le bouton, dans la même carte.
-    const suite = carte("glTF-Validator").getByText(ensuite);
+    const suite = carte("Vérificateur de fichiers").getByText(ensuite);
     expect(
       bouton.compareDocumentPosition(suite) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
@@ -607,7 +666,9 @@ describe("Réglages", () => {
     await utilisateur.click(bouton);
     await waitFor(() =>
       expect(
-        carte("glTF-Validator").queryByRole("button", { name: /Relancer/ }),
+        carte("Vérificateur de fichiers").queryByRole("button", {
+          name: /Relancer/,
+        }),
       ).not.toBeInTheDocument(),
     );
     // Plus rien à relancer : plus rien à prévenir.
@@ -630,7 +691,7 @@ describe("Réglages", () => {
     });
     const utilisateur = userEvent.setup();
     rendreApp("/reglages");
-    await screen.findByLabelText("Canal");
+    await screen.findByLabelText("Plafond mensuel");
     await utilisateur.click(
       carte("Blender").getByRole("button", {
         name: "Relancer le travail en échec : Blender",
@@ -683,42 +744,6 @@ describe("Réglages", () => {
         screen.queryByText("L'app ne fabrique plus"),
       ).not.toBeInTheDocument(),
     );
-    expect(screen.getByText(/Worker actif/)).toBeInTheDocument();
-  });
-
-  it("Tester Git LFS appelle /api/reglages/tester/git_lfs et affiche le résultat", async () => {
-    const { appels } = monter({
-      "POST /api/reglages/tester/git_lfs": {
-        ok: true,
-        etat: "Trouvé",
-        message: "Git LFS 3.4.1, suit .blend, .glb, .fbx, .png",
-        details: {},
-        enregistre: true,
-        test: {
-          etat: "Trouvé",
-          texte: "Trouvé · testé à 8 h 00",
-          ok: true,
-          message: "Git LFS 3.4.1, suit .blend, .glb, .fbx, .png",
-          teste_le: "2026-10-18T08:00:00Z",
-        },
-      },
-    });
-    const utilisateur = userEvent.setup();
-    rendreApp("/reglages");
-    await screen.findByLabelText("Canal");
-    const bibliotheque = carte("Bibliothèque");
-    await utilisateur.click(
-      bibliotheque.getByRole("button", { name: "Tester Git LFS" }),
-    );
-    expect(
-      await bibliotheque.findByText("Trouvé · testé à 8 h 00"),
-    ).toHaveClass("pastille--succes");
-    expect(bibliotheque.getByText(/suit \.blend/)).toBeInTheDocument();
-    expect(
-      appels.some(
-        (a) =>
-          a.methode === "POST" && a.chemin === "/api/reglages/tester/git_lfs",
-      ),
-    ).toBe(true);
+    expect(screen.getByText(/L.app fabrique ·/)).toBeInTheDocument();
   });
 });

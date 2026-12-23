@@ -4,10 +4,13 @@
 - Les migrations sont les fichiers api/migrations/NNN_nom.sql, appliqués dans l'ordre
   et consignés dans la table `migrations`. Elles sont idempotentes : une version déjà
   consignée n'est pas rejouée.
+- Une migration qui a besoin du code de l'app (le début d'une demande, `taches.en_clair`) a aussi son
+  NNN_nom.py, à côté de son .sql : sa fonction `migrer(conn)` passe juste après lui, dans la même transaction.
 """
 
 from __future__ import annotations
 
+import importlib.util
 import logging
 import re
 import sqlite3
@@ -92,6 +95,10 @@ def lister_migrations() -> list[tuple[int, str, Path]]:
         if not m:
             raise ValueError(f"nom de migration invalide : {f.name} (attendu NNN_nom.sql)")
         out.append((int(m.group(1)), m.group(2), f))
+    # La part en Python d'une migration ne passe qu'avec son .sql : seule, elle serait oubliée sans bruit.
+    for f in DOSSIER_MIGRATIONS.glob("*.py"):
+        if not f.with_suffix(".sql").is_file():
+            raise ValueError(f"migration sans son .sql : {f.name} (attendu {f.stem}.sql à côté)")
     return out
 
 
@@ -188,6 +195,7 @@ def appliquer_migrations(conn: sqlite3.Connection) -> list[int]:
                     conn.execute("ROLLBACK")
                     continue
                 _executer_script(conn, fichier.read_text(encoding="utf-8"))
+                executer_suite_en_python(conn, fichier)
                 conn.execute(
                     "INSERT INTO migrations(version, nom, applique_le) VALUES (?, ?, ?)",
                     (version, nom, maintenant()),
@@ -198,6 +206,20 @@ def appliquer_migrations(conn: sqlite3.Connection) -> list[int]:
             conn.execute("COMMIT")
             appliquees.append(version)
         return appliquees
+
+
+def executer_suite_en_python(conn: sqlite3.Connection, fichier: Path) -> None:
+    """La part en Python d'une migration, quand elle en a une (NNN_nom.py à côté de son .sql) : `migrer(conn)`, dans
+    la transaction courante. Elle ne fait ni BEGIN ni COMMIT ; une exception annule toute la migration. Une migration
+    rejoue ainsi la part d'une autre (la 024, celle de la 022).
+    """
+    chemin = fichier.with_suffix(".py")
+    if not chemin.is_file():
+        return
+    spec = importlib.util.spec_from_file_location(f"migration_{fichier.stem}", chemin)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    module.migrer(conn)
 
 
 def _executer_script(conn: sqlite3.Connection, sql: str) -> None:

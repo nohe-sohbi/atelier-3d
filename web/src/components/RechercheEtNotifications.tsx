@@ -34,6 +34,12 @@ function formatDate(iso: string): string {
 
 /* ---------- Recherche globale ---------- */
 
+/** Ce qu'est un résultat de la recherche, dit avec les mots de l'app (l'API le donne par un code). */
+const TYPES_TROUVES: Record<string, string> = {
+  lot: "Projet",
+  asset: "Objet",
+};
+
 export function RechercheGlobale() {
   const [q, setQ] = useState("");
   const [resultats, setResultats] = useState<ResultatRecherche[] | null>(null);
@@ -137,8 +143,10 @@ export function RechercheGlobale() {
         id="global-search"
         type="search"
         className="recherche__champ"
-        placeholder="Rechercher un objet, un projet, une étiquette…"
+        placeholder="Rechercher un objet ou un projet…"
         autoComplete="off"
+        // La règle de l'API : une recherche compte 200 caractères au plus.
+        maxLength={200}
         role="combobox"
         aria-expanded={ouverte}
         aria-controls={idListe}
@@ -176,7 +184,9 @@ export function RechercheGlobale() {
               onMouseEnter={() => setActif(i)}
             >
               <Link to={r.lien} tabIndex={-1} onClick={() => setOuverte(false)}>
-                <span className="recherche__type">{r.type}</span>
+                <span className="recherche__type">
+                  {TYPES_TROUVES[r.type] ?? "Autre"}
+                </span>
                 <span>{r.titre}</span>
               </Link>
             </li>

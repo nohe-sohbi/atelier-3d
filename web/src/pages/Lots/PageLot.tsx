@@ -1,7 +1,9 @@
 import { useCallback, useState } from "react";
 import { useParams } from "react-router-dom";
+import { idDeProjet } from "../../adresses";
 import type { CleEtapeLot } from "../../api/types";
 import { Aide } from "../../components/Aide";
+import { ProjetIntrouvable } from "../../components/PagesInconnues";
 import { Brief } from "./Brief";
 import { EnTeteLot } from "./EnTeteLot";
 import { Essai } from "./Essai";
@@ -18,7 +20,7 @@ const AIDES: Partial<Record<CleEtapeLot, { titre: string; texte: string }>> = {
   brief: {
     titre: "Ici, tu choisis ce qui sera fabriqué.",
     texte:
-      "L'app propose une liste d'objets d'après ta demande. Décoche ce dont tu n'as pas besoin : tu pourras en ajouter plus tard.",
+      "L'app propose une liste d'objets d'après ta demande. Décoche ce dont tu n'as pas besoin.",
   },
   references: {
     titre: "Ici, tu choisis à quoi ressemble chaque objet.",
@@ -37,23 +39,41 @@ const AIDES: Partial<Record<CleEtapeLot, { titre: string; texte: string }>> = {
   },
 };
 
-/** Un écran de projet : l'en-tête commun, l'aide de l'étape, puis l'écran (Objets, Look, Fabrication, Validation, Essai, Jeu). */
+/** Un écran de projet : l'en-tête commun, l'aide de l'étape, puis l'écran (Objets, Look, Fabrication, Validation, Essai, Jeu).
+ *  Une adresse mal tapée, ou un projet qui n'existe pas (ou plus), le dit une fois, sans aide ni écran d'étape. */
 export function PageLot({ etape }: { etape: CleEtapeLot }) {
   const { id } = useParams();
-  const lotId = Number(id);
+  const lotId = idDeProjet(id);
+  if (lotId === null) return <ProjetIntrouvable />;
+  // Un autre projet, une autre page : rien de ce qui était su du précédent ne reste.
+  return <PageDuProjet key={lotId} lotId={lotId} etape={etape} />;
+}
+
+function PageDuProjet({ lotId, etape }: { lotId: number; etape: CleEtapeLot }) {
   const [version, setVersion] = useState(0);
+  // L'écran de l'étape s'ouvre quand l'en-tête a trouvé le projet : un projet introuvable ne se dit qu'une fois.
+  const [trouve, setTrouve] = useState<boolean | null>(null);
   const changement = useCallback(() => setVersion((v) => v + 1), []);
+  const surTrouve = useCallback(() => setTrouve(true), []);
+  const surIntrouvable = useCallback(() => setTrouve(false), []);
   const aide = AIDES[etape];
 
+  if (trouve === false) return <ProjetIntrouvable />;
   return (
     <div className="page-lot">
-      <EnTeteLot lotId={lotId} etape={etape} version={version} />
-      {aide ? (
+      <EnTeteLot
+        lotId={lotId}
+        etape={etape}
+        version={version}
+        onTrouve={surTrouve}
+        onIntrouvable={surIntrouvable}
+      />
+      {trouve && aide ? (
         <Aide cle={etape} titre={aide.titre}>
           {aide.texte}
         </Aide>
       ) : null}
-      {etape === "brief" ? (
+      {!trouve ? null : etape === "brief" ? (
         <Brief lotId={lotId} onChangement={changement} />
       ) : etape === "references" ? (
         <References lotId={lotId} onChangement={changement} />

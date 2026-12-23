@@ -9,17 +9,17 @@ interface Props {
   /** L'objet « À créer » dont on prépare la demande ; null : fenêtre fermée. */
   objet: ObjetLot | null;
   onFermer: () => void;
-  /** L'objet est passé en voie IA : le Brief se relit. */
+  /** L'objet se fait maintenant par IA : l'étape Objets se relit. */
   onVoieChangee: () => void;
 }
 
 function texteEtat(d: Demande): string {
   if (d.etat === "script_detecte")
-    return `${d.script_attendu} est là : l'objet passe en voie code. ${d.tests.raison}.`;
+    return `${d.script_attendu} est là : l'objet se fait maintenant par script. ${d.tests.raison}.`;
   if (d.etat === "ecrite") {
     return (
-      `En attente de ${d.script_attendu}. L'app regarde le dossier des générateurs toutes les 30 s : dès que le script apparaît, ` +
-      `l'objet rejoint le projet en voie code. ${d.tests.raison}.`
+      `En attente de ${d.script_attendu}. L'app regarde le dossier des scripts toutes les 30 s : dès que le script apparaît, ` +
+      `l'objet se fait par script. ${d.tests.raison}.`
     );
   }
   return `Une fois la demande écrite, l'app attend ${d.script_attendu} et reprend l'objet toute seule.`;
@@ -99,8 +99,8 @@ export function DemandeClaudeCode({
       onFermer={onFermer}
     >
       <p className="fenetre-lot__sous-titre">
-        Aucun générateur code ne sait fabriquer ce type d'objet. L'app prépare
-        la demande ; Claude Code écrit le script dans ton dépôt.
+        Aucun script ne sait encore construire cet objet. L'app prépare la
+        demande ; Claude Code écrit le script dans ton dépôt.
       </p>
       <div className="fenetre-lot__corps">
         {erreur ? <Erreur message={erreur} /> : null}
@@ -144,7 +144,7 @@ export function DemandeClaudeCode({
           onClick={passerEnIA}
           disabled={occupe}
         >
-          Passer en voie IA à la place
+          Le faire par IA à la place
         </button>
         <span className="fenetre-lot__espace" />
         <button

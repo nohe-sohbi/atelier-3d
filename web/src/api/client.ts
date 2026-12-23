@@ -1,16 +1,27 @@
-/** Client HTTP minimal : JSON, préfixe /api, erreurs typées {erreur, detail}. */
+/** Client HTTP minimal : JSON, préfixe /api, erreurs typées {erreur, champs, detail}. */
+
+/** Sous chaque champ refusé, la phrase de sa règle : la clé est le chemin du champ dans la requête, avec des points
+ *  pour un champ imbriqué (« nom », « services.meshy.credits_mensuels »). */
+export type ChampsRefuses = Record<string, string>;
 
 export class ErreurApi extends Error {
   readonly statut: number;
   readonly erreur: string;
   readonly detail: unknown;
+  readonly champs: ChampsRefuses;
 
-  constructor(statut: number, erreur: string, detail?: unknown) {
+  constructor(
+    statut: number,
+    erreur: string,
+    detail?: unknown,
+    champs: ChampsRefuses = {},
+  ) {
     super(erreur);
     this.name = "ErreurApi";
     this.statut = statut;
     this.erreur = erreur;
     this.detail = detail;
+    this.champs = champs;
   }
 }
 
@@ -32,7 +43,11 @@ export async function api<T>(chemin: string, init?: RequestInit): Promise<T> {
     reponse = await fetch(PREFIXE + chemin, { ...init, headers: entetes });
   } catch (e) {
     if (init?.signal?.aborted) throw e; // abandon voulu (écran quitté) : pas une panne de l'API
-    throw new ErreurApi(0, "API injoignable", "Le serveur ne répond pas.");
+    throw new ErreurApi(
+      0,
+      "L'app ne répond pas",
+      "vérifie qu'elle tourne toujours sur ton ordinateur.",
+    );
   }
 
   const texte = await reponse.text();
@@ -46,12 +61,37 @@ export async function api<T>(chemin: string, init?: RequestInit): Promise<T> {
   }
 
   if (!reponse.ok) {
-    const c = (corps ?? {}) as { erreur?: unknown; detail?: unknown };
+    const c = (corps ?? {}) as {
+      erreur?: unknown;
+      detail?: unknown;
+      champs?: unknown;
+    };
     const erreur =
-      typeof c.erreur === "string" ? c.erreur : `Erreur ${reponse.status}`;
-    throw new ErreurApi(reponse.status, erreur, c.detail);
+      typeof c.erreur === "string"
+        ? c.erreur
+        : `L'app a répondu par une erreur (code ${reponse.status})`;
+    throw new ErreurApi(reponse.status, erreur, c.detail, lireChamps(c.champs));
   }
   return corps as T;
+}
+
+function lireChamps(champs: unknown): ChampsRefuses {
+  if (!champs || typeof champs !== "object") return {};
+  return Object.fromEntries(
+    Object.entries(champs).filter(
+      (e): e is [string, string] => typeof e[1] === "string",
+    ),
+  );
+}
+
+/** Les phrases à afficher sous les champs refusés d'une erreur de l'API ({} pour une autre erreur). */
+export function champsRefuses(e: unknown): ChampsRefuses {
+  return e instanceof ErreurApi ? e.champs : {};
+}
+
+/** Le projet, ou ce que l'adresse désigne, n'existe pas (ou plus) : l'API répond 404. */
+export function estIntrouvable(e: unknown): boolean {
+  return e instanceof ErreurApi && e.statut === 404;
 }
 
 export function messageErreur(e: unknown): string {

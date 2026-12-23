@@ -24,7 +24,7 @@ from api import config as cfgmod
 from api import db
 from api.adapters import get_meshy
 from api.adapters.meshy.base import IMAGES_REFERENCE_PAR_OBJET
-from api.services import echecs, evenements
+from api.services import adresses, echecs, evenements
 from api.services import generateurs_registre as registre
 from api.services import lots as lots_svc
 from api.services.routage import GENERATEUR_IA, VOIES_PAS_CONSTRUITES
@@ -215,7 +215,7 @@ def actions(
                 "post": f"/api/lots/{lot_id}/objets/{o['id']}/facon",
                 "corps": {"voie": voie, "prix": prix},
                 "confirmation": question(o, voie, cfg, essai_a_refaire),
-                "puis": f"/lots/{lot_id}/references",
+                "puis": adresses.projet(lot_id, "references"),
             }
         )
     return boutons
@@ -265,7 +265,7 @@ def changer(
             "facon_changee",
             f"{o['nom']} repart {NOMS[voie]}",
             "Il repasse par le Look, puis par la Fabrication.",
-            lien=f"/lots/{lot_id}/references",
+            lien=adresses.projet(lot_id, "references"),
             lot_id=lot_id,
             objet_id=objet_id,
         )

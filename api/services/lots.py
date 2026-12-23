@@ -34,8 +34,12 @@ from api.adapters.meshy.base import (
     CREDITS_IMAGE,
     IMAGES_REFERENCE_PAR_OBJET,
 )
-from api.services import evenements
-from api.services.routage import VOIES_PAS_CONSTRUITES, VOIES_SANS_FABRICATION
+from api.services import accords, adresses, evenements, refus, styles
+from api.services.routage import (
+    RAISONS_A_LA_MAIN,
+    VOIES_PAS_CONSTRUITES,
+    VOIES_SANS_FABRICATION,
+)
 
 RANG = {
     "brief": 1,
@@ -92,7 +96,7 @@ class RetraitImpossible(RuntimeError):
 def _ligne(conn: sqlite3.Connection, lot_id: int) -> dict:
     r = db.une(conn, "SELECT * FROM lots WHERE id = ?", (lot_id,))
     if r is None:
-        raise LotIntrouvable(f"lot {lot_id} introuvable")
+        raise LotIntrouvable(f"projet {lot_id} introuvable")
     return r
 
 
@@ -298,7 +302,7 @@ def _du_look_a_la_validation(lid: int, etape: int, c: dict) -> tuple:
             _pluriel(c["en_echec"], "objet en échec", "objets en échec"),
             "echec",
             fabriques,
-            f"/lots/{lid}/generation",
+            adresses.projet(lid, "generation"),
             "Réparer",
         )
     if c["prets_revue"]:
@@ -306,7 +310,7 @@ def _du_look_a_la_validation(lid: int, etape: int, c: dict) -> tuple:
             _pluriel(c["prets_revue"], "objet à valider", "objets à valider"),
             "accent",
             fabriques,
-            f"/lots/{lid}/revue",
+            adresses.projet(lid, "revue"),
             "Valider",
         )
     if c["references_a_choisir"]:
@@ -314,7 +318,7 @@ def _du_look_a_la_validation(lid: int, etape: int, c: dict) -> tuple:
             _pluriel(c["references_a_choisir"], "look à choisir", "looks à choisir"),
             "warn",
             _pluriel(c["references_choisies"], "look choisi", "looks choisis"),
-            f"/lots/{lid}/references",
+            adresses.projet(lid, "references"),
             "Choisir",
         )
     if etape == 2:
@@ -322,10 +326,10 @@ def _du_look_a_la_validation(lid: int, etape: int, c: dict) -> tuple:
             "À toi",
             "warn",
             "looks choisis : lance la fabrication",
-            f"/lots/{lid}/references",
+            adresses.projet(lid, "references"),
             "Reprendre",
         )
-    return (EN_FABRICATION, "run", fabriques, f"/lots/{lid}/generation", "Suivre")
+    return (EN_FABRICATION, "run", fabriques, adresses.projet(lid, "generation"), "Suivre")
 
 
 def situation(
@@ -347,13 +351,13 @@ def situation(
     lid = lot["id"]
     if etape == 1:
         detail = "liste à valider" if c["total"] else "aucun objet pour l'instant"
-        s = ("Brouillon", "idle", detail, f"/lots/{lid}/brief", "Reprendre")
+        s = ("Brouillon", "idle", detail, adresses.projet(lid, "brief"), "Reprendre")
     elif retires := tous_retires(objets):
         s = (
             TOUS_RETIRES,
             "warn",
             _pluriel(len(retires), "objet retiré", "objets retirés"),
-            f"/lots/{lid}/generation",
+            adresses.projet(lid, "generation"),
             "Reprendre",
         )
     elif etape in (2, 3, 4):
@@ -363,7 +367,7 @@ def situation(
             "Essai",
             "accent",
             "regarde tes objets ensemble avant de les récupérer",
-            f"/lots/{lid}/essai",
+            adresses.projet(lid, "essai"),
             "Essayer",
         )
     elif etape == 6:
@@ -371,7 +375,7 @@ def situation(
             "Pack à télécharger",
             "accent",
             "récupère le pack pour ton jeu",
-            f"/lots/{lid}/jeu",
+            adresses.projet(lid, "jeu"),
             "Récupérer",
         )
     elif telechargement and telechargement.get("url"):
@@ -389,14 +393,14 @@ def situation(
             if telechargement
             else "pack téléchargé"
         )
-        s = ("Terminé", "good", detail, f"/lots/{lid}/jeu", "Voir le pack")
+        s = ("Terminé", "good", detail, adresses.projet(lid, "jeu"), "Voir le pack")
     statut, ton, detail, lien, action = s
     # « À toi de jouer » : du Look au Jeu, tout projet sauf celui où l'app travaille seule.
     a_toi = 1 < etape < TERMINE and statut != EN_FABRICATION
     actions: list[dict] = [{"texte": action, "vers": lien}]
     if etape == 5 and aucun_garde:
         # Rien à essayer : revenir sur un objet jeté, ou archiver le projet.
-        lien, action = f"/lots/{lid}/revue", "Revenir dessus"
+        lien, action = adresses.projet(lid, "revue"), "Revenir dessus"
         statut, ton = AUCUN_GARDE, "warn"
         detail = _pluriel(c["rejetes"], "objet jeté", "objets jetés")
         actions = [{"texte": action, "vers": lien}, action_archiver(lid)]
@@ -424,6 +428,22 @@ def situation(
 
 # Le nom d'un projet à qui Claude n'a pas encore proposé de nom : le début de sa demande, pas plus long que ça.
 NOM_PROVISOIRE_MAX = 40
+# Le nom d'un projet : 120 caractères au plus, jamais vide (au crayon de l'en-tête, proposé par Claude, d'une copie).
+NOM_MAX = 120
+NOM_VIDE = "Donne un nom au projet"
+COPIE = " (copie)"
+
+
+def couper_nom(nom: str, maximum: int = NOM_MAX) -> str:
+    """Un nom de `maximum` caractères au plus : coupé entre deux mots quand il est plus long, sans espace ni
+    ponctuation au bout. L'app coupe ainsi le nom que Claude propose, et celui d'une copie avant « (copie) ».
+    """
+    nom = nom.strip()
+    if len(nom) > maximum:
+        coupe = nom[: maximum + 1]
+        espace = coupe.rfind(" ")
+        nom = coupe[:espace] if espace > 0 else nom[:maximum]
+    return nom.rstrip(" \t\n,;:.!?-…·")
 
 
 def nom_provisoire(besoin: str | None) -> str:
@@ -445,6 +465,11 @@ def nom_affiche(lot: dict) -> str:
     return (lot["nom"] or "").strip() or nom_provisoire(lot.get("besoin"))
 
 
+def nom_ou_numero(lot: dict) -> str:
+    """Le nom du projet tel qu'il s'affiche, ou « Projet n° 3 » pour un projet sans nom ni demande."""
+    return nom_affiche(lot) or f"Projet n° {lot['id']}"
+
+
 def ligne_etat(lot: dict, objets: list[dict], etape_courante: str) -> str:
     """La ligne sous le titre de l'en-tête, selon l'onglet ouvert (jamais de chiffre inventé)."""
     c = _compter(objets)
@@ -454,9 +479,17 @@ def ligne_etat(lot: dict, objets: list[dict], etape_courante: str) -> str:
         # Sans liste (Claude l'écrit, ou rien n'est encore demandé), l'en-tête ne compte pas « 0 objet ».
         return f"{n} · {cree}" if c["total"] else cree
     if etape_courante == "references":
-        sans = c["reutilises"] + c["hors_perimetre"] + c["cc0"]
         choisies = _pluriel(c["references_choisies"], "look choisi", "looks choisis")
-        return f"{n} · {choisies} · {sans} sans look à choisir (import, réutilisation)"
+        # Les objets sans look à choisir ne se disent que s'il y en a, et en clair.
+        sans = []
+        for k, un, plusieurs in (
+            (c["reutilises"], "objet réutilisé", "objets réutilisés"),
+            (c["hors_perimetre"] + c["cc0"], "autre objet", "autres objets"),
+        ):
+            if k:
+                verbe = "n'ont" if k > 1 else "n'a"
+                sans.append(f"{_pluriel(k, un, plusieurs)} {verbe} pas de look à choisir")
+        return " · ".join([n, choisies, *sans])
     if etape_courante == "generation":
         prets = _pluriel(c["prets_revue"] + c["finis"], "prêt", "prêts")
         en_echec = f" · {c['en_echec']} en échec" if c["en_echec"] else ""
@@ -504,7 +537,8 @@ def _style(conn: sqlite3.Connection, style_id: int | None) -> dict | None:
         "SELECT id, code, nom, version, racine_id FROM styles WHERE id = ?",
         (style_id,),
     )
-    return dict(r) if r else None
+    # Le style se nomme « Rome antique stylisée · v1 » : son code ne s'affiche pas.
+    return {**r, "libelle": styles.libelle(r["nom"], r["version"])} if r else None
 
 
 def _telechargement(conn: sqlite3.Connection, lot: dict, objets: list[dict]) -> dict | None:
@@ -607,11 +641,13 @@ def en_tete(conn: sqlite3.Connection, lot_id: int, etape_courante: str = "brief"
     if style:
         r = db.une(
             conn,
-            "SELECT id, code, version FROM styles WHERE racine_id = ? AND version > ? AND etat = 'valide' "
-            "ORDER BY version DESC LIMIT 1",
+            "SELECT id, code, nom, version FROM styles WHERE racine_id = ? AND version > ? "
+            "AND etat = 'valide' ORDER BY version DESC LIMIT 1",
             (style["racine_id"], style["version"]),
         )
-        version_plus_recente = dict(r) if r else None
+        version_plus_recente = (
+            {**r, "libelle": styles.libelle(r["nom"], r["version"])} if r else None
+        )
     etapes = []
     for i, cle in enumerate(ETAPES, start=1):
         c = sit["compteurs"]
@@ -622,7 +658,7 @@ def en_tete(conn: sqlite3.Connection, lot_id: int, etape_courante: str = "brief"
                 "cle": cle,
                 "libelle": LIBELLES_ETAPES[cle],
                 "numero": i,
-                "lien": f"/lots/{lot_id}/{cle}",
+                "lien": adresses.projet(lot_id, cle),
                 "atteinte": (
                     True if sit["etape"] >= TERMINE else i <= max(sit["etape"], 1) or un_objet_pret
                 ),
@@ -643,6 +679,8 @@ def en_tete(conn: sqlite3.Connection, lot_id: int, etape_courante: str = "brief"
         "credits_prevus": lot["credits_prevus"],
         "proposition_tache_id": lot["proposition_tache_id"],
         "nom_propose": lot["nom_propose"],
+        # La liste validée, l'étape Objets ne change plus la demande ni le style, et ne repropose plus la liste.
+        "liste_validee": liste_validee(objets),
         "etape_courante": sit["etape"],
         "etapes": etapes,
         "ligne_etat": ligne_etat(lot, objets, etape_courante),
@@ -721,7 +759,7 @@ def archiver(conn: sqlite3.Connection, lot_id: int) -> dict:
             evenements.ecrire(
                 conn,
                 "lot_archive",
-                f"Projet {lot['nom'] or lot_id} archivé",
+                f"Projet archivé : {nom_ou_numero(lot)}",
                 niveau="info",
                 lot_id=lot_id,
             )
@@ -744,7 +782,7 @@ def desarchiver(conn: sqlite3.Connection, lot_id: int) -> dict:
             evenements.ecrire(
                 conn,
                 "lot_desarchive",
-                f"Projet {lot['nom'] or lot_id} désarchivé",
+                f"Projet désarchivé : {nom_ou_numero(lot)}",
                 niveau="info",
                 lot_id=lot_id,
             )
@@ -791,7 +829,7 @@ def creer(
         evenements.ecrire(
             conn,
             "lot_cree",
-            f"Lot {nom.strip() or lot_id} créé",
+            f"Projet créé : {nom.strip() or nom_provisoire(besoin) or f'Projet n° {lot_id}'}",
             niveau="info",
             lot_id=lot_id,
         )
@@ -799,15 +837,56 @@ def creer(
 
 
 CHAMPS_MODIFIABLES = ("nom", "theme", "besoin", "style_id")
+# Une fois la liste validée, la demande et le style d'un projet ne changent plus : ses looks et ses objets en viennent.
+FIGES_APRES_LA_LISTE = {
+    "besoin": "La liste est validée : la demande ne change plus",
+    "style_id": "La liste est validée : le style ne change plus",
+}
+FIGES_ENSEMBLE = "La liste est validée : sa demande et son style ne changent plus"
+# Sa liste non plus : « Reproposer la liste » est refusé.
+NE_SE_REPROPOSE_PLUS = "La liste est validée : elle ne se repropose plus"
+
+
+def liste_validee(objets: list[dict]) -> bool:
+    """La liste d'un projet est validée dès qu'un de ses objets a quitté l'étape Objets, même retiré ou repris depuis :
+    sa demande, son style et sa liste proposée ne changent plus. L'étape du projet ne le dit pas : elle ne compte que
+    ses objets à fabriquer."""
+    return any(o["etape"] != "brief" for o in objets)
+
+
+def _figes(conn: sqlite3.Connection, lot: dict, champs: dict) -> dict[str, str]:
+    """Les champs que la requête changerait alors que la liste du projet est validée, avec leur phrase ; {} avant la
+    validation. Une valeur renvoyée telle quelle ne change rien : elle passe."""
+    if not liste_validee(objets_du_lot(conn, lot["id"])):
+        return {}
+    actuels = {"besoin": (lot["besoin"] or "").strip(), "style_id": lot["style_id"]}
+    return {
+        k: phrase
+        for k, phrase in FIGES_APRES_LA_LISTE.items()
+        if champs.get(k) is not None
+        and (champs[k].strip() if isinstance(champs[k], str) else champs[k]) != actuels[k]
+    }
 
 
 def modifier(conn: sqlite3.Connection, lot_id: int, champs: dict) -> dict:
-    _ligne(conn, lot_id)
+    """Le crayon de l'en-tête (le nom), l'étape Objets (la demande, le thème, le style). Un nom vide ou fait d'espaces
+    est refusé (« Donne un nom au projet ») : rien ne change ; sa longueur, le modèle de la route la vérifie. La
+    liste validée, la demande et le style sont refusés (409, `FIGES_APRES_LA_LISTE`) : rien ne change non plus.
+    """
+    lot = _ligne(conn, lot_id)
+    if "nom" in champs and champs["nom"] is not None and not str(champs["nom"]).strip():
+        raise refus.Refus({"nom": NOM_VIDE})
+    if figes := _figes(conn, lot, champs):
+        raise refus.Refus(figes, FIGES_ENSEMBLE if len(figes) > 1 else None, code=409)
+    style_id = champs.get("style_id")
+    if (
+        style_id is not None
+        and db.une(conn, "SELECT 1 FROM styles WHERE id = ?", (style_id,)) is None
+    ):
+        raise refus.Refus({"style_id": "Ce style n'existe plus : choisis-en un autre"})
     for k, v in champs.items():
         if k not in CHAMPS_MODIFIABLES or v is None:
             continue
-        if k == "style_id" and db.une(conn, "SELECT 1 FROM styles WHERE id = ?", (v,)) is None:
-            raise ValueError(f"style {v} introuvable")
         conn.execute(
             f"UPDATE lots SET {k} = ? WHERE id = ?",
             (v.strip() if isinstance(v, str) else v, lot_id),
@@ -826,7 +905,10 @@ def dupliquer(conn: sqlite3.Connection, lot_id: int) -> dict:
             conn,
             "lots",
             {
-                "nom": f"{lot['nom']} (copie)" if lot["nom"] else "",
+                # La copie garde un nom de 120 caractères au plus : le nom est coupé avant « (copie) ».
+                "nom": (
+                    f"{couper_nom(lot['nom'], NOM_MAX - len(COPIE))}{COPIE}" if lot["nom"] else ""
+                ),
                 "theme": lot["theme"],
                 "besoin": lot["besoin"],
                 "direction": lot["direction"],
@@ -848,6 +930,7 @@ def dupliquer(conn: sqlite3.Connection, lot_id: int) -> dict:
                 {
                     "lot_id": nouveau,
                     "nom": o["nom"],
+                    "genre_nom": o["genre_nom"],
                     "type_objet": o["type_objet"],
                     "description": o["description"],
                     "categorie": o["categorie"],
@@ -887,7 +970,7 @@ def dupliquer(conn: sqlite3.Connection, lot_id: int) -> dict:
         evenements.ecrire(
             conn,
             "lot_duplique",
-            f"Lot {lot['nom'] or lot_id} dupliqué",
+            f"Projet dupliqué : {nom_ou_numero(lot)}",
             niveau="info",
             lot_id=nouveau,
         )
@@ -975,7 +1058,7 @@ def _retenir(
     """Ce que `retenir_objet` écrit, dans la transaction de l'appelant quand il en a ouvert une."""
     o = db.une(conn, "SELECT * FROM objets WHERE id = ? AND lot_id = ?", (objet_id, lot_id))
     if o is None:
-        raise LotIntrouvable(f"objet {objet_id} introuvable dans le lot {lot_id}")
+        raise LotIntrouvable(f"objet {objet_id} introuvable dans le projet {lot_id}")
     if retenu is not None:
         conn.execute("UPDATE objets SET retire = ? WHERE id = ?", (0 if retenu else 1, objet_id))
         if bool(o["retire"]) == retenu:
@@ -983,7 +1066,7 @@ def _retenir(
             oublier_essai(conn, lot_id)
     if voie is not None:
         if voie not in ("ia", "code", "a_creer"):
-            raise ValueError("voie choisie à la main : ia, code ou a_creer")
+            raise ValueError("façon inconnue : par IA, par script ou à créer")
         # Import local : les façons lisent le routage et les scripts, pas l'inverse.
         from api.services import facons
 
@@ -997,7 +1080,7 @@ def _retenir(
             )
         conn.execute(
             "UPDATE objets SET voie = ?, voie_forcee = 1, raison_voie = ?, generateur = ? WHERE id = ?",
-            (voie, "Voie choisie à la main", generateur, objet_id),
+            (voie, RAISONS_A_LA_MAIN[voie], generateur, objet_id),
         )
     _touch(conn, lot_id)
     synchroniser_etat(conn, lot_id)
@@ -1080,9 +1163,9 @@ def retirer_objet(
         evenements.ecrire(
             conn,
             "objet_retire",
-            f"{o['nom']} retiré du projet",
+            accords.dit(o["nom"], o["genre_nom"], "retiré", "retirée", " du projet"),
             ("Le projet n'a plus rien à fabriquer." if dernier else "Le projet avance sans lui."),
-            lien=f"/lots/{lot_id}/generation?objet={objet_id}",
+            lien=adresses.projet(lot_id, "generation", objet=objet_id),
             lot_id=lot_id,
             objet_id=objet_id,
         )
@@ -1107,8 +1190,8 @@ def remettre_objet(
         evenements.ecrire(
             conn,
             "objet_remis",
-            f"{o['nom']} remis dans le projet",
-            lien=f"/lots/{lot_id}/generation?objet={objet_id}",
+            accords.dit(o["nom"], o["genre_nom"], "remis", "remise", " dans le projet"),
+            lien=adresses.projet(lot_id, "generation", objet=objet_id),
             lot_id=lot_id,
             objet_id=objet_id,
         )
@@ -1130,9 +1213,9 @@ def valider_brief(conn: sqlite3.Connection, lot_id: int) -> dict:
     a_creer = [o["nom"] for o in retenus if o["voie"] == "a_creer"]
     if a_creer:
         raise BriefIncomplet(
-            "générateur à écrire avant de lancer : "
+            "aucun script ne sait encore construire : "
             + ", ".join(a_creer)
-            + " (prépare la demande pour Claude Code, ou passe l'objet en voie IA)"
+            + " (fais-le écrire par Claude Code, ou passe l'objet par IA)"
         )
     # Une liste d'avant : l'app ne sait pas fabriquer un objet « mixte » ou « cc0 », et n'en change pas la façon seule.
     a_choisir = [o["nom"] for o in retenus if o["voie"] in VOIES_PAS_CONSTRUITES]
@@ -1162,7 +1245,7 @@ def valider_brief(conn: sqlite3.Connection, lot_id: int) -> dict:
         evenements.ecrire(
             conn,
             "brief_valide",
-            f"Brief validé : {lot['nom'] or lot_id}",
+            f"Liste validée : {nom_ou_numero(lot)}",
             f"{len(retenus)} objets retenus.",
             niveau="info",
             lot_id=lot_id,
@@ -1186,5 +1269,6 @@ def estimation_appliquer_style(conn: sqlite3.Connection, lot_id: int, style_id: 
         "objets_ia": ia,
         "credits": len(ia) * CREDITS_3D,
         "lancement_possible": False,
-        "raison": "Refaire les objets arrive avec la fabrication (étapes 5 et 7 du plan)",
+        # Ce que la fenêtre ne fait pas, dit tel quel : elle chiffre, elle n'applique rien.
+        "raison": "L'app ne sait pas encore appliquer une nouvelle version du style à un projet",
     }

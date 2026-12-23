@@ -32,6 +32,7 @@ MANIFESTE = {
             "max": 1.4,
             "style_dim": "z",
             "aide": "Hauteur totale (par défaut : dimension du style)",
+            "mots": {"plus": "Plus haut", "moins": "Plus bas"},
         },
         "largeur_m": {
             "type": "float",
@@ -40,6 +41,7 @@ MANIFESTE = {
             "max": 0.9,
             "style_dim": "x",
             "aide": "Largeur hors tout (par défaut : dimension du style)",
+            "mots": {"plus": "Plus large", "moins": "Plus étroit"},
         },
         "profondeur_m": {
             "type": "float",
@@ -48,6 +50,7 @@ MANIFESTE = {
             "max": 0.30,
             "style_dim": "y",
             "aide": "Profondeur hors tout, umbo et poignée compris",
+            "mots": {"plus": "Plus profond", "moins": "Moins profond"},
         },
         "courbure": {
             "type": "float",
@@ -55,6 +58,7 @@ MANIFESTE = {
             "min": 0.0,
             "max": 0.8,
             "aide": "Part minimale de la profondeur prise par la courbure (augmentée si l'umbo ne suffit pas à atteindre la profondeur)",
+            "mots": {"plus": "Plus bombé", "moins": "Plus plat"},
         },
         "epaisseur_m": {
             "type": "float",
@@ -62,6 +66,7 @@ MANIFESTE = {
             "min": 0.006,
             "max": 0.03,
             "aide": "Épaisseur du bois de la coque",
+            "mots": {"plus": "Coque épaisse", "moins": "Coque fine"},
         },
         "umbo_rayon_m": {
             "type": "float",
@@ -69,12 +74,14 @@ MANIFESTE = {
             "min": 0.05,
             "max": 0.14,
             "aide": "Rayon du dôme de l'umbo",
+            "mots": {"plus": "Grand umbo", "moins": "Petit umbo"},
         },
         "motif": {
             "type": "choix",
             "defaut": "ailes",
             "choix": ["ailes", "foudre", "uni"],
             "aide": "Motif peint en léger relief sur la face avant",
+            "mots": {"ailes": "Motif ailé", "foudre": "Motif foudre", "uni": "Sans motif"},
         },
         "relief_m": {
             "type": "float",
@@ -82,6 +89,7 @@ MANIFESTE = {
             "min": 0.0,
             "max": 0.01,
             "aide": "Relief du motif peint",
+            "mots": {"plus": "Motif en relief", "moins": "Motif à plat"},
         },
         "finesse": {
             "type": "int",
@@ -89,6 +97,7 @@ MANIFESTE = {
             "min": 8,
             "max": 30,
             "aide": "Nombre de cases de la grille sur la largeur (pair)",
+            "mots": {"plus": "Plus fin", "moins": "Plus grossier"},
         },
     },
     "variantes": {

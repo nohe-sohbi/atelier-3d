@@ -60,7 +60,16 @@ api/            API FastAPI. Point d'entrée : api/main.py (app = create_app()).
   chemins.py    Chemins de la base, de la config, des lots, des styles et de web/dist ; surchargeables par
                 ATELIER_DB, ATELIER_CONFIG, ATELIER_LOTS, ATELIER_STYLES, ATELIER_WEB_DIST (tests, scripts).
   db.py         Connexion SQLite (atelier.db, WAL), migrations versionnées, découpage des scripts.
-  migrations/   NNN_nom.sql, appliquées dans l'ordre, enregistrées dans la table `migrations`.
+  migrations/   NNN_nom.sql, appliquées dans l'ordre, enregistrées dans la table `migrations`. Une migration qui a
+                besoin du code de l'app (le début d'une demande, `taches.en_clair`, le nom du .zip d'un pack) a
+                aussi son NNN_nom.py : sa fonction `migrer` passe juste après le .sql, dans la même transaction
+                et le même flux (copie de la base avant, verrou, table `migrations`) ; un .py sans son .sql est
+                refusé au démarrage. Le plus simple et le plus sûr : le code de l'app sert tel qu'il est, sans
+                être redit en SQL, et le .sql reste lisible seul. La 024 défait ce que le .sql d'une 22 d'essai
+                écrivait et que la 022 ne reconnaît pas (le titre du journal d'un travail, sa création, sa
+                reprise), puis rejoue la part en Python de la 022 telle quelle (`db.executer_suite_en_python` ; son
+                .sql ne fait rien) : une base qui a reçu une 22 d'essai, consignée, prend la règle d'aujourd'hui ;
+                ailleurs, elle ne change rien.
   routes/       Un module par écran ou domaine ; chaque module expose `router = APIRouter(...)`.
                 api/main.py découvre et monte automatiquement tous les modules de api/routes/ sous /api.
   services/     Logique métier réutilisée par les routes et le worker : taches.py (file ; une fabrication
@@ -73,8 +82,8 @@ api/            API FastAPI. Point d'entrée : api/main.py (app = create_app()).
                 l'enregistrer), reprises.py (« Relancer les N travaux en échec » d'un outil réparé : refait
                 chaque objet comme « Refaire », jamais en commandant), bandeaux.py (les bandeaux de l'accueil), a_valider.py (la notification d'un projet dont des objets
                 attendent à la Validation : une par projet, qui suit chaque objet prêt et chaque décision),
-                generation.py (écran Génération d'un lot, tâches récentes de Réglages), references.py (écran
-                Références : propositions, consigne, image donnée, lancement), images_meshy.py (demander des
+                generation.py (écran Fabrication d'un projet, travaux récents de Réglages), references.py (écran
+                Look : propositions, consigne, image donnée, lancement), images_meshy.py (demander des
                 images à Meshy sans jamais payer deux fois), fabrication.py (voie code ; arrêter une fabrication en cours pour de bon ; aucun travail ne part
                 pour un objet retiré), facons.py (la façon de fabriquer un objet et son prix, les choix d'une
                 ligne de la liste, changer de façon après un échec ou un jet, l'histoire des fabrications d'un
@@ -83,11 +92,20 @@ api/            API FastAPI. Point d'entrée : api/main.py (app = create_app()).
                 d'un échec de fabrication, gardée avec elle, son motif en une phrase et sa notification, lue
                 quand l'objet repart), lots.py
                 (écran Projets : étape de chaque projet, ce qui l'attend, « À toi de jouer », filtres, archivage,
-                retirer ou remettre un objet en échec), validation.py (écran Validation : vérifications,
+                retirer ou remettre un objet en échec ; la liste validée, `liste_validee`, d'après les objets et
+                jamais d'après l'étape, qui fige la demande, le style et la liste), validation.py (écran Validation : vérifications,
                 garder ou jeter avec son motif, revenir dessus), avis.py (l'avis de l'IA, une fois par
                 fabrication, son prix au plus et le plafond), essai.py (écran Essai : la scène, ses
                 chevauchements, l'essai accepté), pack.py (écran Jeu : le
-                pack selon le logiciel, sa vérification finale, son .zip, et « Terminé » à son téléchargement).
+                pack selon le logiciel, sa vérification finale, son .zip, et « Terminé » à son téléchargement),
+                noms_de_fichiers.py (le nom de dossier et de .zip qu'un nom de projet donne, `nom_de_dossier`,
+                sans dépendance : la migration 22 s'en sert, et une base s'ouvre sans `pipeline`),
+                adresses.py (les adresses des pages que le serveur écrit, /projets/{id}/{mot de l'étape} : une
+                seule table des mots des étapes), refus.py (le format des refus et la traduction des règles des
+                modèles en phrases), accords.py (accorder un message avec le genre du nom d'un objet, que Claude
+                donne avec la liste ; sans genre connu, une tournure sans accord). Les travaux ont un nom d'écran
+                (`taches.LIBELLES`) et leurs erreurs se disent en français (`taches.en_clair`). L'empreinte d'un
+                pack compte le logiciel, le nom du projet et les fichiers des objets.
   adapters/     Services externes : meshy/, claude/, comfyui/, itchio/. Chaque dossier a
                 base.py (interface), simule.py, reel.py et __init__.py avec `get_<service>(config)`.
                 Le simulé est le défaut ; il répond comme le vrai sans dépenser de crédits.
@@ -107,9 +125,15 @@ style/          Un dossier par style et par version : style/<code>/style.yaml (s
 assets/         Livrables gardés, un dossier par asset (Git LFS pour .blend, .glb, .fbx, .png).
 reports/        Rapports de tests et planches par lot.
 lots/           Travail des lots (ignoré par Git) ; lots/<id>/pack/<logiciel>/ prépare le pack de ce logiciel.
-web/            Vite + React + TypeScript. web/src/pages/<Ecran>/ par écran, web/src/components/
+web/            Vite + React + TypeScript. web/src/adresses.ts (la même table des adresses /projets/…, et
+                les renvois des anciennes adresses /lots/…). web/src/pages/<Ecran>/ par écran, web/src/components/
+                (dont Champ.tsx, le champ commun : limite de saisie, compte des caractères, nombre vidé qui reste
+                vide, refus sous le champ ; PagesInconnues.tsx ; titreOnglet.ts)
                 pour le menu, la barre du haut, les fenêtres et les états ; web/src/api/ client typé ;
-                web/e2e/ tests Playwright contre l'application réelle.
+                web/e2e/ tests Playwright contre l'application réelle (cibles.spec.ts mesure, à 390 px, chaque cible
+                de chaque écran : 44 × 44 px au moins). Le jeton CSS --cible-doigt (0 sur ordinateur, 44 px jusqu'à
+                1 000 px de large) porte la taille des cibles ; web/src/components/afficheur3d/clavier.ts tourne
+                les vues 3D au clavier.
 tests/          pytest : tests/api, tests/pipeline. Les tests qui exigent Blender sont marqués `@pytest.mark.blender`
                 et sautés quand aucun Blender n'est configuré.
 ```
@@ -121,7 +145,13 @@ tests/          pytest : tests/api, tests/pipeline. Les tests qui exigent Blende
 - Dates en ISO 8601 UTC dans la base. Identifiants : entiers autoincrément, sauf les assets qui ont
   un `id` textuel `<THEME>_<CATEGORIE>_<Nom>_<Variante>`.
 - L'API répond en JSON ; toute erreur, y compris une route inconnue, répond
-  `{"erreur": "...", "detail": ...}` avec le bon code HTTP.
+  `{"erreur": "...", "detail": ...}` avec le bon code HTTP. Un refus qui vient d'un ou plusieurs champs porte
+  aussi `champs` : chaque clé est le chemin pointé du champ dans la requête (`nom`, `palette`,
+  `services.meshy.credits_mensuels`), chaque valeur la phrase à afficher sous ce champ, avec la règle et sa valeur
+  (« 120 caractères au plus ») ; `erreur` est la phrase du champ, ou le compte des champs refusés. 422 pour une
+  valeur hors règle, 409 quand elle se heurte à l'existant (un nom pris). Les 422 de validation passent par
+  `refus.corps_du_refus` (`api/main.py`), un service refuse avec `refus.Refus` ; rien de ce qui a été envoyé ne
+  ressort, et jamais « Valeurs invalides ».
 - Tout ce qui dure plus d'une seconde devient une tâche (`taches.creer_tache`) ; la route répond 202 avec
   l'id de la tâche, l'interface interroge /api/taches/{id}, et le worker signale la fin par un événement.
 - Les seuils (budgets, tolérances) viennent du style du lot, jamais du code.

@@ -32,6 +32,7 @@ import {
   TACHE_TERMINEE,
   mockApi,
   reponseErreur,
+  reponseRefus,
 } from "../../test/api-mock";
 import { rendreApp } from "../../test/rendre";
 import { ilYA, texteDimensions, texteResume } from "./commun";
@@ -65,7 +66,7 @@ describe("Lots", () => {
           : LOTS,
     });
     const utilisateur = userEvent.setup();
-    rendreApp("/lots");
+    rendreApp("/projets");
     expect(
       screen.getByRole("heading", { level: 1, name: "Projets" }),
     ).toBeInTheDocument();
@@ -79,7 +80,10 @@ describe("Lots", () => {
     expect(within(ligne).getByText(lot.libelle_etape)).toBeInTheDocument();
     expect(within(ligne).getByText(lot.statut)).toHaveClass(`ton--${lot.ton}`);
     expect(within(ligne).getByText(lot.detail)).toBeInTheDocument();
-    expect(within(ligne).getByText(lot.style!.code)).toBeInTheDocument();
+    // Le style se nomme par son nom et sa version, jamais par son code.
+    expect(within(ligne).getByText(lot.style!.libelle)).toBeInTheDocument();
+    expect(lot.style!.libelle).toBe("Rome antique stylisée · v1");
+    expect(within(ligne).queryByText(lot.style!.code)).not.toBeInTheDocument();
     expect(within(table).getAllByRole("row")).toHaveLength(
       LOTS.lots.length + 1,
     );
@@ -107,12 +111,12 @@ describe("Lots", () => {
 
   it("un projet dont un objet est en échec : « 1 objet en échec », et « Réparer » ouvre sa Fabrication", async () => {
     mockApi({ ...BASE, "GET /api/lots": LOTS_ECHEC });
-    rendreApp("/lots");
+    rendreApp("/projets");
     await screen.findByRole("table", { name: "Projets" });
     const lot = LOTS_ECHEC.lots.find((l) => l.ton === "echec")!;
     expect(lot.statut).toBe("1 objet en échec");
     const reparer = screen.getByRole("link", { name: `Réparer : ${lot.nom}` });
-    expect(reparer).toHaveAttribute("href", `/lots/${lot.id}/generation`);
+    expect(reparer).toHaveAttribute("href", `/projets/${lot.id}/fabrication`);
     const ligne = within(reparer.closest("tr")!);
     // L'échec se lit en mots, pas seulement à sa couleur.
     expect(ligne.getByText("1 objet en échec")).toHaveClass("ton--echec");
@@ -128,7 +132,7 @@ describe("Lots", () => {
 
   it("un projet terminé : « Télécharger à nouveau » donne son pack, son nom ouvre l'étape Jeu", async () => {
     mockApi({ ...BASE, "GET /api/lots": LOTS_TERMINE });
-    rendreApp("/lots");
+    rendreApp("/projets");
     const table = await screen.findByRole("table", { name: "Projets" });
     const lot = LOTS_TERMINE.lots.find((l) => l.statut === "Terminé")!;
     expect(lot.lien).toMatch(/^\/api\/fichiers\/packs\/.+\.zip$/);
@@ -141,7 +145,7 @@ describe("Lots", () => {
     expect(action).toHaveAttribute("download");
     expect(within(ligne).getByRole("link", { name: lot.nom })).toHaveAttribute(
       "href",
-      `/lots/${lot.id}/jeu`,
+      `/projets/${lot.id}/jeu`,
     );
   });
 
@@ -164,7 +168,7 @@ describe("Lots", () => {
       },
     });
     const u = userEvent.setup();
-    rendreApp("/lots");
+    rendreApp("/projets");
     const table = await screen.findByRole("table", { name: "Projets" });
     const ligne = within(
       within(table).getByRole("row", { name: new RegExp(lot.nom) }),
@@ -172,7 +176,7 @@ describe("Lots", () => {
     expect(ligne.getByText("Aucun objet gardé")).toBeInTheDocument();
     expect(
       ligne.getByRole("link", { name: `Revenir dessus : ${lot.nom}` }),
-    ).toHaveAttribute("href", `/lots/${lot.id}/revue`);
+    ).toHaveAttribute("href", `/projets/${lot.id}/validation`);
     // Rien n'invite à essayer.
     expect(ligne.queryByRole("link", { name: /Essayer|Essai/ })).toBeNull();
 
@@ -196,7 +200,7 @@ describe("Lots", () => {
       [`POST /api/lots/${lot.id}/desarchiver`]: LOT_ARCHIVE,
     });
     const u = userEvent.setup();
-    rendreApp("/lots?groupe=archives");
+    rendreApp("/projets?groupe=archives");
     const filtres = within(
       screen.getByRole("group", { name: "Filtrer les projets" }),
     );
@@ -234,20 +238,25 @@ describe("Lots", () => {
         ),
     });
     const u = userEvent.setup();
-    rendreApp("/lots");
+    rendreApp("/projets");
     await u.click(
       await screen.findByRole("button", {
         name: `Archiver ce projet : ${lot.nom}`,
       }),
     );
-    expect(await screen.findByRole("alert")).toHaveTextContent(
-      "un travail du projet est encore en cours",
+    const refus = await screen.findByRole("alert");
+    expect(refus).toHaveTextContent("un travail du projet est encore en cours");
+    // Le refus se dit sur la ligne du projet, sous ses boutons, pas au-dessus du tableau.
+    expect(refus.closest("tr")).toBe(
+      screen
+        .getByRole("button", { name: `Archiver ce projet : ${lot.nom}` })
+        .closest("tr"),
     );
   });
 
   it("sans projet : état vide et Nouveau projet", async () => {
     mockApi({ ...BASE, "GET /api/lots": LOTS_VIDES });
-    rendreApp("/lots");
+    rendreApp("/projets");
     expect(
       await screen.findByText("Aucun projet pour l'instant"),
     ).toBeInTheDocument();
@@ -268,13 +277,13 @@ describe("Lots", () => {
     expect(appels.filter((a) => a.methode === "POST")).toHaveLength(0);
   });
 
-  it("/lots/:id ouvre le projet sur l'étape où il en est", async () => {
+  it("/projets/:id ouvre le projet sur l'étape où il en est", async () => {
     mockApi({
       ...BASE,
       [`GET /api/lots/${LID}`]: LOT_VALIDE,
       [`GET /api/lots/${LID}/references`]: REFERENCES,
     });
-    rendreApp(`/lots/${LID}`);
+    rendreApp(`/projets/${LID}`);
     expect(
       await screen.findByRole("heading", { name: "Choisis un look par objet" }),
     ).toBeInTheDocument();
@@ -284,7 +293,7 @@ describe("Lots", () => {
 describe("En-tête de projet", () => {
   it("étapes non atteintes verrouillées, étape courante marquée, puce du style vers Styles, ligne d'état", async () => {
     mockApi(BRIEF);
-    rendreApp(`/lots/${LID}/brief`);
+    rendreApp(`/projets/${LID}/objets`);
     const etapes = within(
       await screen.findByRole("list", { name: "Étapes du projet" }),
     );
@@ -319,12 +328,16 @@ describe("En-tête de projet", () => {
     expect(
       screen.getByRole("heading", { level: 1, name: LOT_ENTETE_PROPOSE.nom }),
     ).toBeInTheDocument();
+    // La puce du style dit son nom et sa version ; son code reste dans le lien qui l'ouvre dans Styles.
     expect(
-      screen.getByRole("link", { name: LOT_ENTETE_PROPOSE.style!.code }),
+      screen.getByRole("link", { name: "Rome antique stylisée · v1" }),
     ).toHaveAttribute(
       "href",
       `/styles?style=${LOT_ENTETE_PROPOSE.style!.code}`,
     );
+    expect(
+      screen.queryByText(LOT_ENTETE_PROPOSE.style!.code),
+    ).not.toBeInTheDocument();
     expect(screen.getByText(LOT_ENTETE_PROPOSE.ligne_etat)).toBeInTheDocument();
     expect(
       screen.queryByRole("button", { name: /Appliquer la v/ }),
@@ -340,7 +353,7 @@ describe("En-tête de projet", () => {
       [`GET /api/lots/${LOT_DUPLIQUE.id}/objets`]: OBJETS_VIDES,
     });
     const utilisateur = userEvent.setup();
-    rendreApp(`/lots/${LID}/brief`);
+    rendreApp(`/projets/${LID}/objets`);
     await utilisateur.click(
       await screen.findByRole("button", { name: "Renommer le projet" }),
     );
@@ -364,7 +377,58 @@ describe("En-tête de projet", () => {
     ).toBeInTheDocument();
   });
 
-  it("« Appliquer la v1 » quand le style a une version plus récente : l'estimation seulement", async () => {
+  it("renommer : 120 caractères au plus, comptés ; un nom vide se refuse sous le champ sans rien envoyer, comme le refus de l'API", async () => {
+    let refuse = true;
+    const { appels } = mockApi({
+      ...BRIEF,
+      [`PATCH /api/lots/${LID}`]: () =>
+        refuse
+          ? reponseRefus(422, { nom: "120 caractères au plus" })
+          : { ...LOT_ENTETE_PROPOSE, nom: "Port de pêche" },
+    });
+    const utilisateur = userEvent.setup();
+    rendreApp(`/projets/${LID}/objets`);
+    await utilisateur.click(
+      await screen.findByRole("button", { name: "Renommer le projet" }),
+    );
+    const champ = screen.getByLabelText("Nom du projet");
+    // La saisie s'arrête à 120 caractères, et le champ les compte.
+    expect(champ).toHaveAttribute("maxlength", "120");
+    await utilisateur.clear(champ);
+    await utilisateur.type(champ, "Port de pêche");
+    expect(screen.getByText("13/120")).toBeInTheDocument();
+
+    // Vide : refusé sous le champ, avant tout envoi ; la page y descend et le champ reçoit le focus.
+    await utilisateur.clear(champ);
+    await utilisateur.type(champ, "   {Enter}");
+    const refus = screen.getByText("Donne un nom au projet");
+    expect(champ).toHaveAttribute("aria-invalid", "true");
+    expect(champ.getAttribute("aria-describedby")).toContain(refus.id);
+    expect(champ).toHaveFocus();
+    expect(appels.some((a) => a.methode === "PATCH")).toBe(false);
+
+    // Retapé, le refus s'efface ; celui de l'API se dit aussi sous le champ.
+    await utilisateur.clear(champ);
+    await utilisateur.type(champ, "Port de pêche");
+    expect(
+      screen.queryByText("Donne un nom au projet"),
+    ).not.toBeInTheDocument();
+    expect(champ).not.toHaveAttribute("aria-invalid");
+    await utilisateur.keyboard("{Enter}");
+    expect(
+      await screen.findByText("120 caractères au plus"),
+    ).toBeInTheDocument();
+    expect(champ).toHaveAttribute("aria-invalid", "true");
+
+    // Accepté : le titre prend le nom.
+    refuse = false;
+    await utilisateur.keyboard("{Enter}");
+    expect(
+      await screen.findByRole("heading", { level: 1, name: "Port de pêche" }),
+    ).toBeInTheDocument();
+  });
+
+  it("« Appliquer la v2 » quand le style a une version plus récente : l'estimation seulement", async () => {
     mockApi({
       ...BASE,
       [`GET /api/lots/${LID}`]: LOT_ENTETE_STYLE_PLUS_RECENT,
@@ -372,31 +436,35 @@ describe("En-tête de projet", () => {
       [`GET /api/lots/${LID}/references`]: REFERENCES,
     });
     const utilisateur = userEvent.setup();
-    rendreApp(`/lots/${LID}/references`);
+    rendreApp(`/projets/${LID}/look`);
+    // La version plus récente (version 1) se compte à partir de 1 : « v2 », nommée par son libellé.
     const v = LOT_ENTETE_STYLE_PLUS_RECENT.style_plus_recent!;
+    expect(v.version).toBe(1);
     await utilisateur.click(
-      await screen.findByRole("button", { name: `Appliquer la v${v.version}` }),
+      await screen.findByRole("button", { name: "Appliquer la v2" }),
     );
     const fenetre = screen.getByRole("dialog", {
-      name: `Appliquer la v${v.version} · ${v.code}`,
+      name: "Appliquer « Rome antique stylisée · v2 »",
     });
     expect(
       await within(fenetre).findByText(
         new RegExp(
-          `${ESTIMATION_APPLIQUER.objets_ia.length} objets? IA à régénérer`,
+          `${ESTIMATION_APPLIQUER.objets_ia.length} objets? faits? par IA à refaire`,
         ),
       ),
     ).toBeInTheDocument();
     expect(within(fenetre).getByRole("status")).toHaveTextContent(
       ESTIMATION_APPLIQUER.raison,
     );
+    // La fenêtre ne promet que ce qu'elle fait : elle chiffre, sans « étape du plan » ni objet « régénéré ».
+    expect(fenetre).not.toHaveTextContent(/du plan|régénér|objets? code/);
   });
 });
 
 describe("Brief", () => {
   it("liste simulée : bandeau, pastilles de voie, dimensions, raison, résumé ; hors périmètre non cochable", async () => {
     mockApi(BRIEF);
-    rendreApp(`/lots/${LID}/brief`);
+    rendreApp(`/projets/${LID}/objets`);
     const liste = within(
       await screen.findByRole("list", { name: "Objets proposés" }),
     );
@@ -451,7 +519,7 @@ describe("Brief", () => {
       [`PATCH /api/lots/${LID}/objets/${parIa.id}`]: OBJETS,
     });
     const utilisateur = userEvent.setup();
-    rendreApp(`/lots/${LID}/brief`);
+    rendreApp(`/projets/${LID}/objets`);
     const liste = within(
       await screen.findByRole("list", { name: "Objets proposés" }),
     );
@@ -491,7 +559,7 @@ describe("Brief", () => {
       [`PATCH /api/lots/${LID}/objets/${DECOCHE.id}`]: OBJETS_UN_DECOCHE,
     });
     const utilisateur = userEvent.setup();
-    rendreApp(`/lots/${LID}/brief`);
+    rendreApp(`/projets/${LID}/objets`);
     await utilisateur.click(
       await screen.findByRole("checkbox", { name: DECOCHE.nom }),
     );
@@ -523,7 +591,7 @@ describe("Brief", () => {
       [`PATCH /api/lots/${LID}/objets/${DECOCHE.id}`]: OBJETS,
     });
     const utilisateur = userEvent.setup();
-    rendreApp(`/lots/${LID}/brief`);
+    rendreApp(`/projets/${LID}/objets`);
     const patchs = () => appels.filter((a) => a.methode === "PATCH");
     await utilisateur.click(
       await screen.findByRole("checkbox", { name: DECOCHE.nom }),
@@ -569,7 +637,7 @@ describe("Brief", () => {
       [`PATCH /api/lots/${LID}/objets/${DECOCHE.id}`]: OBJETS_UN_DECOCHE,
     });
     const utilisateur = userEvent.setup();
-    rendreApp(`/lots/${LID}/brief`);
+    rendreApp(`/projets/${LID}/objets`);
     const patchs = () => appels.filter((a) => a.methode === "PATCH");
     await utilisateur.click(
       await screen.findByRole("checkbox", { name: DECOCHE.nom }),
@@ -609,13 +677,20 @@ describe("Brief", () => {
       [`GET /api/lots/${LID}/references`]: REFERENCES_EN_PREPARATION,
     });
     const utilisateur = userEvent.setup();
-    rendreApp(`/lots/${LID}/brief`);
+    // jsdom ne fait pas défiler la page : on note seulement vers quoi elle descend.
+    const defiler = vi.fn();
+    Element.prototype.scrollIntoView = defiler;
+    rendreApp(`/projets/${LID}/objets`);
     await utilisateur.click(
       await screen.findByRole("button", { name: "Choisir les looks →" }),
     );
-    expect(await screen.findByRole("alert")).toHaveTextContent(
-      REFUS_VALIDATION.erreur,
-    );
+    const refus = await screen.findByRole("alert");
+    await waitFor(() => expect(defiler.mock.contexts).toContain(refus));
+    delete (Element.prototype as Partial<Element>).scrollIntoView;
+    expect(refus).toHaveTextContent(REFUS_VALIDATION.erreur);
+    // Le refus se dit près du bouton qui l'a provoqué, dans sa barre, pas en haut de la liste ; la page y descend.
+    const bouton = screen.getByRole("button", { name: "Choisir les looks →" });
+    expect(refus.parentElement).toBe(bouton.parentElement);
     accepte = true;
     await utilisateur.click(
       screen.getByRole("button", { name: "Choisir les looks →" }),
@@ -643,8 +718,8 @@ describe("Brief", () => {
       },
     });
     const utilisateur = userEvent.setup();
-    rendreApp(`/lots/${LID}/brief`);
-    const besoin = await screen.findByLabelText("Ce que tu veux");
+    rendreApp(`/projets/${LID}/objets`);
+    const besoin = await screen.findByLabelText("Ta demande");
     await utilisateur.clear(besoin);
     await utilisateur.type(besoin, "Des tonneaux et des caisses.");
     await utilisateur.click(
@@ -669,6 +744,43 @@ describe("Brief", () => {
   });
 });
 
+describe("Objets · la demande et le style de Créer", () => {
+  it("reprend la demande et le style, sans champ « Thème » ; la liste validée, ni eux ni la liste ne changent plus", async () => {
+    mockApi(BRIEF);
+    const { unmount } = rendreApp(`/projets/${LID}/objets`);
+    const besoin = await screen.findByLabelText("Ta demande");
+    expect(besoin).toHaveValue(LOT_ENTETE_PROPOSE.besoin);
+    expect(besoin).not.toHaveAttribute("readonly");
+    expect(screen.getByLabelText("Style")).toBeEnabled();
+    expect(screen.queryByLabelText("Thème")).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Reproposer la liste" }),
+    ).toBeEnabled();
+    unmount();
+
+    // L'API dit la liste validée, d'après ses objets : l'étape Objets ne la repropose plus.
+    mockApi({
+      ...BRIEF,
+      [`GET /api/lots/${LID}`]: {
+        ...LOT_ENTETE_PROPOSE,
+        liste_validee: true,
+        etape_courante: 2,
+      },
+    });
+    rendreApp(`/projets/${LID}/objets`);
+    expect(await screen.findByLabelText("Ta demande")).toHaveAttribute(
+      "readonly",
+    );
+    expect(screen.getByLabelText("Style")).toBeDisabled();
+    expect(
+      screen.getByText(/sa demande et son style ne changent plus/),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: /proposer la liste/i }),
+    ).not.toBeInTheDocument();
+  });
+});
+
 describe("Demande pour Claude Code", () => {
   it("chemin, Markdown, Copier, Écrire dans le dépôt, Échap", async () => {
     const { appels } = mockApi({
@@ -677,7 +789,7 @@ describe("Demande pour Claude Code", () => {
       [`POST /api/lots/${LID}/objets/${A_CREER.id}/demande`]: DEMANDE_ECRITE,
     });
     const utilisateur = userEvent.setup();
-    rendreApp(`/lots/${LID}/brief`);
+    rendreApp(`/projets/${LID}/objets`);
     const item = (await screen.findByText(A_CREER.nom)).closest("li")!;
     const ouvreur = within(item).getByRole("button", {
       name: "Préparer la demande pour Claude Code",
@@ -690,7 +802,7 @@ describe("Demande pour Claude Code", () => {
     );
     expect(await fenetre.findByText(DEMANDE.chemin_md)).toBeInTheDocument();
     expect(fenetre.getByText("Pas encore écrite")).toBeInTheDocument();
-    expect(fenetre.getByText(/# Générateur à écrire/)).toBeInTheDocument();
+    expect(fenetre.getByText(/# Script à écrire/)).toBeInTheDocument();
 
     await utilisateur.click(
       fenetre.getByRole("button", { name: "Copier le texte" }),
@@ -719,7 +831,7 @@ describe("Demande pour Claude Code", () => {
     expect(ouvreur).toHaveFocus();
   });
 
-  it("Passer en voie IA à la place : PATCH {voie: ia}, puis le Brief relit la liste", async () => {
+  it("Le faire par IA à la place : PATCH {voie: ia}, puis l'étape Objets relit la liste", async () => {
     let objets = OBJETS;
     const { appels } = mockApi({
       ...BRIEF,
@@ -731,7 +843,7 @@ describe("Demande pour Claude Code", () => {
       },
     });
     const utilisateur = userEvent.setup();
-    rendreApp(`/lots/${LID}/brief`);
+    rendreApp(`/projets/${LID}/objets`);
     const item = (await screen.findByText(A_CREER.nom)).closest("li")!;
     await utilisateur.click(
       within(item).getByRole("button", {
@@ -740,7 +852,7 @@ describe("Demande pour Claude Code", () => {
     );
     await utilisateur.click(
       await screen.findByRole("button", {
-        name: "Passer en voie IA à la place",
+        name: "Le faire par IA à la place",
       }),
     );
     await waitFor(() =>

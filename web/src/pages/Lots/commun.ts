@@ -4,8 +4,8 @@ import { dateCourte, formatNombre, pluriel } from "../Styles/commun";
 export { formatNombre, pluriel };
 
 export const LIBELLES_VOIES: Record<Voie, string> = {
-  code: "Code",
-  ia: "IA",
+  code: "Par script",
+  ia: "Par IA",
   mixte: "Mixte",
   cc0: "CC0",
   a_creer: "À créer",
@@ -72,7 +72,7 @@ export function ilYA(iso: string, maintenant: Date = new Date()): string {
   return dateCourte(iso);
 }
 
-/** « 3 à fabriquer · 0 réutilisé · ≈ 42 crédits Meshy · 2 générateurs à écrire avant de lancer ». */
+/** « 3 à fabriquer · 0 réutilisé · ≈ 42 crédits Meshy · 2 objets à créer avant de lancer ». */
 export function texteResume(r: ResumeBrief): string {
   const parties = [
     `${formatNombre.format(r.a_fabriquer)} à fabriquer`,
@@ -81,7 +81,7 @@ export function texteResume(r: ResumeBrief): string {
   ];
   if (r.a_creer > 0)
     parties.push(
-      `${pluriel(r.a_creer, "générateur", "générateurs")} à écrire avant de lancer`,
+      `${pluriel(r.a_creer, "objet", "objets")} à créer avant de lancer`,
     );
   return parties.join(" · ");
 }

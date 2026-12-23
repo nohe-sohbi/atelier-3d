@@ -101,7 +101,7 @@ def generer(
     etats: dict[int, dict] = {}
     for _ in range(max_lectures):
         if arret is not None and arret():
-            raise InterruptedError(f"arrêt du worker pendant l'attente de {service}")
+            raise InterruptedError(f"arrêt du travail de fond pendant l'attente de {service}")
         for i, mid in lances.items():
             if etats.get(i, {}).get("status") != "SUCCEEDED":
                 etats[i] = meshy.etat_tache(mid)

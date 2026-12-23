@@ -154,29 +154,39 @@ def test_put_valeurs_conservees_et_relues(client, atelier):
 
 
 def test_put_validation_422(client):
+    """Une valeur hors règle est refusée, avec la phrase de sa règle sous son champ (chemin pointé) ; rien n'est
+    écrit, et rien de ce qui a été envoyé ne ressort (une clé d'API)."""
     corps = _base(client)
     cas = [
-        lambda c: c["services"]["meshy"].update(renouvellement_jour=7),
-        lambda c: c["services"]["meshy"].update(alerte_pct=50),
-        lambda c: c["services"]["claude"].update(modele="gpt-9"),
-        lambda c: c["services"]["claude"].update(mode="peut-etre"),
-        lambda c: c["services"]["comfyui"].update(url="pas une url"),
-        lambda c: c["services"]["itchio"].update(canal=""),
-        lambda c: c["files"].update(gpu=0),
-        lambda c: c["files"].update(relances_max=9),
-        lambda c: c["bibliotheque"].update(purge_rejets_jours=-1),
-        lambda c: c.pop("files"),
+        (
+            "services.meshy.renouvellement_jour",
+            lambda c: c["services"]["meshy"].update(renouvellement_jour=7),
+        ),
+        ("services.meshy.alerte_pct", lambda c: c["services"]["meshy"].update(alerte_pct=50)),
+        ("services.claude.modele", lambda c: c["services"]["claude"].update(modele="gpt-9")),
+        ("services.claude.mode", lambda c: c["services"]["claude"].update(mode="peut-etre")),
+        ("services.comfyui.url", lambda c: c["services"]["comfyui"].update(url="pas une url")),
+        ("services.itchio.canal", lambda c: c["services"]["itchio"].update(canal="")),
+        ("files.gpu", lambda c: c["files"].update(gpu=0)),
+        ("files.relances_max", lambda c: c["files"].update(relances_max=9)),
+        (
+            "bibliotheque.purge_rejets_jours",
+            lambda c: c["bibliotheque"].update(purge_rejets_jours=-1),
+        ),
+        ("files", lambda c: c.pop("files")),
     ]
-    for modif in cas:
+    for champ, modif in cas:
         c = copy.deepcopy(corps)
         c["services"]["claude"][
             "cle_api"
         ] = "sk-ant-secret-zz99"  # une clé dans un corps refusé ne doit jamais ressortir
         modif(c)
         r = client.put("/api/reglages", json=c)
-        assert r.status_code == 422, (modif, r.text)
-        assert r.json()["erreur"] == "Valeurs invalides" and "secret" not in r.text
-        assert all(set(d) == {"type", "loc", "msg"} for d in r.json()["detail"])
+        assert r.status_code == 422, (champ, r.text)
+        j = r.json()
+        assert list(j["champs"]) == [champ] and j["champs"][champ], (champ, j)
+        assert j["erreur"] == j["champs"][champ] and j["detail"] is None
+        assert "Valeurs invalides" not in r.text and "secret" not in r.text
     # Rien n'a été écrit entre-temps.
     assert client.get("/api/reglages").json()["files"] == corps["files"]
 

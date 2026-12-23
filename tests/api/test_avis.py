@@ -459,7 +459,7 @@ def test_en_reel_un_appel_coupe_ne_repart_pas_tout_seul_et_compte_son_prix_au_pl
     assert echec["etat"] == "echec"
     assert echec["bouton"] == "Réessayer · 0,05 $ au plus"
     assert echec["erreur"] == (
-        "l'appel à Claude a été coupé (arrêt du worker ou coupure) ; faute de réponse, son prix au plus "
+        "l'appel à Claude a été coupé (l'app s'est arrêtée pendant l'appel) ; faute de réponse, son prix au plus "
         "(0,05 $) compte dans la dépense du mois"
     )
     # Faute de réponse, on ne sait pas s'il a été facturé : son prix au plus compte, noté comme une estimation.
@@ -532,9 +532,9 @@ def test_en_reel_une_requete_partie_sans_reponse_compte_son_prix_au_plus(
 @pytest.mark.parametrize(
     ("erreur", "raison"),
     [
-        (httpx.ConnectError, "injoignable (ConnectError)"),
+        (httpx.ConnectError, "injoignable (la connexion n'aboutit pas)"),
         (httpx.ConnectTimeout, "délai dépassé"),
-        (httpx.ProxyError, "injoignable (ProxyError)"),
+        (httpx.ProxyError, "injoignable (la connexion n'aboutit pas)"),
     ],
 )
 def test_en_reel_une_requete_arretee_avant_l_envoi_ne_coute_rien(
