@@ -1,10 +1,14 @@
 import { vi } from "vitest";
 import type {
+  AccesAppareil,
+  AppareilAccepte,
   DemandeClaudeCode,
   EnTeteLot,
   EssaiVue,
+  EstimationAjout,
   EstimationAppliquerStyle,
   EstimationPlanche,
+  EstimationProposition,
   EtatWorker,
   Generation,
   JeuVue,
@@ -14,6 +18,7 @@ import type {
   Lots,
   Menu,
   Notifications,
+  ObjetAjoute,
   ObjetLot,
   ObjetsLot,
   ObjetReferences,
@@ -83,6 +88,21 @@ export function reponseErreur(
   });
 }
 
+/** Un refus de l'API qui vient de champs (api/services/refus.py) : {erreur, champs, detail}. La phrase d'ensemble est
+ *  celle du champ quand il est seul. */
+export function reponseRefus(
+  statut: number,
+  champs: Record<string, string>,
+  erreur = Object.values(champs).length === 1
+    ? Object.values(champs)[0]!
+    : `${Object.values(champs).length} valeurs ne suivent pas leur règle : chacune la dit sous son champ`,
+) {
+  return new Response(JSON.stringify({ erreur, champs, detail: null }), {
+    status: statut,
+    headers: { "Content-Type": "application/json" },
+  });
+}
+
 /* Les données simulées viennent de web/src/test/contrat.json, généré depuis la vraie API par
    `python -m tests.api.contrat_web --ecrire`. Rien n'est écrit à la main ici : si l'API change de forme,
    le fichier change et les tests le voient. */
@@ -146,10 +166,44 @@ export const REGLAGES_RELANCES = depuis<Reglages & { taches: number[] }>(
   "POST /api/reglages/relancer/blender",
 );
 
+/* Ouverte au réseau : un téléphone (192.168.1.42) attend l'accord de l'ordinateur, qui voit sa demande à l'accueil et
+   l'accepte ; Réglages le montre, lu de l'ordinateur (« Retirer ») comme du téléphone. Un autre appareil, refusé. */
+export const ACCES_ORDINATEUR = depuis<AccesAppareil>("GET /api/appareils/moi");
+export const ACCES_EN_ATTENTE = depuis<AccesAppareil>(
+  "GET /api/appareils/moi#en_attente",
+);
+export const ACCES_ACCEPTE = depuis<AccesAppareil>(
+  "GET /api/appareils/moi#accepte",
+);
+export const ACCES_REFUSE = depuis<AccesAppareil>(
+  "GET /api/appareils/moi#refuse",
+);
+/** Ce que toute route répond à un appareil en attente (403). */
+export const REFUS_EN_ATTENTE = depuis<{ erreur: string; detail: unknown }>(
+  "GET /api/menu#en_attente",
+);
+export const MENU_DEMANDE_ACCES = depuis<Menu>("GET /api/menu#demande_acces");
+export const APPAREIL_ACCEPTE = depuis<
+  Omit<AppareilAccepte, "accepte_le" | "actions">
+>("POST /api/appareils/{id}/accepter");
+export const APPAREIL_RETIRE = depuis<{ id: number; retire: boolean }>(
+  "POST /api/appareils/{id}/retirer",
+);
+export const REGLAGES_APPAREIL_ACCEPTE = depuis<Reglages>(
+  "GET /api/reglages#appareil_accepte",
+);
+export const REGLAGES_TELEPHONE = depuis<Reglages>(
+  "GET /api/reglages#telephone",
+);
+
 /* Un lot de bout en bout (vraie API, Claude simulé, vrai passage du worker) : créé vide, brief rempli, liste proposée,
    demande pour Claude Code écrite, un objet décoché, validation refusée puis acceptée, version plus récente du style. */
 export const LOTS_VIDES = depuis<Lots>("GET /api/lots");
 export const LOTS = depuis<Lots>("GET /api/lots#rempli");
+/** Créer, avant le clic : le prix de « Proposer les objets », et de « Réessayer » après un envoi raté. */
+export const ESTIMATION_PROPOSITION = depuis<EstimationProposition>(
+  "POST /api/lots/estimation-proposition",
+);
 export const LOT_CREE = depuis<EnTeteLot>("POST /api/lots");
 export const LOT_MODIFIE = depuis<EnTeteLot>("PATCH /api/lots/{id}");
 export const LOT_ENTETE = depuis<EnTeteLot>("GET /api/lots/{id}");
@@ -183,6 +237,26 @@ export const OBJETS_UN_DECOCHE = depuis<ObjetsLot>(
 export const OBJETS_PASSE_EN_IA = depuis<ObjetsLot>(
   "PATCH /api/lots/{id}/objets/{oid}#ia",
 );
+/** L'étape Objets d'un projet lancé (ses objets en échec à la Fabrication) : « Ajouter · 12 crédits », et la question
+ *  de la case d'un objet lancé, qui dit ce qui est perdu. */
+export const OBJETS_LANCE = depuis<ObjetsLot>(
+  "GET /api/lots/{id}/objets#lance",
+);
+/** Une liste reproposée qui ferait perdre un choix attend : « 1 choix sera perdu : … », « Reproposer », « Annuler ». */
+export const OBJETS_REPROPOSITION = depuis<ObjetsLot>(
+  "GET /api/lots/{id}/objets#reproposition",
+);
+/** La fenêtre d'ajout, le nom tapé : la façon qu'il prendra. */
+export const ESTIMATION_AJOUT = depuis<EstimationAjout>(
+  "POST /api/lots/{id}/estimation-ajout",
+);
+/** « Lanterne » ajoutée au projet lancé : l'étape Objets relue, et l'objet (sa série de looks demandée). */
+export const OBJET_AJOUTE = depuis<ObjetAjoute>("POST /api/lots/{id}/objets");
+/** Un objet sans nom : refusé sous son champ. */
+export const REFUS_AJOUT = depuis<{
+  erreur: string;
+  champs: Record<string, string>;
+}>("POST /api/lots/{id}/objets#422");
 export const PROPOSITION_LANCEE = depuis<{ tache_id: number }>(
   "POST /api/lots/{id}/proposition",
 );
@@ -196,7 +270,8 @@ export const ESTIMATION_APPLIQUER = depuis<EstimationAppliquerStyle>(
   "GET /api/lots/{id}/appliquer-style",
 );
 /* Les Références du même lot : en préparation (le worker n'est pas passé), puis les images simulées arrivées ; un
-   choix, une consigne réécrite, « 4 autres » (et son refus pendant la préparation), une image donnée, le lancement. */
+   choix, une consigne réécrite, « 4 autres » (et le même renvoyé pendant la préparation), une image donnée, le
+   lancement. */
 export const REFERENCES_EN_PREPARATION = depuis<References>(
   "GET /api/lots/{id}/references#preparation",
 );
@@ -214,9 +289,11 @@ export const QUATRE_AUTRES = depuis<{
   tache_id: number;
   objet: ObjetReferences;
 }>("POST /api/lots/{id}/objets/{oid}/propositions");
-export const REFUS_QUATRE_AUTRES = depuis<{ erreur: string; detail: unknown }>(
-  "POST /api/lots/{id}/objets/{oid}/propositions#409",
-);
+/** « 4 autres » renvoyé pendant la préparation (deux onglets) : la même série, rien de plus à payer. */
+export const QUATRE_AUTRES_ENCORE = depuis<{
+  tache_id: number;
+  objet: ObjetReferences;
+}>("POST /api/lots/{id}/objets/{oid}/propositions#encore");
 export const OBJET_IMAGE_DONNEE = depuis<ObjetReferences>(
   "POST /api/lots/{id}/objets/{oid}/image",
 );
@@ -278,6 +355,13 @@ export const VALIDATION = depuis<ValidationVue>(
 );
 export const VALIDATION_TERMINEE = depuis<ValidationVue>(
   "GET /api/lots/{id}/validation#termine",
+);
+/** La Validation d'un projet resté à l'étape Objets, ouverte par une adresse : rien n'a été fabriqué. */
+export const LOT_ENTETE_OBJETS_A_LA_VALIDATION = depuis<EnTeteLot>(
+  "GET /api/lots/{id}#objets_a_la_validation",
+);
+export const VALIDATION_RIEN_DE_FABRIQUE = depuis<ValidationVue>(
+  "GET /api/lots/{id}/validation#objets",
 );
 export const OBJET_GARDE = depuis<ObjetValidation>(
   "POST /api/lots/{id}/objets/{oid}/decision#garder",

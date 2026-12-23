@@ -1,0 +1,35 @@
+/* La page d'attente d'un appareil du réseau : une seule chose à lire, en grand, au milieu de l'écran. */
+.acces {
+  min-height: 100vh;
+  min-height: 100dvh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: var(--fond);
+}
+.acces__carte {
+  max-width: 520px;
+  padding: 32px 28px;
+  border-radius: var(--rayon-carte);
+  background: var(--blanc);
+  border: 1px solid var(--bordure);
+  text-align: center;
+}
+.acces__titre {
+  font-size: 28px;
+  line-height: 1.25;
+  font-weight: 600;
+  color: var(--texte);
+}
+.acces__aide {
+  margin-top: 16px;
+  font-size: 16px;
+  line-height: 1.5;
+  color: var(--texte-secondaire);
+}
+.acces__adresse {
+  margin-top: 12px;
+  font-size: 14px;
+  color: var(--texte-secondaire);
+}

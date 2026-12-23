@@ -1,11 +1,18 @@
-import { screen, within } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  APPAREIL_ACCEPTE,
+  ESTIMATION_PROPOSITION,
+  LOTS_VIDES,
+  MENU_DEMANDE_ACCES,
   MENU_REMPLI,
   MENU_VIDE,
   NOTIFICATIONS,
   NOTIFICATIONS_VIDES,
+  REGLAGES,
+  STYLES,
+  TACHES_RECENTES,
   mockApi,
   reponseErreur,
 } from "../test/api-mock";
@@ -32,9 +39,6 @@ describe("En-tête", () => {
     expect(await menu.findByText("3")).toBeInTheDocument();
     expect(
       within(menu.getByRole("link", { name: /Projets/ })).getByText("3"),
-    ).toBeInTheDocument();
-    expect(
-      within(menu.getByRole("link", { name: /Bibliothèque/ })).getByText("2"),
     ).toBeInTheDocument();
     // La barre d'onglets du téléphone porte les mêmes badges.
     const onglets = within(
@@ -152,9 +156,8 @@ describe("En-tête", () => {
 
   it.each([
     ["/lots/nouveau", "Créer"],
-    ["/lots", "Projets"],
-    ["/lots/12/brief", "Projets"],
-    ["/bibliotheque", "Bibliothèque"],
+    ["/projets", "Projets"],
+    ["/projets/12/objets", "Projets"],
     ["/styles", "Styles"],
   ])("%s : seul « %s » est l'entrée en cours", async (chemin, libelle) => {
     mockApi({
@@ -175,7 +178,7 @@ describe("En-tête", () => {
     await screen.findByText(/Renouvelés le 1er novembre/);
   });
 
-  it("le menu du téléphone propose les mêmes quatre entrées que l'ordinateur", async () => {
+  it("le menu du téléphone propose les mêmes trois entrées que l'ordinateur", async () => {
     mockApi({
       "GET /api/menu": MENU_VIDE,
       "GET /api/notifications": NOTIFICATIONS_VIDES,
@@ -186,12 +189,7 @@ describe("En-tête", () => {
         .getAllByRole("link")
         .map((l) => l.textContent);
     expect(noms("Menu du téléphone")).toEqual(noms("Menu principal"));
-    expect(noms("Menu principal")).toEqual([
-      "Créer",
-      "Projets",
-      "Bibliothèque",
-      "Styles",
-    ]);
+    expect(noms("Menu principal")).toEqual(["Créer", "Projets", "Styles"]);
     await screen.findByText(/Renouvelés le 1er novembre/);
   });
 
@@ -229,5 +227,68 @@ describe("En-tête", () => {
       screen.getByRole("combobox", { name: "Rechercher partout" }),
     ).toBeInTheDocument();
     await screen.findByText(/Renouvelés le 1er novembre/);
+  });
+
+  it("sur l'ordinateur, une demande d'accès se montre sous l'en-tête de chaque page, avec « Accepter » et « Refuser »", async () => {
+    const demande =
+      "Un appareil demande l'accès : 192.168.1.42 · Safari sur iPhone";
+    let menu = MENU_DEMANDE_ACCES;
+    const { appels } = mockApi({
+      "GET /api/menu": () => menu,
+      "GET /api/notifications": NOTIFICATIONS_VIDES,
+      "GET /api/reglages": REGLAGES,
+      "GET /api/worker/taches": TACHES_RECENTES,
+      "POST /api/appareils/1/accepter": () => {
+        menu = MENU_VIDE;
+        return APPAREIL_ACCEPTE;
+      },
+    });
+    const utilisateur = userEvent.setup();
+    rendreApp("/reglages");
+    const bandeau = (await screen.findByText(demande)).closest(
+      ".bandeau",
+    ) as HTMLElement;
+    expect(
+      within(bandeau).getByRole("button", {
+        name: "Refuser : 192.168.1.42 · Safari sur iPhone",
+      }),
+    ).toBeInTheDocument();
+    await utilisateur.click(
+      within(bandeau).getByRole("button", {
+        name: "Accepter : 192.168.1.42 · Safari sur iPhone",
+      }),
+    );
+    expect(
+      appels.some(
+        (a) => a.methode === "POST" && a.chemin === "/api/appareils/1/accepter",
+      ),
+    ).toBe(true);
+    // Accepté : l'en-tête se relit, la demande n'y est plus.
+    await waitFor(() =>
+      expect(screen.queryByText(demande)).not.toBeInTheDocument(),
+    );
+  });
+
+  it("à l'accueil, la demande d'accès ne se dit qu'une fois, sous l'en-tête ; les autres bandeaux restent à l'accueil", async () => {
+    mockApi({
+      "GET /api/menu": MENU_DEMANDE_ACCES,
+      "GET /api/notifications": NOTIFICATIONS_VIDES,
+      "GET /api/styles": STYLES,
+      "GET /api/lots": LOTS_VIDES,
+      "POST /api/lots/estimation-proposition": ESTIMATION_PROPOSITION,
+    });
+    rendreApp("/");
+    await screen.findByRole("radiogroup", { name: "Style" });
+    const demandes = await screen.findAllByText(
+      "Un appareil demande l'accès : 192.168.1.42 · Safari sur iPhone",
+    );
+    expect(demandes).toHaveLength(1);
+    // Sous l'en-tête, comme sur chaque page.
+    expect(demandes[0]!.closest(".demandes-d-acces")).not.toBeNull();
+    expect(
+      await screen.findByText(
+        "Blender est introuvable : rien ne peut être fabriqué",
+      ),
+    ).toBeInTheDocument();
   });
 });

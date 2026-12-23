@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import "./Fenetre.css";
 
 export interface FenetreProps {
@@ -7,16 +8,31 @@ export interface FenetreProps {
   /** Appelé quand la fenêtre demande à se fermer (Échap, bouton Fermer, clic sur le voile). */
   onFermer: () => void;
   children: ReactNode;
+  /** Une question posée à la place du contenu, le temps d'y répondre (« Enregistrer, abandonner ou rester ? ») : le
+   *  contenu revient ensuite, ce qui y est tapé étant gardé par son écran. */
+  question?: ReactNode;
 }
 
 /**
  * Fenêtre modale accessible : role="dialog", Échap la ferme, le focus est piégé à l'intérieur
- * et rendu à l'élément qui l'a ouverte quand elle se ferme.
+ * et rendu à l'élément qui l'a ouverte quand elle se ferme. Elle se pose au bout de la page (document.body), au-dessus
+ * de tout ce qui est fixé à l'écran : au téléphone, jamais sous la barre de l'étape ni sous les onglets, où qu'elle soit
+ * déclarée.
  */
-export function Fenetre({ ouverte, titre, onFermer, children }: FenetreProps) {
+export function Fenetre({
+  ouverte,
+  titre,
+  onFermer,
+  children,
+  question,
+}: FenetreProps) {
   const idTitre = useId();
   const refFenetre = useRef<HTMLDivElement>(null);
   const refOuvreur = useRef<HTMLElement | null>(null);
+  // Le dernier `onFermer` reçu : la fenêtre ouverte ne repose pas le focus à chaque rendu de son contenu (une frappe
+  // dans un champ), même quand ce qui la ferme change (une question à poser d'abord).
+  const refFermer = useRef(onFermer);
+  refFermer.current = onFermer;
 
   useEffect(() => {
     if (!ouverte) return;
@@ -29,7 +45,7 @@ export function Fenetre({ ouverte, titre, onFermer, children }: FenetreProps) {
     const surTouche = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         e.preventDefault();
-        onFermer();
+        refFermer.current();
         return;
       }
       if (e.key === "Tab" && fenetre) {
@@ -57,15 +73,15 @@ export function Fenetre({ ouverte, titre, onFermer, children }: FenetreProps) {
       const ouvreur = refOuvreur.current;
       if (ouvreur && typeof ouvreur.focus === "function") ouvreur.focus();
     };
-  }, [ouverte, onFermer]);
+  }, [ouverte]);
 
   if (!ouverte) return null;
 
-  return (
+  return createPortal(
     <div
       className="fenetre__voile"
       onMouseDown={(e) => {
-        if (e.target === e.currentTarget) onFermer();
+        if (e.target === e.currentTarget) refFermer.current();
       }}
     >
       <div
@@ -84,7 +100,7 @@ export function Fenetre({ ouverte, titre, onFermer, children }: FenetreProps) {
             type="button"
             className="fenetre__fermer"
             aria-label="Fermer"
-            onClick={onFermer}
+            onClick={() => refFermer.current()}
           >
             <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
               <path
@@ -99,9 +115,10 @@ export function Fenetre({ ouverte, titre, onFermer, children }: FenetreProps) {
             </svg>
           </button>
         </div>
-        {children}
+        {question ?? children}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 

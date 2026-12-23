@@ -7,6 +7,7 @@ import zipfile
 from pathlib import Path
 
 from api import config as cfgmod
+from api import db
 from api.services import pack, validation
 from tests.api.test_validation import _decider, _projet
 from tests.conftest import ecrire_config
@@ -101,6 +102,57 @@ def test_un_pack_perime_n_est_ni_montre_pret_ni_servi(client, conn, atelier):
     assert client.get(url).status_code == 404
     r = client.post(f"/api/lots/{lid}/jeu/preparer")
     assert r.status_code == 202 and isinstance(r.json()["tache_id"], int)
+
+
+def _lisez_moi(client, url: str, dossier: str) -> str:
+    with zipfile.ZipFile(io.BytesIO(client.get(url).content)) as z:
+        return z.read(f"{dossier}/{pack.LISEZ_MOI}").decode("utf-8")
+
+
+def test_un_pack_se_refait_quand_le_nom_du_projet_change(client, conn, atelier):
+    lid, _, _ = _au_jeu(client, conn, atelier)
+    _travailler()
+    url = client.get(f"/api/lots/{lid}/jeu").json()["pack"]["telecharger"]["url"]
+
+    # Le projet change de nom : son pack, nommé d'après l'ancien, est à refaire.
+    assert client.patch(f"/api/lots/{lid}", json={"nom": "Port du nord"}).status_code == 200
+    p = client.get(f"/api/lots/{lid}/jeu").json()["pack"]
+    assert p["etat"] == "a_preparer" and p["telecharger"] is None
+    assert client.get(url).status_code == 404
+
+    assert client.post(f"/api/lots/{lid}/jeu/preparer").status_code == 202
+    _travailler()
+    p = client.get(f"/api/lots/{lid}/jeu").json()["pack"]
+    assert p["etat"] == "pret" and p["nom_zip"] == "port-du-nord.zip"
+    lisez_moi = _lisez_moi(client, p["telecharger"]["url"], "port-du-nord")
+    assert lisez_moi.startswith("PORT DU NORD : pack d'objets 3D")
+
+
+def test_un_pack_d_avant_se_refait_a_son_nom_d_aujourd_hui(client, conn, atelier):
+    """Un projet nommé d'office par Claude simulé (« Lot simulé 8ea4 ») avait son pack « lot-simule-8ea4.zip » ; la
+    migration 022 lui rend le début de sa demande pour nom : le pack se refait sous ce nom, sans migration des packs.
+    """
+    lid, _, _ = _au_jeu(client, conn, atelier)
+    conn.execute(
+        "UPDATE lots SET nom = 'Lot simulé 8ea4', nom_propose = 'Lot simulé 8ea4' WHERE id = ?",
+        (lid,),
+    )
+    conn.commit()
+    _travailler()
+    p = client.get(f"/api/lots/{lid}/jeu").json()["pack"]
+    assert p["etat"] == "pret" and p["nom_zip"] == "lot-simule-8ea4.zip"
+    ancien = p["telecharger"]["url"]
+
+    conn.execute("DELETE FROM migrations WHERE version = 22")
+    assert 22 in db.appliquer_migrations(conn)
+    p = client.get(f"/api/lots/{lid}/jeu").json()["pack"]
+    assert p["etat"] == "a_preparer" and client.get(ancien).status_code == 404
+
+    assert client.post(f"/api/lots/{lid}/jeu/preparer").status_code == 202
+    _travailler()
+    p = client.get(f"/api/lots/{lid}/jeu").json()["pack"]
+    assert p["etat"] == "pret" and p["nom_zip"] == "des-amphores.zip"
+    assert _lisez_moi(client, p["telecharger"]["url"], "des-amphores").startswith("DES AMPHORES : ")
 
 
 def test_un_echec_ne_laisse_aucun_zip_a_moitie(client, conn, atelier):

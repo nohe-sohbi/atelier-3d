@@ -24,7 +24,7 @@ from api import config as cfgmod
 from api import db
 from api.adapters import get_meshy
 from api.adapters.meshy.base import IMAGES_REFERENCE_PAR_OBJET
-from api.services import echecs, evenements
+from api.services import adresses, echecs, evenements, plafond
 from api.services import generateurs_registre as registre
 from api.services import lots as lots_svc
 from api.services.routage import GENERATEUR_IA, VOIES_PAS_CONSTRUITES
@@ -34,7 +34,8 @@ FACONS = (IA, SCRIPT)
 NOMS = {IA: "par IA", SCRIPT: "par script"}
 
 
-# La façon d'un objet se choisit sur sa ligne tant que sa liste n'est pas validée ; ensuite, seulement par `changer`.
+# La façon d'un objet se choisit sur sa ligne tant qu'il n'est pas parti à la Fabrication (api/services/objets.py) ;
+# ensuite, seulement par `changer`, depuis sa carte ou la Validation.
 PAR_LA_CARTE = (
     "la façon d'un objet lancé ne se change plus sur sa ligne : elle se change depuis sa carte, à la Fabrication, "
     "ou depuis la Validation, au prix affiché"
@@ -49,21 +50,20 @@ class PrixChange(RuntimeError):
     """Le prix que portait le bouton cliqué n'est plus celui du geste (409) : rien n'est lancé."""
 
 
-def _credits(n: int) -> str:
-    return "gratuit" if not n else f"{n} crédit{'s' if n > 1 else ''}"
-
-
-def verifier_prix(affiche: int | None, prix: int) -> None:
+def verifier_prix(
+    affiche: int | None, prix: int, relire: str = "Relis la carte avant de recommencer."
+) -> None:
     """Le prix affiché engage le clic. `affiche` : le prix que portait le bouton cliqué, en crédits (`corps.prix` ;
     None quand le clic n'en porte pas : rien n'est vérifié) ; `prix` : ce que le geste coûterait maintenant, calculé
     par la règle qui écrit le bouton. S'ils diffèrent (une carte pas relue, un second onglet), le geste est refusé
-    (PrixChange) avant que rien ne parte."""
+    (PrixChange) avant que rien ne parte. `relire` : ce qu'il faut relire, sur l'écran du bouton."""
     if affiche is None or affiche == prix:
         return
-    maintenant = f"coûterait maintenant {_credits(prix)}" if prix else "serait maintenant gratuit"
+    maintenant = (
+        f"coûterait maintenant {lots_svc.prix_texte(prix)}" if prix else "serait maintenant gratuit"
+    )
     raise PrixChange(
-        f"Le prix a changé : ce geste {maintenant}, pas « {_credits(affiche)} ». "
-        "Relis la carte avant de recommencer."
+        f"Le prix a changé : ce geste {maintenant}, pas « {lots_svc.prix_texte(affiche)} ». {relire}"
     )
 
 
@@ -91,15 +91,24 @@ def ensuite(cfg: dict, par_objet: bool = False) -> str | None:
         return None
     return (
         "Ensuite, si les contrôles ratent, l'app commande seule un nouvel objet : "
-        f"{lots_svc._pluriel(prix_ia(cfg)[1], 'crédit', 'crédits')}, {relances} fois au plus"
+        f"{lots_svc.prix_texte(prix_ia(cfg)[1])}, {relances} fois au plus"
         f"{' par objet' if par_objet else ''}."
+    )
+
+
+def note_des_relances(cfg: dict) -> str:
+    """La note de « Relances automatiques » dans Réglages : ce que coûte chaque relance, au tarif de Meshy (« Un objet
+    fait par IA qui rate ses contrôles est recommandé à Meshy : 30 crédits chaque fois. »)."""
+    return (
+        "Un objet fait par IA qui rate ses contrôles est recommandé à Meshy : "
+        f"{lots_svc.prix_texte(prix_ia(cfg)[1])} chaque fois."
     )
 
 
 def texte(voie: str, cfg: dict) -> str | None:
     """« Par IA · 42 crédits », « Par script · gratuit » ; None pour une voie qui n'est pas une façon de fabriquer."""
     if voie == IA:
-        return f"Par IA · {_credits(prix_de(IA, cfg))}"
+        return f"Par IA · {lots_svc.prix_texte(prix_de(IA, cfg))}"
     if voie == SCRIPT:
         return "Par script · gratuit"
     return None
@@ -126,15 +135,6 @@ def motif_a_choisir(o: dict, generateurs: dict | None = None) -> str:
     script quand il en a un, il est gratuit ; sinon par IA)."""
     comment = NOMS[SCRIPT if script_pour(o, generateurs) else IA]
     return f"L'app ne sait pas fabriquer cet objet ainsi · Refaire {comment}"
-
-
-def choix(o: dict, cfg: dict, generateurs: dict | None = None) -> list[dict]:
-    """Sur la ligne d'un objet « mixte » ou « cc0 » d'une liste pas encore validée : les façons qu'il peut prendre,
-    avec leur prix ([{texte, voie}]). Vide pour tout autre objet."""
-    if not a_choisir(o) or o["etape"] != "brief":
-        return []
-    voies = [IA] + ([SCRIPT] if script_pour(o, generateurs) else [])
-    return [{"texte": texte(v, cfg), "voie": v} for v in voies]
 
 
 # --- changer de façon --------------------------------------------------------------------------------------
@@ -184,8 +184,8 @@ def question(o: dict, voie: str, cfg: dict, essai_a_refaire: bool = False) -> st
         images, objet = prix_ia(cfg)
         apres = ensuite(cfg)
         return (
-            f"« {o['nom']} » repart par IA : {n} images maintenant ({_credits(images)}), puis l'objet "
-            f"({_credits(objet)}) quand tu lances sa fabrication. {suite}"
+            f"« {o['nom']} » repart par IA : {n} images maintenant ({lots_svc.prix_texte(images)}), puis l'objet "
+            f"({lots_svc.prix_texte(objet)}) quand tu lances sa fabrication. {suite}"
             f"{' ' + apres if apres else ''}"
         )
     return f"« {o['nom']} » repart par script : Blender dessine {n} versions, sans crédit. {suite}"
@@ -209,13 +209,16 @@ def actions(
         if refus(conn, o, voie, generateurs) is not None:
             continue
         prix = prix_de(voie, cfg)
+        # « Refaire par IA · 42 crédits » au-delà du plafond Meshy : il le dit et ne se clique pas.
+        depasse = plafond.depassement(conn, cfg, prix)
         boutons.append(
             {
-                "texte": f"Refaire {NOMS[voie]} · {_credits(prix)}",
+                "texte": f"Refaire {NOMS[voie]} · {lots_svc.prix_texte(prix)}{plafond.suffixe(depasse)}",
                 "post": f"/api/lots/{lot_id}/objets/{o['id']}/facon",
                 "corps": {"voie": voie, "prix": prix},
                 "confirmation": question(o, voie, cfg, essai_a_refaire),
-                "puis": f"/lots/{lot_id}/references",
+                "puis": adresses.projet(lot_id, "references"),
+                **({"desactive": True} if depasse else {}),
             }
         )
     return boutons
@@ -234,11 +237,13 @@ def changer(
     (la tâche renvoyée : 4 images par Meshy, payées maintenant, ou 4 versions dessinées par Blender, sans crédit).
     Sa façon est désormais choisie à la main. Refusé (ChangementImpossible) pour un objet retiré, pendant qu'un
     travail tourne pour lui, et sans confirmation (le message est alors la question) ; refusé aussi (PrixChange)
-    quand le bouton cliqué affichait un autre prix (`prix`) que celui du geste. L'état est relu et changé d'un
-    seul geste : un double clic ne prépare pas deux séries."""
+    quand le bouton cliqué affichait un autre prix (`prix`) que celui du geste. L'état est relu, changé et la série
+    demandée dans une seule transaction : un double clic ne prépare pas deux séries."""
     # Import local : le Look lit les façons (`facons.script_pour`), pas l'inverse.
     from api.services import references
 
+    # Le fichier du style se lit avant de prendre la main sur la base.
+    _, style = references._style_du_lot(conn, lots_svc._ligne(conn, lot_id))
     with db.transaction(conn):
         o = next(
             (x for x in lots_svc.objets_du_lot(conn, lot_id) if x["id"] == objet_id),
@@ -250,6 +255,7 @@ def changer(
         if motif:
             raise ChangementImpossible(motif)
         verifier_prix(prix, prix_de(voie, cfg))
+        plafond.verifier(conn, cfg, prix_de(voie, cfg))
         if not confirme:
             raise ChangementImpossible(question(o, voie, cfg, lots_svc.essai_accepte(conn, lot_id)))
         conn.execute(
@@ -265,12 +271,13 @@ def changer(
             "facon_changee",
             f"{o['nom']} repart {NOMS[voie]}",
             "Il repasse par le Look, puis par la Fabrication.",
-            lien=f"/lots/{lot_id}/references",
+            lien=adresses.projet(lot_id, "references"),
             lot_id=lot_id,
             objet_id=objet_id,
         )
         lots_svc.synchroniser_etat(conn, lot_id)
-    return references.preparer(conn, cfg, lot_id, objet_id)
+        o = next(x for x in lots_svc.objets_du_lot(conn, lot_id) if x["id"] == objet_id)
+        return references.preparer_dans(conn, cfg, lot_id, o, style)
 
 
 # --- l'histoire d'un objet ---------------------------------------------------------------------------------

@@ -23,7 +23,7 @@ def _objet(id_asset: str) -> bpy.types.Object:
         maillages = [o for o in bpy.data.objects if o.type == "MESH"]
         if len(maillages) != 1:
             raise normalize.NormalisationImpossible(
-                f"objet {id_asset} introuvable dans la génération ({len(maillages)} maillages)"
+                f"objet {id_asset} introuvable dans le fichier construit ({len(maillages)} maillages)"
             )
         obj = maillages[0]
     return obj

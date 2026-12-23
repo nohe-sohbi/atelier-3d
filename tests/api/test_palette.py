@@ -74,7 +74,40 @@ def test_route_palette(client):
         "/api/styles/palette",
         files=[("fichiers", ("notes.png", b"pas une image", "image/png"))],
     )
-    assert r.status_code == 422 and "pas lisible" in r.json()["erreur"]
+    # Refusé comme à son dépôt avec le style, sous le champ des images.
+    assert r.status_code == 422 and r.json()["champs"] == {
+        "fichiers": "Ce fichier n'est pas une image"
+    }
+
+
+def _carre(cote: int) -> bytes:
+    tampon = io.BytesIO()
+    Image.new("RGB", (cote, cote), (181, 88, 46)).save(tampon, "PNG")
+    return tampon.getvalue()
+
+
+def test_la_palette_refuse_ce_que_le_depot_refuserait_avant_que_le_style_ne_soit_cree(client):
+    """Nouveau style : chaque image choisie est vérifiée à la palette comme à son dépôt avec le style, toutes, même
+    au-delà des 10 que la palette lit ; une image refusée l'est avant que le style ne soit créé, sous le champ des
+    images."""
+    bonne = ("fichiers", ("a.png", _image([(181, 88, 46)]), "image/png"))
+    r = client.post(
+        "/api/styles/palette",
+        files=[bonne, ("fichiers", ("petite.png", _carre(16), "image/png"))],
+    )
+    assert r.status_code == 422
+    assert r.json()["champs"] == {
+        "fichiers": "Une image de 32 × 32 px au moins (16 × 16 aujourd'hui)"
+    }
+    assert "petite.png" in r.json()["erreur"]
+    onzieme = ("fichiers", ("vue-du-port.png", b"un texte renomme en .png", "image/png"))
+    r = client.post("/api/styles/palette", files=[bonne] * palette.MAX_IMAGES + [onzieme])
+    assert r.status_code == 422
+    assert r.json()["champs"] == {"fichiers": "Ce fichier n'est pas une image"}
+    assert "vue-du-port.png" in r.json()["erreur"]
+    # Onze bonnes images : toutes vérifiées, la palette lue dans les dix premières.
+    r = client.post("/api/styles/palette", files=[bonne] * (palette.MAX_IMAGES + 1))
+    assert r.status_code == 200 and r.json()["images"] == palette.MAX_IMAGES
 
 
 # --- Les couleurs d'un objet fini face à la palette ------------------------------------------------------------------

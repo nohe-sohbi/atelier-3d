@@ -522,9 +522,9 @@ def test_un_objet_pas_decide_l_essai_dit_le_compte_de_la_validation(atelier):
     )
     lien = pas_pret.get("lien") or {}
     attendu(
-        lien.get("texte") == ALLER_A_LA_VALIDATION and lien.get("vers") == f"/lots/{lot_id}/revue",
+        lien.get("texte") == ALLER_A_LA_VALIDATION and lien.get("vers") == f"/projets/{lot_id}/validation",
         f"le message de l'Essai devrait mener à la Validation (« {ALLER_A_LA_VALIDATION} », "
-        f"/lots/{lot_id}/revue) : {lien or None!r}",
+        f"/projets/{lot_id}/validation) : {lien or None!r}",
     )
 
     attendu(
@@ -650,7 +650,7 @@ def test_de_retour_a_l_essai_accepte_l_ecran_dit_sa_date_et_mene_au_jeu(atelier)
         f"acceptation {acceptation or None!r}",
     )
     bouton = acceptation.get("bouton") or {}
-    jeu = f"/lots/{lot_id}/jeu"
+    jeu = f"/projets/{lot_id}/jeu"
     attendu(
         bouton.get("texte") == ALLER_AU_JEU and bouton.get("vers") == jeu,
         f"le bouton de l'Essai devrait devenir « {ALLER_AU_JEU} », vers le Jeu ({jeu}) : {bouton or None!r}",

@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
+import { adresseProjet } from "../../adresses";
 import { api, messageErreur } from "../../api/client";
 import type { ActionApi, Generation as GenerationApi } from "../../api/types";
 import { Aide } from "../../components/Aide";
+import { allerA } from "../../components/champs";
 import { Chargement, Erreur } from "../../components/Etats";
 import { EtatDuWorker, ListeTaches } from "../../components/Taches";
 import { BoutonAction } from "./BoutonAction";
@@ -19,7 +21,8 @@ interface Props {
 }
 
 /** Où un geste a été refusé : le refus se dit là où le bouton a été cliqué. */
-type Endroit = "annonce" | "objets";
+/** Où le refus d'un geste se dit : sous l'annonce des échecs, ou sur la carte de l'objet (son identifiant). */
+type Endroit = "annonce" | number;
 
 /** Projet · 3 Fabrication : ce qui se fabrique, ce qui tourne, ce que ça coûte ; et, d'abord, les objets en échec,
  *  avec ce qui ne va pas, quoi faire, et le prix de chaque reprise. */
@@ -36,6 +39,18 @@ export function Generation({ lotId, onChangement }: Props) {
   const montre = useRef<number | null>(null);
 
   const avancement = useRef<string | null>(null);
+
+  // Un geste refusé : la page descend jusqu'au refus, dit là où le bouton a été cliqué.
+  useEffect(() => {
+    if (alerte)
+      allerA(
+        document.getElementById(
+          alerte.ou === "annonce"
+            ? "refus-annonce"
+            : `refus-objet-${alerte.ou}`,
+        ),
+      );
+  }, [alerte]);
 
   const charger = useCallback(async () => {
     try {
@@ -126,7 +141,7 @@ export function Generation({ lotId, onChangement }: Props) {
         </div>
       ) : null}
       {alerte?.ou === "annonce" ? (
-        <div role="alert" className="brief__alerte">
+        <div id="refus-annonce" role="alert" className="brief__alerte">
           {alerte.texte}
         </div>
       ) : null}
@@ -201,23 +216,17 @@ export function Generation({ lotId, onChangement }: Props) {
 
           <section aria-labelledby="file-lot-h" className="generation__carte">
             <h2 id="file-lot-h" className="generation__h">
-              File du projet
+              Les objets du projet
             </h2>
             <p className="generation__texte">
-              Trois files tournent en parallèle : Blender (
-              {g.limites_files.blender ?? "?"} à la fois), Meshy (
-              {g.limites_files.meshy ?? "?"}) et ta carte graphique (
-              {g.limites_files.gpu ?? "?"}). Les tâches sont enregistrées : si
-              l'ordinateur s'éteint, elles reprennent au redémarrage.
+              Blender travaille sur{" "}
+              {pluriel(g.limites_files.blender ?? 1, "objet", "objets")} à la
+              fois, Meshy sur {g.limites_files.meshy ?? 1}. Les travaux sont
+              gardés : si l'ordinateur s'éteint, ils reprennent au redémarrage.
               {g.reutilises.length > 0
                 ? ` Réutilisés depuis ta bibliothèque, rien à fabriquer : ${g.reutilises.join(", ")}.`
                 : ""}
             </p>
-            {alerte?.ou === "objets" ? (
-              <div role="alert" className="brief__alerte">
-                {alerte.texte}
-              </div>
-            ) : null}
             {g.objets.length === 0 ? (
               <p className="secondaire">
                 Aucun objet à fabriquer dans ce projet : valide la liste
@@ -295,11 +304,20 @@ export function Generation({ lotId, onChangement }: Props) {
                         <div className="generation__actions">
                           {boutons(
                             o.actions,
-                            "objets",
+                            o.id,
                             "bouton bouton--petit",
                             o.nom,
                           )}
                         </div>
+                        {alerte?.ou === o.id ? (
+                          <p
+                            id={`refus-objet-${o.id}`}
+                            role="alert"
+                            className="refus-du-geste"
+                          >
+                            {alerte.texte}
+                          </p>
+                        ) : null}
                         {o.ensuite ? (
                           <p className="generation__ensuite">{o.ensuite}</p>
                         ) : null}
@@ -336,11 +354,20 @@ export function Generation({ lotId, onChangement }: Props) {
                           ) : null}
                           {boutons(
                             o.actions,
-                            "objets",
+                            o.id,
                             "bouton bouton--petit",
                             o.nom,
                           )}
                         </div>
+                        {alerte?.ou === o.id ? (
+                          <p
+                            id={`refus-objet-${o.id}`}
+                            role="alert"
+                            className="refus-du-geste"
+                          >
+                            {alerte.texte}
+                          </p>
+                        ) : null}
                         {/* L'avertissement suit le bouton : un objet revenu au Look garde « Refaire » sur sa carte. */}
                         {o.ensuite ? (
                           <p className="generation__ensuite">{o.ensuite}</p>
@@ -355,37 +382,14 @@ export function Generation({ lotId, onChangement }: Props) {
 
           <section aria-labelledby="taches-lot-h" className="generation__carte">
             <h2 id="taches-lot-h" className="generation__h">
-              Tâches du projet
+              Travaux du projet
             </h2>
             <ListeTaches
               taches={g.taches}
               onChangement={changement}
-              vide="Aucune tâche pour ce projet pour l'instant."
+              vide="Aucun travail pour ce projet pour l'instant."
             />
           </section>
-
-          <div className="generation__pied">
-            <Link to={`/lots/${lotId}/references`} className="bouton">
-              Retour aux références
-            </Link>
-            {t.prets_revue > 0 ? (
-              <Link
-                to={`/lots/${lotId}/revue`}
-                className="bouton bouton--primaire"
-              >
-                Valider les objets · {pluriel(t.prets_revue, "prêt", "prêts")}
-              </Link>
-            ) : (
-              <button
-                type="button"
-                className="bouton bouton--primaire"
-                disabled
-                title="Aucun objet prêt à valider"
-              >
-                Valider les objets · 0 prêt
-              </button>
-            )}
-          </div>
         </div>
 
         <aside
@@ -394,11 +398,11 @@ export function Generation({ lotId, onChangement }: Props) {
         >
           <div>
             <h2 id="generateurs-h" className="generation__h">
-              Générateurs branchés
+              Ce qui fabrique tes objets
             </h2>
             <p className="generation__texte">
-              Chacun est un adaptateur interchangeable. Tu en changes sans
-              toucher au style, aux tests ni à la bibliothèque.
+              Un script construit l'objet dans Blender, sans crédit ; sinon
+              Meshy le fabrique par IA, à son prix.
             </p>
           </div>
           <ul role="list" className="generation__generateurs">
@@ -412,10 +416,32 @@ export function Generation({ lotId, onChangement }: Props) {
               </li>
             ))}
           </ul>
-          <Link to="/generateurs" className="bouton">
-            Gérer les générateurs
-          </Link>
         </aside>
+
+        {/* Les gestes de l'étape viennent en dernier, après l'encart : l'ordre du clavier suit la lecture. Au téléphone,
+            ils restent visibles en bas, au-dessus des onglets, comme aux autres étapes. */}
+        <div className="generation__pied barre-etape">
+          <Link to={adresseProjet(lotId, "references")} className="bouton">
+            ← Retour au Look
+          </Link>
+          {t.prets_revue > 0 ? (
+            <Link
+              to={adresseProjet(lotId, "revue")}
+              className="bouton bouton--primaire"
+            >
+              {`Valider les objets · ${pluriel(t.prets_revue, "prêt", "prêts")} →`}
+            </Link>
+          ) : (
+            <button
+              type="button"
+              className="bouton bouton--primaire"
+              disabled
+              title="Aucun objet prêt à valider"
+            >
+              Valider les objets · 0 prêt →
+            </button>
+          )}
+        </div>
       </div>
     </>
   );

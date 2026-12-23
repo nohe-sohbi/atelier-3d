@@ -7,7 +7,13 @@ import {
   useState,
 } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { api, messageErreur } from "../../api/client";
+import { adresseProjet } from "../../adresses";
+import {
+  api,
+  champsRefuses,
+  messageErreur,
+  type ChampsRefuses,
+} from "../../api/client";
 import { signalerChangement } from "../../api/rafraichissement";
 import type {
   AvisObjet,
@@ -16,12 +22,19 @@ import type {
   ObjetValidation,
   ValidationVue,
 } from "../../api/types";
+import { ZoneDeTexte } from "../../components/Champ";
+import { allerAuPremierChampEnErreur } from "../../components/champs";
 import { Chargement, Erreur, EtatVide } from "../../components/Etats";
 import { Fenetre } from "../../components/Fenetre";
 import { BoutonAction } from "./BoutonAction";
 import type { OutilsScene } from "./Scene3D";
 import { pluriel } from "./commun";
 import "./Validation.css";
+
+/** Tes remarques pour « Corriger » : 600 caractères au plus (la règle de l'API). */
+const REMARQUES_MAX = 600;
+/** Aucun champ refusé, le même d'un rendu à l'autre : la fiche ne descend jusqu'à un champ que quand son refus change. */
+const SANS_REFUS: ChampsRefuses = {};
 
 interface Props {
   lotId: number;
@@ -104,6 +117,23 @@ export function Validation({ lotId, onChangement }: Props) {
   const [notification, setNotification] = useState<Notification | null>(null);
   const [occupe, setOccupe] = useState(false);
   const [alerte, setAlerte] = useState<string | null>(null);
+  // Ce que le refus d'une décision dit sous ses champs (« texte » : tes remarques, « notes » : les défauts pointés).
+  const [champsDecision, setChampsDecision] = useState<ChampsRefuses>({});
+  // L'objet dont la décision a été refusée : seule sa fiche dit le refus, jamais celle d'un objet choisi pendant que la
+  // décision partait.
+  const [refusPour, setRefusPour] = useState<number | null>(null);
+  // Les objets choisis dans la file (un clic, « Précédent », « Suivant ») : une décision qui finit après ne reprend
+  // pas l'écran à l'utilisateur. Un autre objet choisi, le refus d'une décision s'efface : une fiche rouverte repart de
+  // zéro.
+  const choix = useRef(0);
+  const choisir = (id: number) => {
+    choix.current += 1;
+    if (id !== courantId) {
+      setAlerte(null);
+      setChampsDecision({});
+    }
+    setCourantId(id);
+  };
   // « Revenir dessus » sur un projet dont l'essai est accepté : l'objet attend la confirmation.
   const [retour, setRetour] = useState<ObjetValidation | null>(null);
   const fermerRetour = useCallback(() => setRetour(null), []);
@@ -175,11 +205,16 @@ export function Validation({ lotId, onChangement }: Props) {
     }
     setOccupe(true);
     setAlerte(null);
+    setChampsDecision({});
+    const choixAuDepart = choix.current;
     try {
-      await api<ObjetValidation>(`/lots/${lotId}/objets/${objet.id}/decision`, {
-        method: "POST",
-        body: JSON.stringify({ decision, ...corps }),
-      });
+      const decide = await api<ObjetValidation>(
+        `/lots/${lotId}/objets/${objet.id}/decision`,
+        {
+          method: "POST",
+          body: JSON.stringify({ decision, ...corps }),
+        },
+      );
       signalerChangement();
       onChangement();
       const v = await api<ValidationVue>(`/lots/${lotId}/validation`);
@@ -190,19 +225,30 @@ export function Validation({ lotId, onChangement }: Props) {
       const prochain =
         v.objets.find((o) => o.etat === "a_valider" && o.id !== objet.id) ??
         v.objets.find((o) => o.etat === "a_valider");
-      if (decision === "annuler") {
-        setCourantId(objet.id);
+      // Un objet choisi dans la file pendant que la décision partait reste à l'écran.
+      const libre = choix.current === choixAuDepart;
+      if (decide.deja) {
+        // Déjà décidé ainsi dans un autre onglet : l'écran relu le montre, et l'annonce dit quand (« Déjà gardé à
+        // 10 h 12 ») ; rien n'a changé, il n'y a rien à annuler.
+        if (libre) setCourantId(prochain?.id ?? objet.id);
+        annoncer({ texte: decide.annonce ?? "" });
+      } else if (decision === "annuler") {
+        if (libre) setCourantId(objet.id);
         setNotification(null);
       } else {
-        setCourantId(prochain?.id ?? objet.id);
+        if (libre) setCourantId(prochain?.id ?? objet.id);
+        // Le message vient du serveur, accordé avec l'objet (« Amphore gardée dans « Port de pêche » ») ; sans lui,
+        // une tournure sans accord. Le nom du projet se cite entre guillemets.
         if (decision === "garder")
           annoncer({
-            texte: `${objet.nom} est dans ta collection « ${v.collection} »`,
+            texte:
+              decide.annonce ??
+              `« ${objet.nom} » : objet gardé dans « ${v.collection} »`,
             annuler: () => void decider(objet, "annuler"),
           });
         else if (decision === "jeter")
           annoncer({
-            texte: `Objet jeté : ${objet.nom}`,
+            texte: decide.annonce ?? `« ${objet.nom} » : objet jeté`,
             annuler: () => void decider(objet, "annuler"),
           });
         else
@@ -211,11 +257,29 @@ export function Validation({ lotId, onChangement }: Props) {
               decision === "corriger"
                 ? `${objet.nom} : 4 nouveaux looks arrivent, avec tes remarques`
                 : `${objet.nom} retourne au Look`,
-            lien: { vers: `/lots/${lotId}/references`, nom: "Ouvrir le Look" },
+            lien: {
+              vers: adresseProjet(lotId, "references"),
+              nom: "Ouvrir le Look",
+            },
           });
       }
     } catch (e) {
-      setAlerte(messageErreur(e));
+      // Une remarque refusée se dit sous son champ ; un autre refus, sous les décisions : sur la fiche de cet objet.
+      const sousLesChamps = champsRefuses(e);
+      setRefusPour(objet.id);
+      setChampsDecision(sousLesChamps);
+      setAlerte(
+        Object.keys(sousLesChamps).length > 0 ? null : messageErreur(e),
+      );
+      // Décidé ailleurs entre-temps (« Déjà gardé à 10 h 12 : reviens dessus pour le jeter ») : l'écran se relit.
+      if (Object.keys(sousLesChamps).length === 0) {
+        try {
+          setDonnees(await api<ValidationVue>(`/lots/${lotId}/validation`));
+          onChangement();
+        } catch {
+          // l'écran reste tel qu'il était ; le refus est dit
+        }
+      }
     } finally {
       setOccupe(false);
     }
@@ -258,8 +322,8 @@ export function Validation({ lotId, onChangement }: Props) {
         titre="Rien à valider pour l'instant"
         texte="Les objets arrivent ici dès qu'ils sont fabriqués."
         enfants={
-          <Link to={`/lots/${lotId}/generation`} className="bouton">
-            Voir la fabrication
+          <Link to={adresseProjet(lotId, "generation")} className="bouton">
+            ← Voir la fabrication
           </Link>
         }
       />
@@ -272,6 +336,8 @@ export function Validation({ lotId, onChangement }: Props) {
   const montres = gardesSeuls ? gardes : donnees.objets;
   const courant = montres.find((o) => o.id === courantId) ?? montres[0]!;
   const dansLaFile = montres.filter((o) => !PAS_PRETS.has(o.etat));
+  // Le refus d'une décision ne se dit que sur la fiche de l'objet décidé.
+  const refusIci = refusPour === courant.id;
 
   if (donnees.fin && objetDemande === null && !gardesSeuls) {
     return (
@@ -303,9 +369,7 @@ export function Validation({ lotId, onChangement }: Props) {
 
   const aller = (sens: 1 | -1) => {
     const i = dansLaFile.findIndex((o) => o.id === courant.id);
-    setCourantId(
-      dansLaFile[(i + sens + dansLaFile.length) % dansLaFile.length]!.id,
-    );
+    choisir(dansLaFile[(i + sens + dansLaFile.length) % dansLaFile.length]!.id);
   };
 
   return (
@@ -323,7 +387,7 @@ export function Validation({ lotId, onChangement }: Props) {
                 className={`validation__vignette${o.id === courant.id ? " est-courante" : ""}${o.etat !== "a_valider" ? " est-decidee" : ""}`}
                 aria-label={`${o.nom}${o.etat === "a_valider" ? "" : ` : ${etatTexte(o)}`}`}
                 aria-current={o.id === courant.id ? "true" : undefined}
-                onClick={() => setCourantId(o.id)}
+                onClick={() => choisir(o.id)}
                 disabled={PAS_PRETS.has(o.etat)}
               >
                 {vignette(o) ? (
@@ -356,14 +420,14 @@ export function Validation({ lotId, onChangement }: Props) {
               className="bouton bouton--petit"
               onClick={() => aller(-1)}
             >
-              ← Précédent
+              Précédent
             </button>
             <button
               type="button"
               className="bouton bouton--petit"
               onClick={() => aller(1)}
             >
-              Suivant →
+              Suivant
             </button>
           </div>
         ) : null}
@@ -373,9 +437,9 @@ export function Validation({ lotId, onChangement }: Props) {
         key={courant.id}
         lotId={lotId}
         objet={courant}
-        collection={donnees.collection}
         occupe={occupe}
-        alerte={alerte}
+        alerte={refusIci ? alerte : null}
+        champs={refusIci ? champsDecision : SANS_REFUS}
         onDecider={(d, c) => decider(courant, d, c)}
         onRelire={charger}
       />
@@ -516,9 +580,10 @@ function FinValidation({
 interface FicheProps {
   lotId: number;
   objet: ObjetValidation;
-  collection: string;
   occupe: boolean;
   alerte: string | null;
+  /** Ce que le refus d'une décision dit sous ses champs. */
+  champs: ChampsRefuses;
   onDecider: (d: DecisionObjet, corps?: CorpsDecision) => void;
   /** L'écran se relit (un avis de l'IA demandé). */
   onRelire: () => void;
@@ -528,9 +593,9 @@ interface FicheProps {
 function FicheObjet({
   lotId,
   objet,
-  collection,
   occupe,
   alerte,
+  champs,
   onDecider,
   onRelire,
 }: FicheProps) {
@@ -551,7 +616,16 @@ function FicheObjet({
   /** Le refus d'un changement de façon (« Refaire par IA »), dit là où le bouton a été cliqué. */
   const [refus, setRefus] = useState<string | null>(null);
   const panneauRef = useRef<HTMLDivElement>(null);
+  /** Le panneau de décision ouvert (« Corriger », « Refaire » ou « Jeter ») : un seul à la fois. */
+  const sousRef = useRef<HTMLDivElement>(null);
   const sceneRef = useRef<HTMLDivElement>(null);
+  const remarquesRef = useRef<HTMLTextAreaElement>(null);
+
+  // Une remarque refusée : la page descend jusqu'à son champ, qui reçoit le focus.
+  useEffect(() => {
+    if ((champs.texte || champs.notes) && panneauRef.current)
+      allerAuPremierChampEnErreur(panneauRef.current);
+  }, [champs]);
 
   const decide = objet.etat !== "a_valider";
   const verdict = objet.verdict;
@@ -563,16 +637,18 @@ function FicheObjet({
 
   const versScene = () =>
     sceneRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+  // Un panneau s'ouvre en bas de la fiche, souvent depuis la barre « Décider » du téléphone : la page amène le panneau
+  // lui-même à l'écran, par son bas, où est ce qui confirme (sa marge de défilement le garde au-dessus de la barre et
+  // des onglets, Validation.css), et le focus y entre.
+  const montrerLePanneau = () => {
+    const sous = sousRef.current;
+    if (!sous) return;
+    sous.scrollIntoView?.({ behavior: "smooth", block: "end" });
+    sous.focus({ preventScroll: true });
+  };
   const ouvrir = (p: Panneau) => {
     setPanneau(p);
-    setTimeout(
-      () =>
-        panneauRef.current?.scrollIntoView({
-          behavior: "smooth",
-          block: "center",
-        }),
-      0,
-    );
+    if (p) setTimeout(montrerLePanneau, 0);
   };
   const repondre = (q: Question, r: Reponse) =>
     setReponses((x) => ({ ...x, [q]: r }));
@@ -630,23 +706,25 @@ function FicheObjet({
                   objet.faits?.tris.lod1 ?? null,
                   objet.faits?.tris.lod2 ?? null,
                 ]}
+                dimensions={dimensions ?? null}
                 outils={outils}
                 onOutils={setOutils}
                 pointage={pointage}
                 onPointage={setPointage}
                 onPastilleAjoutee={() => {
                   setNotes((n) => [...n, ""]);
-                  setPanneau("corriger");
+                  ouvrir("corriger");
+                }}
+                onPastilleTouchee={() => ouvrir("corriger")}
+                onSansPointer={() => {
+                  setPointage(false);
+                  ouvrir("corriger");
+                  // Le panneau est déjà amené à l'écran : le focus passe à tes remarques, sans autre défilement.
                   setTimeout(
-                    () =>
-                      panneauRef.current?.scrollIntoView({
-                        behavior: "smooth",
-                        block: "center",
-                      }),
+                    () => remarquesRef.current?.focus({ preventScroll: true }),
                     0,
                   );
                 }}
-                onPastilleTouchee={() => ouvrir("corriger")}
               />
             </Suspense>
           ) : (
@@ -986,16 +1064,18 @@ function FicheObjet({
               </dl>
             </details>
 
+            {/* Les décisions : sur téléphone et tablette, la barre « Décider » les porte, et la fiche ne les répète pas
+                (validation__declencheur) ; leurs panneaux s'ouvrent ici, depuis l'une ou l'autre. */}
             <div className="validation__boutons">
               <button
                 type="button"
-                className={`bouton bouton--primaire validation__garder${tousOui ? " est-conseille" : ""}`}
+                className={`bouton bouton--primaire validation__garder validation__declencheur${tousOui ? " est-conseille" : ""}`}
                 disabled={occupe}
                 onClick={() => onDecider("garder")}
               >
-                ✓ Garder dans {collection}
+                ✓ Garder
               </button>
-              <div className="validation__deux">
+              <div className="validation__deux validation__declencheur">
                 <button
                   type="button"
                   className="bouton"
@@ -1020,6 +1100,8 @@ function FicheObjet({
 
               {panneau === "corriger" ? (
                 <div
+                  ref={sousRef}
+                  tabIndex={-1}
                   className="validation__sous"
                   role="group"
                   aria-label="Corriger"
@@ -1059,22 +1141,31 @@ function FicheObjet({
                           montrer où ça ne va pas.
                         </p>
                       )}
-                      <label className="validation__champ">
-                        Tes remarques
-                        <textarea
+                      <div className="validation__champ">
+                        <label htmlFor={`remarques-${objet.id}`}>
+                          Tes remarques
+                        </label>
+                        <ZoneDeTexte
+                          ref={remarquesRef}
+                          id={`remarques-${objet.id}`}
                           className="champ"
                           rows={3}
-                          value={texte}
+                          large
+                          max={REMARQUES_MAX}
+                          compteur
+                          valeur={texte}
+                          erreur={champs.texte ?? champs.notes}
                           placeholder="Ex. terre cuite plus claire, anses plus épaisses"
-                          onChange={(e) => setTexte(e.target.value)}
+                          onChange={setTexte}
                         />
-                      </label>
+                      </div>
                       <button
                         type="button"
                         className="bouton bouton--primaire"
                         disabled={
                           occupe ||
-                          (!texte.trim() && !notes.some((n) => n.trim()))
+                          (!texte.trim() && !notes.some((n) => n.trim())) ||
+                          Boolean(objet.correction_depasse)
                         }
                         onClick={() =>
                           onDecider("corriger", {
@@ -1083,12 +1174,22 @@ function FicheObjet({
                           })
                         }
                       >
-                        Redessiner les looks
+                        Redessiner les looks ·{" "}
+                        {objet.credits_correction
+                          ? pluriel(
+                              objet.credits_correction,
+                              "crédit",
+                              "crédits",
+                            )
+                          : "gratuit"}
+                        {objet.correction_depasse
+                          ? ` · ${objet.correction_depasse}`
+                          : ""}
                       </button>
                     </>
                   ) : (
                     <p className="secondaire">
-                      Un objet fait par script se règle par ses variantes :
+                      Un objet fait par script se règle par ses versions :
                       utilise « Refaire » pour en choisir une autre.
                     </p>
                   )}
@@ -1097,6 +1198,8 @@ function FicheObjet({
 
               {panneau === "refaire" ? (
                 <div
+                  ref={sousRef}
+                  tabIndex={-1}
                   className="validation__sous"
                   role="group"
                   aria-label="Refaire"
@@ -1119,7 +1222,7 @@ function FicheObjet({
 
               <button
                 type="button"
-                className="bouton validation__jeter"
+                className="bouton validation__jeter validation__declencheur"
                 aria-expanded={panneau === "jeter"}
                 onClick={() => ouvrir(panneau === "jeter" ? null : "jeter")}
               >
@@ -1127,6 +1230,8 @@ function FicheObjet({
               </button>
               {panneau === "jeter" ? (
                 <div
+                  ref={sousRef}
+                  tabIndex={-1}
                   className="validation__sous"
                   role="group"
                   aria-label="Jeter"

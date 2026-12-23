@@ -73,6 +73,11 @@ def test_proposition_simulee_classee_et_routee(client, conn, cfg, atelier):
     objets = r["objets"]
     assert r["simule"] is True and r["proposition"]["etat"] == "terminee"
     assert 6 <= len(objets) <= 8 and all(o["nom"].startswith("Objet simulé") for o in objets)
+    # Des noms simples, « Objet simulé 4 » : la nature de chaque objet est une donnée, que ni son nom ni sa
+    # description ne redisent ; « mixte » n'est plus une façon de fabriquer et ne s'écrit nulle part, et l'objet en
+    # deux pièces ne parle pas de ses pièces (passé par IA, il n'en a plus).
+    assert [o["nom"] for o in objets] == [f"Objet simulé {i}" for i in range(1, len(objets) + 1)]
+    assert not any(mot in o["description"] for o in objets for mot in ("mixte", "pièce", "(", ")"))
     natures = {o["nature"] for o in objets}
     assert natures == {"geometrique", "ornemental", "mixte", "personnage"}
     par_nature = {}
@@ -86,16 +91,19 @@ def test_proposition_simulee_classee_et_routee(client, conn, cfg, atelier):
         and code[0]["generateur"] == "caisse"
         and code[0]["regle_id"] == 3
     )
+    # Sa taille vient du style, et sa ligne le dit.
     assert code[0]["dimensions"] == {
         "largeur": 0.6,
         "profondeur": 0.4,
         "hauteur": 0.4,
         "source": "style",
+        "origine": "du style",
     }
     a_creer = [o for o in par_nature["geometrique"] if o["voie"] == "a_creer"]
     assert (
         a_creer
         and a_creer[0]["dimensions"]["source"] == "claude"
+        and a_creer[0]["dimensions"]["origine"] == "proposée par Claude"
         and "Claude Code" in a_creer[0]["raison_voie"]
     )
     assert all(o["voie"] == "ia" and o["generateur"] == "meshy" for o in par_nature["ornemental"])
@@ -111,8 +119,9 @@ def test_proposition_simulee_classee_et_routee(client, conn, cfg, atelier):
     assert r["resume"]["credits_estimes"] == 42 * len(par_nature["ornemental"])
 
     tete = client.get(f"/api/lots/{lot['id']}").json()
+    # Claude simulé nomme le projet par les premiers mots de sa demande : sa première phrase, sans son point.
     assert (
-        tete["nom"].startswith("Lot simulé")
+        tete["nom"] == BESOIN.split(".")[0]
         and tete["nom_propose"] == tete["nom"]
         and tete["etape_courante"] == 1
     )
@@ -130,7 +139,7 @@ def test_proposition_simulee_classee_et_routee(client, conn, cfg, atelier):
         and cout["tache_id"] == r["proposition"]["id"]
     )
     ev = conn.execute("SELECT * FROM evenements WHERE type = 'liste_proposee'").fetchone()
-    assert "(simulée)" in ev["titre"] and ev["lien"] == f"/lots/{lot['id']}/brief"
+    assert "(simulée)" in ev["titre"] and ev["lien"] == f"/projets/{lot['id']}/objets"
 
 
 def test_reproposer_garde_les_decisions_et_le_nom(client, conn, cfg, atelier):
@@ -338,4 +347,253 @@ def test_reponse_reelle_non_simulee_n_est_pas_marquee(client, conn):
         "profondeur": 0.35,
         "hauteur": 0.9,
         "source": "style",
+        "origine": "du style",
     }
+
+
+def test_claude_simule_nomme_le_projet_par_les_premiers_mots_de_sa_demande():
+    from api.adapters.claude.simule import nom_tire_de
+
+    def nom(besoin):
+        return nom_tire_de(brief.prompt_utilisateur({"theme": "", "besoin": besoin}))
+
+    demande = "Des tonneaux, des caisses et une lanterne pour un petit port de pêche"
+    assert nom(demande) == demande
+    assert (
+        nom("Des contenants pour un port romain. Et du décor !")
+        == "Des contenants pour un port romain"
+    )
+    assert nom("Trois amphores…\nUn banc.") == "Trois amphores"
+    # Jamais le nom d'office d'avant.
+    assert "simulé" not in nom(demande)
+    # Le nom que reçoit l'app : 120 caractères au plus, coupé entre deux mots.
+    longue = "Des caisses " * 20
+    reponse = proposition_brief_simulee(
+        "", brief.prompt_utilisateur({"theme": "", "besoin": longue})
+    )
+    nom_lot = brief.valider_reponse(reponse)["nom_lot"]
+    assert len(nom_lot) <= 120 and longue.startswith(nom_lot) and not nom_lot.endswith(" ")
+
+
+def test_proposer_la_liste_dit_son_prix_avant_le_clic(client, conn, atelier):
+    """En simulé : « Proposer la liste · simulé, gratuit ». En réel, le prix au plus d'un appel à Claude (ses messages
+    comptés large, la réponse au plus long, au tarif du modèle réglé), comme l'avis de l'IA ; sans tarif connu pour le
+    modèle, le bouton le dit. Rien n'est appelé pour le dire."""
+    from api import config as cfgmod
+    from api.services import couts
+    from tests.conftest import ecrire_config
+
+    lot = _lot(client)
+    assert (
+        client.get(f"/api/lots/{lot['id']}/objets").json()["proposer"]
+        == "Proposer la liste · simulé, gratuit"
+    )
+    modele = next(iter(couts.TARIFS_CLAUDE))
+    ecrire_config(
+        atelier.config,
+        lambda c: c["services"]["claude"].update(
+            {"mode": "reel", "cle_api": "k-secret", "modele": modele}
+        ),
+    )
+    prix = brief.prix_au_plus(conn, cfgmod.charger(), lot | {"style_id": lot["style"]["id"]})
+    assert prix is not None and prix > 0
+    texte = client.get(f"/api/lots/{lot['id']}/objets").json()["proposer"]
+    assert texte == f"Proposer la liste · {prix:.2f}".replace(".", ",") + " $ au plus"
+    ecrire_config(atelier.config, lambda c: c["services"]["claude"].update({"modele": "inconnu"}))
+    assert (
+        client.get(f"/api/lots/{lot['id']}/objets").json()["proposer"]
+        == "Proposer la liste · prix inconnu (tarif du modèle absent)"
+    )
+
+
+def test_creer_dit_le_prix_de_proposer_les_objets_avant_le_clic(client, conn, atelier):
+    """Créer n'a pas encore de projet : l'API dit le prix de « Proposer les objets » (et de « Réessayer » après un envoi
+    raté) pour la demande tapée et le style choisi, par la même fonction que « Proposer la liste ». Rien n'est
+    enregistré ni demandé à Claude."""
+    from api import db
+    from api.services import couts
+    from tests.conftest import ecrire_config
+
+    style_id = client.get("/api/styles").json()["styles"][0]["id"]
+    demande = {"besoin": BESOIN, "style_id": style_id}
+    projets = db.une(conn, "SELECT COUNT(*) AS n FROM lots")["n"]
+    assert client.post("/api/lots/estimation-proposition", json=demande).json() == {
+        "proposer": "Proposer les objets · simulé, gratuit",
+        "reessayer": "Réessayer · simulé, gratuit",
+    }
+    modele = next(iter(couts.TARIFS_CLAUDE))
+    ecrire_config(
+        atelier.config,
+        lambda c: c["services"]["claude"].update(
+            {"mode": "reel", "cle_api": "k-secret", "modele": modele}
+        ),
+    )
+    estime = client.post("/api/lots/estimation-proposition", json=demande).json()
+    # Le même prix que « Proposer la liste » d'un projet de cette demande dans ce style.
+    lot = _lot(client, theme="", style_id=style_id)
+    proposer = client.get(f"/api/lots/{lot['id']}/objets").json()["proposer"]
+    prix = proposer.removeprefix("Proposer la liste · ")
+    assert prix.endswith(" $ au plus") and proposer != prix
+    assert estime == {
+        "proposer": f"Proposer les objets · {prix}",
+        "reessayer": f"Réessayer · {prix}",
+    }
+    # Sans demande tapée, rien à chiffrer : le bouton attend la phrase.
+    vide = client.post(
+        "/api/lots/estimation-proposition", json={"besoin": " ", "style_id": style_id}
+    )
+    assert vide.json()["proposer"] == "Proposer les objets"
+    assert (
+        db.une(conn, "SELECT COUNT(*) AS n FROM lots")["n"] == projets + 1
+    )  # le seul créé ici, par le test
+    assert not db.une(conn, "SELECT 1 FROM taches WHERE type = 'proposer_liste'")
+
+
+def test_relancer_une_demande_de_liste_dit_son_prix_et_le_verifie(client, conn, atelier):
+    """Relancer une demande de liste rappelle Claude : la liste des travaux dit son prix, « Relancer · simulé, gratuit »
+    en simulé, son prix au plus en réel (celui de « Proposer la liste »), et le clic le porte ; un écran resté sur
+    l'ancien prix est refusé, rien ne part."""
+    from api import config as cfgmod
+    from api.services import avis, couts
+    from api.services import lots as lots_svc
+    from tests.conftest import ecrire_config
+
+    lot = _lot(client)
+    tid = client.post(f"/api/lots/{lot['id']}/proposition").json()["tache_id"]
+    conn.execute("UPDATE taches SET etat = 'echouee' WHERE id = ?", (tid,))
+    conn.commit()
+
+    def bouton() -> dict:
+        lignes = {t["id"]: t for t in client.get("/api/worker/taches").json()["taches"]}
+        return lignes[tid]["relancer"]
+
+    assert bouton() == {"texte": "Relancer · simulé, gratuit", "corps": {"prix": 0}}
+    modele = next(iter(couts.TARIFS_CLAUDE))
+    ecrire_config(
+        atelier.config,
+        lambda c: c["services"]["claude"].update(
+            {"mode": "reel", "cle_api": "k-secret", "modele": modele}
+        ),
+    )
+    prix = brief.prix_au_plus(conn, cfgmod.charger(), lots_svc._ligne(conn, lot["id"]))
+    assert bouton() == {"texte": f"Relancer · {avis.au_plus(prix)}", "corps": {"prix": prix}}
+    # L'écran d'avant disait « simulé, gratuit » : Claude est passé en réel entre-temps.
+    r = client.post(f"/api/taches/{tid}/relancer", json={"prix": 0})
+    assert r.status_code == 409
+    assert r.json()["erreur"] == (
+        f"Le prix a changé : ce geste coûterait maintenant {avis.au_plus(prix)}, pas « simulé, gratuit ». "
+        "Relis l'écran avant de recommencer."
+    )
+    assert taches.lire_tache(conn, tid)["etat"] == "echouee"
+    assert client.post(f"/api/taches/{tid}/relancer", json={"prix": prix}).status_code == 200
+
+
+# --- « Reproposer la liste » garde les ajouts et les choix, ou prévient ----------------------------------------
+
+DEMANDE_A = "Du matériel de pêche pour une barque."
+DEMANDE_B = "Des amphores et des caisses pour un entrepôt du port."
+
+
+def test_reproposer_la_liste_garde_les_ajouts_ou_dit_les_choix_perdus(client, conn, cfg):
+    """Claude simulé tire sa liste de la demande : A et B donnent chacune 7 objets, dont le même scutum et le même
+    décor. Les choix faits sur la ligne d'objets que B ne repropose pas se disent d'abord, accordés
+    (« redimensionnée »), et la liste attend ; l'appel à Claude est noté quand même. La question suit les lignes
+    d'aujourd'hui ; une réponse pour une autre liste est refusée ; « Reproposer » remplace la liste, garde l'objet
+    ajouté à la main et les choix faits sur les objets reproposés, et recliqué ne change plus rien.
+    """
+    lid = _lot(client, besoin=DEMANDE_A)["id"]
+    objets = {o["nom"]: o for o in _proposer(client, conn, cfg, lid)["objets"]}
+    types = {n: o["type_objet"] for n, o in objets.items()}
+    assert (types["Objet simulé 1"], types["Objet simulé 6"]) == ("scutum", "decor simule 69")
+    ligne = f"/api/lots/{lid}/objets/{{}}"
+    conn.execute(
+        "UPDATE objets SET genre_nom = 'f' WHERE id = ?", (objets["Objet simulé 4"]["id"],)
+    )
+    conn.commit()
+    redimensionne = {"dimensions": {"largeur": 0.3, "profondeur": 0.3, "hauteur": 0.6}}
+    for nom, changement in (
+        ("Objet simulé 1", redimensionne),
+        ("Objet simulé 3", {"voie": "ia"}),
+        ("Objet simulé 4", redimensionne),
+        ("Objet simulé 5", {"retenu": False}),
+        ("Objet simulé 6", {"retenu": False}),
+    ):
+        assert client.patch(ligne.format(objets[nom]["id"]), json=changement).status_code == 200
+    taille = {"largeur": 0.35, "profondeur": 0.35, "hauteur": 0.9}
+    r = client.post(f"/api/lots/{lid}/objets", json={"nom": "Lanterne", "dimensions": taille})
+    assert r.status_code == 201
+    avant = [
+        (o["nom"], o["retire"], o["voie"])
+        for o in client.get(f"/api/lots/{lid}/objets").json()["objets"]
+    ]
+
+    client.patch(f"/api/lots/{lid}", json={"besoin": DEMANDE_B})
+    vue = _proposer(client, conn, cfg, lid)
+    question = vue["reproposition"]
+    # Le scutum et le décor, que B repropose, n'y sont pas : leurs choix les suivront.
+    assert question["texte"] == (
+        "3 choix seront perdus : « Objet simulé 3 » passé par IA, « Objet simulé 4 » redimensionnée, "
+        "« Objet simulé 5 » décoché"
+    )
+    assert [o["texte"] for o in question["actions"]] == ["Reproposer", "Annuler"]
+    reproposer, annuler = question["actions"]
+    assert reproposer["post"] == f"/api/lots/{lid}/proposition/appliquer"
+    assert [(o["nom"], o["retire"], o["voie"]) for o in vue["objets"]] == avant
+    claude = "SELECT COUNT(*) AS n FROM couts WHERE service = 'claude'"
+    assert conn.execute(claude).fetchone()["n"] == 2
+    ev = conn.execute(
+        "SELECT texte FROM evenements WHERE type = 'liste_proposee' ORDER BY id DESC LIMIT 1"
+    ).fetchone()
+    assert ev["texte"] == f"7 objets proposés ; {question['texte']} · Réponds à l'étape Objets."
+
+    # La question suit les lignes d'aujourd'hui : l'objet recoché n'est plus un choix perdu.
+    client.patch(ligne.format(objets["Objet simulé 5"]["id"]), json={"retenu": True})
+    texte = client.get(f"/api/lots/{lid}/objets").json()["reproposition"]["texte"]
+    assert texte.startswith("2 choix seront perdus : ") and "Objet simulé 5" not in texte
+    # Une réponse pour une autre liste : refusée, rien ne change.
+    r = client.post(annuler["post"], json={"proposition": 999})
+    assert r.status_code == 409 and r.json()["erreur"] == brief.AUTRE_LISTE
+    assert client.get(f"/api/lots/{lid}/objets").json()["reproposition"] is not None
+
+    # « Reproposer » : la liste de B, puis la lanterne ajoutée à la main ; le scutum garde sa taille, le décor reste
+    # décoché.
+    r = client.post(reproposer["post"], json=reproposer["corps"])
+    assert r.status_code == 200 and r.json()["reproposition"] is None
+    lignes = {o["type_objet"]: o for o in r.json()["objets"]}
+    noms = [o["nom"] for o in r.json()["objets"]]
+    assert noms == [f"Objet simulé {i}" for i in range(1, 8)] + ["Lanterne"]
+    assert (
+        lignes["objet simule 1"]["voie"] == "a_creer"
+    )  # « passé par IA » s'est perdu avec l'ancien objet
+    assert lignes["scutum"]["dimensions"]["origine"] == "à la main"
+    assert lignes["decor simule 69"]["retire"] is True
+    # Recliqué (un double clic, un autre onglet) : rien ne change plus.
+    r = client.post(reproposer["post"], json=reproposer["corps"])
+    assert r.status_code == 200 and [o["nom"] for o in r.json()["objets"]] == noms
+
+
+def test_une_liste_qui_attend_ne_vaut_plus_une_fois_la_liste_validee(client, conn, cfg):
+    """Une liste reproposée attend sa réponse ; « Choisir les looks » valide la liste d'aujourd'hui : celle qui
+    attendait ne vaut plus, rien ne la remet, et la liste ne se repropose plus."""
+    lid = _lot(client, besoin=DEMANDE_A)["id"]
+    objets = _proposer(client, conn, cfg, lid)["objets"]
+    perdu = next(o for o in objets if o["type_objet"] == "objet simule 81")
+    client.patch(f"/api/lots/{lid}/objets/{perdu['id']}", json={"retenu": False})
+    client.patch(f"/api/lots/{lid}", json={"besoin": DEMANDE_B})
+    question = _proposer(client, conn, cfg, lid)["reproposition"]
+    assert question is not None
+    for o in client.get(f"/api/lots/{lid}/objets").json()["objets"]:
+        if o["voie"] == "a_creer" and not o["retire"]:
+            client.patch(f"/api/lots/{lid}/objets/{o['id']}", json={"retenu": False})
+    assert client.post(f"/api/lots/{lid}/valider-brief").status_code == 200
+
+    assert client.get(f"/api/lots/{lid}/objets").json()["reproposition"] is None
+    avant = [o["nom"] for o in client.get(f"/api/lots/{lid}/objets").json()["objets"]]
+    reproposer = question["actions"][0]
+    r = client.post(reproposer["post"], json=reproposer["corps"])
+    assert r.status_code == 200 and [o["nom"] for o in r.json()["objets"]] == avant
+    r = client.post(f"/api/lots/{lid}/proposition")
+    assert (
+        r.status_code == 409
+        and r.json()["erreur"] == "La liste est validée : elle ne se repropose plus"
+    )

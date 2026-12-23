@@ -4,6 +4,8 @@ peut repartir par IA, au prix affiché ; son histoire garde ses fabrications."""
 
 import hashlib
 import re
+from datetime import datetime, timedelta
+from urllib.parse import parse_qs, urlsplit
 
 from tests.acceptance.acceptance_banc import attendu, phrase
 
@@ -69,13 +71,23 @@ def _action(actions: list[dict] | None, texte: str) -> dict | None:
     return next((a for a in actions or [] if a.get("texte") == texte), None)
 
 
-def _invitent_a_essayer(actions: list[dict], lot_id: int) -> list[dict]:
-    """Les actions qui invitent à essayer : leur texte (« Essayer… ») ou leur lien, vers l'Essai."""
+def _mene_a_l_essai(adresse) -> bool:
+    """L'adresse mène à l'Essai, quelle que soit sa forme (« /projets/3/essai », « /lots/3/essai/ »,
+    « /projets/3?etape=essai ») : un morceau de son chemin, ou la valeur d'un de ses paramètres, est « essai »."""
+    morceaux = urlsplit(str(adresse or ""))
+    chemin = [m.casefold() for m in morceaux.path.split("/") if m]
+    valeurs = [v.casefold() for vs in parse_qs(morceaux.query).values() for v in vs]
+    return "essai" in chemin or "essai" in valeurs
+
+
+def _invitent_a_essayer(actions: list[dict]) -> list[dict]:
+    """Les actions qui invitent à essayer : leur texte (« Essayer… », « Aller à l'Essai »), ou l'une de leurs adresses
+    (vers, lien, puis, post), qui mène à l'Essai."""
     return [
         a
         for a in actions
-        if "essay" in str(a.get("texte") or "").lower()
-        or str(a.get("vers") or "").rstrip("/") == f"/lots/{lot_id}/essai"
+        if re.search(r"\bessa[iy]", str(a.get("texte") or ""), re.IGNORECASE)
+        or any(_mene_a_l_essai(a.get(cle)) for cle in ("vers", "lien", "puis", "post"))
     ]
 
 
@@ -293,7 +305,7 @@ def test_revenir_dessus_au_jeu_se_confirme_d_abord(atelier):
 def test_tous_jetes_la_validation_et_projets_disent_aucun_objet_garde(atelier):
     lot_id, _ = _tous_jetes(atelier)
     archiver = f"/api/lots/{lot_id}/archiver"
-    revue = f"/lots/{lot_id}/revue"
+    validation = f"/projets/{lot_id}/validation"
 
     vue = atelier.validation(lot_id)
     fin = vue.get("fin") or {}
@@ -311,7 +323,7 @@ def test_tous_jetes_la_validation_et_projets_disent_aucun_objet_garde(atelier):
         not sans_retour,
         f"la Validation devrait proposer « {REVENIR} » sur chaque objet jeté : pas sur {sans_retour}",
     )
-    invitent = _invitent_a_essayer(actions, lot_id)
+    invitent = _invitent_a_essayer(actions)
     attendu(not invitent, f"la Validation ne devrait pas inviter à essayer : {invitent}")
 
     ligne = _dans(atelier.projets("tous"), lot_id)
@@ -322,13 +334,13 @@ def test_tous_jetes_la_validation_et_projets_disent_aucun_objet_garde(atelier):
     )
     actions = ligne.get("actions") or []
     attendu(
-        (_action(actions, REVENIR) or {}).get("vers") == revue
+        (_action(actions, REVENIR) or {}).get("vers") == validation
         and (_action(actions, ARCHIVER) or {}).get("post") == archiver,
-        f"la ligne du projet {lot_id} devrait proposer « {REVENIR} » ({revue}) et « {ARCHIVER} » ({archiver}) : "
+        f"la ligne du projet {lot_id} devrait proposer « {REVENIR} » ({validation}) et « {ARCHIVER} » ({archiver}) : "
         f"actions {actions}",
     )
     invitent = _invitent_a_essayer(
-        [*actions, {"texte": ligne.get("action"), "vers": ligne.get("lien")}], lot_id
+        [*actions, {"texte": ligne.get("action"), "vers": ligne.get("lien")}]
     )
     attendu(
         not invitent,
@@ -580,16 +592,16 @@ def test_l_avis_de_l_ia_simule_lit_les_5_vues_et_ne_coute_rien(atelier):
 
 
 # Ce que la Validation dit d'un objet fait par IA quand Meshy est simulé : d'où il vient, en toutes lettres.
-FAITE_PAR_MESHY_SIMULE = "Faite par Meshy (simulé) d'après ton look · fabrication n° 1"
+FAITE_PAR_MESHY_SIMULE = "Fabrication n° 1 · par Meshy (simulé), d'après ton look"
 
 
 @phrase(
     "V-10",
-    "En simulé, la Validation dit d'un objet fait par IA « Faite par Meshy (simulé) d'après ton look · fabrication "
-    "n° 1 ».",
+    "En simulé, la Validation dit d'un objet fait par IA « Fabrication n° 1 · par Meshy (simulé), d'après ton "
+    "look ».",
     statut="validated",
 )
-def test_en_simule_la_validation_dit_faite_par_meshy_simule(atelier):
+def test_en_simule_la_validation_dit_fabrication_par_meshy_simule(atelier):
     mode = atelier.lire("/reglages")["services"]["meshy"]["mode"]
     attendu(mode == "simule", f"Meshy devrait être en mode simulé (le réglage du banc) : mode {mode!r}")
     lot_id, objets = atelier.projet_a_valider(BESOIN, 1)
@@ -729,4 +741,76 @@ def test_un_objet_par_script_jete_se_refait_par_ia(atelier):
         and all(h.get("devenue") for h in histoire),
         f"l'histoire de « {objet['nom']} » devrait garder sa fabrication n° 1, faite par script, avant la n° 2, "
         f"faite par Meshy, chacune avec ce qu'elle est devenue : elle dit {_raconte(histoire)}",
+    )
+
+
+# --- un objet déjà décidé ailleurs -------------------------------------------------------------------------------
+
+# Ce que l'app dit d'un objet déjà gardé : l'heure de la décision, à l'horloge de la machine, sans zéro devant, puis
+# les minutes sur deux chiffres (« Déjà gardé à 10 h 12 »).
+DEJA_GARDE = re.compile(r"Déjà gardé à (\d|1\d|2[0-3]) h ([0-5]\d)")
+
+
+def _heures(debut: datetime, fin: datetime) -> set[tuple[int, int]]:
+    """Les heures d'horloge (heure, minute) entre deux instants."""
+    instant, vues = debut.replace(second=0, microsecond=0), set()
+    while instant <= fin:
+        vues.add((instant.hour, instant.minute))
+        instant += timedelta(minutes=1)
+    return vues
+
+
+def _deja_garde(valeur) -> set[tuple[int, int]]:
+    """Les heures que disent les « Déjà gardé à 10 h 12 » d'une réponse, à tout niveau."""
+    if isinstance(valeur, str):
+        texte = valeur.replace("\u00a0", " ").replace("\u202f", " ")
+        return {(int(m.group(1)), int(m.group(2))) for m in DEJA_GARDE.finditer(texte)}
+    if isinstance(valeur, dict):
+        return {h for v in valeur.values() for h in _deja_garde(v)}
+    if isinstance(valeur, list):
+        return {h for v in valeur for h in _deja_garde(v)}
+    return set()
+
+
+@phrase(
+    "V-12",
+    "« Garder » sur un objet déjà gardé dans un autre onglet répond sans erreur « Déjà gardé à <heure> » (l'heure de la "
+    "première décision, « 10 h 12 »), avec l'objet relu ; « Jeter » sur ce même objet est refusé (409) avec « Déjà "
+    "gardé à <heure> ».",
+    statut="validated",
+)
+def test_un_objet_deja_garde_dans_un_autre_onglet(atelier):
+    lot_id, objets = atelier.projet_a_valider(BESOIN, 1)
+    objet = objets[0]
+    # Un premier onglet garde l'objet : sa décision date de cette minute-là.
+    debut = datetime.now()
+    _decider(atelier, lot_id, objet, "garder")
+    fin = datetime.now()
+    heures = _heures(debut, fin)
+    a_l_heure = " ou ".join(f"« Déjà gardé à {h} h {m:02d} »" for h, m in sorted(heures))
+    defauts = []
+
+    # Un second onglet, resté sur l'objet à valider, clique « ✓ Garder », puis « Jeter ».
+    r = atelier.decider(lot_id, objet["id"], "garder")
+    relu = r.corps if isinstance(r.corps, dict) else {}
+    dit = _deja_garde(r.corps)
+    if not (r.code == 200 and dit and dit <= heures and relu.get("id") == objet["id"] and relu.get("etat") == "garde"):
+        objet_relu = (
+            f"l'objet {relu.get('id')} « {relu.get('etat')} »" if relu.get("id") is not None else "aucun objet relu"
+        )
+        heure_dite = " ou ".join(f"{h} h {m:02d}" for h, m in sorted(dit)) or "aucune heure"
+        defauts.append(
+            f"« Garder » devrait répondre sans erreur (200) {a_l_heure}, avec l'objet relu, gardé : l'app répond "
+            f"{r.code}, {heure_dite}, {objet_relu}" + (f", « {_refus(r)} »" if _refus(r) else "")
+        )
+    r = atelier.decider(lot_id, objet["id"], "jeter")
+    dit = _deja_garde(_refus(r))
+    if not (r.code == 409 and dit and dit <= heures):
+        defauts.append(f"« Jeter » devrait être refusé (409) avec {a_l_heure} : l'app répond {r.code} « {_refus(r)} »")
+    etat = _etat(atelier, lot_id, objet)
+    if etat != "garde":
+        defauts.append(f"l'objet devrait rester gardé à la Validation : il est « {etat} »")
+    attendu(
+        not defauts,
+        f"« {objet['nom']} », déjà gardé dans un autre onglet : " + " ; ".join(defauts),
     )

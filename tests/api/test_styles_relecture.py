@@ -1,10 +1,12 @@
 """Relecture indépendante de l'étape 2 (PASSATION.md §4.1) : un test par constat, écrit avant le correctif."""
 
+import io
 import logging
 
 import httpx
 import pytest
 import yaml
+from PIL import Image
 
 from api import db
 from api.adapters import _commun, get_meshy
@@ -31,6 +33,13 @@ def _pilote(client):
     return next(
         s for s in client.get("/api/styles").json()["styles"] if s["code"] == "rome-stylise-v0"
     )
+
+
+def _png(cote: int = 64) -> bytes:
+    """Une vraie image PNG : une image d'inspiration est ouverte et vérifiée au dépôt."""
+    tampon = io.BytesIO()
+    Image.new("RGB", (cote, cote), (181, 88, 46)).save(tampon, "PNG")
+    return tampon.getvalue()
 
 
 def _nouveau(client, nom="Médiéval stylisé", **extra):
@@ -82,7 +91,9 @@ def test_b1_meme_nom_meme_version_409_sans_dossier_orphelin(client, atelier):
         },
     )
     assert r.status_code == 409, r.text
-    assert "Rome antique stylisée" in r.json()["erreur"]
+    # Le nom pris se dit sous le nom, sans répéter la valeur envoyée.
+    assert r.json()["champs"] == {"nom": "Ce nom est déjà pris"}
+    assert r.json()["erreur"] == "Ce nom est déjà pris : choisis-en un autre"
     assert not (atelier.styles / "autre-rome-v0").exists()
 
 
@@ -198,7 +209,7 @@ def test_i3_les_images_d_inspiration_partent_a_meshy(client, conn, cfg, atelier)
     d = _nouveau(client)
     client.post(
         f"/api/styles/{d['id']}/inspirations",
-        files=[("fichiers", ("ref.png", b"\x89PNG\r\n", "image/png"))],
+        files=[("fichiers", ("ref.png", _png(), "image/png"))],
     )
     tid = client.post(f"/api/styles/{d['id']}/planche").json()["tache_id"]
     meshy = MeshyEspion(cfg)
@@ -249,6 +260,8 @@ def test_i5_retirer_une_couleur_utilisee_dit_quel_materiau(client):
     palette = {c["nom"]: c["hex"] for c in d["palette"] if c["nom"] != "fer"}
     r = client.put(f"/api/styles/{pilote['id']}", json={"palette": palette})
     assert r.status_code == 422 and "fer" in r.json()["erreur"]
+    # Sous la palette, en mots de l'écran : la couleur et le matériau qui la prend pour base.
+    assert set(r.json()["champs"]) == {"palette"} and "fer" in r.json()["champs"]["palette"]
 
 
 # --- I6 · dupliquer --------------------------------------------------------------------------------
@@ -346,7 +359,7 @@ def test_m4_import_dans_l_ordre_des_versions(atelier, conn):
 
 def test_i8_estimation_et_202_suivent_le_tarif_de_l_adaptateur(client, monkeypatch):
     e = client.get("/api/styles/estimation-planche").json()
-    assert e == {"credits_par_image": 3, "images_max": 6, "simule": True}
+    assert e == {"credits_par_image": 3, "images_max": 6, "simule": True, "plafond_restant": 1000}
     monkeypatch.setattr(MeshySimule, "credits_image", 5)
     assert client.get("/api/styles/estimation-planche").json()["credits_par_image"] == 5
     d = _nouveau(client)
@@ -452,11 +465,14 @@ def test_i9_meshy_reel_texte_vers_image_puis_image_vers_image(client, conn, monk
     )
     detail = client.get(f"/api/styles/{d['id']}").json()
     assert detail["credits_planche"] == 18 and not any(i["simule"] for i in detail["planche"])
+    # La planche dessinée hors du travail de fond : il l'aurait close (une image se refait une fois la planche finie).
+    conn.execute("UPDATE taches SET etat = 'terminee' WHERE id = ?", (tid,))
+    conn.commit()
 
     vus.clear()
     client.post(
         f"/api/styles/{d['id']}/inspirations",
-        files=[("fichiers", ("ref.png", b"\x89PNG\r\n", "image/png"))],
+        files=[("fichiers", ("ref.png", _png(), "image/png"))],
     )
     image = detail["planche"][0]
     tid = client.post(f"/api/styles/{d['id']}/planche/{image['id']}/refaire").json()["tache_id"]
@@ -470,7 +486,8 @@ def test_i9_meshy_reel_texte_vers_image_puis_image_vers_image(client, conn, monk
 # --- échecs Meshy et délai ------------------------------------------------------------------------------
 
 
-def test_meshy_failed_relance_puis_echec(client, conn, cfg, monkeypatch):
+def test_meshy_failed_n_est_jamais_recommande_sans_clic(client, conn, cfg, monkeypatch):
+    """Une image que Meshy dit ratée arrête la planche pour de bon : la file ne la recommande pas d'elle-même."""
     d = _nouveau(client)
     monkeypatch.setattr(
         MeshySimule,
@@ -483,10 +500,14 @@ def test_meshy_failed_relance_puis_echec(client, conn, cfg, monkeypatch):
         },
     )
     tid = client.post(f"/api/styles/{d['id']}/planche").json()["tache_id"]
-    for _ in range(4):  # 1 essai + 3 relances (réglage par défaut)
+    for _ in range(4):  # la file aurait eu 3 relances (réglage par défaut)
         _worker_tourne(cfg)
     t = client.get(f"/api/taches/{tid}").json()
-    assert t["etat"] == "echouee" and t["tentatives"] == 4 and "contenu refusé" in t["erreur"]
+    assert t["etat"] == "echouee" and t["tentatives"] == 1 and "contenu refusé" in t["erreur"]
+    commandees = [
+        x for x in get_meshy(cfg).etat.charger()["taches"].values() if x["genre"] == "image"
+    ]
+    assert len(commandees) == len(d["objets_planche"][: styles.NB_IMAGES_PLANCHE])
 
 
 def test_meshy_delai_depasse(client, conn, cfg, monkeypatch):
@@ -576,10 +597,15 @@ def test_m15_valeurs_negatives_refusees(client, champs):
 
 
 def test_routes_taches_en_http(client, conn, cfg, atelier):
+    from api import config as cfgmod
+
     ecrire_config(
         atelier.config,
-        lambda c: c["services"]["meshy"].update({"credits_mensuels": 10}),
+        lambda c: c["services"]["meshy"].update({"credits_mensuels": 20}),
     )
+    # 15 crédits dépensés chez Meshy hors de l'app (un autre outil, le site de Meshy) : la planche (18) passe le
+    # plafond de l'app, qui ne compte que ses dépenses, et Meshy la refusera faute de crédits.
+    get_meshy(cfgmod.charger()).image_vers_image("ailleurs", None, 5)
     d = _nouveau(client)
     tid = client.post(f"/api/styles/{d['id']}/planche").json()["tache_id"]
     assert [
@@ -592,9 +618,67 @@ def test_routes_taches_en_http(client, conn, cfg, atelier):
     assert client.post(f"/api/taches/{tid}/annuler").status_code == 409
     t = client.post(f"/api/taches/{tid}/relancer").json()
     assert t["etat"] == "en_attente" and t["tentatives"] == 0
-    from api import config as cfgmod
-
-    _worker_tourne(cfgmod.charger())  # 10 crédits pour 18 : échec définitif
+    _worker_tourne(cfgmod.charger())  # 5 crédits chez Meshy pour 18 : échec définitif
     assert client.get("/api/taches", params={"etat": "echouee"}).json()["taches"][0]["id"] == tid
     assert client.get("/api/taches/999").status_code == 404
     assert client.post("/api/taches/999/annuler").status_code == 404
+
+
+def test_une_planche_arretee_sur_une_image_ratee_se_reessaie_au_prix_de_ce_qui_manque(
+    client, conn, cfg, monkeypatch
+):
+    """Meshy rate une image de la planche : le travail s'arrête, et la fiche du style propose « Réessayer · 3
+    crédits », le prix de « Relancer » dans la liste des travaux ; le clic porte ce prix et se vérifie, reprend les
+    images reçues et ne recommande que la ratée."""
+    d = _nouveau(client)
+    vrai_commander, vrai_etat = MeshySimule.image_vers_image, MeshySimule.etat_tache
+    commandes: list[str] = []
+    ratees: set[str] = set()
+
+    def commander(self, *args, **kwargs):
+        tid = vrai_commander(self, *args, **kwargs)
+        commandes.append(tid)
+        if len(commandes) == 2:
+            ratees.add(tid)
+        return tid
+
+    def etat(self, tid):
+        if tid in ratees:
+            return {"id": tid, "status": "FAILED", "task_error": {"message": "contenu refusé"}}
+        return vrai_etat(self, tid)
+
+    monkeypatch.setattr(MeshySimule, "image_vers_image", commander)
+    monkeypatch.setattr(MeshySimule, "etat_tache", etat)
+    tid = client.post(f"/api/styles/{d['id']}/planche").json()["tache_id"]
+    _worker_tourne(cfg)
+
+    fiche = client.get(f"/api/styles/{d['id']}").json()
+    echec = fiche["planche_en_echec"]
+    assert fiche["planche_en_cours"] is None and fiche["planche"] == []
+    assert (echec["tache_id"], echec["relancer"], echec["corps"]) == (
+        tid,
+        "Réessayer · 3 crédits",
+        {"prix": 3},
+    )
+    assert "contenu refusé" in echec["message"]
+    # Le même prix que « Relancer » dans la liste des travaux : une seule fonction le calcule.
+    ligne = next(x for x in client.get("/api/worker/taches").json()["taches"] if x["id"] == tid)
+    assert ligne["relancer"] == {"texte": "Relancer · 3 crédits", "corps": {"prix": 3}}
+
+    # Un écran qui affichait le prix de toute la planche : refusé, rien ne part.
+    r = client.post(f"/api/taches/{tid}/relancer", json={"prix": 18})
+    assert r.status_code == 409
+    assert r.json()["erreur"].startswith(
+        "Le prix a changé : ce geste coûterait maintenant 3 crédits"
+    )
+    assert taches.lire_tache(conn, tid)["etat"] == "echouee"
+
+    # « Réessayer » : les images reçues sont reprises, seule la ratée est recommandée.
+    ratees.clear()
+    avant = len(commandes)
+    assert client.post(f"/api/taches/{tid}/relancer", json=echec["corps"]).status_code == 200
+    _worker_tourne(cfg)
+    assert len(commandes) == avant + 1
+    fiche = client.get(f"/api/styles/{d['id']}").json()
+    assert fiche["planche_en_echec"] is None
+    assert len(fiche["planche"]) == len(styles.objets_a_dessiner(styles.charger_style(d["code"])))

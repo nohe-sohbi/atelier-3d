@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-from typing import Literal
+from typing import Annotated, Literal
 
-from fastapi import APIRouter, HTTPException, Query, Response
+from fastapi import APIRouter, Header, HTTPException, Query, Response
 from pydantic import BaseModel, ConfigDict, Field
 
 from api.dependances import Config, Db
@@ -15,14 +15,20 @@ from api.services import (
     essai,
     fabrication,
     facons,
+    generateurs_registre,
     pack,
+    plafond,
     references,
+    refus,
     validation,
 )
 from api.services import generation as generation_svc
 from api.services import lots as lots_svc
+from api.services import objets as objets_svc
 
 router = APIRouter(prefix="/lots", tags=["lots"])
+# Les façons où un objet se dit par ses pièces : à créer (laquelle manque d'un script), « mixte » (une liste d'avant).
+VOIES_EN_PIECES = ("a_creer", "mixte")
 Groupe = Literal["tous", "en_cours", "termines", "brouillons", "archives", "a_toi"]
 Etape = Literal["brief", "references", "generation", "revue", "essai", "jeu"]
 
@@ -32,16 +38,23 @@ class _Modele(BaseModel):
 
 
 class LotIn(_Modele):
-    nom: str = Field("", max_length=120)
+    nom: str = Field("", max_length=lots_svc.NOM_MAX)
     theme: str = Field("", max_length=80)
-    besoin: str = Field("", max_length=4000)
+    besoin: str = Field("", max_length=brief.BESOIN_MAX)
+    style_id: int | None = None
+
+
+class DemandeEnvisagee(_Modele):
+    # Ce que Créer va envoyer : la demande tapée et le style choisi.
+    besoin: str = Field("", max_length=brief.BESOIN_MAX)
     style_id: int | None = None
 
 
 class LotModif(_Modele):
-    nom: str | None = Field(None, max_length=120)
+    # 120 caractères au plus ; vide ou fait d'espaces, le service le refuse (« Donne un nom au projet »).
+    nom: str | None = Field(None, max_length=lots_svc.NOM_MAX)
     theme: str | None = Field(None, max_length=80)
-    besoin: str | None = Field(None, max_length=4000)
+    besoin: str | None = Field(None, max_length=brief.BESOIN_MAX)
     style_id: int | None = None
 
 
@@ -51,20 +64,70 @@ class FabricationIn(_Modele):
     prix: int | None = Field(None, ge=0)
 
 
+class PrixIn(_Modele):
+    # Le prix que le bouton cliqué affichait, en crédits : le geste est refusé si ce n'est plus le sien.
+    prix: int | None = Field(None, ge=0)
+
+
 class DecisionIn(_Modele):
     decision: Literal["garder", "jeter", "refaire", "corriger", "annuler"]
     motif: str | None = Field(None, max_length=40)
-    notes: list[str] = Field(default_factory=list, max_length=20)
+    notes: list[str] = Field(
+        default_factory=list,
+        max_length=20,
+        json_schema_extra=refus.phrases(
+            too_long="{max_length} défauts pointés au plus ({actual_length} aujourd'hui)"
+        ),
+    )
     texte: str | None = Field(None, max_length=600)
     # « Revenir dessus » sur un projet dont l'essai est accepté : la confirmation de la question de l'écran.
     confirme: bool = False
 
 
+# La taille d'un objet, en mètres : chaque côté d'un centimètre à cent mètres (« Un nombre entre 0,01 et 100 mètres »).
+_COTE = {
+    "ge": objets_svc.TAILLE_MIN,
+    "le": objets_svc.TAILLE_MAX,
+    "json_schema_extra": refus.phrases(
+        greater_than_equal=objets_svc.REGLE_TAILLE, less_than_equal=objets_svc.REGLE_TAILLE
+    ),
+}
+
+
+class TailleIn(_Modele):
+    largeur: float = Field(..., **_COTE)
+    profondeur: float = Field(..., **_COTE)
+    hauteur: float = Field(..., **_COTE)
+
+
 class ObjetModif(_Modele):
     retenu: bool | None = None
+    # Sa façon et sa taille, en mètres, tant qu'il n'est pas parti à la Fabrication.
     voie: Literal["ia", "code", "a_creer"] | None = None
-    # Cocher ou décocher un objet d'un projet dont l'essai est accepté : la confirmation de la question de l'écran.
+    dimensions: TailleIn | None = None
+    # La case qui pose sa question (un objet lancé décoché, l'essai accepté) : la confirmation de l'écran.
     confirme: bool = False
+    # Au Look, le prix que portait le bouton (la série nouvelle de ses looks) : refusé si ce n'est plus le sien.
+    prix: int | None = Field(None, ge=0)
+
+
+class AjoutIn(_Modele):
+    # 120 caractères au plus ; vide ou fait d'espaces, le service le refuse (« Donne un nom à l'objet »).
+    nom: str = Field("", max_length=objets_svc.NOM_MAX)
+    dimensions: TailleIn
+    # Le prix que le bouton cliqué affichait, en crédits : le geste est refusé si ce n'est plus le sien.
+    prix: int | None = Field(None, ge=0)
+    # Dans un projet dont l'essai est accepté : la confirmation de la question de l'écran.
+    confirme: bool = False
+
+
+class PropositionIn(_Modele):
+    # La demande dont venait la liste reproposée que l'écran montrait (l'id de sa tâche).
+    proposition: int | None = None
+
+
+class NomIn(_Modele):
+    nom: str = Field("", max_length=objets_svc.NOM_MAX)
 
 
 class RetraitIn(_Modele):
@@ -95,6 +158,8 @@ def _erreurs(fn, *args, **kwargs):
         lots_svc.RetraitImpossible,
         facons.ChangementImpossible,
         facons.PrixChange,
+        objets_svc.AjoutImpossible,
+        plafond.PlafondDepasse,
         avis.AvisImpossible,
         validation.DecisionImpossible,
         references.ReferenceImpossible,
@@ -116,6 +181,19 @@ def creer(lot: LotIn, conn: Db) -> dict:
     return _erreurs(lots_svc.creer, conn, lot.nom, lot.theme, lot.besoin, lot.style_id)
 
 
+@router.post("/estimation-proposition")
+def estimation_proposition(corps: DemandeEnvisagee, conn: Db, cfg: Config) -> dict:
+    """Créer : le prix de « Proposer les objets » avant le clic, par la règle de « Proposer la liste » (en simulé « ·
+    simulé, gratuit », en réel le prix au plus d'un appel à Claude pour cette demande dans ce style), et celui de
+    « Réessayer » après un envoi raté, qui renvoie la même demande. Rien n'est enregistré ni demandé à Claude.
+    """
+    lot = {"style_id": corps.style_id, "besoin": corps.besoin, "theme": ""}
+    return {
+        "proposer": brief.bouton(conn, cfg, lot, [], "Proposer les objets"),
+        "reessayer": brief.bouton(conn, cfg, lot, [], "Réessayer"),
+    }
+
+
 @router.get("/{lot_id}")
 def lire(lot_id: int, conn: Db, etape: Etape = "brief") -> dict:
     return _erreurs(lots_svc.en_tete, conn, lot_id, etape)
@@ -127,8 +205,15 @@ def modifier(lot_id: int, champs: LotModif, conn: Db) -> dict:
 
 
 @router.post("/{lot_id}/dupliquer", status_code=201)
-def dupliquer(lot_id: int, conn: Db) -> dict:
-    return _erreurs(lots_svc.dupliquer, conn, lot_id)
+def dupliquer(
+    lot_id: int,
+    conn: Db,
+    cle: Annotated[str | None, Header(alias="Idempotency-Key")] = None,
+) -> dict:
+    """« Dupliquer le projet » : la copie (« Taverne (copie) », puis « Taverne (copie 2) »…). La clé du clic, tirée par
+    l'écran, part dans l'en-tête Idempotency-Key : le même clic envoyé deux fois rend la même copie, faite une fois ;
+    sans clé, chaque envoi fait sa copie."""
+    return _erreurs(lots_svc.dupliquer, conn, lot_id, cle)
 
 
 @router.post("/{lot_id}/archiver")
@@ -150,21 +235,55 @@ def proposition(lot_id: int, conn: Db, cfg: Config) -> dict:
     return {"tache_id": tache_id}
 
 
+@router.post("/{lot_id}/proposition/appliquer")
+def appliquer_proposition(
+    lot_id: int, conn: Db, cfg: Config, corps: PropositionIn | None = None
+) -> dict:
+    """« Reproposer » : la liste reproposée qui attendait remplace celle de l'étape Objets ; les choix qu'elle
+    annonçait se perdent. Renvoie l'étape Objets relue."""
+    _erreurs(brief.appliquer_en_attente, conn, lot_id, corps.proposition if corps else None)
+    return _erreurs(_objets, conn, cfg, lot_id)
+
+
+@router.post("/{lot_id}/proposition/oublier")
+def oublier_proposition(
+    lot_id: int, conn: Db, cfg: Config, corps: PropositionIn | None = None
+) -> dict:
+    """« Annuler » : la liste reproposée qui attendait est laissée ; rien ne change. Renvoie l'étape Objets relue."""
+    _erreurs(brief.oublier_en_attente, conn, lot_id, corps.proposition if corps else None)
+    return _erreurs(_objets, conn, cfg, lot_id)
+
+
 def _objets(conn, cfg: dict, lot_id: int) -> dict:
     lot = lots_svc._ligne(conn, lot_id)
     objets = lots_svc.objets_du_lot(conn, lot_id)
+    generateurs, _ = generateurs_registre.manifestes()
     for o in objets:
         # La façon de fabriquer l'objet, avec son prix : « Par IA · 42 crédits », « Par script · gratuit ».
         o["voie_texte"] = facons.texte(o["voie"], cfg)
-        # Un objet « mixte » ou « cc0 » d'une liste d'avant : les façons qu'il peut prendre, sur sa ligne.
-        o["facons"] = facons.choix(o, cfg)
+        # Ses pièces ne comptent que tant qu'il est à créer (ou « mixte », d'une liste d'avant) : fait par IA ou par
+        # script, il se fabrique d'un seul tenant, et sa ligne n'en parle plus. Elles restent en base.
+        if o["voie"] not in VOIES_EN_PIECES:
+            o["pieces"] = []
+        # Tant qu'il n'est pas parti à la Fabrication : les autres façons qu'il peut prendre, et sa taille, chacune avec
+        # ce que son clic commande (au Look, la série nouvelle de ses looks).
+        o.update(objets_svc.ligne(conn, cfg, o, generateurs))
+        if o["dimensions"]:
+            # D'où vient sa taille, dit à l'écran : « du style », « proposée par Claude », « à la main ».
+            o["dimensions"] = {
+                **o["dimensions"],
+                "origine": lots_svc.ORIGINES_TAILLE.get(o["dimensions"].get("source")),
+            }
+        # Décrit par l'utilisateur (« + Ajouter un objet ») : sa ligne le dit.
+        o["marque"] = objets_svc.MARQUE if o["ajoute_a_la_main"] else None
         # Recocher un objet retiré d'un projet dont l'essai est accepté : la question à poser d'abord.
         o["confirmation_remise"] = (
             lots_svc.question_remise(conn, lot_id, o["nom"]) if o["retire"] else None
         )
-        # Le décocher, gardé ou non, aussi : il sort du projet, et l'essai accepté sera à refaire.
+        # Le décocher : un objet lancé sort du projet, et la question dit ce qui est perdu (« 42 crédits dépensés pour
+        # lui ne reviennent pas ») ; dans un projet dont l'essai est accepté, qu'il sera à refaire.
         o["confirmation_retrait"] = (
-            None if o["retire"] else lots_svc.question_decoche(conn, lot_id, o["nom"])
+            None if o["retire"] else lots_svc.question_decoche(conn, lot_id, o)
         )
     tache = None
     if lot["proposition_tache_id"]:
@@ -175,7 +294,7 @@ def _objets(conn, cfg: dict, lot_id: int) -> dict:
             tache = {
                 "id": t["id"],
                 "etat": t["etat"],
-                "erreur": t["erreur"],
+                "erreur": taches.en_clair(t["erreur"]),
                 # « Claude écrit ta liste… » tant qu'il n'a pas répondu : l'écran le dit tel quel.
                 "texte": brief.texte_attente(t["etat"]),
             }
@@ -191,9 +310,18 @@ def _objets(conn, cfg: dict, lot_id: int) -> dict:
     return {
         "lot_id": lot_id,
         "objets": objets,
-        "resume": lots_svc.resume_brief(objets),
+        # Le prix d'un objet fait par IA, au tarif de Meshy : la même règle que ses boutons.
+        "resume": lots_svc.resume_brief(objets, facons.prix_de(facons.IA, cfg)),
         "proposition": tache,
         "simule": bool(simule) and bool(objets),
+        # « Choisir les looks · 24 crédits », ou « Looks déjà demandés · Les voir » une fois tout demandé.
+        "looks": references.bouton_looks(conn, cfg, lot_id, objets),
+        # « Proposer la liste · simulé, gratuit » ; en réel, son prix au plus (« · 0,12 $ au plus »).
+        "proposer": brief.bouton(conn, cfg, lot, objets),
+        # « + Ajouter un objet » : le bouton de sa fenêtre, par façon, avec son prix (« Ajouter · 12 crédits »).
+        "ajout": objets_svc.bouton(conn, cfg, lot_id, objets),
+        # Une liste reproposée qui ferait perdre un choix attend : « 1 choix sera perdu : … », « Reproposer », « Annuler ».
+        "reproposition": brief.reproposition(lot, objets),
     }
 
 
@@ -204,16 +332,58 @@ def objets(lot_id: int, conn: Db, cfg: Config) -> dict:
 
 @router.patch("/{lot_id}/objets/{objet_id}")
 def modifier_objet(lot_id: int, objet_id: int, corps: ObjetModif, conn: Db, cfg: Config) -> dict:
-    _erreurs(
-        lots_svc.retenir_objet,
-        conn,
-        lot_id,
-        objet_id,
-        corps.retenu,
-        corps.voie,
-        corps.confirme,
-    )
+    """La ligne d'un objet à l'étape Objets : sa façon et sa taille, tant qu'il n'est pas parti à la Fabrication (au
+    Look, la série nouvelle de ses looks part au prix du bouton, `prix`) ; sa case, qui le retire du projet ou l'y
+    remet (sa question confirmée, `confirme`). Renvoie l'étape Objets relue."""
+    if corps.voie is not None or corps.dimensions is not None:
+        _erreurs(
+            objets_svc.changer,
+            conn,
+            cfg,
+            lot_id,
+            objet_id,
+            corps.voie,
+            corps.dimensions.model_dump() if corps.dimensions else None,
+            corps.prix,
+        )
+    if corps.retenu is not None:
+        _erreurs(lots_svc.retenir_objet, conn, lot_id, objet_id, corps.retenu, corps.confirme)
     return _erreurs(_objets, conn, cfg, lot_id)
+
+
+@router.post("/{lot_id}/objets", status_code=201)
+def ajouter_objet(
+    lot_id: int,
+    corps: AjoutIn,
+    conn: Db,
+    cfg: Config,
+    cle: Annotated[str | None, Header(alias="Idempotency-Key")] = None,
+) -> dict:
+    """« + Ajouter un objet » : un nom et une taille en mètres. Avant la validation de la liste, l'objet la rejoint ;
+    ensuite, il entre au Look et sa première série de looks se commande, au prix que portait le bouton (`prix`, refusé
+    s'il a changé). Dans un projet dont l'essai est accepté, sans confirmation : 409 avec la question. La clé du clic
+    (Idempotency-Key) : le même clic envoyé deux fois n'ajoute qu'un objet. Renvoie l'étape Objets et `ajoute`.
+    """
+    ajoute = _erreurs(
+        objets_svc.ajouter,
+        conn,
+        cfg,
+        lot_id,
+        corps.nom,
+        corps.dimensions.model_dump(),
+        corps.prix,
+        corps.confirme,
+        cle,
+    )
+    return {**_erreurs(_objets, conn, cfg, lot_id), "ajoute": ajoute}
+
+
+@router.post("/{lot_id}/estimation-ajout")
+def estimation_ajout(lot_id: int, corps: NomIn, conn: Db, cfg: Config) -> dict:
+    """La fenêtre d'ajout, le nom tapé : la façon que l'objet prendra, avec son prix (« Par IA · 42 crédits »). Rien
+    n'est enregistré."""
+    _erreurs(lots_svc._ligne, conn, lot_id)
+    return objets_svc.estimation(cfg, corps.nom)
 
 
 @router.post("/{lot_id}/objets/{objet_id}/retirer")
@@ -272,11 +442,13 @@ def ecrire_demande(lot_id: int, objet_id: int, conn: Db) -> dict:
 
 
 @router.post("/{lot_id}/valider-brief")
-def valider_brief(lot_id: int, conn: Db, cfg: Config) -> dict:
-    """« Générer les références » : les objets passent aux Références et leurs 4 premières propositions se préparent."""
-    en_tete = _erreurs(lots_svc.valider_brief, conn, lot_id)
-    references.preparer_lot(conn, cfg, lot_id)
-    return en_tete
+def valider_brief(lot_id: int, conn: Db, cfg: Config, corps: PrixIn | None = None) -> dict:
+    """« Choisir les looks » : les objets passent au Look et leurs 4 premières propositions se préparent ; renvoie
+    l'en-tête du projet. Le prix du bouton part avec le clic (`prix`) : 409 « Le prix a changé » s'il n'est plus le
+    sien ; sans prix, rien n'est vérifié. Recliqué une fois les looks demandés, rien ne change ni ne se paie.
+    """
+    _erreurs(references.choisir_les_looks, conn, cfg, lot_id, corps.prix if corps else None)
+    return _erreurs(lots_svc.en_tete, conn, lot_id, "references")
 
 
 @router.post("/{lot_id}/fabriquer", status_code=202)
@@ -300,8 +472,9 @@ def generation(lot_id: int, conn: Db, cfg: Config) -> dict:
 
 
 @router.get("/{lot_id}/appliquer-style")
-def appliquer_style(lot_id: int, conn: Db, style_id: int = Query(...)) -> dict:
-    return _erreurs(lots_svc.estimation_appliquer_style, conn, lot_id, style_id)
+def appliquer_style(lot_id: int, conn: Db, cfg: Config, style_id: int = Query(...)) -> dict:
+    """« Appliquer la v2 » : ce qu'il faudrait refaire, et son prix au tarif de Meshy (rien n'est appliqué)."""
+    return _erreurs(lots_svc.estimation_appliquer_style, conn, cfg, lot_id, style_id)
 
 
 @router.get("/{lot_id}/validation")

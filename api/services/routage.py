@@ -30,6 +30,29 @@ VOIES_SANS_FABRICATION = ("reutilise", "hors_perimetre")
 # Les voies que l'app ne sait pas fabriquer : aucune liste proposée ne les donne plus (des données déjà là les portent).
 VOIES_PAS_CONSTRUITES = ("mixte", "cc0")
 GENERATEUR_IA = "meshy"
+# Pourquoi un objet se fabrique ainsi, en mots de l'écran (sa ligne, à l'étape Objets) : jamais « règle de routage »,
+# « générateur » ni « voie IA ».
+PAR_SCRIPT = "Un script sait le construire"
+PAR_IA = "Fait par IA"
+SANS_SCRIPT = (
+    "Aucun script ne sait le construire : fais-le écrire par Claude Code, ou passe-le par IA"
+)
+DEJA_EN_BIBLIOTHEQUE = "Déjà dans ta bibliothèque : rien à fabriquer"
+PERSONNAGE = "Personnage ou créature : hors périmètre pour l'instant"
+# La façon choisie sur la ligne de l'objet, à la main.
+RAISONS_A_LA_MAIN = {
+    "ia": "Fait par IA, à ta demande",
+    "code": "Fait par script, à ta demande",
+    "a_creer": "À créer, à ta demande",
+}
+
+
+def sans_script_pour(nom: str) -> str:
+    """Un objet en deux pièces dont l'une n'a pas de script : laquelle, et quoi faire."""
+    return (
+        f"Aucun script ne sait construire « {nom} » : fais-le écrire par Claude Code, ou passe l'objet "
+        "par IA"
+    )
 
 
 def regles(conn: sqlite3.Connection, actives_seulement: bool = True) -> list[dict]:
@@ -78,13 +101,13 @@ def fabricable(decision: dict, generateur_code: str | None) -> dict:
             **decision,
             "voie": "code",
             "generateur": generateur_code,
-            "raison": "Un script sait le construire d'un seul tenant",
+            "raison": PAR_SCRIPT,
         }
     return {
         **decision,
         "voie": "ia",
         "generateur": GENERATEUR_IA,
-        "raison": "Fait par IA, d'un seul tenant",
+        "raison": PAR_IA,
     }
 
 
@@ -117,7 +140,7 @@ def router(
                 decision.update(
                     {
                         "reutilise_asset_id": asset["id"],
-                        "raison": f"Déjà dans ta bibliothèque (lot {asset['lot'] or 'sans lot'}) : réutilisée telle quelle",
+                        "raison": DEJA_EN_BIBLIOTHEQUE,
                     }
                 )
                 return decision
@@ -128,6 +151,7 @@ def router(
         elif c == "geometrique_avec_generateur":
             if nature == "geometrique" and generateur_code:
                 decision["generateur"] = generateur_code
+                decision["raison"] = PAR_SCRIPT
                 return decision
         elif c == "geometrique_ornemental":
             if nature == "mixte":
@@ -149,24 +173,23 @@ def router(
                         {
                             "voie": "a_creer",
                             "generateur": None,
-                            "raison": f"{len(pieces)} pièces, dont « "
-                            + str(sans_generateur[0].get("nom", "")).lower()
-                            + " » sans générateur : à écrire avec Claude Code, ou passer en voie IA",
+                            "raison": sans_script_pour(
+                                str(sans_generateur[0].get("nom", "")).lower()
+                            ),
                         }
                     )
                     return decision
                 return fabricable(decision, generateur_code)
         elif c == "ornemental":
             if nature == "ornemental":
+                decision["raison"] = PAR_IA
                 return decision
         elif c == "geometrique_sans_generateur":
             if nature == "geometrique" and not generateur_code:
-                decision["raison"] = (
-                    "Aucun générateur pour ce type : à écrire avec Claude Code, ou passer en voie IA"
-                )
+                decision["raison"] = SANS_SCRIPT
                 return decision
         elif c == "personnage" and nature == "personnage":
-            decision["raison"] = "Personnage ou créature : hors périmètre pour l'instant"
+            decision["raison"] = PERSONNAGE
             return decision
     # Aucune règle : honnête, à créer.
     return {
@@ -175,5 +198,5 @@ def router(
         "regle_id": None,
         "pieces": pieces,
         "reutilise_asset_id": None,
-        "raison": "Aucune règle de routage ne s'applique : à écrire avec Claude Code, ou passer en voie IA",
+        "raison": SANS_SCRIPT,
     }

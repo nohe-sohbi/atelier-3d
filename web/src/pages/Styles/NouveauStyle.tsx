@@ -1,5 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { api, messageErreur } from "../../api/client";
+import {
+  api,
+  champsRefuses,
+  messageErreur,
+  type ChampsRefuses,
+} from "../../api/client";
 import { signalerChangement } from "../../api/rafraichissement";
 import {
   ATTENTE_WORKER_MS,
@@ -10,14 +15,38 @@ import type {
   Couleur,
   EstimationPlanche,
   ImagePlanche,
+  PlancheEnEchec,
   StyleDetail,
   StyleEnvoye,
   StyleResume,
   Tache,
   TacheLancee,
 } from "../../api/types";
+import {
+  BROUILLONS,
+  ecrireBrouillon,
+  effacerBrouillon,
+  lireBrouillon,
+} from "../../components/brouillon";
+import { ChampNombre, ChampTexte, ZoneDeTexte } from "../../components/Champ";
+import {
+  INDIQUE_UN_NOMBRE,
+  allerA,
+  allerAuPremierChampEnErreur,
+} from "../../components/champs";
 import { Fenetre } from "../../components/Fenetre";
-import { coutPlanche, lireDimensions, pluriel, slug } from "./commun";
+import { ContenuQuestionDeSortie } from "../../components/QuitterSansPerdre";
+import {
+  DESCRIPTION_MAX,
+  NOM_STYLE_MAX,
+  NOM_STYLE_VIDE,
+  coutPlanche,
+  depassePlanche,
+  lireDimensions,
+  lisible,
+  pluriel,
+  slug,
+} from "./commun";
 
 const CATEGORIES: Array<[string, string]> = [
   ["petit_prop", "Petit objet"],
@@ -43,6 +72,23 @@ interface Ligne {
   hex: string;
 }
 
+/** Ce que « Nouveau style » garde en brouillon, à chaque changement de l'étape 1, jusqu'à ce que le style soit créé :
+ *  ce qui est tapé et choisi ; des images d'inspiration choisies, leurs noms seulement (le navigateur ne garde pas les
+ *  fichiers : l'écran redemande de les choisir). */
+interface BrouillonStyle {
+  nom: string;
+  code: string;
+  codeModifie: boolean;
+  description: string;
+  refId: number | null;
+  palette: Ligne[];
+  paletteTouchee: boolean;
+  budgets: Record<string, number | null>;
+  texel: number | null;
+  dimensions: string;
+  images: string[];
+}
+
 export function NouveauStyle({
   ouverte,
   onFermer,
@@ -59,20 +105,58 @@ export function NouveauStyle({
   const [refId, setRefId] = useState<number | null>(null);
   const [palette, setPalette] = useState<Ligne[]>([]);
   const [paletteTouchee, setPaletteTouchee] = useState(false);
-  const [budgets, setBudgets] = useState<Record<string, string>>({});
-  const [texel, setTexel] = useState("");
+  const [budgets, setBudgets] = useState<Record<string, number | null>>({});
+  const [texel, setTexel] = useState<number | null>(null);
   const [dimensions, setDimensions] = useState("");
   const [fichiers, setFichiers] = useState<File[]>([]);
   /** La palette vient de tes images : combien, ou null (reprise d'un style). */
   const [paletteDesImages, setPaletteDesImages] = useState<number | null>(null);
+  /** Un brouillon repris à l'ouverture : la fenêtre le dit, et ses images sont à choisir de nouveau (leurs noms). */
+  const [repris, setRepris] = useState(false);
+  const [imagesARechoisir, setImagesARechoisir] = useState<string[]>([]);
   const [lecture, setLecture] = useState(false);
   const [cree, setCree] = useState<StyleDetail | null>(null);
+  /** Le style que cette fenêtre a créé, ses images refusées ensuite : il n'est pas recréé (jamais « Ce nom est déjà
+   *  pris » pour lui), seules ses images repartent ; ce qui est enregistré avec lui ne se retouche plus ici. */
+  const [creeSansImages, setCreeSansImages] = useState<StyleDetail | null>(
+    null,
+  );
   const [tache, setTache] = useState<Tache | null>(null);
   const [enAttenteMs, setEnAttenteMs] = useState(0);
   const [occupe, setOccupe] = useState(false);
   const [erreur, setErreur] = useState<string | null>(null);
+  // Ce que le refus de « Dessiner la première planche » dit sous chaque champ en cause (« palette », « nom »).
+  const [champs, setChamps] = useState<ChampsRefuses>({});
+  // Un refus de « Dessiner la première planche » qui ne vient pas d'un champ : dit près de ce bouton.
+  const [refusEnvoi, setRefusEnvoi] = useState<string | null>(null);
+  const [refusVu, setRefusVu] = useState(0);
+  // « Enregistrer, abandonner ou rester ? » : la fenêtre se ferme avec quelque chose de tapé à l'étape 1.
+  const [question, setQuestion] = useState(false);
   const refFichiers = useRef<HTMLInputElement>(null);
   const attente = useRef<AbortController | null>(null);
+  const refCorps = useRef<HTMLDivElement>(null);
+  const refPalette = useRef<HTMLParagraphElement>(null);
+  const refRefus = useRef<HTMLParagraphElement>(null);
+  /** Le passage où la fenêtre s'ouvre : l'étape 1 s'y remplit (brouillon repris, ou à neuf), mais l'état lu par les
+   *  effets de ce passage est encore celui d'avant ; ni le brouillon ni la palette ne s'écrivent depuis lui. */
+  const ouverture = useRef(false);
+
+  // Un refus : la fenêtre descend jusqu'au premier champ en cause (le focus y va), sinon jusqu'à la palette refusée,
+  // sinon jusqu'au refus, près du bouton.
+  useEffect(() => {
+    if (!refusVu) return;
+    if (!allerAuPremierChampEnErreur(refCorps.current ?? document))
+      allerA(refPalette.current ?? refRefus.current);
+  }, [refusVu]);
+
+  /** Un champ retapé n'est plus refusé. */
+  const retape = (...chemins: string[]) =>
+    setChamps((c) => {
+      if (!chemins.some((ch) => ch in c)) return c;
+      const reste = { ...c };
+      for (const ch of chemins) delete reste[ch];
+      return reste;
+    });
 
   // Fenêtre fermée ou écran quitté : on cesse d'interroger la tâche (elle continue dans le worker).
   useEffect(() => {
@@ -84,39 +168,126 @@ export function NouveauStyle({
   // Ouverture : repart à zéro, ou à l'étape 2 pour un style existant.
   useEffect(() => {
     if (!ouverte) return;
+    setQuestion(false);
     setErreur(null);
+    setChamps({});
+    setRefusEnvoi(null);
     setTache(null);
     setOccupe(false);
+    setCreeSansImages(null);
     if (styleExistant) {
       setCree(styleExistant);
       setEtape(2);
+      // Sa planche se dessine déjà (la fenêtre avait été fermée) : on la suit, rien ne se recommande.
+      if (styleExistant.planche_en_cours)
+        void suivre(styleExistant.id, styleExistant.planche_en_cours.tache_id);
       return;
     }
+    // Ce qui était tapé revient tel quel (fenêtre fermée, page rechargée) ; sinon, une fenêtre neuve.
+    ouverture.current = true;
+    reprendre(lireBrouillon<BrouillonStyle>(BROUILLONS.nouveauStyle));
+    // `reprendre` ne lit que `styles` : la relire à chaque rendu ne changerait rien.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ouverte, styleExistant, styles]);
+
+  /** Remplit l'étape 1 depuis un brouillon, ou à neuf (le premier style pour budgets et palette). */
+  const reprendre = (brouillon: BrouillonStyle | null) => {
     const premier = styles[0] ?? null;
     setCree(null);
     setEtape(1);
-    setNom("");
-    setCode("");
-    setCodeModifie(false);
-    setDescription("");
-    setRefId(premier ? premier.id : null);
-    setPalette(premier ? premier.palette.map(copie) : []);
-    setPaletteTouchee(false);
-    setBudgets({});
-    setTexel("");
-    setDimensions("");
+    setNom(brouillon?.nom ?? "");
+    setCode(brouillon?.code ?? "");
+    setCodeModifie(brouillon?.codeModifie ?? false);
+    setDescription(brouillon?.description ?? "");
+    setRefId(brouillon ? brouillon.refId : premier ? premier.id : null);
+    setPalette(
+      brouillon?.palette ?? (premier ? premier.palette.map(copie) : []),
+    );
+    setPaletteTouchee(brouillon?.paletteTouchee ?? false);
+    setBudgets(brouillon?.budgets ?? {});
+    setTexel(brouillon?.texel ?? null);
+    setDimensions(brouillon?.dimensions ?? "");
     setFichiers([]);
     setPaletteDesImages(null);
-  }, [ouverte, styleExistant, styles]);
+    setImagesARechoisir(brouillon?.images ?? []);
+    setRepris(brouillon !== null);
+  };
+
+  /** « Repartir de zéro » : le brouillon repris s'efface, la fenêtre redevient neuve. */
+  const repartirDeZero = () => {
+    effacerBrouillon(BROUILLONS.nouveauStyle);
+    reprendre(null);
+  };
+
+  // Ce qui est tapé et choisi à l'étape 1 se garde à chaque changement, jusqu'à ce que le style soit créé.
+  useEffect(() => {
+    if (ouverture.current) return;
+    if (!ouverte || styleExistant || etape !== 1 || creeSansImages) return;
+    const images = fichiers.length
+      ? fichiers.map((x) => x.name)
+      : imagesARechoisir;
+    // Une fenêtre neuve, où rien n'est tapé ni choisi, ne garde rien.
+    const neuve =
+      !nom.trim() &&
+      !description.trim() &&
+      !codeModifie &&
+      !paletteTouchee &&
+      Object.keys(budgets).length === 0 &&
+      texel === null &&
+      !dimensions.trim() &&
+      images.length === 0 &&
+      refId === (styles[0]?.id ?? null);
+    const brouillon: BrouillonStyle = {
+      nom,
+      code,
+      codeModifie,
+      description,
+      refId,
+      palette,
+      paletteTouchee,
+      budgets,
+      texel,
+      dimensions,
+      images,
+    };
+    ecrireBrouillon(BROUILLONS.nouveauStyle, neuve ? null : brouillon);
+  }, [
+    ouverte,
+    styleExistant,
+    etape,
+    creeSansImages,
+    nom,
+    code,
+    codeModifie,
+    description,
+    refId,
+    palette,
+    paletteTouchee,
+    budgets,
+    texel,
+    dimensions,
+    fichiers,
+    imagesARechoisir,
+    styles,
+  ]);
 
   // Changer de style de référence recharge la palette tant qu'elle n'a pas été retouchée.
   useEffect(() => {
-    if (paletteTouchee || etape !== 1) return;
+    if (ouverture.current || paletteTouchee || etape !== 1) return;
     const ref = styles.find((s) => s.id === refId);
     setPalette(ref ? ref.palette.map(copie) : []);
   }, [refId, styles, paletteTouchee, etape]);
 
+  // Le passage d'ouverture est fini : l'étape 1 remplie, le brouillon et la palette suivent de nouveau.
+  useEffect(() => {
+    ouverture.current = false;
+  });
+
   const codeAuto = useMemo(() => `${slug(nom)}-v0`, [nom]);
+  // La palette refusée : son nombre de couleurs, ou une couleur mal écrite.
+  const refusPalette =
+    champs.palette ??
+    Object.entries(champs).find(([k]) => k.startsWith("palette."))?.[1];
   const codeEffectif = codeModifie ? code : codeAuto;
   const manuel = refId === null;
   const credits = cree?.credits_planche ?? 0;
@@ -128,6 +299,8 @@ export function NouveauStyle({
     : (ref?.images_planche ?? 0);
   const imagesPlanche = cree?.images_planche ?? imagesAvant;
   const gardees = cree?.planche.filter((i) => i.gardee).length ?? 0;
+  // Le style est créé (ses images refusées ensuite) : ce qui est enregistré avec lui ne se retouche plus ici.
+  const fige = creeSansImages !== null;
   const titre = styleExistant
     ? `Planche de style · ${styleExistant.nom}`
     : "Nouveau style";
@@ -135,7 +308,10 @@ export function NouveauStyle({
   /** Tes images d'inspiration proposent la palette : leurs couleurs dominantes, nommées, à retoucher. */
   const choisirImages = async (choisies: File[]) => {
     setFichiers(choisies);
-    if (choisies.length === 0) return;
+    setImagesARechoisir([]);
+    retape("fichiers");
+    // Le style est déjà créé : sa palette est gardée, et ces images sont vérifiées à leur dépôt.
+    if (choisies.length === 0 || creeSansImages) return;
     setErreur(null);
     setLecture(true);
     try {
@@ -149,7 +325,9 @@ export function NouveauStyle({
       setPaletteTouchee(true); // changer de style de référence ne l'écrase plus
       setPaletteDesImages(r.images);
     } catch (e) {
-      setErreur(`Palette non tirée des images : ${messageErreur(e)}`);
+      // Une image refusée ne sera pas déposée avec le style : le choix repart de zéro, et le refus se dit sous le champ.
+      setFichiers([]);
+      setChamps((c) => ({ ...c, fichiers: messageErreur(e) }));
     } finally {
       setLecture(false);
     }
@@ -157,6 +335,22 @@ export function NouveauStyle({
 
   const soumettre = async () => {
     setErreur(null);
+    setRefusEnvoi(null);
+    // Les règles que l'écran connaît, dites avant l'envoi : rien ne part.
+    const locaux: ChampsRefuses = {};
+    if (!nom.trim()) locaux.nom = NOM_STYLE_VIDE;
+    if (manuel) {
+      for (const [cle] of CATEGORIES)
+        if ((budgets[cle] ?? null) === null)
+          locaux[`budgets.${cle}`] = INDIQUE_UN_NOMBRE;
+      if (texel === null) locaux.texel_density = INDIQUE_UN_NOMBRE;
+    }
+    if (Object.keys(locaux).length > 0) {
+      setChamps(locaux);
+      setRefusVu((n) => n + 1);
+      return;
+    }
+    setChamps({});
     const corps: StyleEnvoye = {
       nom: nom.trim(),
       code: codeModifie ? code.trim() : undefined,
@@ -168,27 +362,49 @@ export function NouveauStyle({
     };
     if (manuel) {
       corps.budgets = Object.fromEntries(
-        CATEGORIES.map(([cle]) => [cle, Number(budgets[cle] ?? 0)]),
+        CATEGORIES.map(([cle]) => [cle, budgets[cle] ?? 0]),
       );
-      corps.texel_density = Number(texel);
+      corps.texel_density = texel ?? 0;
       corps.dimensions_m = lireDimensions(dimensions);
     }
     setOccupe(true);
     try {
-      const d = await api<StyleDetail>("/styles", {
-        method: "POST",
-        body: JSON.stringify(corps),
-      });
+      // Créé par cette fenêtre, ses images refusées ensuite : le style n'est pas recréé, seules ses images repartent.
+      const d =
+        creeSansImages ??
+        (await api<StyleDetail>("/styles", {
+          method: "POST",
+          body: JSON.stringify(corps),
+        }));
+      // Le style est créé : son brouillon a servi.
+      effacerBrouillon(BROUILLONS.nouveauStyle);
       if (fichiers.length > 0) {
         const fd = new FormData();
         fichiers.forEach((f) => fd.append("fichiers", f));
-        await api(`/styles/${d.id}/inspirations`, { method: "POST", body: fd });
+        try {
+          await api(`/styles/${d.id}/inspirations`, {
+            method: "POST",
+            body: fd,
+          });
+        } catch (e) {
+          // Le style est créé : la fenêtre le garde. Des images refusées ne repartent pas : le choix repart de zéro.
+          setCreeSansImages(d);
+          if (champsRefuses(e).fichiers) setFichiers([]);
+          throw e;
+        }
       }
+      setCreeSansImages(null);
       setCree(d);
       setEtape(2);
       await lancer(d.id, `/styles/${d.id}/planche`);
     } catch (e) {
-      setErreur(messageErreur(e));
+      // Chaque valeur refusée se dit sous son champ ; un refus sans champ, près du bouton.
+      const sousLesChamps = champsRefuses(e);
+      setChamps(sousLesChamps);
+      setRefusEnvoi(
+        Object.keys(sousLesChamps).length > 0 ? null : messageErreur(e),
+      );
+      setRefusVu((n) => n + 1);
     } finally {
       setOccupe(false);
     }
@@ -197,11 +413,24 @@ export function NouveauStyle({
   const lancer = async (styleId: number, chemin: string) => {
     setErreur(null);
     setOccupe(true);
+    try {
+      // Redemandée pendant son dessin (un autre onglet), la planche en cours revient : rien de plus n'est commandé.
+      const { tache_id } = await api<TacheLancee>(chemin, { method: "POST" });
+      await suivre(styleId, tache_id);
+    } catch (e) {
+      setErreur(messageErreur(e));
+      setOccupe(false);
+    }
+  };
+
+  /** Suit la planche qui se dessine jusqu'au bout, puis relit le style. */
+  const suivre = async (styleId: number, tache_id: number) => {
+    setErreur(null);
+    setOccupe(true);
     attente.current?.abort();
     const controle = new AbortController();
     attente.current = controle;
     try {
-      const { tache_id } = await api<TacheLancee>(chemin, { method: "POST" });
       const t = await attendreTache(
         tache_id,
         (lue, ms) => {
@@ -210,12 +439,13 @@ export function NouveauStyle({
         },
         { signal: controle.signal },
       );
-      if (t.etat !== "terminee") setErreur(t.erreur ?? `tâche ${t.etat}`);
-      setCree(
-        await api<StyleDetail>(`/styles/${styleId}`, {
-          signal: controle.signal,
-        }),
-      );
+      const relu = await api<StyleDetail>(`/styles/${styleId}`, {
+        signal: controle.signal,
+      });
+      // Arrêtée sur une image ratée : la fenêtre le dit avec « Réessayer », sans le redire en haut.
+      if (t.etat !== "terminee" && !relu.planche_en_echec)
+        setErreur(t.erreur ?? "La planche s'est arrêtée avant la fin");
+      setCree(relu);
       signalerChangement();
     } catch (e) {
       if (e instanceof AttenteAbandonnee || controle.signal.aborted) return;
@@ -226,6 +456,28 @@ export function NouveauStyle({
         setEnAttenteMs(0);
         setOccupe(false);
       }
+    }
+  };
+
+  /** « Réessayer · 3 crédits » : la planche arrêtée repart, ses images reçues reprises, seule la ratée recommandée ; le
+   *  clic porte le prix affiché, et l'app le refuse s'il a changé. */
+  const reessayer = async (styleId: number, echec: PlancheEnEchec) => {
+    setErreur(null);
+    setOccupe(true);
+    try {
+      await api(`/taches/${echec.tache_id}/relancer`, {
+        method: "POST",
+        body: JSON.stringify(echec.corps),
+      });
+      await suivre(styleId, echec.tache_id);
+    } catch (e) {
+      setErreur(messageErreur(e));
+      try {
+        setCree(await api<StyleDetail>(`/styles/${styleId}`));
+      } catch {
+        // la fenêtre garde ce qu'elle montrait ; le refus est dit
+      }
+      setOccupe(false);
     }
   };
 
@@ -257,8 +509,47 @@ export function NouveauStyle({
     }
   };
 
+  /** Fermer la fenêtre : à l'étape 1, quelque chose de tapé (son brouillon est gardé), la question d'abord. */
+  const fermer = () => {
+    if (
+      etape === 1 &&
+      !styleExistant &&
+      !creeSansImages &&
+      lireBrouillon(BROUILLONS.nouveauStyle) !== null
+    )
+      setQuestion(true);
+    else onFermer();
+  };
+  /** « Enregistrer » : ce qui est tapé reste en brouillon, rendu à la prochaine ouverture ; rien n'est créé. */
+  const garderLeBrouillon = () => {
+    setQuestion(false);
+    onFermer();
+  };
+  /** « Abandonner » : le brouillon s'efface ; la prochaine fenêtre sera neuve. */
+  const abandonner = () => {
+    effacerBrouillon(BROUILLONS.nouveauStyle);
+    setQuestion(false);
+    onFermer();
+  };
+
   return (
-    <Fenetre ouverte={ouverte} titre={titre} onFermer={onFermer}>
+    <Fenetre
+      ouverte={ouverte}
+      titre={titre}
+      onFermer={question ? () => setQuestion(false) : fermer}
+      question={
+        question ? (
+          <div className="fenetre-style__corps">
+            <ContenuQuestionDeSortie
+              texte="Ce que tu as tapé n'est pas encore un style. Enregistré, il reste en brouillon et revient à la prochaine ouverture ; abandonné, il s'efface."
+              onEnregistrer={garderLeBrouillon}
+              onAbandonner={abandonner}
+              onRester={() => setQuestion(false)}
+            />
+          </div>
+        ) : null
+      }
+    >
       <p className="fenetre-style__sous-titre">
         {etape === 1
           ? "Un style fixe la palette, les matériaux et les budgets de tous les projets qui l'utilisent."
@@ -292,44 +583,73 @@ export function NouveauStyle({
 
       {etape === 1 ? (
         <>
-          <div className="fenetre-style__corps">
+          <div className="fenetre-style__corps" ref={refCorps}>
+            {repris && !fige ? (
+              <p role="status" className="fenetre-style__aide">
+                Ton style en cours est repris tel que tu l'avais laissé.{" "}
+                <button
+                  type="button"
+                  className="bouton bouton--petit"
+                  onClick={repartirDeZero}
+                >
+                  Repartir de zéro
+                </button>
+              </p>
+            ) : null}
             <div className="fenetre-style__grille2">
               <div className="fenetre-style__champ">
                 <label htmlFor="ns-nom">Nom</label>
-                <input
+                <ChampTexte
                   id="ns-nom"
-                  type="text"
-                  className="champ"
+                  large
+                  max={NOM_STYLE_MAX}
+                  compteur
                   placeholder="Ex. : Science-fiction propre"
-                  value={nom}
-                  onChange={(e) => setNom(e.target.value)}
+                  disabled={fige}
+                  valeur={nom}
+                  erreur={champs.nom}
+                  onChange={(v) => {
+                    setNom(v);
+                    retape("nom", "code");
+                  }}
                 />
               </div>
               <div className="fenetre-style__champ">
                 <label htmlFor="ns-code">Code</label>
-                <input
+                <ChampTexte
                   id="ns-code"
-                  type="text"
                   className="champ champ--mono"
-                  value={codeEffectif}
-                  onChange={(e) => {
-                    setCode(e.target.value);
+                  large
+                  max={80}
+                  disabled={fige}
+                  valeur={codeEffectif}
+                  erreur={champs.code}
+                  onChange={(v) => {
+                    setCode(v);
                     setCodeModifie(true);
+                    retape("code");
                   }}
                 />
                 <span className="fenetre-style__aide">
-                  Rempli depuis le nom ; il apparaît dans le meta.json de chaque
-                  asset.
+                  Rempli depuis le nom ; il nomme le dossier du style et suit
+                  chaque objet fabriqué dans ce style.
                 </span>
               </div>
             </div>
             <div className="fenetre-style__champ">
               <label htmlFor="ns-desc">Description</label>
-              <textarea
+              <ZoneDeTexte
                 id="ns-desc"
                 rows={3}
-                value={description}
-                onChange={(e) => setDescription(e.target.value)}
+                large
+                max={DESCRIPTION_MAX}
+                disabled={fige}
+                valeur={description}
+                erreur={champs.description}
+                onChange={(v) => {
+                  setDescription(v);
+                  retape("description");
+                }}
               />
               <span className="fenetre-style__aide">
                 Claude s'en sert pour écrire les consignes d'image de chaque
@@ -361,6 +681,21 @@ export function NouveauStyle({
                   ? "Choisis des images sur ta machine · elles donnent la palette et guident la planche, elles ne sont pas publiées"
                   : `${pluriel(fichiers.length, "image choisie", "images choisies")} : ${fichiers.map((f) => f.name).join(", ")}`}
               </button>
+              {champs.fichiers ? (
+                <p className="champ-bloc__erreur">{champs.fichiers}</p>
+              ) : null}
+              {imagesARechoisir.length > 0 && fichiers.length === 0 ? (
+                <p role="status" className="fenetre-style__aide">
+                  Tes images ({imagesARechoisir.join(", ")}) ne se gardent pas
+                  d'une visite à l'autre : choisis-les de nouveau.
+                </p>
+              ) : null}
+              {creeSansImages ? (
+                <p role="status" className="fenetre-style__aide">
+                  Le style « {creeSansImages.nom} » est créé : choisis d'autres
+                  images, ou dessine sa planche sans elles.
+                </p>
+              ) : null}
             </div>
             <div className="fenetre-style__champ">
               <span className="fenetre-style__legende-champ" id="ns-palette">
@@ -371,7 +706,7 @@ export function NouveauStyle({
                 <span role="status" className="fenetre-style__aide">
                   Lecture des couleurs de tes images…
                 </span>
-              ) : paletteDesImages !== null ? (
+              ) : paletteDesImages !== null && !fige ? (
                 <span role="status" className="fenetre-style__aide">
                   Tirée de{" "}
                   {paletteDesImages === 1
@@ -383,16 +718,21 @@ export function NouveauStyle({
               <ul
                 role="list"
                 aria-labelledby="ns-palette"
+                aria-describedby={
+                  refusPalette ? "ns-palette-erreur" : undefined
+                }
                 className="fenetre-style__pastilles"
               >
                 {palette.map((c, i) => (
                   <li key={i} className="fenetre-style__couleur">
                     <input
                       type="color"
-                      aria-label={`Couleur ${c.nom || i + 1}`}
+                      disabled={fige}
+                      aria-label={`Couleur ${lisible(c.nom) || i + 1}`}
                       value={c.hex}
                       onChange={(e) => {
                         setPaletteTouchee(true);
+                        retape("palette");
                         setPalette(
                           palette.map((x, j) =>
                             j === i
@@ -404,10 +744,12 @@ export function NouveauStyle({
                     />
                     <input
                       type="text"
+                      disabled={fige}
                       aria-label={`Nom de la couleur ${i + 1}`}
                       value={c.nom}
                       onChange={(e) => {
                         setPaletteTouchee(true);
+                        retape("palette");
                         setPalette(
                           palette.map((x, j) =>
                             j === i ? { ...x, nom: e.target.value } : x,
@@ -418,9 +760,11 @@ export function NouveauStyle({
                     <button
                       type="button"
                       className="bouton bouton--petit"
-                      aria-label={`Retirer ${c.nom || `la couleur ${i + 1}`}`}
+                      disabled={fige}
+                      aria-label={`Retirer ${lisible(c.nom) || `la couleur ${i + 1}`}`}
                       onClick={() => {
                         setPaletteTouchee(true);
+                        retape("palette");
                         setPalette(palette.filter((_, j) => j !== i));
                       }}
                     >
@@ -432,8 +776,10 @@ export function NouveauStyle({
                   <button
                     type="button"
                     className="fenetre-style__ajout"
+                    disabled={fige}
                     onClick={() => {
                       setPaletteTouchee(true);
+                      retape("palette");
                       // Une palette vide : la valeur native d'un champ couleur (noir), à choisir ensuite.
                       setPalette([
                         ...palette,
@@ -448,12 +794,22 @@ export function NouveauStyle({
                   </button>
                 </li>
               </ul>
+              {refusPalette ? (
+                <p
+                  id="ns-palette-erreur"
+                  ref={refPalette}
+                  className="champ-bloc__erreur"
+                >
+                  {refusPalette}
+                </p>
+              ) : null}
             </div>
             <div className="fenetre-style__champ">
               <label htmlFor="ns-budget">Budgets et échelle</label>
               <select
                 id="ns-budget"
                 className="champ"
+                disabled={fige}
                 value={refId === null ? "vide" : String(refId)}
                 onChange={(e) =>
                   setRefId(
@@ -463,15 +819,16 @@ export function NouveauStyle({
               >
                 {styles.map((s) => (
                   <option key={s.id} value={s.id}>
-                    Reprendre ceux de {s.nom} ({s.code})
+                    Reprendre ceux de {s.libelle}
                   </option>
                 ))}
                 <option value="vide">Les saisir à la main</option>
               </select>
               {!manuel ? (
                 <span className="fenetre-style__aide">
-                  Budgets, tolérances, dimensions par type et gabarits de
-                  consignes du style choisi. Modifiables ensuite dans Styles.
+                  Budgets, tolérances, dimensions par type et modèles de
+                  consignes d'images du style choisi. Modifiables ensuite dans
+                  Styles.
                 </span>
               ) : null}
             </div>
@@ -479,40 +836,66 @@ export function NouveauStyle({
               <div className="fenetre-style__grille2">
                 {CATEGORIES.map(([cle, libelle]) => (
                   <div key={cle} className="fenetre-style__champ">
-                    <label htmlFor={`ns-budget-${cle}`}>{libelle} (tris)</label>
-                    <input
+                    <label htmlFor={`ns-budget-${cle}`}>
+                      {libelle} (triangles)
+                    </label>
+                    <ChampNombre
                       id={`ns-budget-${cle}`}
-                      type="number"
-                      min={1}
                       className="champ"
-                      value={budgets[cle] ?? ""}
-                      onChange={(e) =>
-                        setBudgets({ ...budgets, [cle]: e.target.value })
-                      }
+                      large
+                      disabled={fige}
+                      valeur={budgets[cle] ?? null}
+                      erreur={champs[`budgets.${cle}`]}
+                      onChange={(v) => {
+                        setBudgets((x) => ({ ...x, [cle]: v }));
+                        retape(`budgets.${cle}`);
+                      }}
                     />
                   </div>
                 ))}
                 <div className="fenetre-style__champ">
-                  <label htmlFor="ns-texel">Densité de texels (px/m)</label>
-                  <input
+                  <label htmlFor="ns-texel">Finesse des textures (px/m)</label>
+                  <ChampNombre
                     id="ns-texel"
-                    type="number"
-                    min={1}
                     className="champ"
-                    value={texel}
-                    onChange={(e) => setTexel(e.target.value)}
+                    entier={false}
+                    large
+                    disabled={fige}
+                    valeur={texel}
+                    erreur={champs.texel_density}
+                    onChange={(v) => {
+                      setTexel(v);
+                      retape("texel_density");
+                    }}
                   />
                 </div>
                 <div className="fenetre-style__champ">
                   <label htmlFor="ns-dimensions">
                     Dimensions réelles par type
                   </label>
-                  <textarea
+                  <ZoneDeTexte
                     id="ns-dimensions"
                     rows={3}
+                    large
                     placeholder={"caisse 0.6 0.4 0.4\nlampe 0.12 0.08 0.06"}
-                    value={dimensions}
-                    onChange={(e) => setDimensions(e.target.value)}
+                    disabled={fige}
+                    valeur={dimensions}
+                    erreur={
+                      champs.dimensions_m ??
+                      Object.entries(champs).find(([k]) =>
+                        k.startsWith("dimensions_m."),
+                      )?.[1]
+                    }
+                    onChange={(v) => {
+                      setDimensions(v);
+                      setChamps((c) =>
+                        Object.fromEntries(
+                          Object.entries(c).filter(
+                            ([k]) => !k.startsWith("dimensions_m"),
+                          ),
+                        ),
+                      );
+                    }}
                   />
                   <span className="fenetre-style__aide">
                     Une ligne par type : nom, largeur, profondeur, hauteur en
@@ -524,17 +907,28 @@ export function NouveauStyle({
             ) : null}
           </div>
           <div className="fenetre-style__pied">
-            <button type="button" className="bouton" onClick={onFermer}>
+            <button type="button" className="bouton" onClick={fermer}>
               Annuler
             </button>
             <span className="fenetre-style__espace" />
+            {refusEnvoi ? (
+              <p ref={refRefus} role="alert" className="refus-du-geste">
+                {refusEnvoi}
+              </p>
+            ) : null}
             <button
               type="button"
               className="bouton bouton--primaire"
               onClick={soumettre}
-              disabled={occupe || !nom.trim() || imagesAvant === 0}
+              disabled={
+                occupe ||
+                lecture ||
+                !nom.trim() ||
+                imagesAvant === 0 ||
+                depassePlanche(imagesAvant, estimation) > 0
+              }
             >
-              Générer la première planche ·{" "}
+              Dessiner la première planche ·{" "}
               {coutPlanche(imagesAvant, estimation)}
             </button>
           </div>
@@ -555,7 +949,7 @@ export function NouveauStyle({
               {estimation
                 ? ` une image à ${pluriel(estimation.credits_par_image, "crédit", "crédits")}`
                 : " une image"}
-              . Les images gardées servent de référence de style à chaque lot.
+              . Les images gardées guident le look des objets de chaque projet.
             </p>
             {tache ? (
               <p role="status" className="fenetre-style__progression">
@@ -565,16 +959,41 @@ export function NouveauStyle({
                   : ""}
               </p>
             ) : null}
-            {cree && cree.planche.length === 0 && !tache ? (
+            {cree?.planche_en_cours && !tache ? (
+              <p role="status" className="fenetre-style__progression">
+                {cree.planche_en_cours.texte}
+              </p>
+            ) : null}
+            {cree?.planche_en_echec && !tache && !cree.planche_en_cours ? (
+              <div role="alert" className="fenetre-style__progression">
+                La planche s'est arrêtée : {cree.planche_en_echec.message}{" "}
+                <button
+                  type="button"
+                  className="bouton bouton--petit"
+                  onClick={() => reessayer(cree.id, cree.planche_en_echec!)}
+                  disabled={occupe}
+                >
+                  {cree.planche_en_echec.relancer}
+                </button>
+              </div>
+            ) : null}
+            {cree &&
+            cree.planche.length === 0 &&
+            !tache &&
+            !cree.planche_en_cours ? (
               <div className="fenetre-style__progression">
-                Aucune image pour l'instant.{" "}
+                {cree.planche_en_echec
+                  ? "Ou une planche neuve :"
+                  : "Aucune image pour l'instant."}{" "}
                 <button
                   type="button"
                   className="bouton bouton--petit"
                   onClick={() => lancer(cree.id, `/styles/${cree.id}/planche`)}
-                  disabled={occupe}
+                  disabled={
+                    occupe || depassePlanche(imagesPlanche, estimation) > 0
+                  }
                 >
-                  Générer la planche · {coutPlanche(imagesPlanche, estimation)}
+                  Dessiner la planche · {coutPlanche(imagesPlanche, estimation)}
                 </button>
               </div>
             ) : null}
@@ -590,7 +1009,7 @@ export function NouveauStyle({
                     className={`fenetre-style__tuile${img.gardee ? " fenetre-style__tuile--gardee" : ""}`}
                   >
                     <div className="fenetre-style__tuile-image">
-                      <img src={img.url} alt={img.objet} />
+                      <img src={img.url} alt={lisible(img.objet)} />
                       {img.simule ? (
                         <span className="pastille pastille--neutre styles__simule">
                           simulé
@@ -619,9 +1038,19 @@ export function NouveauStyle({
                             `/styles/${cree.id}/planche/${img.id}/refaire`,
                           )
                         }
-                        disabled={occupe}
+                        disabled={occupe || depassePlanche(1, estimation) > 0}
                       >
-                        Refaire
+                        Refaire ·{" "}
+                        {estimation
+                          ? pluriel(
+                              estimation.credits_par_image,
+                              "crédit",
+                              "crédits",
+                            )
+                          : "1 image"}
+                        {depassePlanche(1, estimation)
+                          ? ` · dépasse ton plafond Meshy de ${depassePlanche(1, estimation)}`
+                          : ""}
                       </button>
                     </div>
                   </li>
@@ -656,9 +1085,9 @@ export function NouveauStyle({
 const ETATS_TACHE: Record<Tache["etat"], string> = {
   en_attente: "En attente",
   en_cours: "En cours",
-  terminee: "Terminée",
-  echouee: "Échouée",
-  annulee: "Annulée",
+  terminee: "Terminé",
+  echouee: "Échoué",
+  annulee: "Annulé",
 };
 
 function copie(c: Couleur): Ligne {

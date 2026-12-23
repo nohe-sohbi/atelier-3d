@@ -8,17 +8,32 @@
   min-height: 380px;
   overflow: hidden;
   border-radius: 12px;
-  background: linear-gradient(var(--essai-ciel-jour), var(--essai-sol-jour) 70%);
+  background: linear-gradient(
+    var(--essai-ciel-jour),
+    var(--essai-sol-jour) 70%
+  );
 }
 .essai3d[data-lumiere="soir"] {
-  background: linear-gradient(var(--essai-ciel-soir), var(--essai-sol-soir) 80%);
+  background: linear-gradient(
+    var(--essai-ciel-soir),
+    var(--essai-sol-soir) 80%
+  );
 }
 .essai3d[data-lumiere="interieur"] {
-  background: radial-gradient(circle at 50% 40%, var(--essai-lampe), var(--essai-nuit));
+  background: radial-gradient(
+    circle at 50% 40%,
+    var(--essai-lampe),
+    var(--essai-nuit)
+  );
 }
 .essai3d__vue {
   position: absolute;
   inset: 54px 0 0 0;
+}
+/* Prête, la scène prend le focus du clavier : son contour se voit, à l'intérieur du cadre arrondi. */
+.essai3d__vue:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: -3px;
 }
 .essai3d__toile {
   display: block;
@@ -133,13 +148,21 @@
   min-height: 48px;
   font-size: 15px;
 }
+.essai__retour {
+  align-self: center;
+}
 .essai__recuperer.est-conseille {
   box-shadow: 0 0 0 4px var(--accent-trait);
 }
 
-/* téléphone : les deux rangées de boutons au-dessus de la scène */
+/* tablette : les boutons de 44 px au-dessus de la scène ; téléphone : sur deux rangées */
+@media (max-width: 1000px) {
+  .essai3d__vue {
+    top: 64px;
+  }
+}
 @media (max-width: 720px) {
   .essai3d__vue {
-    top: 100px;
+    top: 124px;
   }
 }

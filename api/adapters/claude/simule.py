@@ -33,6 +33,10 @@ _CLOCHE_GRAVE_SIMULE = (
 _LISTE = re.compile(
     r"^(Types connus|Palette|Matériaux disponibles)\s*:\s*(.*?)\.?\s*$", re.MULTILINE
 )
+# La demande, dans le message de la demande de liste (« Besoin : <demande>.\nPropose entre… »), et la fin de sa
+# première phrase.
+_BESOIN = re.compile(r"^Besoin : (.*)\.\nPropose", re.MULTILINE | re.DOTALL)
+_FIN_DE_PHRASE = re.compile(r"[.!?…](?=\s|$)|\n")
 
 
 def _tokens(texte: str) -> int:
@@ -77,6 +81,15 @@ def _liste_du_prompt(system: str, cle: str) -> list[str]:
     return []
 
 
+def nom_tire_de(user: str) -> str:
+    """Le nom que Claude simulé propose pour un projet : les premiers mots de sa demande, mot pour mot, jusqu'à la fin
+    de sa première phrase, sans ponctuation finale (l'app le coupe à 120 caractères entre deux mots). Le vrai Claude
+    en propose un plus court, tiré lui aussi de la demande."""
+    m = _BESOIN.search(user)
+    premiere = _FIN_DE_PHRASE.split(m.group(1).strip() if m else "", maxsplit=1)[0]
+    return premiere.rstrip(" ,;:.!?-…") or "Nouveau projet"
+
+
 def _dims(graine: int, base: tuple[float, float, float]) -> dict:
     """Dimensions plausibles, déterministes, autour d'une base (± 20 %)."""
     out = {}
@@ -90,7 +103,9 @@ def proposition_brief_simulee(system: str, user: str) -> dict:
     """Liste déterministe (empreinte du besoin) qui exerce toutes les natures : géométrique sur un type connu,
     géométrique sur un type inconnu (« à créer »), ornemental, mixte à 2 pièces, personnage.
 
-    Les noms disent qu'ils sont simulés : rien ne ressemble à une vraie proposition."""
+    Les noms disent qu'ils sont simulés, sans plus : « Objet simulé 4 ». La nature de chaque objet est une donnée
+    (`nature`) ; ni son nom ni sa description ne la redisent, et aucun ne dit « mixte », qui n'est plus une façon de
+    fabriquer."""
     graine = int(_commun.empreinte(user, longueur=8), 16)
     types_connus = _liste_du_prompt(system, "Types connus")
     materiaux = _liste_du_prompt(system, "Matériaux disponibles")
@@ -99,7 +114,7 @@ def proposition_brief_simulee(system: str, user: str) -> dict:
     objets = []
 
     def ajouter(
-        nom,
+        quoi,
         type_objet,
         nature,
         categorie,
@@ -111,9 +126,10 @@ def proposition_brief_simulee(system: str, user: str) -> dict:
     ):
         objets.append(
             {
-                "nom": f"Objet simulé {len(objets) + 1} ({nom})",
+                "nom": f"Objet simulé {len(objets) + 1}",
+                "genre": "m",  # « Objet simulé 3 » : les messages s'accordent au masculin
                 "type_objet": type_objet,
-                "description": f"Réponse simulée de l'API Claude : objet {nom} d'exemple, {categorie.replace('_', ' ')}. "
+                "description": f"Réponse simulée de l'API Claude : {quoi} d'exemple, {categorie.replace('_', ' ')}. "
                 "En mode réel, Claude décrit ici l'objet demandé.",
                 "categorie": categorie,
                 "nature": nature,
@@ -128,7 +144,7 @@ def proposition_brief_simulee(system: str, user: str) -> dict:
 
     for i, t in enumerate(types_connus[:n_connus]):
         ajouter(
-            "géométrique, type connu",
+            "objet géométrique, type connu",
             t,
             "geometrique",
             "prop_moyen" if i == 0 else "petit_prop",
@@ -136,7 +152,7 @@ def proposition_brief_simulee(system: str, user: str) -> dict:
             params=("largeur", "hauteur", "usure"),
         )
     ajouter(
-        "géométrique, type inconnu",
+        "objet géométrique, type inconnu",
         f"objet simule {graine % 97}",
         "geometrique",
         "grand_prop",
@@ -145,7 +161,7 @@ def proposition_brief_simulee(system: str, user: str) -> dict:
         params=("emplacements", "hauteur", "usure"),
     )
     ajouter(
-        "ornemental",
+        "objet ornemental",
         f"ornement simule {graine % 89}",
         "ornemental",
         "prop_moyen",
@@ -154,7 +170,7 @@ def proposition_brief_simulee(system: str, user: str) -> dict:
         famille="contenants",
     )
     ajouter(
-        "mixte",
+        "objet",
         f"mixte simule {graine % 83}",
         "mixte",
         "module_archi",
@@ -176,7 +192,7 @@ def proposition_brief_simulee(system: str, user: str) -> dict:
     )
     if graine % 3:
         ajouter(
-            "ornemental",
+            "objet ornemental",
             f"decor simule {graine % 79}",
             "ornemental",
             "petit_prop",
@@ -184,7 +200,7 @@ def proposition_brief_simulee(system: str, user: str) -> dict:
             sym=None,
         )
     ajouter(
-        "personnage",
+        "objet personnage",
         f"personnage simule {graine % 73}",
         "personnage",
         "prop_moyen",
@@ -192,7 +208,7 @@ def proposition_brief_simulee(system: str, user: str) -> dict:
         sym=None,
     )
     return {
-        "nom_lot": f"Lot simulé {_commun.empreinte(user, longueur=4)}",
+        "nom_lot": nom_tire_de(user),
         "objets": objets,
     }
 

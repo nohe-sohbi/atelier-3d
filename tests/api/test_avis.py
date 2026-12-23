@@ -459,7 +459,7 @@ def test_en_reel_un_appel_coupe_ne_repart_pas_tout_seul_et_compte_son_prix_au_pl
     assert echec["etat"] == "echec"
     assert echec["bouton"] == "Réessayer · 0,05 $ au plus"
     assert echec["erreur"] == (
-        "l'appel à Claude a été coupé (arrêt du worker ou coupure) ; faute de réponse, son prix au plus "
+        "l'appel à Claude a été coupé (l'app s'est arrêtée pendant l'appel) ; faute de réponse, son prix au plus "
         "(0,05 $) compte dans la dépense du mois"
     )
     # Faute de réponse, on ne sait pas s'il a été facturé : son prix au plus compte, noté comme une estimation.
@@ -532,9 +532,9 @@ def test_en_reel_une_requete_partie_sans_reponse_compte_son_prix_au_plus(
 @pytest.mark.parametrize(
     ("erreur", "raison"),
     [
-        (httpx.ConnectError, "injoignable (ConnectError)"),
+        (httpx.ConnectError, "injoignable (la connexion n'aboutit pas)"),
         (httpx.ConnectTimeout, "délai dépassé"),
-        (httpx.ProxyError, "injoignable (ProxyError)"),
+        (httpx.ProxyError, "injoignable (la connexion n'aboutit pas)"),
     ],
 )
 def test_en_reel_une_requete_arretee_avant_l_envoi_ne_coute_rien(
@@ -555,3 +555,25 @@ def test_en_reel_une_requete_arretee_avant_l_envoi_ne_coute_rien(
     # Rien n'est parti : rien n'est noté.
     assert conn.execute("SELECT COUNT(*) AS n FROM couts").fetchone()["n"] == 0
     assert couts.depense_claude_mois(conn)["usd"] == 0
+
+
+def test_relancer_un_avis_dit_son_prix_comme_son_reessayer(client, conn, atelier):
+    """Relancer, depuis la liste des travaux, une demande d'avis échouée rappelle Claude : son bouton dit le même prix
+    que « Réessayer » à la Validation (« simulé, gratuit », ou en réel son prix au plus), et son clic le porte.
+    """
+    lid, oid, _ = _projet_avec_vues(client, conn, atelier)
+    tid = _demander(client, lid, oid).json()["tache_id"]
+    conn.execute("UPDATE taches SET etat = 'echouee', erreur = 'panne' WHERE id = ?", (tid,))
+    conn.commit()
+
+    def relancer() -> dict:
+        return next(t for t in client.get("/api/worker/taches").json()["taches"] if t["id"] == tid)[
+            "relancer"
+        ]
+
+    assert relancer() == {"texte": "Relancer · simulé, gratuit", "corps": {"prix": 0}}
+    assert _avis(client, lid)["bouton"] == "Réessayer · simulé, gratuit"
+    _reel(atelier)
+    prix = avis.prix_d_un_avis(conn, cfgmod.charger(), db.une(conn, "SELECT id FROM essais")["id"])
+    assert _avis(client, lid)["bouton"] == f"Réessayer · {avis.au_plus(prix)}"
+    assert relancer() == {"texte": f"Relancer · {avis.au_plus(prix)}", "corps": {"prix": prix}}

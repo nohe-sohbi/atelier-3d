@@ -104,7 +104,7 @@ def test_references_pretes_une_seule_notification(client, conn, cfg):
         for n in client.get("/api/notifications").json()["notifications"]
         if n["type"] == evenements.REFERENCES_PRETES
     ]
-    assert len(notifs) == 1 and notifs[0]["lien"] == f"/lots/{lid}/references"
+    assert len(notifs) == 1 and notifs[0]["lien"] == f"/projets/{lid}/look"
     oid = next(iter(_objets(client, lid)))
     client.post(f"/api/lots/{lid}/objets/{oid}/propositions", json={})
     _worker_tourne(cfg)
@@ -118,6 +118,114 @@ def test_references_pretes_une_seule_notification(client, conn, cfg):
     )
     e = client.get(f"/api/lots/{lid}").json()
     assert e["etape_courante"] == 2 and e["statut"].endswith("à choisir")
+
+
+def _images_commandees(cfg) -> int:
+    return sum(1 for t in get_meshy(cfg).etat.charger()["taches"].values() if t["genre"] == "image")
+
+
+def _une_image_ratee(client, conn, cfg, monkeypatch) -> tuple[int, dict, set]:
+    """Une liste validée dont Meshy rate la deuxième image de la première série : son travail est échoué. Renvoie le
+    projet, ce travail, et les images que Meshy dit ratées (vider l'ensemble le fait dessiner de nouveau).
+    """
+    from api.adapters.meshy.simule import MeshySimule
+
+    vrai_commander, vrai_etat = MeshySimule.image_vers_image, MeshySimule.etat_tache
+    commandes: list[str] = []
+    ratees: set[str] = set()
+
+    def commander(self, *args, **kwargs):
+        tid = vrai_commander(self, *args, **kwargs)
+        commandes.append(tid)
+        if len(commandes) == 2:  # la deuxième image de la première série
+            ratees.add(tid)
+        return tid
+
+    def etat(self, tid):
+        if tid in ratees:
+            return {"id": tid, "status": "FAILED", "task_error": {"message": "contenu refusé"}}
+        return vrai_etat(self, tid)
+
+    monkeypatch.setattr(MeshySimule, "image_vers_image", commander)
+    monkeypatch.setattr(MeshySimule, "etat_tache", etat)
+    lid = _lot_valide(client, cfg, garder_le_code=False)
+    _worker_tourne(cfg)
+    ratee = db.une(
+        conn, "SELECT * FROM taches WHERE type = ? AND etat = 'echouee'", (references.TYPE_IMAGES,)
+    )
+    return lid, ratee, ratees
+
+
+def test_une_image_que_meshy_rate_attend_le_clic_de_reessayer(client, conn, cfg, monkeypatch):
+    """Meshy rate une image d'une série : rien n'est recommandé sans clic ; « Réessayer » dit ce qu'il commande (la
+    seule image ratée, 3 crédits), puis la recommande, et seulement elle."""
+    lid, ratee, ratees = _une_image_ratee(client, conn, cfg, monkeypatch)
+    assert ratee is not None and ratee["tentatives"] == 1  # la file ne la retente pas
+    objets = _objets(client, lid)
+    series = sum(1 for o in objets.values() if o["genre"] == "images")
+    assert _images_commandees(cfg) == 4 * series  # aucune image recommandée sans clic
+    o = objets[ratee["objet_id"]]
+    assert o["erreur"]["tache_id"] == ratee["id"]
+    assert (o["erreur"]["relancer"], o["erreur"]["prix"]) == ("Réessayer · 3 crédits", 3)
+
+    # « Réessayer » : Meshy dessine de nouveau ; seule l'image ratée est recommandée.
+    ratees.clear()
+    assert client.post(f"/api/taches/{ratee['id']}/relancer").status_code == 200
+    _worker_tourne(cfg)
+    assert _images_commandees(cfg) == 4 * series + 1
+    o = _objets(client, lid)[ratee["objet_id"]]
+    assert o["erreur"] is None and len(o["propositions"]) == 4
+
+
+def test_relancer_une_serie_ratee_dit_son_prix_et_le_verifie(client, conn, cfg, monkeypatch):
+    """La liste des travaux, comme « Réessayer » au Look, dit ce que la relance commande (« Relancer · 3 crédits ») et
+    son clic porte ce prix ; un écran qui affichait un autre prix est refusé, rien ne part. Un travail qui ne commande
+    rien à Meshy ni à Claude garde « Relancer »."""
+    lid, ratee, ratees = _une_image_ratee(client, conn, cfg, monkeypatch)
+    lignes = {t["id"]: t for t in client.get("/api/worker/taches").json()["taches"]}
+    assert lignes[ratee["id"]]["relancer"] == {
+        "texte": "Relancer · 3 crédits",
+        "corps": {"prix": 3},
+    }
+    erreur = _objets(client, lid)[ratee["objet_id"]]["erreur"]
+    assert (erreur["relancer"], erreur["prix"]) == ("Réessayer · 3 crédits", 3)
+
+    r = client.post(f"/api/taches/{ratee['id']}/relancer", json={"prix": 12})
+    assert r.status_code == 409
+    assert r.json()["erreur"] == (
+        "Le prix a changé : ce geste coûterait maintenant 3 crédits, pas « 12 crédits ». "
+        "Relis l'écran avant de recommencer."
+    )
+    assert taches.lire_tache(conn, ratee["id"])["etat"] == "echouee"
+    ratees.clear()
+    assert client.post(f"/api/taches/{ratee['id']}/relancer", json={"prix": 3}).status_code == 200
+    _worker_tourne(cfg)
+    assert _objets(client, lid)[ratee["objet_id"]]["erreur"] is None
+
+    # Une série dont l'objet a quitté le Look (lancé depuis) ne servirait plus : pas de « Relancer », ni de prix.
+    annulee = taches.creer_tache(
+        conn,
+        references.TYPE_IMAGES,
+        "meshy",
+        {"objet_id": ratee["objet_id"], "serie": 9, "consigne": "x"},
+        lot_id=lid,
+        objet_id=ratee["objet_id"],
+        cfg=cfg,
+    )
+    taches.annuler_tache(conn, annulee)
+    conn.execute("UPDATE objets SET etape = 'generation' WHERE id = ?", (ratee["objet_id"],))
+    conn.commit()
+    lignes = {t["id"]: t for t in client.get("/api/worker/taches").json()["taches"]}
+    assert lignes[annulee]["relancer"] is None and lignes[annulee]["peut_relancer"] is False
+    r = client.post(f"/api/taches/{annulee}/relancer", json={"prix": 12})
+    assert r.status_code == 409 and "n'est plus au Look" in r.json()["erreur"]
+
+    # Un travail qui ne commande rien (ici, celui qui échoue exprès) : « Relancer », sans prix à porter.
+    libre = taches.creer_tache(conn, "echec", "api", cfg=cfg)
+    conn.execute("UPDATE taches SET etat = 'echouee' WHERE id = ?", (libre,))
+    conn.commit()
+    lignes = {t["id"]: t for t in client.get("/api/worker/taches").json()["taches"]}
+    assert lignes[libre]["relancer"] == {"texte": "Relancer"}
 
 
 def test_quatre_autres_consigne_et_choix(client, conn, cfg):
@@ -151,9 +259,17 @@ def test_quatre_autres_consigne_et_choix(client, conn, cfg):
     )
     r = client.post(f"/api/lots/{lid}/objets/{o['id']}/propositions", json={})
     assert r.status_code == 202 and r.json()["objet"]["preparation"]
-    assert (
-        client.post(f"/api/lots/{lid}/objets/{o['id']}/propositions", json={}).status_code == 409
-    )  # déjà en préparation
+    # Le même geste, envoyé une seconde fois pendant la préparation : la même série, rien de plus à payer.
+    encore = client.post(f"/api/lots/{lid}/objets/{o['id']}/propositions", json={})
+    assert encore.status_code == 202 and encore.json()["tache_id"] == r.json()["tache_id"]
+    # Une autre consigne attend que la série en cours arrive.
+    client.put(f"/api/lots/{lid}/objets/{o['id']}/consigne", json={"consigne": "Autre chose"})
+    r2 = client.post(f"/api/lots/{lid}/objets/{o['id']}/propositions", json={})
+    assert r2.status_code == 409 and "déjà en préparation" in r2.json()["erreur"]
+    client.put(
+        f"/api/lots/{lid}/objets/{o['id']}/consigne",
+        json={"consigne": "Tonneau cerclé de fer, bois sombre."},
+    )
     _worker_tourne(cfg)
     meshy = get_meshy(cfg).etat.charger()["taches"]
     apres = _objets(client, lid)[o["id"]]
@@ -189,6 +305,56 @@ def test_quatre_autres_consigne_et_choix(client, conn, cfg):
         json={"proposition_id": autre["propositions"][0]["id"]},
     )
     assert r.status_code == 404
+
+
+def _photo_jpg() -> bytes:
+    """Une photo .jpg de 128 × 128 px, du bruit : ses données pèsent bien plus que son en-tête."""
+    import random
+
+    im = Image.frombytes("RGB", (128, 128), random.Random(7).randbytes(128 * 128 * 3))
+    tampon = io.BytesIO()
+    im.save(tampon, "JPEG", quality=90)
+    return tampon.getvalue()
+
+
+def test_ton_image_coupee_en_route_est_refusee(client, cfg, atelier):
+    """« Ton image » au Look passe par le même contrôle qu'une image d'inspiration : une photo .jpg coupée à la moitié
+    de ses octets est refusée, et rien ne rejoint les propositions de l'objet. Entière, elle devient « Ton image ».
+    """
+    lid = _lot_valide(client, cfg, garder_le_code=False)
+    _worker_tourne(cfg)
+    o = next(iter(_objets(client, lid).values()))
+    url = f"/api/lots/{lid}/objets/{o['id']}/image"
+    entiere = _photo_jpg()
+    r = client.post(
+        url, files={"fichier": ("photo.jpg", entiere[: len(entiere) // 2], "image/jpeg")}
+    )
+    assert r.status_code == 422
+    assert r.json()["erreur"] == "cette image est abîmée : elle ne s'ouvre pas en entier"
+    assert not [p for p in _objets(client, lid)[o["id"]]["propositions"] if p["genre"] == "perso"]
+    r = client.post(url, files={"fichier": ("photo.jpg", entiere, "image/jpeg")})
+    assert r.status_code == 201
+    assert [p["legende"] for p in r.json()["propositions"] if p["genre"] == "perso"] == [
+        "Ton image"
+    ]
+
+
+def test_ton_image_geante_est_refusee_avant_d_etre_decodee(client, cfg, atelier):
+    """« Ton image » au Look : une image dont l'en-tête annonce plus de 89 millions de pixels est refusée avant d'être
+    décodée, et rien ne rejoint les propositions de l'objet ; jamais d'erreur inattendue."""
+    from tests.api.test_styles import GEANTES, png_qui_annonce
+
+    lid = _lot_valide(client, cfg, garder_le_code=False)
+    _worker_tourne(cfg)
+    o = next(iter(_objets(client, lid).values()))
+    for largeur, hauteur in GEANTES:
+        r = client.post(
+            f"/api/lots/{lid}/objets/{o['id']}/image",
+            files={"fichier": ("panorama.png", png_qui_annonce(largeur, hauteur), "image/png")},
+        )
+        assert r.status_code == 422, (largeur, hauteur, r.status_code)
+        assert r.json()["erreur"] == "cette image est trop grande : 89 millions de pixels au plus"
+    assert not [p for p in _objets(client, lid)[o["id"]]["propositions"] if p["genre"] == "perso"]
 
 
 def test_ton_image_choisie_puis_modele_de_4_images(client, conn, cfg, atelier):
@@ -312,16 +478,16 @@ def test_lancer_la_generation(client, conn, cfg, avec_scutum):
     assert g["tuiles"]["en_cours"] == 2  # le scutum par Blender, l'objet IA par Meshy
     etapes = {e["cle"]: e["atteinte"] for e in client.get(f"/api/lots/{lid}").json()["etapes"]}
     assert etapes["generation"] is True
-    # Lancé : le choix ne change plus, et une préparation relancée ne dépense rien.
+    # Lancé : le choix ne change plus, et sa préparation annulée ne se relance plus : elle ne servirait à rien, et
+    # rien n'est dépensé.
     r = client.put(
         f"/api/lots/{lid}/objets/{ia[0]['id']}/reference",
         json={"proposition_id": ia[0]["propositions"][0]["id"]},
     )
     assert r.status_code == 409 and "déjà lancé" in r.json()["erreur"]
-    taches.relancer_tache(conn, en_file)
-    _worker_tourne(cfg)
-    t = taches.lire_tache(conn, en_file)
-    assert t["etat"] == "echouee" and "ne serviraient plus" in t["erreur"]
+    with pytest.raises(taches.TransitionInterdite, match="ne serviraient plus"):
+        taches.relancer_tache(conn, en_file)
+    assert taches.lire_tache(conn, en_file)["etat"] == "annulee"
 
 
 def test_rouvrir_un_objet_code_en_echec(client, conn, cfg, avec_scutum):
@@ -379,12 +545,13 @@ def test_variantes_candidates_rejouables():
             schema = m["parametres"].get(nom)
             if schema and schema["type"] == "float":
                 assert schema["min"] <= v <= schema["max"]
+    # Les légendes disent les mots du script, dans le sens de l'écart, jamais un réglage chiffré.
     assert (
-        references.legende(m, {"motif": "foudre", "courbure": 0.35})
-        == "Motif foudre · Courbure 0,35"
+        references.legende(m, {"motif": "foudre", "courbure": 0.35}) == "Motif foudre · Plus plat"
     )
-    assert references.legende(m, {}) == "Réglages par défaut"
-    assert references.legende(m, {"umbo_rayon_m": 0.11}) == "Umbo rayon 0,11 m"
+    assert references.legende(m, {}) == "Telle quelle"
+    assert references.legende(m, {"umbo_rayon_m": 0.11}) == "Grand umbo"
+    assert references.legende(m, {"umbo_rayon_m": 0.06}) == "Petit umbo"
 
 
 @pytest.mark.blender
@@ -464,3 +631,59 @@ def test_le_look_dit_que_rien_n_est_paye_en_simule_et_rien_en_reel(client, ateli
     vue = client.get(f"/api/lots/{lot['id']}/references").json()
     assert vue["meshy_simule"] is False and vue["credits_note"] is None
     assert "imulé" not in json.dumps(vue, ensure_ascii=False)
+
+
+def test_choisir_les_looks_dit_son_prix_le_verifie_et_ne_repaie_rien(client, conn, cfg):
+    """« Choisir les looks · N crédits » : 12 par objet fait par IA qui n'a pas encore ses images ; le clic porte son
+    prix, refusé s'il a changé ; recliqué une fois les looks demandés, rien ne se réécrit ni ne se paie.
+    """
+    lot = client.post("/api/lots", json={"theme": "Thème", "besoin": BESOIN}).json()
+    lid = lot["id"]
+    client.post(f"/api/lots/{lid}/proposition")
+    _worker_tourne(cfg)
+    objets = client.get(f"/api/lots/{lid}/objets").json()["objets"]
+    for o in objets:
+        if o["voie"] == "a_creer":
+            client.patch(f"/api/lots/{lid}/objets/{o['id']}", json={"voie": "ia"})
+    vue = client.get(f"/api/lots/{lid}/objets").json()
+    ia = [o for o in vue["objets"] if not o["retire"] and o["voie"] == "ia"]
+    assert vue["looks"] == {
+        "texte": f"Choisir les looks · {12 * len(ia)} crédits",
+        "prix": 12 * len(ia),
+        "corps": {"prix": 12 * len(ia)},
+        "desactive": False,
+    }
+
+    # Un objet de plus retiré dans un autre onglet : le prix lu n'est plus le bon, rien ne part.
+    client.patch(f"/api/lots/{lid}/objets/{ia[0]['id']}", json={"retenu": False})
+    r = client.post(f"/api/lots/{lid}/valider-brief", json=vue["looks"]["corps"])
+    assert r.status_code == 409 and r.json()["erreur"].startswith("Le prix a changé")
+    assert not db.une(conn, "SELECT 1 FROM objets WHERE lot_id = ? AND etape != 'brief'", (lid,))
+    assert not db.une(conn, "SELECT 1 FROM taches WHERE type = ?", (references.TYPE_IMAGES,))
+
+    # Au bon prix : la liste se valide et les séries partent ; l'étape Objets dit ensuite qu'ils sont demandés.
+    corps = client.get(f"/api/lots/{lid}/objets").json()["looks"]["corps"]
+    assert client.post(f"/api/lots/{lid}/valider-brief", json=corps).status_code == 200
+    _worker_tourne(cfg)
+    assert client.get(f"/api/lots/{lid}/objets").json()["looks"] == {
+        "texte": "Looks déjà demandés · Les voir",
+        "vers": f"/projets/{lid}/look",
+    }
+    prevus = db.une(conn, "SELECT credits_prevus FROM lots WHERE id = ?", (lid,))["credits_prevus"]
+    series = db.une(conn, "SELECT COUNT(*) AS n FROM taches WHERE lot_id = ?", (lid,))["n"]
+
+    # Recliqué (un écran resté ouvert, sans prix) : rien ne change, rien ne se demande, rien ne s'écrit.
+    assert client.post(f"/api/lots/{lid}/valider-brief").status_code == 200
+    assert db.une(conn, "SELECT COUNT(*) AS n FROM taches WHERE lot_id = ?", (lid,))["n"] == series
+    assert (
+        db.une(
+            conn,
+            "SELECT COUNT(*) AS n FROM evenements WHERE type = 'brief_valide' AND lot_id = ?",
+            (lid,),
+        )["n"]
+        == 1
+    )
+    assert (
+        db.une(conn, "SELECT credits_prevus FROM lots WHERE id = ?", (lid,))["credits_prevus"]
+        == prevus
+    )

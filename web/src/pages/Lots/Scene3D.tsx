@@ -1,10 +1,11 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import {
   creerAfficheur,
   type Afficheur,
   type ModeAffichage,
   type NiveauDetail,
 } from "../../components/afficheur3d/afficheur";
+import { rotationDeLaTouche } from "../../components/afficheur3d/clavier";
 
 export interface OutilsScene {
   reperes: boolean;
@@ -18,6 +19,8 @@ interface Props {
   nom: string;
   /** Triangles de chaque niveau de détail, pour les boutons « Détail 1 · 3 816 ». */
   triangles: [number | null, number | null, number | null];
+  /** Sa taille en mètres (largeur, profondeur, hauteur), pour l'objet en texte ; null quand elle n'est pas mesurée. */
+  dimensions: [number, number, number] | null;
   outils: OutilsScene;
   onOutils: (o: OutilsScene) => void;
   pointage: boolean;
@@ -26,6 +29,8 @@ interface Props {
   onPastilleAjoutee: (n: number) => void;
   /** On a touché une pastille déjà posée. */
   onPastilleTouchee: (n: number) => void;
+  /** Pointer un défaut sans toucher l'objet : le dire en mots, sans point sur l'objet. */
+  onSansPointer: () => void;
 }
 
 const MODES: Array<{ cle: ModeAffichage; nom: string; aide: string }> = [
@@ -51,6 +56,10 @@ const LUMIERES: Array<{ nom: string; direction: number; hauteur: number }> = [
 ];
 
 const formatNombre = new Intl.NumberFormat("fr-FR");
+const metres = new Intl.NumberFormat("fr-FR", {
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 2,
+});
 
 function Pictogramme({ d }: { d: string }) {
   return (
@@ -85,15 +94,18 @@ export function Scene3D({
   modele,
   nom,
   triangles,
+  dimensions,
   outils,
   onOutils,
   pointage,
   onPointage,
   onPastilleAjoutee,
   onPastilleTouchee,
+  onSansPointer,
 }: Props) {
   const racine = useRef<HTMLDivElement>(null);
   const afficheur = useRef<Afficheur | null>(null);
+  const idTexte = useId();
   const [etat, setEtat] = useState<"chargement" | "pret" | "erreur">(
     "chargement",
   );
@@ -174,211 +186,288 @@ export function Scene3D({
   const modeActuel = MODES.find((m) => m.cle === mode)!;
 
   return (
-    <div
-      className={`scene3d${pointage ? " scene3d--pointage" : ""}${outils.personnage ? " scene3d--personnage" : ""}`}
-    >
+    <>
       <div
-        ref={racine}
-        className="scene3d__vue"
-        role="img"
-        aria-label={`${nom} en 3D : glisse pour tourner, pince pour zoomer`}
-      />
-      {etat === "chargement" ? (
-        <p className="scene3d__etat">Chargement de la 3D…</p>
-      ) : null}
-      {etat === "erreur" ? (
-        <p className="scene3d__etat">
-          La 3D ne peut pas s'afficher ici. Les vues et les vérifications
-          restent disponibles.
-        </p>
-      ) : null}
-
-      {etat === "pret" ? (
-        <>
-          <div className="scene3d__barre">
-            {niveaux > 1 ? (
-              <div
-                className="scene3d__segment"
-                role="group"
-                aria-label="Niveau de détail"
-              >
-                {([0, 1, 2] as const).map((n) => (
-                  <button
-                    key={n}
-                    type="button"
-                    aria-pressed={niveau === n}
-                    className={niveau === n ? "est-actif" : ""}
-                    onClick={() => setNiveau(n)}
-                  >
-                    Détail {n + 1}
-                    {triangles[n] !== null ? (
-                      <small> · {formatNombre.format(triangles[n]!)}</small>
-                    ) : null}
-                  </button>
-                ))}
-              </div>
-            ) : (
-              <span />
-            )}
-            <button
-              type="button"
-              className="bouton bouton--petit scene3d__affichage"
-              aria-haspopup="true"
-              aria-expanded={menu === "affichage"}
-              onClick={() => setMenu(menu === "affichage" ? null : "affichage")}
-            >
-              {modeActuel.nom} ▾
-            </button>
-          </div>
-
-          {menu === "affichage" ? (
-            <div
-              className="scene3d__menu scene3d__menu--affichage"
-              role="menu"
-              aria-label="Affichage"
-            >
-              {MODES.map((m) => (
-                <button
-                  key={m.cle}
-                  type="button"
-                  role="menuitemradio"
-                  aria-checked={mode === m.cle}
-                  className={mode === m.cle ? "est-actif" : ""}
-                  onClick={() => {
-                    setMode(m.cle);
-                    setMenu(null);
-                  }}
+        className={`scene3d${pointage ? " scene3d--pointage" : ""}${outils.personnage ? " scene3d--personnage" : ""}`}
+      >
+        {etat === "pret" ? (
+          <>
+            <div className="scene3d__barre">
+              {niveaux > 1 ? (
+                <div
+                  className="scene3d__segment"
+                  role="group"
+                  aria-label="Niveau de détail"
                 >
-                  <b>{m.nom}</b>
-                  <small>{m.aide}</small>
-                </button>
-              ))}
+                  {([0, 1, 2] as const).map((n) => (
+                    <button
+                      key={n}
+                      type="button"
+                      aria-pressed={niveau === n}
+                      className={niveau === n ? "est-actif" : ""}
+                      onClick={() => setNiveau(n)}
+                    >
+                      Détail {n + 1}
+                      {triangles[n] !== null ? (
+                        <small> · {formatNombre.format(triangles[n]!)}</small>
+                      ) : null}
+                    </button>
+                  ))}
+                </div>
+              ) : (
+                <span />
+              )}
+              <button
+                type="button"
+                className="bouton bouton--petit scene3d__affichage"
+                aria-haspopup="true"
+                aria-expanded={menu === "affichage"}
+                onClick={() =>
+                  setMenu(menu === "affichage" ? null : "affichage")
+                }
+              >
+                {modeActuel.nom} ▾
+              </button>
             </div>
-          ) : null}
 
-          <div className="scene3d__outils" role="group" aria-label="Outils 3D">
-            <button
-              type="button"
-              aria-label="Lumière"
-              title="Lumière"
-              aria-pressed={menu === "lumiere"}
-              className={menu === "lumiere" ? "est-actif" : ""}
-              onClick={() => setMenu(menu === "lumiere" ? null : "lumiere")}
-            >
-              <Pictogramme d={ICONES.lumiere} />
-            </button>
-            <button
-              type="button"
-              aria-label="Taille et point d'ancrage"
-              title="Taille et point d'ancrage"
-              aria-pressed={outils.reperes}
-              className={outils.reperes ? "est-actif" : ""}
-              onClick={() => basculer("reperes")}
-            >
-              <Pictogramme d={ICONES.reperes} />
-            </button>
-            <button
-              type="button"
-              aria-label="Voir à côté d'un personnage"
-              title="Voir à côté d'un personnage"
-              aria-pressed={outils.personnage}
-              className={outils.personnage ? "est-actif" : ""}
-              onClick={() => basculer("personnage")}
-            >
-              <Pictogramme d={ICONES.personnage} />
-            </button>
-            <button
-              type="button"
-              aria-label="Tourner tout seul"
-              title="Tourner tout seul"
-              aria-pressed={outils.tourner}
-              className={outils.tourner ? "est-actif" : ""}
-              onClick={() => basculer("tourner")}
-            >
-              <Pictogramme d={ICONES.tourner} />
-            </button>
-            <button
-              type="button"
-              aria-label="Recentrer la vue"
-              title="Recentrer la vue"
-              onClick={() => afficheur.current?.recentrer()}
-            >
-              <Pictogramme d={ICONES.recentrer} />
-            </button>
-          </div>
-
-          {menu === "lumiere" ? (
-            <div
-              className="scene3d__menu scene3d__menu--lumiere"
-              role="group"
-              aria-label="Lumière"
-            >
-              <b>Lumière</b>
-              <label>
-                Direction
-                <input
-                  type="range"
-                  min={0}
-                  max={360}
-                  value={lumiere.direction}
-                  onChange={(e) =>
-                    setLumiere({
-                      ...lumiere,
-                      direction: Number(e.target.value),
-                    })
-                  }
-                />
-              </label>
-              <label>
-                Hauteur
-                <input
-                  type="range"
-                  min={5}
-                  max={85}
-                  value={lumiere.hauteur}
-                  onChange={(e) =>
-                    setLumiere({ ...lumiere, hauteur: Number(e.target.value) })
-                  }
-                />
-              </label>
-              <div className="scene3d__choix">
-                {LUMIERES.map((l) => (
+            {menu === "affichage" ? (
+              <div
+                className="scene3d__menu scene3d__menu--affichage"
+                role="menu"
+                aria-label="Affichage"
+              >
+                {MODES.map((m) => (
                   <button
-                    key={l.nom}
+                    key={m.cle}
                     type="button"
-                    aria-pressed={
-                      lumiere.direction === l.direction &&
-                      lumiere.hauteur === l.hauteur
-                    }
-                    onClick={() =>
-                      setLumiere({ direction: l.direction, hauteur: l.hauteur })
-                    }
+                    role="menuitemradio"
+                    aria-checked={mode === m.cle}
+                    className={mode === m.cle ? "est-actif" : ""}
+                    onClick={() => {
+                      setMode(m.cle);
+                      setMenu(null);
+                    }}
                   >
-                    {l.nom}
+                    <b>{m.nom}</b>
+                    <small>{m.aide}</small>
                   </button>
                 ))}
               </div>
-              <small>
-                La lumière rasante fait ressortir les bosses et les creux.
-              </small>
-            </div>
-          ) : null}
+            ) : null}
+          </>
+        ) : null}
 
-          <button
-            type="button"
-            className="bouton bouton--petit scene3d__pointer"
-            aria-pressed={pointage}
-            onClick={() => onPointage(!pointage)}
-          >
-            {pointage ? "Annuler" : "＋ Pointer un défaut"}
-          </button>
-          {pointage ? (
-            <p className="scene3d__consigne">
-              Touche l'objet, là où ça ne va pas
-            </p>
+        {/* La vue vient après la barre du haut et avant les outils de droite, comme on les lit ; prête, elle prend le
+          focus : les flèches gauche et droite la tournent, avec un contour visible. */}
+        <div
+          ref={racine}
+          className="scene3d__vue"
+          role="img"
+          tabIndex={etat === "pret" ? 0 : undefined}
+          aria-label={`${nom} en 3D : glisse pour tourner, pince pour zoomer ; flèches gauche et droite pour tourner au clavier`}
+          aria-describedby={idTexte}
+          onKeyDown={(e) => {
+            const degres = rotationDeLaTouche(e.key);
+            if (!degres) return;
+            e.preventDefault();
+            afficheur.current?.tournerDe(degres);
+          }}
+        />
+        {etat === "chargement" ? (
+          <p className="scene3d__etat">Chargement de la 3D…</p>
+        ) : null}
+        {etat === "erreur" ? (
+          <p className="scene3d__etat">
+            La 3D ne peut pas s'afficher ici. Les vues et les vérifications
+            restent disponibles.
+          </p>
+        ) : null}
+
+        {etat === "pret" ? (
+          <>
+            <div
+              className="scene3d__outils"
+              role="group"
+              aria-label="Outils 3D"
+            >
+              <button
+                type="button"
+                aria-label="Lumière"
+                title="Lumière"
+                aria-pressed={menu === "lumiere"}
+                className={menu === "lumiere" ? "est-actif" : ""}
+                onClick={() => setMenu(menu === "lumiere" ? null : "lumiere")}
+              >
+                <Pictogramme d={ICONES.lumiere} />
+              </button>
+              <button
+                type="button"
+                aria-label="Taille et point d'ancrage"
+                title="Taille et point d'ancrage"
+                aria-pressed={outils.reperes}
+                className={outils.reperes ? "est-actif" : ""}
+                onClick={() => basculer("reperes")}
+              >
+                <Pictogramme d={ICONES.reperes} />
+              </button>
+              <button
+                type="button"
+                aria-label="Voir à côté d'un personnage"
+                title="Voir à côté d'un personnage"
+                aria-pressed={outils.personnage}
+                className={outils.personnage ? "est-actif" : ""}
+                onClick={() => basculer("personnage")}
+              >
+                <Pictogramme d={ICONES.personnage} />
+              </button>
+              <button
+                type="button"
+                aria-label="Tourner tout seul"
+                title="Tourner tout seul"
+                aria-pressed={outils.tourner}
+                className={outils.tourner ? "est-actif" : ""}
+                onClick={() => basculer("tourner")}
+              >
+                <Pictogramme d={ICONES.tourner} />
+              </button>
+              <button
+                type="button"
+                aria-label="Recentrer la vue"
+                title="Recentrer la vue"
+                onClick={() => afficheur.current?.recentrer()}
+              >
+                <Pictogramme d={ICONES.recentrer} />
+              </button>
+            </div>
+
+            {menu === "lumiere" ? (
+              <div
+                className="scene3d__menu scene3d__menu--lumiere"
+                role="group"
+                aria-label="Lumière"
+              >
+                <b>Lumière</b>
+                <label>
+                  Direction
+                  <input
+                    type="range"
+                    min={0}
+                    max={360}
+                    value={lumiere.direction}
+                    onChange={(e) =>
+                      setLumiere({
+                        ...lumiere,
+                        direction: Number(e.target.value),
+                      })
+                    }
+                  />
+                </label>
+                <label>
+                  Hauteur
+                  <input
+                    type="range"
+                    min={5}
+                    max={85}
+                    value={lumiere.hauteur}
+                    onChange={(e) =>
+                      setLumiere({
+                        ...lumiere,
+                        hauteur: Number(e.target.value),
+                      })
+                    }
+                  />
+                </label>
+                <div className="scene3d__choix">
+                  {LUMIERES.map((l) => (
+                    <button
+                      key={l.nom}
+                      type="button"
+                      aria-pressed={
+                        lumiere.direction === l.direction &&
+                        lumiere.hauteur === l.hauteur
+                      }
+                      onClick={() =>
+                        setLumiere({
+                          direction: l.direction,
+                          hauteur: l.hauteur,
+                        })
+                      }
+                    >
+                      {l.nom}
+                    </button>
+                  ))}
+                </div>
+                <small>
+                  La lumière rasante fait ressortir les bosses et les creux.
+                </small>
+              </div>
+            ) : null}
+
+            <div className="scene3d__pointage">
+              <button
+                type="button"
+                className="bouton bouton--petit scene3d__pointer"
+                aria-pressed={pointage}
+                onClick={() => onPointage(!pointage)}
+              >
+                {pointage ? "Annuler" : "＋ Pointer un défaut"}
+              </button>
+              {/* Sans toucher l'objet (au clavier, avec un lecteur d'écran) : le défaut se dit en mots. */}
+              {pointage ? (
+                <button
+                  type="button"
+                  className="bouton bouton--petit"
+                  onClick={onSansPointer}
+                >
+                  Décrire le défaut sans pointer
+                </button>
+              ) : null}
+            </div>
+            {pointage ? (
+              <p className="scene3d__consigne">
+                Touche l'objet, là où ça ne va pas
+              </p>
+            ) : null}
+          </>
+        ) : null}
+      </div>
+      {/* L'objet pour qui ne le voit pas : sa taille, et ce que la vue montre en ce moment. Replié sous la 3D ; la vue le
+        donne pour description à un lecteur d'écran. */}
+      <details className="scene-texte">
+        <summary>L'objet en texte</summary>
+        <ul role="list" id={idTexte} className="scene-texte__liste">
+          <li>
+            <b>{nom}</b>
+            {" · "}
+            {dimensions
+              ? `${metres.format(dimensions[2])} m de haut, ${metres.format(dimensions[0])} m de large, ${metres.format(dimensions[1])} m de profondeur`
+              : "taille inconnue"}
+          </li>
+          {etat === "pret" ? (
+            <>
+              <li>
+                Affichage : {modeActuel.nom} · {modeActuel.aide}
+              </li>
+              {niveaux > 1 ? (
+                <li>
+                  Niveau de détail : {niveau + 1} sur {niveaux}
+                  {triangles[niveau] !== null
+                    ? ` · ${formatNombre.format(triangles[niveau]!)} triangles`
+                    : ""}
+                </li>
+              ) : null}
+              {/* Le mannequin de l'afficheur : 1,75 m, comme celui de l'Essai. */}
+              {outils.personnage ? (
+                <li>À côté d'un personnage de 1,75 m, pour l'échelle</li>
+              ) : null}
+              {outils.reperes ? (
+                <li>Sa taille et son point d'ancrage sont affichés</li>
+              ) : null}
+              {outils.tourner ? <li>Il tourne tout seul</li> : null}
+            </>
           ) : null}
-        </>
-      ) : null}
-    </div>
+        </ul>
+      </details>
+    </>
   );
 }

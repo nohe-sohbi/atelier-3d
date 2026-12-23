@@ -5,7 +5,7 @@ test.describe("Étape 3 · Projets et Objets", () => {
     page,
   }) => {
     // D'autres scénarios ont pu créer des projets avant : celui-ci ne suppose pas une liste vide.
-    await page.goto("/lots");
+    await page.goto("/projets");
     await expect(
       page.getByRole("heading", { level: 1, name: "Projets" }),
     ).toBeVisible();
@@ -25,7 +25,7 @@ test.describe("Étape 3 · Projets et Objets", () => {
     await page.getByRole("button", { name: /Proposer les objets/ }).click();
 
     // Le projet est créé et s'ouvre sur Objets ; les étapes suivantes sont verrouillées.
-    await expect(page).toHaveURL(/\/lots\/\d+\/brief$/);
+    await expect(page).toHaveURL(/\/projets\/\d+\/objets$/);
     const etapes = page.getByRole("list", { name: "Étapes du projet" });
     await expect(
       etapes.getByRole("listitem").filter({ hasText: "Objets" }),
@@ -52,12 +52,12 @@ test.describe("Étape 3 · Projets et Objets", () => {
     await expect(page.getByRole("heading", { level: 1 })).not.toHaveText(
       "Projet sans nom",
     ); // le nom proposé par Claude
-    // Le thème se précise à l'écran Objets : il apparaît en puce dans l'en-tête.
-    await page.getByLabel("Thème").fill("Thème de bout en bout");
-    await page.getByLabel("Ce que tu veux").click();
+    // L'étape Objets reprend la demande de Créer, sans champ « Thème ». Le champ, pas sa section (« Ta demande et ton
+    // style ») : les deux portent ces mots.
     await expect(
-      page.getByText("Thème de bout en bout", { exact: true }),
+      page.getByRole("textbox", { name: "Ta demande" }),
     ).toBeVisible();
+    await expect(page.getByLabel("Thème")).toHaveCount(0);
 
     // Décocher un objet fabriqué : le compteur suit.
     const retenus = async () =>
@@ -71,7 +71,7 @@ test.describe("Étape 3 · Projets et Objets", () => {
     await ia.getByRole("checkbox").uncheck();
     await expect.poll(retenus).toBe(avant - 1);
 
-    // Chaque « À créer » : la demande s'écrit dans le dépôt (dossier temporaire), puis l'objet passe en voie IA.
+    // Chaque « À créer » : la demande s'écrit dans le dépôt (dossier temporaire), puis l'objet passe par IA.
     const aCreer = objets.filter({ has: page.locator(".voie--a_creer") });
     let premier = true;
     while ((await aCreer.count()) > 0) {
@@ -94,16 +94,18 @@ test.describe("Étape 3 · Projets et Objets", () => {
         premier = false;
       }
       await fenetre
-        .getByRole("button", { name: "Passer en voie IA à la place" })
+        .getByRole("button", { name: "Le faire par IA à la place" })
         .click();
       await expect(fenetre).toBeHidden();
     }
     await expect(
-      page.getByText(/générateurs? à écrire avant de lancer/),
+      page.getByText(/objets? à créer avant de lancer/),
     ).toBeHidden();
 
-    await page.getByRole("button", { name: "Choisir les looks →" }).click();
-    await expect(page).toHaveURL(/\/lots\/\d+\/references$/);
+    await page
+      .getByRole("button", { name: /^Choisir les looks · .+ →$/ })
+      .click();
+    await expect(page).toHaveURL(/\/projets\/\d+\/look$/);
     await expect(
       page.getByRole("heading", { name: "Choisis un look par objet" }),
     ).toBeVisible();

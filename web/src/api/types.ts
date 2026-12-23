@@ -30,7 +30,8 @@ export interface MenuCredits {
 }
 
 /** Ce que l'app dit d'elle-même en tête de l'accueil : « Blender est introuvable : rien ne peut être fabriqué »
- *  (avec « Régler »), « L'app ne fabrique plus » (avec « Relancer »). */
+ *  (avec « Régler »), « L'app ne fabrique plus » (avec « Relancer ») ; sur l'ordinateur, « Un appareil demande
+ *  l'accès : 192.168.1.42 · Safari sur iPhone » (avec « Accepter » et « Refuser »), d'id `demande_acces_<n>`. */
 export interface Bandeau {
   id: string;
   texte: string;
@@ -77,7 +78,8 @@ export interface Recherche {
 
 export type ModeService = "simule" | "reel";
 export type ModeleClaude = "claude-sonnet-5-5" | "claude-haiku-5-5";
-export type RenouvellementJour = 1 | 15;
+/** Le jour du mois où les crédits de Meshy reviennent, du 1er au 28. */
+export type RenouvellementJour = number;
 export type AlertePct = 80 | 90 | 0;
 
 export interface ServiceMeshy {
@@ -85,6 +87,8 @@ export interface ServiceMeshy {
   cle_api_definie: boolean;
   cle_api_apercu: string;
   credits_mensuels: number;
+  /** « Plafond Meshy » : de 0 aux crédits mensuels ; d'office, les crédits mensuels. */
+  plafond_mensuel_credits: number;
   renouvellement_jour: RenouvellementJour;
   alerte_pct: AlertePct;
 }
@@ -162,11 +166,14 @@ export interface DernierTest {
 }
 
 /** La carte d'un outil : sa présence (sans le lancer), le dernier test de son chemin enregistré, et ses boutons
- *  (« Utiliser », « Relancer les 2 travaux en échec »). */
+ *  (« Utiliser », « Relancer les 2 travaux en échec »). `verrou` : lue d'un appareil du réseau, la carte ne se change
+ *  ni ne se teste, et dit pourquoi (« Le chemin d'un outil se change sur l'ordinateur où tourne l'app ») ; null sur
+ *  l'ordinateur. */
 export interface CarteOutil {
   present: boolean;
   test: DernierTest;
   actions: ActionApi[];
+  verrou: string | null;
 }
 
 /** Blender introuvable à son chemin enregistré, mais trouvé ailleurs sur la machine : `suggestion`. */
@@ -186,6 +193,40 @@ export interface ReglagesEtat {
   outils: PresenceOutils;
   /** Un service n'est testé qu'au clic : son dernier test, s'il a porté sur ses réglages enregistrés. */
   services: Record<ServiceEnLigne, { test: DernierTest }>;
+  /** Ce qu'un réglage coûte, dit sous son champ (chemin pointé : « files.relances_max »), au tarif de l'adaptateur. */
+  notes: Record<string, string>;
+  /** Ce que l'écran demande avant de passer un service en « Réel », d'après les tarifs de son adaptateur réel. */
+  reel: Record<"meshy" | "claude", string>;
+  /** Les appareils du réseau que l'ordinateur a acceptés. */
+  appareils: CarteAppareils;
+}
+
+/** Un appareil du réseau accepté : ce qui le reconnaît (« 192.168.1.42 · Safari sur iPhone ») et, sur l'ordinateur
+ *  seulement, « Retirer ». */
+export interface AppareilAccepte {
+  id: number;
+  etat: "accepte";
+  texte: string;
+  accepte_le: string | null;
+  actions: ActionApi[];
+}
+
+/** La carte « Appareils de ton réseau » de Réglages : « Ouverte aux appareils de ton réseau » et les appareils
+ *  acceptés, ou « Seul cet ordinateur se sert de l'app » ; `note` dit comment en accepter un (sur l'ordinateur), ou
+ *  que seul l'ordinateur le fait (lue d'un appareil). */
+export interface CarteAppareils {
+  texte: string;
+  note: string;
+  appareils: AppareilAccepte[];
+}
+
+/** D'où l'écran est ouvert (GET /api/appareils/moi) : l'ordinateur où tourne l'app, un appareil accepté, ou un
+ *  appareil qui attend l'accord de l'ordinateur, ou qu'il a refusé. */
+export interface AccesAppareil {
+  acces: "ordinateur" | "accepte" | "en_attente" | "refuse";
+  texte: string | null;
+  aide: string | null;
+  adresse: string | null;
 }
 
 export interface Reglages {
@@ -194,23 +235,30 @@ export interface Reglages {
   bibliotheque: ReglagesBibliotheque;
   files: ReglagesFiles;
   notifications: ReglagesNotifications;
+  /** Ce que la page a lu : chaque réglage par son chemin pointé (« services.meshy.alerte_pct »), une clé d'API par son
+   *  empreinte (« services.meshy.cle_api »). « Enregistrer » le renvoie pour les réglages changés. */
+  lu: Record<string, unknown>;
   etat: ReglagesEtat;
 }
 
 /** Clé API envoyée au PUT : string non vide = remplace ; absent = inchangée ; null = effacée. */
 export type CleApiEnvoyee = { cle_api?: string | null };
 
+/** « Enregistrer » : les seuls réglages changés sur la page, et ce qu'elle avait lu pour chacun (`lu`, par chemin
+ *  pointé). L'app écrit ceux qui n'ont pas bougé depuis ; un réglage changé des deux côtés est refusé (409) sous son
+ *  champ, avec l'heure et la valeur de l'autre changement. */
 export interface ReglagesEnvoyes {
-  services: {
-    meshy: ServiceMeshy & CleApiEnvoyee;
-    claude: ServiceClaude & CleApiEnvoyee;
-    comfyui: ServiceComfyui;
-    itchio: ServiceItchio & CleApiEnvoyee;
+  services?: {
+    meshy?: Partial<ServiceMeshy> & CleApiEnvoyee;
+    claude?: Partial<ServiceClaude> & CleApiEnvoyee;
+    comfyui?: Partial<ServiceComfyui>;
+    itchio?: Partial<ServiceItchio> & CleApiEnvoyee;
   };
-  outils: ReglagesOutils;
-  bibliotheque: ReglagesBibliotheque;
-  files: ReglagesFiles;
-  notifications: ReglagesNotifications;
+  outils?: Partial<ReglagesOutils>;
+  bibliotheque?: Partial<ReglagesBibliotheque>;
+  files?: Partial<ReglagesFiles>;
+  notifications?: Partial<ReglagesNotifications>;
+  lu?: Record<string, unknown>;
 }
 
 export type ServiceTestable =
@@ -245,9 +293,12 @@ export interface Couleur {
 
 export interface StyleResume {
   id: number;
+  /** L'identifiant du style (son dossier, ses liens ?style=) : il ne s'affiche pas. */
   code: string;
   nom: string;
   version: number;
+  /** Son nom à l'écran, avec sa version comptée à partir de 1 : « Rome antique stylisée · v1 ». */
+  libelle: string;
   etat: "brouillon" | "valide";
   direction: "stylise" | "semi_realiste";
   description: string;
@@ -297,6 +348,7 @@ export interface VersionStyle {
   id: number;
   code: string;
   version: number;
+  libelle: string;
   note: string;
   date: string;
   etat: string;
@@ -316,6 +368,16 @@ export interface StyleDetail extends StyleResume {
   objets_planche: string[];
   prompts_reference: Record<string, string>;
   planche: ImagePlanche[];
+  /** La planche qui se dessine (« Planche en cours · 3 images sur 6 ») : aucun bouton ne la repaie. */
+  planche_en_cours: {
+    tache_id: number;
+    recues: number;
+    demandees: number;
+    texte: string;
+  } | null;
+  /** La planche arrêtée (une image que Meshy a ratée) : son motif, et « Réessayer · 3 crédits », qui relance son
+   *  travail (`tache_id`) en reprenant les images reçues, et porte son prix (`corps`). */
+  planche_en_echec: PlancheEnEchec | null;
   credits_planche: number;
   inspirations: string[];
   versions: VersionStyle[];
@@ -345,11 +407,23 @@ export interface StyleModifie {
   texel_density_px_per_m?: number;
 }
 
+export interface PlancheEnEchec {
+  tache_id: number;
+  message: string;
+  relancer: string;
+  corps: { prix: number };
+  /** « Réessayer » ferait passer le plafond Meshy : il le dit et ne se clique pas. */
+  desactive?: boolean;
+}
+
 /** GET /api/styles/estimation-planche : le tarif de l'adaptateur Meshy, seul chiffre affiché. */
 export interface EstimationPlanche {
   credits_par_image: number;
   images_max: number;
   simule: boolean;
+  /** Ce que le plafond Meshy laisse à dépenser dans la période (le plafond moins ce qui est engagé) : négatif quand la
+   *  dépense le dépasse déjà, jamais ramené à 0. Une planche plus chère le dit et ne se demande pas. */
+  plafond_restant: number;
 }
 
 export interface TacheLancee {
@@ -410,6 +484,8 @@ export interface StyleDuLot {
   code: string;
   nom: string;
   version: number;
+  /** « Rome antique stylisée · v1 » : le code ne s'affiche pas. */
+  libelle: string;
   racine_id: number;
 }
 
@@ -442,6 +518,9 @@ export interface ActionApi {
   /** Sous le bouton : ce que l'app peut commander seule après le clic, et son prix (« Relancer les 2 travaux en
    *  échec », dans Réglages). */
   ensuite?: string | null;
+  /** Le clic ferait passer le plafond Meshy : le texte le dit (« · dépasse ton plafond Meshy de 10 »), et le bouton
+   *  ne se clique pas. */
+  desactive?: boolean;
 }
 
 /** Où en est un lot : étape 1 à 6, 7 = terminé ; statut, ton et lien calculés par l'API. Le lien mène à l'écran où
@@ -494,7 +573,13 @@ export interface EnTeteLot extends SituationLot {
   theme: string;
   besoin: string;
   style: StyleDuLot | null;
-  style_plus_recent: { id: number; code: string; version: number } | null;
+  style_plus_recent: {
+    id: number;
+    code: string;
+    nom: string;
+    version: number;
+    libelle: string;
+  } | null;
   etat: string;
   cree_le: string;
   maj_le: string;
@@ -502,6 +587,8 @@ export interface EnTeteLot extends SituationLot {
   credits_prevus: number;
   proposition_tache_id: number | null;
   nom_propose: string | null;
+  /** La liste validée, sa demande, son style et sa liste ne changent plus. */
+  liste_validee: boolean;
   etape_courante: number;
   etapes: EtapeLot[];
   ligne_etat: string;
@@ -531,18 +618,38 @@ export interface ObjetLot {
   /** La façon de fabriquer l'objet, avec son prix : « Par IA · 42 crédits », « Par script · gratuit » ; null pour une
    *  voie qui n'est pas une façon de fabriquer (à créer, réutilisé, hors périmètre). */
   voie_texte: string | null;
-  /** Un objet « mixte » ou « cc0 » d'une liste d'avant, pas encore validée : les façons qu'il peut prendre, avec
-   *  leur prix. Vide pour tout autre objet. */
-  facons: Array<{ texte: string; voie: "ia" | "code" }>;
+  /** Tant qu'il n'est pas parti à la Fabrication : les autres façons qu'il peut prendre. À l'étape Objets, la façon
+   *  et son prix (« Par IA · 42 crédits »), rien ne se paie au clic ; au Look, ce que le clic commande (« Passer par
+   *  IA · 12 crédits »), avec le prix qu'il porte (`corps`). Vide pour un objet lancé. */
+  facons: FaconDeLaLigne[];
+  /** Le bouton qui enregistre sa taille tant qu'il n'est pas parti à la Fabrication (« Changer la taille », au Look
+   *  « Changer la taille · 12 crédits » pour un objet fait par IA, dont les images se redessinent) ; null ensuite. */
+  changer_taille: {
+    texte: string;
+    prix?: number;
+    corps: { prix?: number };
+    aide?: string;
+    desactive?: boolean;
+    /** Au Look, les tailles où une série de sa façon l'attend déjà : revenir à l'une d'elles ne paie rien. La fenêtre
+     *  prend le bouton de la taille tapée (« Changer la taille · gratuit », « Ses 4 images à cette taille, déjà
+     *  payées, reviennent. »), et le clic porte son prix. */
+    tailles_retrouvees?: TailleRetrouvee[];
+  } | null;
   /** Un objet retiré d'un projet dont l'essai est accepté : la question à poser avant de le recocher (« L'essai
    *  accepté sera à refaire. ») ; null quand il se recoche sans question. */
   confirmation_remise: string | null;
-  /** Un objet du projet (gardé ou non) dont l'essai est accepté : la question à poser avant de le décocher
-   *  (« Retirer « … » du projet ? L'essai accepté sera à refaire. ») ; null quand il se décoche sans question. */
+  /** La question à poser avant de le décocher : un objet lancé sort du projet, et elle dit ce qui est perdu
+   *  (« Retirer « … » du projet ? 42 crédits dépensés pour lui ne reviennent pas ; tu peux le remettre sans rien
+   *  payer. »), et, dans un projet dont l'essai est accepté, « L'essai accepté sera à refaire. » ; null quand il se
+   *  décoche sans question. */
   confirmation_retrait: string | null;
   voie_forcee: boolean;
   retire: boolean;
   etape: string;
+  /** Décrit par l'utilisateur (« + Ajouter un objet »), pas proposé par Claude : « Reproposer la liste » le garde. */
+  ajoute_a_la_main: boolean;
+  /** La marque de sa ligne : « Ajouté à la main » ; null pour un objet de la liste de Claude. */
+  marque: string | null;
   /** Sa dernière fabrication a échoué et aucun travail ne tourne pour lui. */
   en_echec: boolean;
   dimensions: {
@@ -550,6 +657,8 @@ export interface ObjetLot {
     profondeur: number;
     hauteur: number;
     source: string;
+    /** D'où vient sa taille, en mots de l'écran : « du style », « proposée par Claude », « à la main ». */
+    origine: string | null;
   } | null;
   generateur: string | null;
   pieces: PieceObjet[];
@@ -566,6 +675,61 @@ export interface ResumeBrief {
   credits_par_objet_ia: number;
 }
 
+/** Une façon que la ligne d'un objet propose : à l'étape Objets, la façon et son prix ; au Look, ce que le clic
+ *  commande (sa série nouvelle de looks), avec son prix (`corps.prix`) et ce qui suit (`aide`). */
+/** Une taille où une série de la façon de l'objet l'attend déjà, et le bouton de la fenêtre pour y revenir. */
+export interface TailleRetrouvee {
+  taille: { largeur: number; profondeur: number; hauteur: number };
+  texte: string;
+  prix: number;
+  corps: { prix: number };
+  aide: string;
+  desactive: boolean;
+}
+
+export interface FaconDeLaLigne {
+  texte: string;
+  voie: "ia" | "code";
+  prix?: number;
+  corps?: { voie: "ia" | "code"; prix: number };
+  aide?: string;
+  desactive?: boolean;
+}
+
+/** Le bouton de la fenêtre « + Ajouter un objet » pour une façon : « Ajouter » avant la validation de la liste (rien
+ *  ne se paie), ensuite « Ajouter · 12 crédits » par IA, « Ajouter · gratuit » par script ; son clic porte `corps.prix`,
+ *  refusé s'il a changé. */
+export interface BoutonAjout {
+  texte: string;
+  prix: number;
+  corps: { prix: number };
+  /** Le clic ferait passer le plafond Meshy : le texte le dit, et le bouton ne se clique pas. */
+  desactive: boolean;
+}
+
+/** « + Ajouter un objet », tel que l'API le donne à l'étape Objets. */
+export interface AjoutObjet {
+  texte: string;
+  /** Le bouton de la fenêtre, selon la façon que prendra l'objet au nom tapé (POST …/estimation-ajout). */
+  boutons: { ia: BoutonAjout; code: BoutonAjout };
+  /** Dans un projet dont l'essai est accepté : la question à poser avant d'ajouter. */
+  confirmation: string | null;
+  /** Ce que fait l'ajout une fois la liste validée ; null avant. */
+  aide: string | null;
+}
+
+/** POST /api/lots/{id}/estimation-ajout : la façon que prendra l'objet au nom tapé, avec son prix ; null sans nom. */
+export interface EstimationAjout {
+  voie: "ia" | "code" | null;
+  voie_texte: string | null;
+}
+
+/** POST /api/lots/{id}/objets : l'étape Objets relue, et l'objet ajouté (sa série de looks, une fois la liste
+ *  validée). */
+export interface ObjetAjoute extends ObjetsLot {
+  ajoute: { objet_id: number; tache_id: number | null };
+}
+
 /** GET /api/lots/{id}/objets (et la réponse de PATCH …/objets/{oid}). */
 export interface ObjetsLot {
   lot_id: number;
@@ -579,6 +743,39 @@ export interface ObjetsLot {
     texte: string | null;
   } | null;
   simule: boolean;
+  /** Le bouton de l'étape, donné par l'API : « Choisir les looks · 24 crédits » (son clic porte `corps.prix`, refusé
+   *  s'il a changé), ou « Looks déjà demandés · Les voir » une fois tout demandé (`vers`). */
+  looks: {
+    texte: string;
+    prix?: number;
+    corps?: { prix: number };
+    vers?: string;
+    /** Le clic ferait passer le plafond Meshy : le texte le dit, et le bouton ne se clique pas. */
+    desactive?: boolean;
+  };
+  /** Le bouton de la demande de liste, avec son prix : « Proposer la liste · simulé, gratuit », en réel « Proposer la
+   *  liste · 0,12 $ au plus » (« Reproposer la liste » quand une liste est là). */
+  proposer: string;
+  /** « + Ajouter un objet » : le bouton de sa fenêtre, par façon, avec son prix. */
+  ajout: AjoutObjet;
+  /** Une liste reproposée qui ferait perdre un choix attend la réponse : ce qui se perdrait (« 1 choix sera perdu :
+   *  « Objet simulé 6 » décoché »), avec « Reproposer » et « Annuler » (ce qu'ils envoient). null sinon. */
+  reproposition: {
+    texte: string;
+    actions: Array<{
+      texte: string;
+      post: string;
+      corps: { proposition: number | null };
+    }>;
+  } | null;
+}
+
+/** POST /api/lots/estimation-proposition : Créer dit le prix de sa demande avant le clic, par la règle de
+ *  « Proposer la liste » (« Proposer les objets · simulé, gratuit », en réel « · 0,12 $ au plus »). */
+export interface EstimationProposition {
+  proposer: string;
+  /** « Réessayer » après un envoi raté : la même demande, au même prix. */
+  reessayer: string;
 }
 
 /** GET/POST /api/lots/{id}/objets/{oid}/demande : la fenêtre « Demande pour Claude Code ». */
@@ -651,6 +848,17 @@ export interface TacheVue {
   lot_id: number | null;
   objet_id: number | null;
   peut_relancer: boolean;
+  /** Le bouton « Relancer », donné par l'API : avec son prix quand il commande à Meshy ou à Claude (« Relancer · 3
+   *  crédits », « Relancer · simulé, gratuit »), et le prix que son clic porte, refusé s'il a changé ; « Relancer »
+   *  tout court sinon. null quand le travail ne se relance pas. */
+  relancer: {
+    texte: string;
+    corps?: { prix: number };
+    /** La relance ferait passer le plafond Meshy : le texte le dit, et le bouton ne se clique pas. */
+    desactive?: boolean;
+  } | null;
+  /** Il attend le plafond Meshy : « Plafond Meshy atteint : 50 crédits ce mois · Réglages » ; null sinon. */
+  attend_plafond?: string | null;
   peut_annuler: boolean;
   /** Réglages · File de tâches : le lot ou le style de la tâche. */
   contexte?: { libelle: string; lien: string } | null;
@@ -785,8 +993,19 @@ export interface ObjetReferences {
     etat: EtatTache;
     pct: number | null;
     texte: string | null;
+    /** La série attend le plafond Meshy : « Plafond Meshy atteint : 50 crédits ce mois · Réglages ». */
+    plafond?: string | null;
   } | null;
-  erreur: { tache_id: number; message: string; peut_relancer: boolean } | null;
+  erreur: {
+    tache_id: number;
+    message: string;
+    peut_relancer: boolean;
+    /** « Réessayer · 3 crédits » : ce que le clic recommande à Meshy (une image ratée ne l'est jamais sans lui). */
+    relancer: string;
+    prix: number;
+    /** « Réessayer » ferait passer le plafond Meshy : il le dit et ne se clique pas. */
+    desactive?: boolean;
+  } | null;
 }
 
 /** GET /api/lots/{id}/references */
@@ -801,8 +1020,15 @@ export interface References {
   sans_reference: string[];
   deja_lances: number;
   peut_lancer: boolean;
+  /** Le bouton de lancement, donné par l'API : « Lancer la fabrication 3D · 60 crédits » (son clic porte `corps.prix`,
+   *  refusé s'il a changé), ou « Fabrication lancée · La suivre » une fois tout lancé (`vers`) ; sous lui, ce que
+   *  Blender introuvable change (`note`). */
+  lancer: BoutonLancer;
   /** Crédits Meshy d'une série de 4 images. */
   credits_serie: number;
+  /** Une série de 4 images de plus ferait passer le plafond Meshy (« dépasse ton plafond Meshy de 6 ») : ses boutons
+   *  le disent et ne se cliquent pas ; null sinon. */
+  serie_depasse: string | null;
   meshy_simule: boolean;
   /** À côté du prix des images, en simulé : « Rien n'est payé : le compteur simulé baisse comme en réel ». */
   credits_note: string | null;
@@ -810,6 +1036,8 @@ export interface References {
     id: number;
     code: string;
     nom: string;
+    /** « Rome antique stylisée · v1 » : le code ne s'affiche pas. */
+    libelle: string;
     palette: Array<{ nom: string; hex: string }>;
     materiaux: string[];
     budgets: Array<{ libelle: string; tris: number | null }>;
@@ -818,8 +1046,24 @@ export interface References {
   };
 }
 
+export interface BoutonLancer {
+  texte: string;
+  prix?: number | null;
+  corps?: { prix: number } | null;
+  vers?: string;
+  note: string | null;
+  /** Sous le bouton : ce que l'app peut commander seule ensuite (« Ensuite, si les contrôles ratent… »), quand il
+   *  lance un objet fait par IA ; null sinon. */
+  ensuite?: string | null;
+  /** Le clic ferait passer le plafond Meshy : le texte le dit, et le bouton ne se clique pas. */
+  desactive?: boolean;
+}
+
 /** POST /api/lots/{id}/lancer */
 export interface Lancement {
+  /** Tout était déjà lancé (un second onglet, un écran pas relu) : rien n'est commandé, `message` le dit. */
+  deja_lance: boolean;
+  message: string | null;
   taches: number[];
   lances: number;
   par_code: number;
@@ -854,6 +1098,8 @@ export type MotifJet =
 export interface RaisonVerdict {
   ok: boolean;
   texte: string;
+  /** Les objets gardés dont la raison parle (leurs ids) ; vide quand elle vaut pour l'ensemble. */
+  objets: number[];
 }
 /** Une ligne de l'onglet « Vérifications » : en mots de l'écran, le détail technique à part. */
 export interface LigneVerifObjet {
@@ -910,6 +1156,9 @@ export interface ObjetValidation {
   peut_annuler: boolean;
   peut_corriger: boolean;
   credits_correction: number;
+  /** « Corriger » ferait passer le plafond Meshy (« dépasse ton plafond Meshy de 6 ») : son bouton le dit et ne se
+   *  clique pas ; null sinon. */
+  correction_depasse?: string | null;
   essai_id: number | null;
   modele: string | null;
   reference: string | null;
@@ -926,6 +1175,11 @@ export interface ObjetValidation {
   /** Ses fabrications, de la n° 1 à la dernière : leur façon (« par Meshy », « par script ») et ce qu'elles sont
    *  devenues (« jetée · Proportions », « en échec · … », « remplacée », « à valider », « gardée »). */
   histoire: Array<{ numero: number; facon: string; devenue: string }>;
+  /** Après une décision : ce que l'écran en dit, accordé avec l'objet (« Amphore gardée dans « Port de pêche » »,
+   *  « « Amphore » : objet gardé » quand le genre de son nom est inconnu). */
+  annonce?: string | null;
+  /** Déjà décidé ainsi dans un autre onglet : rien n'a changé, l'annonce dit quand (« Déjà gardé à 10 h 12 »). */
+  deja?: boolean;
 }
 export interface ValidationVue {
   lot_id: number;

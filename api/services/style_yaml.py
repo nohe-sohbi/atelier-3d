@@ -39,10 +39,27 @@ LIBELLES_CATEGORIES = {
     "module_archi": "Module d'architecture",
 }
 _HEX = re.compile(r"^#[0-9A-Fa-f]{6}$")
+# Le nombre de couleurs d'une palette : la règle du style.yaml, que le modèle de l'API reprend.
+PALETTE_MIN, PALETTE_MAX = 8, 12
+UN_NOMBRE_POSITIF = "Un nombre au-dessus de 0"
 
 
 class StyleInvalide(ValueError):
-    """Le style.yaml ne respecte pas le schéma."""
+    """Le style.yaml ne respecte pas le schéma. `champ` : la clé en cause, avec des points pour une clé imbriquée
+    (« palette », « budgets_tris.petit_prop ») ; `phrase` : sa règle, en mots de l'écran, avec sa valeur. Les deux
+    restent nuls quand le défaut ne vient pas d'un champ que l'écran règle."""
+
+    def __init__(self, message: str, champ: str | None = None, phrase: str | None = None) -> None:
+        super().__init__(message)
+        self.champ = champ
+        self.phrase = phrase
+
+
+def phrase_palette(n: int) -> str:
+    """« La palette compte 8 couleurs au moins (5 aujourd'hui) », ou « 12 couleurs au plus (14 aujourd'hui) »."""
+    if n < PALETTE_MIN:
+        return f"La palette compte {PALETTE_MIN} couleurs au moins ({n} aujourd'hui)"
+    return f"La palette compte {PALETTE_MAX} couleurs au plus ({n} aujourd'hui)"
 
 
 @dataclass
@@ -211,41 +228,82 @@ def valider(brut: dict[str, Any]) -> None:
     if conv.get("haut") != "+Z" or conv.get("face_avant") != "-Y":
         raise StyleInvalide("conventions : haut doit être +Z et face_avant -Y")
     palette = brut["palette"]
-    if not (8 <= len(palette) <= 12):
-        raise StyleInvalide(f"la palette doit avoir 8 à 12 couleurs (ici {len(palette)})")
+    if not (PALETTE_MIN <= len(palette) <= PALETTE_MAX):
+        raise StyleInvalide(
+            f"la palette doit avoir {PALETTE_MIN} à {PALETTE_MAX} couleurs (ici {len(palette)})",
+            "palette",
+            phrase_palette(len(palette)),
+        )
     for nom, hexa in palette.items():
         if not isinstance(hexa, str) or not _HEX.match(hexa):
-            raise StyleInvalide(f"couleur {nom} : attendu '#RRGGBB', reçu {hexa!r}")
+            raise StyleInvalide(
+                f"couleur {nom} : attendu '#RRGGBB', reçu {hexa!r}",
+                f"palette.{nom}",
+                "Une couleur s'écrit #RRGGBB, par exemple #8A6A45",
+            )
     for nom, m in brut["materiaux"].items():
         if m.get("base") not in palette:
-            raise StyleInvalide(f"matériau {nom} : base {m.get('base')!r} absente de la palette")
+            # Une couleur retirée de la palette alors qu'un matériau la prend pour base : le refus se dit sous la
+            # palette, avec les deux noms en mots de l'écran.
+            raise StyleInvalide(
+                f"matériau {nom} : base {m.get('base')!r} absente de la palette",
+                "palette",
+                f"La couleur « {str(m.get('base')).replace('_', ' ')} » sert au matériau "
+                f"« {str(nom).replace('_', ' ')} » : garde-la dans la palette",
+            )
         for champ in ("roughness", "metallic"):
             v = m.get(champ)
             if not isinstance(v, (int, float)) or not 0 <= v <= 1:
-                raise StyleInvalide(f"matériau {nom} : {champ} doit être entre 0 et 1")
+                raise StyleInvalide(
+                    f"matériau {nom} : {champ} doit être entre 0 et 1",
+                    f"materiaux.{nom}.{champ}",
+                    "Un nombre entre 0 et 1",
+                )
     for cat in CATEGORIES:
         if cat not in brut["budgets_tris"]:
-            raise StyleInvalide(f"budgets_tris : catégorie manquante {cat}")
+            raise StyleInvalide(
+                f"budgets_tris : catégorie manquante {cat}",
+                f"budgets_tris.{cat}",
+                "Indique un nombre",
+            )
         if int(brut["budgets_tris"][cat]) <= 0:
-            raise StyleInvalide(f"budgets_tris : {cat} doit être positif")
+            raise StyleInvalide(
+                f"budgets_tris : {cat} doit être positif", f"budgets_tris.{cat}", UN_NOMBRE_POSITIF
+            )
     ratios = brut["lod_ratios"]
     if len(ratios) != 3 or ratios[0] != 1.0 or any(ratios[i] <= ratios[i + 1] for i in range(2)):
         raise StyleInvalide("lod_ratios doit être [1.0, r1, r2] décroissant")
     tol = brut["tolerances"]
     for champ in ("dimensions_pct", "texel_pct", "symetrie_m", "lod_pct"):
         if champ not in tol:
-            raise StyleInvalide(f"tolerances : {champ} manquant")
+            raise StyleInvalide(
+                f"tolerances : {champ} manquant", f"tolerances.{champ}", "Indique un nombre"
+            )
     for champ, v in tol.items():
         if isinstance(v, bool) or not isinstance(v, (int, float)) or v < 0:
-            raise StyleInvalide(f"tolerances : {champ} doit être un nombre positif ou nul")
+            raise StyleInvalide(
+                f"tolerances : {champ} doit être un nombre positif ou nul",
+                f"tolerances.{champ}",
+                "Un nombre de 0 ou plus",
+            )
     for cat, px in (brut.get("textures_px") or {}).items():
         if isinstance(px, bool) or not isinstance(px, int) or px <= 0:
-            raise StyleInvalide(f"textures_px : {cat} doit être un nombre entier de pixels positif")
+            raise StyleInvalide(
+                f"textures_px : {cat} doit être un nombre entier de pixels positif",
+                f"textures_px.{cat}",
+                "Un nombre entier de pixels au-dessus de 0",
+            )
     for t, dims in brut["dimensions_m"].items():
         if len(dims) != 3 or any(float(d) <= 0 for d in dims):
-            raise StyleInvalide(f"dimensions_m.{t} : attendu [x, y, z] positifs")
+            raise StyleInvalide(
+                f"dimensions_m.{t} : attendu [x, y, z] positifs",
+                f"dimensions_m.{t}",
+                "Trois nombres au-dessus de 0 : largeur, profondeur et hauteur en mètres",
+            )
     if float(brut["texel_density_px_per_m"]) <= 0:
-        raise StyleInvalide("texel_density_px_per_m doit être positif")
+        raise StyleInvalide(
+            "texel_density_px_per_m doit être positif", "texel_density_px_per_m", UN_NOMBRE_POSITIF
+        )
 
 
 def charger(chemin: str | Path) -> Style:

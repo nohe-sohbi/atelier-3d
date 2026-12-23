@@ -69,7 +69,7 @@ def test_markdown_depuis_le_style_et_l_objet(client, conn, atelier):
         and d["ecrite_le"] is None
     )
     md = d["markdown"]
-    assert md.startswith("# Générateur à écrire : râtelier d'armes\n")
+    assert md.startswith("# Script à écrire : râtelier d'armes\n")
     assert "type        : ratelier_darmes" in md and "taille      : grand_prop" in md
     assert "dimensions  : 1,20 × 1,60 m, profondeur 0,40 m" in md
     assert (
@@ -82,10 +82,11 @@ def test_markdown_depuis_le_style_et_l_objet(client, conn, atelier):
         "Intention : Râtelier vertical en bois" in md
         and "Paramètres attendus : emplacements, hauteur, usure." in md
     )
-    assert "Demandé par : lot Camp de légionnaires." in md and "generators/CONTRAT.md" in md
+    assert "Demandé par le projet « Camp de légionnaires »." in md and "generators/CONTRAT.md" in md
+    # Aucune promesse d'une « étape du plan » : ce que l'app ne fait pas encore se dit tel quel.
     assert d["tests"] == {
         "disponibles": False,
-        "raison": "Les tests du script (finition, Blender) arrivent à l'étape 5 du plan",
+        "raison": "L'app ne lance pas encore les tests du script : demande-les à Claude Code",
     }
     assert not (atelier.generateurs / "demandes").exists()
     assert client.get(f"/api/lots/{lid}/objets/999/demande").status_code == 404
@@ -154,7 +155,7 @@ def test_script_detecte_reroute_les_objets(client, conn, atelier):
     ev = conn.execute("SELECT * FROM evenements WHERE type = 'script_detecte'").fetchone()
     assert (
         ev["titre"] == "Script détecté : generators/ratelier_darmes.py"
-        and ev["lien"] == f"/lots/{lid}/brief"
+        and ev["lien"] == f"/projets/{lid}/objets"
     )
     assert demandes.scanner(conn) == []  # déjà détecté : pas de second événement
     assert (

@@ -82,17 +82,24 @@
 }
 
 /* Téléphone : les étapes passées et à venir se réduisent à leur rond ; l'étape affichée et celle où en est le
-   projet gardent leur nom. */
+   projet gardent leur nom, en 13 px, et prennent la place de leur nom. Une étape qu'on peut ouvrir se touche sur
+   44 px de large ; une étape pas encore atteinte n'est pas une cible et garde la largeur de son rond. */
 @media (max-width: 720px) {
   .etapes {
-    gap: 4px;
+    gap: 3px;
   }
   .etapes__etape {
     flex: 1 1 0;
+    min-width: 30px;
+  }
+  .etapes__etape:has(> a) {
+    min-width: var(--cible);
   }
   .etapes__etape--courante,
   .etapes__etape--en-cours {
-    flex: 3 1 0;
+    flex: 3 1 auto;
+    min-width: var(--cible);
+    font-size: 13px;
   }
   .etapes__etape:not(.etapes__etape--courante, .etapes__etape--en-cours)
     .etapes__contenu {
@@ -114,12 +121,20 @@
   .etapes__etape--en-cours .etapes__contenu {
     flex-direction: column;
     gap: 4px;
-    padding: 8px 4px;
+    padding: 8px 3px;
     text-align: center;
   }
   .etapes__etape--courante .etapes__detail,
   .etapes__etape--en-cours .etapes__detail {
     margin-left: 0;
+  }
+  /* Un nom trop long pour sa place se coupe : il reste entier pour les lecteurs d'écran. */
+  .etapes__etape--courante .etapes__libelle,
+  .etapes__etape--en-cours .etapes__libelle {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
   .etapes__aller {
     justify-content: space-between;

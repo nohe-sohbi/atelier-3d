@@ -25,11 +25,19 @@ from typing import Any
 import yaml
 
 from api import chemins, db
-from api.services import couts, images_meshy, style_yaml, taches
+from api import config as cfgmod
+from api.adapters import get_meshy
+from api.services import couts, images_meshy, plafond, refus, style_yaml, taches
 
 log = logging.getLogger("api.styles")
 
 TYPE_TACHE_PLANCHE = "planche_style"
+# Ce qu'un nom ou un code de style déjà pris dit sous son champ, et le refus en une phrase.
+NOM_PRIS, CODE_PRIS = "Ce nom est déjà pris", "Ce code est déjà pris"
+NOM_VIDE = "Donne un nom au style"
+CODE_MAL_FORME = (
+    "Des lettres sans accent, des chiffres et des tirets, puis -v et un numéro (medieval-v0)"
+)
 NB_IMAGES_PLANCHE = 6  # au plus : un style qui connaît moins de types d'objets en dessine moins
 MAX_INSPIRATIONS = 5  # images de référence envoyées à Meshy (limite de l'API)
 EXTENSIONS_IMAGE = images_meshy.EXTENSIONS_IMAGE
@@ -46,6 +54,20 @@ TOLERANCES_PAR_DEFAUT = {
     "palette_delta_e": 25,
     "palette_hors_pct": 25,
 }
+
+
+def numero_de_version(version: int) -> int:
+    """Le numéro d'une version tel qu'il s'affiche : les versions se comptent à partir de 1 (la version 0, celle du
+    style livré, est la « v1 »). Une règle, à cet endroit seulement ; le code reste l'identifiant du style.
+    """
+    return int(version) + 1
+
+
+def libelle(nom: str, version: int) -> str:
+    """Le nom d'un style partout où il s'affiche : son nom et sa version, « Rome antique stylisée · v1 ». Son code
+    (« rome-stylise-v0 ») ne s'affiche jamais : il nomme son dossier et ses liens (/styles?style=…).
+    """
+    return f"{nom} · v{numero_de_version(version)}"
 
 
 class StyleIntrouvable(LookupError):
@@ -178,18 +200,44 @@ def _inserer(
     return _ligne(conn, sid)
 
 
+def _nom_compare(nom: str) -> str:
+    """Le nom d'un style tel que deux noms se comparent : sans casse, sans accents, sans espaces ni traits d'union.
+    « Cote bretonne », « côte  bretonne » et « Côte-Bretonne » sont le même nom que « Côte bretonne ».
+    """
+    sans_accents = "".join(
+        c for c in unicodedata.normalize("NFKD", nom) if not unicodedata.combining(c)
+    )
+    return re.sub(r"[\s\-\u2010\u2011]+", "", sans_accents.casefold())
+
+
 def _verifier_nom_libre(
     conn: sqlite3.Connection, nom: str, version: int, sauf_id: int | None = None
 ) -> None:
-    autre = db.une(
+    """Un nom ne sert qu'à un style par version, à la casse, aux accents, aux espaces et aux traits d'union près
+    (`_nom_compare`) : pris, il est refusé sous son champ (409), sans répéter la valeur envoyée."""
+    cle = _nom_compare(nom)
+    autres = db.toutes(
         conn,
-        "SELECT code FROM styles WHERE nom = ? AND version = ? AND id != ?",
-        (nom, version, sauf_id or 0),
+        "SELECT nom FROM styles WHERE version = ? AND id != ?",
+        (version, sauf_id or 0),
     )
-    if autre:
-        raise ConflitCode(
-            f"un style nommé « {nom} » existe déjà en v{version} ({autre['code']}) : choisis un autre nom"
-        )
+    if any(_nom_compare(a["nom"] or "") == cle for a in autres):
+        raise refus.Refus({"nom": NOM_PRIS}, f"{NOM_PRIS} : choisis-en un autre", code=409)
+
+
+def _code_pris(conn: sqlite3.Connection, code: str) -> bool:
+    return par_code(conn, code) is not None or dossier_style(code).exists()
+
+
+def _code_libre(conn: sqlite3.Connection, code: str) -> str:
+    """Un code tiré du nom et déjà pris (un style au nom voisin, « Cote bretonne », ou renommé depuis) : l'app le
+    rend libre avec un numéro, « cote-bretonne-2-v0 ». Ce code ne se voit pas : il ne bloque jamais.
+    """
+    base, version = code.rsplit("-v", 1)
+    numero = 2
+    while _code_pris(conn, f"{base}-{numero}-v{version}"):
+        numero += 1
+    return f"{base}-{numero}-v{version}"
 
 
 def _cle_tri(fichier: Path) -> tuple[str, int]:
@@ -310,6 +358,7 @@ def _resume(conn: sqlite3.Connection, r: dict) -> dict:
         "code": r["code"],
         "nom": r["nom"],
         "version": r["version"],
+        "libelle": libelle(r["nom"], r["version"]),
         "etat": r["etat"],
         "direction": r["direction"],
         "description": r["description"],
@@ -334,6 +383,7 @@ def lister(conn: sqlite3.Connection) -> list[dict]:
                     "code": r["code"],
                     "nom": r["nom"],
                     "version": r["version"],
+                    "libelle": libelle(r["nom"], r["version"]),
                     "etat": r["etat"],
                     "direction": r["direction"],
                     "description": r["description"],
@@ -416,6 +466,10 @@ def detail(conn: sqlite3.Connection, style_id: int) -> dict:
         "objets_planche": s.objets_planche,
         "prompts_reference": s.prompts_reference,
         "planche": images,
+        # « Planche en cours · 3 images sur 6 » tant qu'elle se dessine : aucun bouton ne la repaie.
+        "planche_en_cours": planche_en_cours(conn, style_id),
+        # Arrêtée sur une image ratée : « Réessayer · 3 crédits » reprend les images reçues, ne recommande que la ratée.
+        "planche_en_echec": planche_en_echec(conn, style_id),
         "credits_planche": int(
             db.une(
                 conn,
@@ -432,6 +486,7 @@ def detail(conn: sqlite3.Connection, style_id: int) -> dict:
                 "id": v["id"],
                 "code": v["code"],
                 "version": v["version"],
+                "libelle": libelle(v["nom"], v["version"]),
                 "note": v["note_version"],
                 "date": v["cree_le"],
                 "etat": v["etat"],
@@ -510,10 +565,18 @@ def creer(conn: sqlite3.Connection, donnees: dict) -> dict:
     """
     nom = str(donnees.get("nom", "")).strip()
     if not nom:
-        raise style_yaml.StyleInvalide("le nom est obligatoire")
-    code = valider_code(str(donnees.get("code") or code_depuis_nom(nom)))
-    if par_code(conn, code) or dossier_style(code).exists():
-        raise ConflitCode(f"le code {code} existe déjà")
+        raise refus.Refus({"nom": NOM_VIDE})
+    tape = str(donnees.get("code") or "")
+    try:
+        code = valider_code(tape or code_depuis_nom(nom))
+    except ValueError as e:
+        raise refus.Refus({"code": CODE_MAL_FORME}) from e
+    # Le nom d'abord : c'est lui qui se voit. Un code tapé et pris est refusé ; tiré du nom, l'app le rend libre.
+    _verifier_nom_libre(conn, nom, int(code.rsplit("-v", 1)[1]))
+    if _code_pris(conn, code):
+        if tape:
+            raise refus.Refus({"code": CODE_PRIS}, f"{CODE_PRIS} : choisis-en un autre", code=409)
+        code = _code_libre(conn, code)
     reference = None
     if donnees.get("budgets_depuis") is not None:
         reference = charger_style(_ligne(conn, int(donnees["budgets_depuis"]))["code"]).brut
@@ -555,10 +618,11 @@ def creer(conn: sqlite3.Connection, donnees: dict) -> dict:
     brut = {k: v for k, v in brut.items() if v is not None}
     if brut.get("dimensions_m") is None:
         raise style_yaml.StyleInvalide(
-            "dimensions_m manquant : choisis un style de référence ou saisis les budgets et dimensions"
+            "dimensions manquantes : pars d'un style existant ou saisis les budgets et dimensions",
+            "dimensions_m",
+            "Saisis les tailles des objets, ou reprends celles d'un style",
         )
     style_yaml.valider(brut)
-    _verifier_nom_libre(conn, nom, int(brut["version"]))
     ligne: dict = {}
 
     def ecrire() -> None:
@@ -589,7 +653,7 @@ def modifier(conn: sqlite3.Connection, style_id: int, champs: dict) -> dict:
     r = _ligne(conn, style_id)
     if _usage(conn, style_id)["lots"]:
         raise StyleUtilise(
-            "un lot utilise cette version du style : duplique-la en nouvelle version pour la modifier"
+            "un projet utilise cette version du style : duplique-la en nouvelle version pour la modifier"
         )
     ancien = charger_style(r["code"]).brut
     brut = copy.deepcopy(ancien)
@@ -631,7 +695,11 @@ def dupliquer(conn: sqlite3.Connection, style_id: int, note: str = "") -> dict:
         {
             "style": code,
             "version": version,
-            "note_version": note or f"Version {version}, copiée de la v{r['version']}.",
+            "note_version": note
+            or (
+                f"Version {numero_de_version(version)}, copiée de la "
+                f"v{numero_de_version(r['version'])}."
+            ),
         }
     )
     _verifier_nom_libre(conn, str(brut["nom"]), version)
@@ -679,27 +747,113 @@ def dupliquer(conn: sqlite3.Connection, style_id: int, note: str = "") -> dict:
 # --- planche de référence ---------------------------------------------------------
 
 
+class PlancheEnCours(RuntimeError):
+    """La planche du style se dessine déjà autrement (toute la planche, ou une image refaite) : le geste attend (409)."""
+
+
+def _planche_active(conn: sqlite3.Connection, style_id: int) -> dict | None:
+    """Le travail qui dessine la planche de ce style (ou en refait une image), en file ou en cours."""
+    r = db.une(
+        conn,
+        "SELECT * FROM taches WHERE type = ? AND etat IN ('en_attente', 'en_cours') "
+        "AND json_extract(params_json, '$.style_id') = ? ORDER BY id DESC LIMIT 1",
+        (TYPE_TACHE_PLANCHE, style_id),
+    )
+    return taches._charger(r) if r else None
+
+
+def planche_en_cours(conn: sqlite3.Connection, style_id: int) -> dict | None:
+    """La planche qui se dessine pour ce style, telle que la page et « Nouveau style » la disent, même rechargées :
+    son travail, les images que Meshy a rendues sur celles demandées, et « Planche en cours · 3 images sur 6 ».
+    """
+    t = _planche_active(conn, style_id)
+    if t is None:
+        return None
+    demandees = len(t["params"].get("objets") or [])
+    images = (t["resultat"] or {}).get("images") if isinstance(t["resultat"], dict) else None
+    recues = int((images or {}).get("recues") or 0)
+    return {
+        "tache_id": t["id"],
+        "recues": recues,
+        "demandees": demandees,
+        "texte": f"Planche en cours · {recues} image{'s' if recues > 1 else ''} sur {demandees}",
+    }
+
+
+def planche_en_echec(conn: sqlite3.Connection, style_id: int) -> dict | None:
+    """La planche de ce style arrêtée (une image que Meshy a ratée, un travail annulé) : son motif, et « Réessayer · 3
+    crédits », le prix de ce que la relance de son travail commandera, par la fonction de « Relancer » dans la liste
+    des travaux (`generation.prix_de_la_relance` : les images que Meshy n'a pas rendues ; celles reçues sont reprises,
+    rien n'est payé deux fois). Son clic relance ce travail et porte ce prix (`corps.prix`), vérifié comme tout
+    « Relancer ». None quand le dernier travail de planche du style n'est pas arrêté, ou ne se relance pas.
+    """
+    from api.services import generation  # la Fabrication lit les styles, pas l'inverse
+
+    r = db.une(
+        conn,
+        "SELECT * FROM taches WHERE type = ? AND json_extract(params_json, '$.style_id') = ? "
+        "ORDER BY id DESC LIMIT 1",
+        (TYPE_TACHE_PLANCHE, style_id),
+    )
+    if r is None or r["etat"] not in ("echouee", "annulee"):
+        return None
+    t = taches._charger(r)
+    if not taches.peut_relancer(conn, t):
+        return None
+    cfg = cfgmod.charger()
+    relance = generation.prix_de_la_relance(conn, cfg, t)
+    # Au-delà du plafond Meshy, « Réessayer » le dit et ne se clique pas.
+    depasse = (
+        plafond.depassement(conn, cfg, plafond.cout(conn, t, get_meshy(cfg)))
+        if relance["prix"]
+        else 0
+    )
+    return {
+        "tache_id": t["id"],
+        "message": taches.en_clair(t["erreur"])
+        or ("la planche a été annulée" if t["etat"] == "annulee" else "la planche s'est arrêtée"),
+        "relancer": f"Réessayer · {relance['texte']}{plafond.suffixe(depasse)}",
+        "corps": {"prix": relance["prix"]},
+        "desactive": bool(depasse),
+    }
+
+
 def demander_planche(
     conn: sqlite3.Connection, cfg: dict, style_id: int, image_id: int | None = None
 ) -> tuple[int, int]:
     """Crée la tâche Meshy (file meshy) : une image par objet à dessiner, ou 1 pour « Refaire » une image.
-    Renvoie (id de la tâche, nombre d'images demandées)."""
+    Renvoie (id de la tâche, nombre d'images demandées).
+
+    Rien n'est payé deux fois : la planche en cours se relit et la tâche se crée dans une seule transaction. Redemandée
+    pendant son dessin (une fenêtre rouverte, deux clics), elle rend la planche en cours ; une autre demande pendant
+    ce dessin (une image à refaire pendant toute la planche) attend qu'il finisse (PlancheEnCours).
+    """
     r = _ligne(conn, style_id)
     params: dict[str, Any] = {"style_id": style_id, "code": r["code"]}
-    if image_id is not None:
-        i = db.une(
-            conn,
-            "SELECT * FROM planche_images WHERE id = ? AND style_id = ? AND remplacee = 0",
-            (image_id, style_id),
-        )
-        if i is None:
-            raise StyleIntrouvable(f"image {image_id} introuvable")
-        params.update({"image_id": image_id, "objets": [i["objet_generique"]]})
-    else:
+    if image_id is None:
+        # Le fichier du style se lit avant de prendre la main sur la base.
         params["objets"] = objets_a_dessiner(charger_style(r["code"]))
-    return taches.creer_tache(conn, TYPE_TACHE_PLANCHE, "meshy", params, cfg=cfg), len(
-        params["objets"]
-    )
+    with db.transaction(conn):
+        if image_id is not None:
+            i = db.une(
+                conn,
+                "SELECT * FROM planche_images WHERE id = ? AND style_id = ? AND remplacee = 0",
+                (image_id, style_id),
+            )
+            if i is None:
+                raise StyleIntrouvable(f"image {image_id} introuvable")
+            params.update({"image_id": image_id, "objets": [i["objet_generique"]]})
+        active = _planche_active(conn, style_id)
+        if active is not None:
+            if active["params"].get("image_id") == image_id:
+                return int(active["id"]), len(active["params"].get("objets") or [])
+            raise PlancheEnCours(
+                "la planche de ce style se dessine déjà : attends qu'elle arrive pour la redemander"
+            )
+        # Ses images, commandées à Meshy, ne passent pas le plafond.
+        plafond.verifier(conn, cfg, len(params["objets"]) * get_meshy(cfg).credits_image)
+        tache_id = taches.inserer_tache(conn, TYPE_TACHE_PLANCHE, "meshy", params, cfg=cfg)
+    return tache_id, len(params["objets"])
 
 
 def prompt_planche(s: style_yaml.Style, objet: str) -> str:
@@ -750,6 +904,8 @@ def executer_planche(
             quoi="planche",
             attente_s=attente_s,
             max_lectures=max_lectures,
+            # Chaque image compte dans les crédits dès sa commande.
+            cout={"type": "planche", "detail": {"style_id": r["id"]}},
         )
         for image, objet in zip(recues, objets, strict=True):
             nom = f"{slug(objet)}-{image.meshy_id[-8:]}{image.fichier.suffix.lower()}"
@@ -866,13 +1022,56 @@ def valider(conn: sqlite3.Connection, style_id: int) -> dict:
     return detail(conn, style_id)
 
 
+# Le champ des images d'inspiration, tel que l'écran l'envoie : un refus s'y dit.
+CHAMP_IMAGES = "fichiers"
+PAS_UNE_IMAGE = "Ce fichier n'est pas une image"
+IMAGE_ABIMEE = "Cette image est abîmée : elle ne s'ouvre pas en entier"
+
+
+def verifier_inspiration(nom_fichier: str, contenu: bytes) -> None:
+    """Une image d'inspiration est ouverte, vérifiée et décodée avant que rien ne s'écrive (son extension ne suffit
+    pas : un texte renommé « vue-du-port.png » est refusé ; une photo coupée en route aussi, « Cette image est
+    abîmée » ; une image de plus de 89 millions de pixels l'est avant d'être décodée, « Cette image est trop
+    grande ») ; Meshy la reçoit comme image de référence, 32 × 32 px au moins.
+    Refusée sous le champ des images (refus.Refus)."""
+    nom = Path(nom_fichier or "image").name
+    if Path(nom).suffix.lower() not in EXTENSIONS_IMAGE:
+        raise refus.Refus(
+            {CHAMP_IMAGES: "Une image .png, .jpg ou .webp"},
+            f"« {nom} » n'est pas une image .png, .jpg ou .webp",
+        )
+    try:
+        largeur, hauteur = images_meshy.mesurer(contenu)
+    except images_meshy.ImageTropGrande as e:
+        raise refus.Refus(
+            {CHAMP_IMAGES: f"Cette image est trop grande : {e.texte}"},
+            f"« {nom} » est trop grande : {e.texte}",
+        ) from e
+    except images_meshy.ImageAbimee as e:
+        raise refus.Refus(
+            {CHAMP_IMAGES: IMAGE_ABIMEE}, f"« {nom} » est abîmée : elle ne s'ouvre pas en entier"
+        ) from e
+    except images_meshy.ImageIllisible as e:
+        raise refus.Refus(
+            {CHAMP_IMAGES: PAS_UNE_IMAGE},
+            f"« {nom} » n'est pas une image : choisis une photo ou un dessin (.png, .jpg, .webp)",
+        ) from e
+    if min(largeur, hauteur) < images_meshy.MIN_IMAGE_PX:
+        cote = images_meshy.MIN_IMAGE_PX
+        raise refus.Refus(
+            {
+                CHAMP_IMAGES: f"Une image de {cote} × {cote} px au moins ({largeur} × {hauteur} aujourd'hui)"
+            },
+            f"« {nom} » est trop petite : {cote} × {cote} px au moins",
+        )
+
+
 def ajouter_inspiration(
     conn: sqlite3.Connection, style_id: int, nom_fichier: str, contenu: bytes
 ) -> list[str]:
     r = _ligne(conn, style_id)
+    verifier_inspiration(nom_fichier, contenu)
     nom = re.sub(r"[^A-Za-z0-9._-]+", "-", Path(nom_fichier or "image").name).strip("-.") or "image"
-    if Path(nom).suffix.lower() not in (".png", ".jpg", ".jpeg", ".webp"):
-        raise ValueError("image attendue (.png, .jpg, .webp)")
     dossier = dossier_style(r["code"]) / "inspiration"
     dossier.mkdir(parents=True, exist_ok=True)
     cible = dossier / nom

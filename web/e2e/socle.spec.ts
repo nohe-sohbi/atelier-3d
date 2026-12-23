@@ -1,6 +1,4 @@
-import { spawnSync } from "node:child_process";
 import { expect, test } from "./garde-fous";
-import { RACINE } from "./serveur";
 
 test.describe("Étape 1 · Socle", () => {
   test("l'API répond sur /sante et /api/sante, et une route inconnue répond en JSON", async ({
@@ -24,17 +22,16 @@ test.describe("Étape 1 · Socle", () => {
   }) => {
     await page.goto("/");
     const menu = page.getByRole("navigation", { name: "Menu principal" });
-    for (const libelle of ["Créer", "Projets", "Bibliothèque", "Styles"])
+    for (const libelle of ["Créer", "Projets", "Styles"])
       await expect(menu.getByRole("link", { name: libelle })).toBeVisible();
-
-    await menu.getByRole("link", { name: "Bibliothèque" }).click();
+    // La Bibliothèque n'existe pas encore : elle n'est pas au menu, et son adresse dit « Cette page n'existe pas ».
+    await expect(menu.getByRole("link", { name: "Bibliothèque" })).toHaveCount(
+      0,
+    );
+    await page.goto("/bibliotheque");
     await expect(
-      page.getByRole("heading", { level: 1, name: "Bibliothèque" }),
+      page.getByRole("heading", { level: 1, name: "Cette page n'existe pas" }),
     ).toBeVisible();
-    await expect(page.getByText("Arrive à l'étape 9 du plan")).toBeVisible();
-    await expect(
-      menu.getByRole("link", { name: "Bibliothèque" }),
-    ).toHaveAttribute("aria-current", "page");
 
     await menu.getByRole("link", { name: "Styles" }).click();
     await expect(
@@ -45,12 +42,12 @@ test.describe("Étape 1 · Socle", () => {
       "page",
     );
 
-    // Les générateurs n'ont plus d'entrée dans le menu (maquette) : la page existe toujours à son adresse.
+    // Les générateurs non plus : leur adresse dit « Cette page n'existe pas », jamais une « étape du plan ».
     await page.goto("/generateurs");
     await expect(
-      page.getByRole("heading", { level: 1, name: "Générateurs" }),
+      page.getByRole("heading", { level: 1, name: "Cette page n'existe pas" }),
     ).toBeVisible();
-    await expect(page.getByText("Arrive à l'étape 11 du plan")).toBeVisible();
+    await expect(page.getByText(/étape \d+ du plan/)).toHaveCount(0);
 
     await page.getByRole("link", { name: "Atelier 3D, accueil" }).click();
     await expect(
@@ -122,16 +119,17 @@ test.describe("Étape 1 · Socle", () => {
     ).toBeVisible();
     const renouvellement = page.getByLabel("Renouvellement");
     await expect(renouvellement).toHaveValue("1");
-    await renouvellement.selectOption("15");
+    await renouvellement.fill("15");
     await page.getByRole("button", { name: "Enregistrer" }).click();
     await expect(page.getByText("Réglages enregistrés")).toBeVisible();
     await page.reload();
     await expect(page.getByLabel("Renouvellement")).toHaveValue("15");
 
-    const canal = page.getByLabel("Canal");
-    await canal.fill("autre");
+    const plafond = page.getByLabel("Plafond mensuel");
+    const avant = await plafond.inputValue();
+    await plafond.fill("123");
     await page.getByRole("button", { name: "Annuler", exact: true }).click();
-    await expect(page.getByLabel("Canal")).toHaveValue("assets");
+    await expect(page.getByLabel("Plafond mensuel")).toHaveValue(avant);
   });
 
   test("Réglages : les tests de connexion répondent, simulés « rien n'est relié », outils absents Introuvable, jamais verts", async ({
@@ -159,17 +157,13 @@ test.describe("Étape 1 · Socle", () => {
       .getByRole("button", { name: "Tester la connexion" })
       .click();
     await expect(carte("API Claude").getByRole("status")).toHaveText(simule);
-    await carte("ComfyUI").getByRole("button", { name: "Tester" }).click();
-    await expect(carte("ComfyUI").getByRole("status")).toHaveText(simule);
-    await carte("itch.io")
-      .getByRole("button", { name: /Tester/ })
-      .click();
-    await expect(carte("itch.io").getByRole("status")).toHaveText(simule);
+    // Les cartes de ce qui ne fait encore rien (carte graphique, itch.io, bibliothèque) ne s'affichent pas.
+    for (const absente of ["ComfyUI", "itch.io", "Bibliothèque"])
+      await expect(carte(absente)).toHaveCount(0);
 
     // La config de test laisse Blender vide : « Introuvable » dès l'ouverture (l'app l'a testé d'elle-même, sa
     // pastille dit quand), et toujours après le test, jamais en vert.
-    // glTF-Validator et Git LFS dépendent de la machine. glTF-Validator : l'attente suit ce que l'API dit de sa
-    // présence. Git LFS : l'API ne regarde que git à l'ouverture ; l'attente suit `git lfs version` sur la machine.
+    // Le vérificateur de fichiers dépend de la machine : l'attente suit ce que l'API dit de sa présence.
     const blender = carte("Blender");
     const introuvable = /^Introuvable · testé à \d+ h \d\d$/;
     const trouveOuErreur = /^(Trouvé|Erreur) · testé à \d+ h \d\d$/;
@@ -182,20 +176,13 @@ test.describe("Étape 1 · Socle", () => {
     await expect(
       blender.getByText(/Aucun Blender renseigné|introuvable/),
     ).toBeVisible();
-    await carte("glTF-Validator")
+    await carte("Vérificateur de fichiers")
       .getByRole("button", { name: "Tester" })
       .click();
-    await expect(carte("glTF-Validator").getByRole("status")).toHaveText(
+    await expect(
+      carte("Vérificateur de fichiers").getByRole("status"),
+    ).toHaveText(
       presence.gltf_validator!.present ? trouveOuErreur : introuvable,
-    );
-
-    await carte("Bibliothèque")
-      .getByRole("button", { name: "Tester Git LFS" })
-      .click();
-    const lfs =
-      spawnSync("git", ["lfs", "version"], { cwd: RACINE }).status === 0;
-    await expect(carte("Bibliothèque").getByRole("status")).toHaveText(
-      lfs ? trouveOuErreur : introuvable,
     );
   });
 });

@@ -116,7 +116,7 @@ def lancer(
                     proc.kill()
                     proc.wait(10)
                     raise InterruptedError(
-                        f"Blender arrêté pendant « {commande} » (arrêt du worker)"
+                        f"Blender arrêté pendant « {commande} » (arrêt du travail de fond)"
                     )
                 if time.monotonic() - debut > timeout:
                     proc.kill()

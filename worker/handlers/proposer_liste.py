@@ -12,5 +12,5 @@ def run(tache: dict, ctx) -> dict:
     resultat = brief.executer_proposition(
         ctx.db, ctx.claude, tache["params"], tache_id=tache["id"], cfg=ctx.config
     )
-    ctx.progression(100, f"{len(resultat['objets'])} objets proposés")
+    ctx.progression(100, f"{resultat['proposes']} objets proposés")
     return resultat

@@ -605,7 +605,8 @@ def valider(
                     tol["dimensions_pct"],
                     True,
                     taille <= tol["dimensions_pct"],
-                    f"taille (plus grande dimension) : écart {taille:.1f} % ; proportions à juger en revue : {mesures}",
+                    f"taille (plus grande dimension) : écart {taille:.1f} % ; proportions à juger à l'œil : "
+                    f"{mesures}",
                 )
             )
         else:
@@ -694,7 +695,7 @@ def valider(
                     pire <= tol["symetrie_m"],
                     f"miroir sur l'axe {symetrique} : écart max {pire * 1000:.2f} mm, "
                     f"moyen {float(d.mean()) * 1000 if len(d) else 0:.2f} mm sur {len(pts)} sommets"
-                    + (" (objet venu d'une image : à juger en revue)" if importe else ""),
+                    + (" (objet venu d'une image : à juger à l'œil)" if importe else ""),
                 )
             )
     else:
